@@ -332,6 +332,19 @@ export default function(options: WebsocketOptions) {
     // Claim reads still in flight, by serial. A join or leave seen meanwhile is newer than the
     // row being read, so it drops the entry and the read's result is discarded.
     var claimTokens = new Map<string, object>()
+    // Last owner seen per serial on this socket, kept across a reboot so restoring the same owner
+    // is not reported as someone else taking the device.
+    const previousOwners = new Map<string, string>()
+    function rememberOwner(serial: string, email?: string | null) {
+      if (!email) {
+        return
+      }
+      previousOwners.delete(serial)
+      if (previousOwners.size >= 4096) {
+        previousOwners.delete(previousOwners.keys().next().value!)
+      }
+      previousOwners.set(serial, email)
+    }
     function sendClaim(serial: string) {
       var token = {}
       claimTokens.set(serial, token)
@@ -538,14 +551,19 @@ export default function(options: WebsocketOptions) {
         })
       })
       .on(wire.JoinGroupMessage, function(channel, message) {
+        const previousOwner = previousOwners.get(message.serial)
+        rememberOwner(message.serial, message.owner?.email)
         claimTokens.delete(message.serial)
         deviceAccess.joined(message.serial, message.usage, message.owner, message.leaseId)
+        const ownerChanged = Boolean(message.owner?.email &&
+          message.owner.email !== user.email &&
+          message.owner.email !== previousOwner)
         socket.emit('device.change', {
           important: true
         , data: datautil.applyOwner({
               serial: message.serial
             , owner: message.owner
-            , likelyLeaveReason: 'owner_change'
+            , ...(ownerChanged ? {likelyLeaveReason: 'owner_change'} : {})
             , usage: message.usage
             , automationLeaseId: message.leaseId || null
               // Any join ends a claim, in the same write that records the owner
@@ -564,6 +582,9 @@ export default function(options: WebsocketOptions) {
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
+        }
+        if (message.owner?.email && !previousOwners.has(message.serial)) {
+          rememberOwner(message.serial, message.owner.email)
         }
         claimTokens.delete(message.serial)
         socket.emit('device.change', {

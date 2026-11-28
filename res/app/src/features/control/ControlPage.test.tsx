@@ -470,4 +470,79 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(home().disabled).toBe(false)
     expect(state.mountCount).toBeGreaterThan(mountsBeforeRestart)
   })
+  it('auto-reconnects without "Someone stole your device" when ownership is restored after a reboot', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+    expect(home().disabled).toBe(false)
+    const mountsBeforeReboot = state.mountCount
+
+    // Device reboots with keepOwnership: goes absent, then comes back ready + claimed, then restored
+    state.device = phone({
+      platform
+      , present: false
+      , ready: false
+      , owner: null
+      , usage: null
+      , likelyLeaveReason: 'device_absent'
+      , claimed: true
+      , claimedByYou: true
+      , claimExpiresAt: Date.now() + 120000
+    })
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(document.body.textContent).not.toContain('Someone stole your device.')
+
+    const restored = phone({
+      platform
+      , channel: 'rebooted-device-channel'
+      , owner: {email: state.user.email, reservationId: 'r2'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(state.invite).toHaveBeenLastCalledWith(expect.objectContaining({channel: 'rebooted-device-channel'}))
+    expect(document.body.textContent).not.toContain('Someone stole your device.')
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(home().disabled).toBe(false)
+    expect(state.mountCount).toBeGreaterThan(mountsBeforeReboot)
+  })
+  it('does not auto-reconnect when the device was kicked or restarted without keeping ownership', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+
+    // Kicked / released: becomes available with no owner and no claim
+    state.device = phone({platform, owner: null, usage: null, likelyLeaveReason: 'ungroup_request'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(document.body.textContent).toContain('You (or someone else) kicked the device.')
+    expect(state.invite).toHaveBeenCalledTimes(1)
+
+    // Nor when an admin views another user's restored device after a reboot
+    state.user.privilege = 'admin'
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null})
+    await render()
+    state.device = phone({
+      platform
+      , channel: 'other-user-channel'
+      , owner: {email: 'other@example.test', reservationId: 'r-other'}
+      , usage: null
+      , using: true
+    })
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('Device was disconnected')
+  })
 })

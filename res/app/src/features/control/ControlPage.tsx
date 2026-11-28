@@ -255,6 +255,8 @@ function ControlSession() {
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [recoveryEpoch, setRecoveryEpoch] = useState(0)
   const needsSocketRecovery = useRef(false)
+  const lostToDeparture = useRef(false)
+  const attemptedRestore = useRef<string | null>(null)
   const automated = Boolean(device && isAutomated(device))
   const watching = watchMode || automated
   const [observedAutomation, setObservedAutomation] = useState(false)
@@ -446,6 +448,67 @@ function ControlSession() {
     , device?.using
     , device?.owner?.email
     , recoveryEpoch
+  ])
+
+  useEffect(() => {
+    if (!lost) {
+      lostToDeparture.current = false
+      attemptedRestore.current = null
+      return undefined
+    }
+    if (device && (!device.present || device.status !== 3 || !device.ready || device.claimedByYou)) {
+      lostToDeparture.current = true
+    }
+    if (!lostToDeparture.current || !joined || !device || watching || reconnecting ||
+        !device.usable || isAutomated(device)) {
+      return undefined
+    }
+    // Rejoin automatically when the processor restores ownership to this user after a reboot,
+    // or fall back to claiming it directly if a reboot claim for this user stays unfulfilled.
+    if (device.using && device.owner?.email === currentUser.email) {
+      const key = `${device.channel}:${device.owner.reservationId || 'owner'}`
+      if (attemptedRestore.current !== key) {
+        attemptedRestore.current = key
+        autoReconnect()
+      }
+      return undefined
+    }
+    if (device.claimedByYou && !device.owner) {
+      const key = `${device.channel}:claim`
+      if (attemptedRestore.current !== key) {
+        const timer = setTimeout(() => {
+          attemptedRestore.current = key
+          autoReconnect()
+        }, 1500)
+        return () => clearTimeout(timer)
+      }
+      return undefined
+    }
+    if (!device.owner && !device.claimed) {
+      // Returned free with no claim: after the restore window passes, do not treat a later
+      // manual session opened in another tab as a reboot restore for this one.
+      const timer = setTimeout(() => {
+        lostToDeparture.current = false
+      }, 5000)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [
+    lost
+    , joined
+    , device
+    , watching
+    , reconnecting
+    , device?.present
+    , device?.status
+    , device?.ready
+    , device?.channel
+    , device?.usable
+    , device?.using
+    , device?.claimed
+    , device?.claimedByYou
+    , device?.owner?.email
+    , device?.owner?.reservationId
   ])
 
   const readOnly = watching || !device?.using
