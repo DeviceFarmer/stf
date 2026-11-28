@@ -343,4 +343,31 @@ describe('websocket ownership events', function() {
         await f.close()
       }
     })
+
+  it('refreshes previousOwners LRU order on leave so long-held devices are not evicted',
+    async function() {
+      const f = fixture()
+      try {
+        f.send(new wire.JoinGroupMessage('long-held', owner, null, null))
+        for (let index = 0; index < 4095; index++) {
+          f.send(new wire.JoinGroupMessage(`filler-${index}`, {
+            ...owner, email: `user-${index}@example.test`, reservationId: `r-${index}`
+          }, null, null))
+        }
+        // Refreshing on leave moves long-held to the tail before churn during its reboot
+        f.send(new wire.LeaveGroupMessage('long-held', owner, 'device_absent', null))
+        for (let index = 4095; index < 4110; index++) {
+          f.send(new wire.JoinGroupMessage(`filler-${index}`, {
+            ...owner, email: `user-${index}@example.test`, reservationId: `r-${index}`
+          }, null, null))
+        }
+        const restored = f.send(new wire.JoinGroupMessage('long-held', {
+          ...owner, reservationId: 'restored-after-churn'
+        }, null, null))
+        assert.equal('likelyLeaveReason' in restored, false)
+      }
+      finally {
+        await f.close()
+      }
+    })
 })

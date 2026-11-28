@@ -583,9 +583,7 @@ export default function(options: WebsocketOptions) {
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
         }
-        if (message.owner?.email && !previousOwners.has(message.serial)) {
-          rememberOwner(message.serial, message.owner.email)
-        }
+        rememberOwner(message.serial, message.owner?.email)
         claimTokens.delete(message.serial)
         socket.emit('device.change', {
           important: true
