@@ -104,7 +104,7 @@ describe('Device group plugin', function() {
     const context = setup()
     const autojoins: Array<[string, boolean]> = []
     context.plugin.on('autojoin', (identifier, joined) => autojoins.push([identifier, joined]))
-    context.plugin.beforeManualJoin(async() => {
+    context.plugin.beforeJoin(async() => {
       throw new Error('Unable to confirm the hinge state')
     })
 
@@ -177,7 +177,7 @@ describe('Device group plugin', function() {
     expect(second.reservationId).to.not.equal(first.reservationId)
   })
 
-  it('prepares only fresh manual reservations before publishing ownership', async function() {
+  it('prepares fresh manual and automation reservations', async function() {
     const {plugin, push, channels} = setup()
     const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
     let started!: () => void
@@ -185,12 +185,12 @@ describe('Device group plugin', function() {
     const entered = new Promise<void>(resolve => {
       started = resolve
     })
-    const prepare = sinon.stub<[], Promise<void>>().resolves()
+    const prepare = sinon.stub<[AbortSignal, boolean], Promise<void>>().resolves()
     prepare.onFirstCall().callsFake(() => new Promise<void>(resolve => {
       finish = resolve
       started()
     }))
-    plugin.beforeManualJoin(prepare)
+    plugin.beforeJoin(prepare)
     const acquiring = plugin.join(owner)
     await entered
     expect(await plugin.join(owner).then(() => true, () => false)).to.equal(false)
@@ -202,21 +202,23 @@ describe('Device group plugin', function() {
     expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(1)
     expect(await plugin.join(owner)).to.equal(acquired)
     expect(prepare.callCount).to.equal(1)
+    expect(prepare.firstCall.args[1]).to.equal(true)
     await plugin.leave('test')
 
     await plugin.join(owner, 10000, 'automation', 'job', 'lease')
-    expect(prepare.callCount).to.equal(1)
+    expect(prepare.callCount).to.equal(2)
+    expect(prepare.secondCall.args[1]).to.equal(false)
     await plugin.leave('test')
 
     await plugin.join(owner)
-    expect(prepare.callCount).to.equal(2)
+    expect(prepare.callCount).to.equal(3)
   })
 
   it('does not publish ownership on failed preparation and allows a retry', async function() {
     const {plugin, push} = setup()
     const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
     let ready = false
-    plugin.beforeManualJoin(async() => {
+    plugin.beforeJoin(async() => {
       if (!ready) {
         throw new Error('Sensor state not confirmed')
       }
@@ -235,7 +237,7 @@ describe('Device group plugin', function() {
     const entered = new Promise<void>(resolve => {
       started = resolve
     })
-    plugin.beforeManualJoin(signal => new Promise<void>(resolve => {
+    plugin.beforeJoin(signal => new Promise<void>(resolve => {
       // A command that settles concurrently with shutdown must still not acquire the device.
       signal.addEventListener('abort', () => resolve(), {once: true})
       started()

@@ -95,7 +95,10 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   Socket.instances = []
   const getOtherCanvasContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   const root = document.createElement('div')
-  Object.defineProperties(root, {offsetWidth: {value: 400}, offsetHeight: {value: 700}})
+  Object.defineProperties(root, {
+    offsetWidth: {value: 400, configurable: true}
+  , offsetHeight: {value: 700, configurable: true}
+  })
   const canvas = document.createElement('canvas')
   const context = {clearRect: vi.fn(), scale: vi.fn(), drawImage: vi.fn()}
   canvas.getContext = vi.fn(() => context) as unknown as typeof canvas.getContext
@@ -276,6 +279,27 @@ describe('Android display stream', () => {
 })
 
 describe('Foldable panel transition', () => {
+  it.each([[400, 700], [800, 1100]])('sends the current projection after resubscribing at %ix%i', (width, height) => {
+    const view = foldFixture()
+    view.announce(view.unfolded, 'sensor')
+    const initialSize = view.socket.sent.at(-1)
+    expect(initialSize).toMatch(/^size inner \d+x\d+$/)
+    view.socket.sent.length = 0
+
+    view.hidden.mockReturnValue(true)
+    view.stream.checkEnabled()
+    Object.defineProperties(view.root, {offsetWidth: {value: width}, offsetHeight: {value: height}})
+    view.stream.checkEnabled()
+    expect(view.socket.sent).toEqual(['off'])
+
+    view.hidden.mockReturnValue(false)
+    view.stream.checkEnabled()
+    view.announce(view.unfolded, 'sensor')
+    expect(view.socket.sent).toEqual(['off', 'on', expect.stringMatching(/^size inner \d+x\d+$/)])
+    expect(view.socket.sent.at(-1) === initialSize).toBe(width === 400)
+    view.stream.stop()
+  })
+
   it('freezes before the command and buffers a matching frame until the provider confirms it', async() => {
     const view = foldFixture()
     view.announce(view.unfolded, 'sensor')

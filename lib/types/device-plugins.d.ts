@@ -230,7 +230,7 @@ export interface GroupEvents {
 export interface GroupPlugin extends EventEmitter<GroupEvents> {
   get(): Bluebird<OwnerMessage>
   isManualOwner(requester: string, reservationId: string): boolean
-  beforeManualJoin(handler: (signal: AbortSignal) => PromiseLike<void>): void
+  beforeJoin(handler: (signal: AbortSignal, manual: boolean) => PromiseLike<void>): void
   beforeLeave(handler: (owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>): void
   manageManualRotation(): void
   join(

@@ -39,6 +39,14 @@ interface Contact {
   upCommitted: boolean
 }
 
+interface DisplayInput {
+  gestureId: string
+  revision: string
+  command: string[]
+}
+
+const maxPendingInputs = 8
+
 function logicalPoint(target: AndroidDisplayTarget, point: PointMessage): Point | null {
   const {x, y} = point
   const {width, height, rotation} = target
@@ -63,6 +71,7 @@ export class AndroidDisplayTouch {
   private active: {target: AndroidDisplayTarget, gestureId: string | null} | null = null
   private contact: Contact | null = null
   private discarded = false
+  private pendingInputs: DisplayInput[] = []
   private inFlight: {gestureId: string, controller: AbortController} | null = null
 
   constructor(
@@ -77,6 +86,7 @@ export class AndroidDisplayTouch {
       report
       , onFinish: held => this.finish(held)
       , onCancel: matches => {
+        this.pendingInputs = this.pendingInputs.filter(input => !matches(input.gestureId))
         if (this.inFlight && matches(this.inFlight.gestureId)) {
           this.inFlight.controller.abort()
         }
@@ -85,7 +95,7 @@ export class AndroidDisplayTouch {
   }
 
   setOwner(reservationId: string | null) {
-    this.inFlight?.controller.abort()
+    this.clearInputs()
     if (!this.useNativeTouch(this.active?.target ?? null)) {
       this.primary.touchReset()
     }
@@ -93,8 +103,13 @@ export class AndroidDisplayTouch {
   }
 
   displayChanged() {
-    this.inFlight?.controller.abort()
+    this.clearInputs()
     this.gestures.clear()
+  }
+
+  private clearInputs() {
+    this.pendingInputs.length = 0
+    this.inFlight?.controller.abort()
   }
 
   start(message: GestureMessage & {displayRevision?: string | null}) {
@@ -226,19 +241,39 @@ export class AndroidDisplayTouch {
       this.primary.touchFinish(held)
     }
     else if (target && gestureId && target.revision === this.getTarget()?.revision &&
-        !this.discarded && !held.size && contact?.upCommitted && contact.duration !== null &&
-        !this.inFlight) {
-      this.send(gestureId, contact.start, contact.end, contact.duration)
+        !this.discarded && !held.size && contact?.upCommitted && contact.duration !== null) {
+      this.queueInput(gestureId, target.revision, contact.start, contact.end, contact.duration)
     }
   }
 
-  private send(gestureId: string, start: Point, end: Point, duration: number) {
+  private queueInput(gestureId: string, revision: string,
+    start: Point, end: Point, duration: number) {
+    if (this.pendingInputs.length >= maxPendingInputs) {
+      this.report(new Error('Foldable input buffer is full; retry the gesture'))
+      return
+    }
     const command = start[0] === end[0] && start[1] === end[1] && duration < 500 ?
       ['tap', ...start] : ['swipe', ...start, ...end, Math.max(1, Math.min(1000, duration))]
+    this.pendingInputs.push({gestureId, revision, command: command.map(String)})
+    this.sendNextInput()
+  }
+
+  private sendNextInput() {
+    if (this.inFlight) {
+      return
+    }
+    const revision = this.getTarget()?.revision
+    let pending = this.pendingInputs.shift()
+    while (pending && pending.revision !== revision) {
+      pending = this.pendingInputs.shift()
+    }
+    if (!pending) {
+      return
+    }
     const controller = new AbortController()
-    this.inFlight = {gestureId, controller}
+    this.inFlight = {gestureId: pending.gestureId, controller}
     const {signal} = controller
-    this.runInput(command.map(String), signal)
+    this.runInput(pending.command, signal)
       .then(output => {
         if (output.trim()) {
           throw new Error('Foldable input failed: ' + output.trim().slice(0, 200))
@@ -251,6 +286,7 @@ export class AndroidDisplayTouch {
       })
       .finally(() => {
         this.inFlight = null
+        this.sendNextInput()
       })
   }
 }

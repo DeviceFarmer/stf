@@ -111,6 +111,75 @@ describe('Android primary display input', function() {
     assert.deepEqual(f.calls, [['swipe', '199', '0', '0', '49', '1000']])
   })
 
+  it('runs completed shell gestures in order after each ADB command settles', async function() {
+    const finish: Array<(output: string) => void> = []
+    const f = fixture(folded, () => new Promise(resolve => finish.push(resolve)))
+    for (const x of [0.2, 0.4, 0.6]) {
+      f.start(folded.revision)
+      f.down(x)
+      f.up()
+      f.stop()
+    }
+
+    assert.deepEqual(f.calls, [['tap', '10', '60']])
+    finish[0]!('input rejected')
+    await settle()
+    assert.deepEqual(f.calls, [['tap', '10', '60'], ['tap', '20', '60']])
+    finish[1]!('')
+    await settle()
+    assert.deepEqual(f.calls, [['tap', '10', '60'], ['tap', '20', '60'], ['tap', '30', '60']])
+    finish[2]!('')
+    await settle()
+    assert.deepEqual(f.errors.map(error => error.message),
+      ['Foldable input failed: input rejected'])
+  })
+
+  it('keeps the ADB command queue bounded when input arrives faster than commands finish',
+    async function() {
+      let finishFirst!: (output: string) => void
+      const first = new Promise<string>(resolve => {
+        finishFirst = resolve
+      })
+      let running = 0
+      const f = fixture(folded, async() => ++running === 1 ? first : '')
+      for (let index = 0; index < 10; index++) {
+        f.start(folded.revision)
+        f.down(index / 10)
+        f.up()
+        f.stop()
+      }
+
+      assert.deepEqual(f.calls, [['tap', '0', '60']])
+      assert.deepEqual(f.errors.map(error => error.message),
+        ['Foldable input buffer is full; retry the gesture'])
+      finishFirst('')
+      await settle()
+      assert.deepEqual(f.calls.map(args => args[1]),
+        ['0', '5', '10', '15', '20', '25', '30', '35', '40'])
+    })
+
+  it('drops only the matching queued shell gesture on precise cancellation', async function() {
+    let finishFirst!: (output: string) => void
+    const first = new Promise<string>(resolve => {
+      finishFirst = resolve
+    })
+    let running = 0
+    const f = fixture(folded, async() => ++running === 1 ? first : '')
+    for (const x of [0.2, 0.4, 0.6]) {
+      f.start(folded.revision)
+      f.down(x)
+      f.up()
+      f.stop()
+      if (x === 0.4) {
+        f.cancel()
+      }
+    }
+    assert.deepEqual(f.calls, [['tap', '10', '60']])
+    finishFirst('')
+    await settle()
+    assert.deepEqual(f.calls, [['tap', '10', '60'], ['tap', '30', '60']])
+  })
+
   it('rejects invalid display revisions and the wrong reservation', async function() {
     const f = fixture(folded)
     for (const revision of [null, primary.revision]) {
@@ -212,6 +281,10 @@ describe('Android primary display input', function() {
     f.touch.reset({...cancelled, gestureId: `${source}:2:${time}`, reservationId: 'old-owner'})
     assert.equal(sent[0]?.aborted, false)
 
+    f.start(folded.revision)
+    f.down(0.4)
+    f.up()
+    f.stop()
     f.cancel(true)
     assert.equal(sent[0]?.aborted, true)
     await settle()
@@ -240,26 +313,36 @@ describe('Android primary display input', function() {
   })
 
   for (const change of ['geometry', 'owner']) {
-    it(`aborts an active Fold4 ADB command after changing ${change}`, async function() {
+    it(`clears active and queued Fold4 ADB commands after changing ${change}`, async function() {
       const sent: AbortSignal[] = []
       const f = fixture(folded, async(_args, signal) => {
         sent.push(signal)
-        return new Promise<string>(resolve => signal.addEventListener('abort', () => resolve('')))
+        return sent.length === 1 ?
+          new Promise<string>(resolve => signal.addEventListener('abort', () => resolve(''))) : ''
       })
-      f.start(folded.revision)
-      f.down()
+      for (const x of [0.2, 0.4]) {
+        f.start(folded.revision)
+        f.down(x)
+        f.up()
+        f.stop()
+      }
+      await settle()
+      assert.deepEqual(f.calls, [['tap', '10', '60']])
+      const revision = change === 'geometry' ? 'new-geometry' : folded.revision
+      const owner = change === 'owner' ? 'new-owner' : reservationId
+      if (change === 'geometry') {
+        f.switchTo({...folded, revision})
+      }
+      else {
+        f.touch.setOwner(owner)
+      }
+      f.start(revision, owner)
+      f.down(0.6)
       f.up()
       f.stop()
       await settle()
-      assert.deepEqual(f.calls, [['tap', '10', '60']])
-      if (change === 'geometry') {
-        f.switchTo(primary)
-      }
-      else {
-        f.touch.setOwner('new-owner')
-      }
-      await settle()
       assert.equal(sent[0]?.aborted, true)
+      assert.deepEqual(f.calls, [['tap', '10', '60'], ['tap', '30', '60']])
       assert.deepEqual(f.errors, [])
     })
   }

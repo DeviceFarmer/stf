@@ -56,7 +56,7 @@ export default syrup.serial()
     let stopping = false
     let manualRotationManaged = false
     const shutdown = new AbortController()
-    const beforeManualJoin: Array<(signal: AbortSignal) => PromiseLike<void>> = []
+    const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
     const isManualUsage = (usage?: string | null) => (usage ?? 'manual') === 'manual'
 
@@ -77,8 +77,8 @@ export default syrup.serial()
       !joining && !leaving && !stopping && currentLeaseId === null && isManualUsage(currentUsage) &&
       currentGroup?.email === requester && currentGroup.reservationId === reservationId
 
-    plugin.beforeManualJoin = handler => {
-      beforeManualJoin.push(handler)
+    plugin.beforeJoin = handler => {
+      beforeJoin.push(handler)
     }
 
     plugin.beforeLeave = handler => {
@@ -106,8 +106,9 @@ export default syrup.serial()
           if (stopping) {
             throw new Error('Device worker is stopping')
           }
-          if (!leaseId && isManualUsage(usage) && beforeManualJoin.length) {
-            await Promise.each(beforeManualJoin, prepare => prepare(shutdown.signal))
+          if (beforeJoin.length) {
+            const manual = !leaseId && isManualUsage(usage)
+            await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
             shutdown.signal.throwIfAborted()
           }
           const group = new wire.OwnerMessage({...newGroup, reservationId: randomUUID()})

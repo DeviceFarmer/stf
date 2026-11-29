@@ -411,6 +411,11 @@ export default syrup.serial()
         this.clearProjectionWait()
         this.restartPending = false
         this.resetBannerRecovery()
+        if (trackPosture && this.runningState === FrameProducer.STATE_STOPPING) {
+          // Discard starts queued by a projection change during teardown.
+          this.desiredState = new StateQueue()
+          return
+        }
         this.desiredState.push(FrameProducer.STATE_STOPPED)
         this._ensureState()
       }
@@ -456,6 +461,7 @@ export default syrup.serial()
         this.restartPending = false
         switch (this.runningState) {
         case FrameProducer.STATE_STOPPED:
+        case FrameProducer.STATE_STOPPING:
           if (trackPosture && this.broadcastSet.count) {
             this.start()
           }

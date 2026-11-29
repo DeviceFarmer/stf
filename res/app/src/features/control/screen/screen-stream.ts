@@ -135,7 +135,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
 
   let adjustedBoundSize: BoundSize | null = null
   let lastSize: string | null = null
-  let cachedEnabled = false
+  let androidSubscribed = false
   let canvasAspect = 1
   let parentAspect = 1
   let displayError: DisplayError = false
@@ -154,6 +154,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   function sendSize() {
     if (!isIPhone() && ws && isOpen() && adjustedBoundSize) {
       const revision = revisionedProjection && androidDisplay ? `${androidDisplay.revision} ` : ''
+      if (revision && !androidSubscribed) {
+        return
+      }
       const message = `size ${revision}${adjustedBoundSize.w}x${adjustedBoundSize.h}`
       if (message !== lastSize) {
         ws.send(message)
@@ -405,24 +408,27 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
     const newEnabled = shouldUpdateScreen()
     updateStatus()
-    if (newEnabled === cachedEnabled) {
+    if (newEnabled === androidSubscribed) {
       updateBounds()
     }
     else if (newEnabled) {
       if (!updateBounds() || !ws) {
         return
       }
-      sendSize()
       ws.send('on')
+      androidSubscribed = true
+      sendSize()
     }
     else {
+      androidSubscribed = false
+      if (revisionedProjection) {
+        lastSize = null
+      }
       clearFrame()
       if (ws && isOpen()) {
         ws.send('off')
       }
     }
-
-    cachedEnabled = newEnabled
   }
 
   function maybeFlipLetterbox() {
@@ -782,6 +788,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     socket.binaryType = native ? 'arraybuffer' : 'blob'
     ws = socket
     lastSize = null
+    androidSubscribed = false
     socket.onmessage = (message: MessageEvent) => {
       if (ws !== socket || stopped) {
         return
@@ -874,7 +881,6 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         }
         return
       }
-      cachedEnabled = false
       checkEnabled()
     }
     socket.onclose = () => {
@@ -883,7 +889,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       ws = null
       closeHevc()
-      cachedEnabled = false
+      androidSubscribed = false
       transportLost = true
       reconnectingAndroid = false
       clearFrame()

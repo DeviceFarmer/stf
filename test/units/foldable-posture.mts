@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
 import sinon from 'sinon'
 import plugin, {FoldablePosture} from '../../lib/units/device/plugins/foldable-posture.js'
+import groupPlugin from '../../lib/units/device/plugins/group.js'
 import type {FoldablePostureMode} from '../../lib/types/android-display.js'
+import type {GroupPlugin} from '../../lib/types/device-plugins.js'
+import lifecycle from '../../lib/util/lifecycle.js'
+import wire from '../../lib/wire/index.js'
 
 const manualOwner = 'operator@example.test'
 const reservation = 'current-reservation'
@@ -113,6 +118,28 @@ function fakeDevice() {
   return {commands, hardware, changes, errors, posture, set, releaseOwner, overrideCommands, shell}
 }
 
+async function attachFoldableGroup(shell: ReturnType<typeof fakeDevice>['shell']) {
+  const options = {serial: 'foldable', groupTimeout: 1000}
+  const router = {on: () => router}
+  const adb = {client: {getDevice: () => ({
+    shell: async(args: string[], {signal}: {signal: AbortSignal}) =>
+      Readable.from([Buffer.from(await shell(args, signal))])
+  })}}
+  const observe = sinon.stub(lifecycle, 'observe')
+  try {
+    const group = groupPlugin.invoke(options, {channel: 'solo'}, {}, {
+      wake() {}, acquireWakeLock() {}, releaseWakeLock() {}
+    }, router, {send() {}}, {
+      subscribe() {}, unsubscribe() {}
+    }, Object.assign(new EventEmitter(), {register() {}, unregister() {}})) as GroupPlugin
+    const posture = await plugin.invoke(options, adb, group) as FoldablePosture
+    return {group, posture}
+  }
+  finally {
+    observe.restore()
+  }
+}
+
 describe('Android foldable provider posture', function() {
   it('uses the tested commands and verifies sensor control on leave', async function() {
     const f = fakeDevice()
@@ -199,6 +226,29 @@ describe('Android foldable provider posture', function() {
     assert.equal(f.hardware.rotationMarker, null)
   })
 
+  it('recovers saved rotation when startup cannot detect foldable states', async function() {
+    const f = fakeDevice()
+    await f.posture.initialize()
+    await f.posture.rotate(90, manualOwner, reservation)
+    assert.equal(f.hardware.marker, null)
+    assert.notEqual(f.hardware.rotationMarker, null)
+    const timeout = new DOMException('ADB command timed out', 'TimeoutError')
+    let attempts = 0
+    f.hardware.beforePrintStates = () => {
+      attempts++
+      throw timeout
+    }
+
+    const restarted = new FoldablePosture(f.shell, () => true, error => f.errors.push(error))
+    await restarted.initialize()
+    assert.equal(attempts, 2)
+    assert.equal(restarted.supported, false)
+    assert.deepEqual(f.errors, [timeout])
+    assert.equal(f.hardware.rotationMode, 'free')
+    assert.equal(f.hardware.fixedRotation, 'default')
+    assert.equal(f.hardware.rotationMarker, null)
+  })
+
   for (const [kind, contents] of [
     ['malformed JSON', '{garbage']
     , ['an invalid policy', '{"rotation":null,"fixed":"enabled"}']
@@ -278,6 +328,69 @@ describe('Android foldable provider posture', function() {
     assert.equal(f.hardware.rotationMarker, null)
     assert.equal(f.hardware.rotationMode, 'free')
     assert.equal(f.hardware.fixedRotation, 'default')
+  })
+
+  it('restores state left by a manual owner before granting an automation lease', async function() {
+    const f = fakeDevice()
+    const {group, posture} = await attachFoldableGroup(f.shell)
+    const owner = new wire.OwnerMessage(manualOwner, 'Operator', 'manual')
+    const runner = new wire.OwnerMessage('runner@example.test', 'Runner', 'automation')
+    const manual = await group.join(owner)
+    await posture.set('folded', manual.email, manual.reservationId!)
+    await posture.rotate(90, manual.email, manual.reservationId!)
+    const fail = () => {
+      throw new Error('ADB transport closed')
+    }
+    f.hardware.beforeDump = fail
+    f.hardware.beforeRotationWrite = fail
+
+    await group.leave('ungroup_request', manual.reservationId)
+    assert.equal(f.hardware.override, 0)
+    assert.equal(f.hardware.rotationMode, 'lock 1')
+    await assert.rejects(group.join(runner, 10000, 'automation', 'job', 'lease'),
+      /Unable to confirm Follow hinge/)
+    await assert.rejects(group.get())
+
+    f.hardware.beforeDump = () => {}
+    f.hardware.beforeRotationWrite = () => {}
+    group.once('join', () => {
+      assert.equal(f.hardware.override, null)
+      assert.equal(f.hardware.marker, null)
+      assert.equal(f.hardware.rotationMode, 'free')
+      assert.equal(f.hardware.fixedRotation, 'default')
+      assert.equal(f.hardware.rotationMarker, null)
+    })
+    const lease = await group.join(runner, 10000, 'automation', 'job', 'lease')
+    await group.leave('automation_release', lease.reservationId)
+
+    const commands = f.commands.length
+    const next = await group.join(runner, 10000, 'automation', 'job', 'next')
+    await group.leave('automation_release', next.reservationId)
+    assert.equal(f.commands.length, commands, 'automation does not probe a clean device')
+  })
+
+  it('recovers a rotation marker before automation without probing hinge', async function() {
+    const f = fakeDevice()
+    const {group, posture} = await attachFoldableGroup(f.shell)
+    const owner = new wire.OwnerMessage(manualOwner, 'Operator', 'manual')
+    const runner = new wire.OwnerMessage('runner@example.test', 'Runner', 'automation')
+    const manual = await group.join(owner)
+    await posture.rotate(90, manual.email, manual.reservationId!)
+    f.hardware.beforeRotationWrite = () => {
+      throw new Error('ADB transport closed')
+    }
+
+    await group.leave('ungroup_request', manual.reservationId)
+    assert.equal(f.hardware.marker, null)
+    assert.notEqual(f.hardware.rotationMarker, null)
+    f.hardware.beforeRotationWrite = () => {}
+    const commands = f.commands.length
+    const lease = await group.join(runner, 10000, 'automation', 'job', 'lease')
+    assert.equal(f.hardware.rotationMarker, null)
+    assert.equal(f.hardware.rotationMode, 'free')
+    assert.equal(f.hardware.fixedRotation, 'default')
+    assert.ok(!f.commands.slice(commands).some(args => args[0] === 'dumpsys'))
+    await group.leave('automation_release', lease.reservationId)
   })
 
   it('restores rotation on release even if hinge cleanup fails', async function() {
@@ -470,20 +583,27 @@ describe('Android foldable provider posture', function() {
     assert.equal(f.hardware.marker, null)
   })
 
-  it('rejects preparation for an external override without resetting it', async function() {
+  it('grants a manual reservation while preserving an external override', async function() {
     const f = fakeDevice()
-    const {signal} = new AbortController()
-    f.hardware.override = f.hardware.committed = 0
-    await f.posture.initialize()
-    await assert.rejects(f.posture.prepare(signal), /Unable to confirm Follow hinge/)
+    f.hardware.override = f.hardware.committed = 4
+    const {group, posture} = await attachFoldableGroup(f.shell)
+    const owner = new wire.OwnerMessage(manualOwner, 'Operator', 'manual')
+    const manual = await group.join(owner)
+    assert.equal(group.isManualOwner(manual.email, manual.reservationId!), true)
+    assert.equal(posture.mode, null)
+    await assert.rejects(posture.set('folded', manual.email, manual.reservationId!), /unavailable/)
+    await assert.rejects(posture.rotate(90, manual.email, manual.reservationId!), /external/)
+    await group.leave('ungroup_request', manual.reservationId)
     assert.deepEqual(f.overrideCommands(), [])
-    assert.equal(f.hardware.override, 0)
-    assert.equal(f.posture.mode, null)
+    assert.equal(f.hardware.override, 4)
+    assert.equal(f.hardware.rotationMarker, null)
+    assert.ok(!f.commands.some(args => args[0] === 'wm'))
 
     f.hardware.override = null
     f.hardware.committed = f.hardware.base
-    await f.posture.prepare(signal)
-    assert.equal(f.posture.mode, 'sensor')
+    const next = await group.join(owner)
+    assert.equal(posture.mode, 'sensor')
+    await group.leave('ungroup_request', next.reservationId)
     assert.deepEqual(f.overrideCommands(), [])
   })
 
@@ -658,7 +778,7 @@ describe('Android foldable provider posture', function() {
     , manageManualRotation: () => {
       managedRotation = true
     }
-    , beforeManualJoin: () => {}
+    , beforeJoin: () => {}
     , beforeLeave: () => {}
     }
     const posture = await plugin.invoke({serial: 'fixture'}, adb, group) as FoldablePosture
@@ -680,7 +800,7 @@ describe('Android foldable provider posture', function() {
     const group = {
       isManualOwner: () => true
     , manageManualRotation: () => hooks++
-    , beforeManualJoin: () => hooks++
+    , beforeJoin: () => hooks++
     , beforeLeave: () => hooks++
     }
     const posture = await plugin.invoke({serial: 'fixture'}, adb, group) as FoldablePosture
@@ -701,7 +821,7 @@ describe('Android foldable provider posture', function() {
     assert.equal(posture.supported, false)
     assert.equal(posture.mode, null)
     const probes = commands.map(args => args.slice(0, 2))
-    assert.deepEqual(probes, [['cmd', 'device_state'], ['sh', '-c']])
-    assert.equal(errors.length, 2)
+    assert.deepEqual(probes, [['cmd', 'device_state'], ['sh', '-c'], ['sh', '-c']])
+    assert.equal(errors.length, 3)
   })
 })

@@ -49,7 +49,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   const actions = useDeviceActions(device, control, !ios && streamRotationSupported ? {
     angle: androidDisplay?.selected.rotation ?? null
   , revision: androidInputRevision
-  , ready: showScreen && postureReady && !posturePending
+  , ready: showScreen && postureReady && !!androidDisplay?.posture && !posturePending
   } : undefined)
   const finishPostureRequest = useCallback(() => {
     clearTimeout(activeRequest.current?.timer)

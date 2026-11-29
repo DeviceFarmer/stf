@@ -208,6 +208,24 @@ describe('Foldable posture controls', () => {
     expect(toolbarButton('Rotate Right').disabled).toBe(false)
   })
 
+  it('keeps ordinary controls available when a revisioned screen cannot change posture', async() => {
+    await render()
+    expect(toolbarButton('Rotate Right').disabled).toBe(false)
+    await act(async() => {
+      stream.publish!({selected: main, singleTouch: false, projection: true})
+      stream.ready!(main.revision)
+    })
+    expect(postureGroup()).toBeNull()
+    expect(toolbarButton('Rotate Right').disabled).toBe(true)
+    expect(toolbarButton('Stop Using').disabled).toBe(false)
+    await act(async() => toolbarButton('Rotate Right').click())
+    expect(rotate).not.toHaveBeenCalled()
+
+    await publish('sensor')
+    expect(postureGroup()).not.toBeNull()
+    expect(toolbarButton('Rotate Right').disabled).toBe(false)
+  })
+
   it('lets the operator retry a rotation when no new frame arrives', async() => {
     vi.useFakeTimers()
     await render()

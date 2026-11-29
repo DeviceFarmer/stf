@@ -120,26 +120,19 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
         throw saved.reason
       }
       this.report(saved.reason)
-      return
     }
-    const marker = saved.value
-    if (!states) {
-      if (marker) {
-        throw new Error('Cannot recover the STF foldable override with unknown state identifiers')
-      }
-      return
-    }
+    const marker = saved.status === 'fulfilled' ? saved.value : null
     this.states = states
 
     if (marker) {
-      if (marker.some(id => id !== states.folded && id !== states.unfolded)) {
+      if (!states || marker.some(id => id !== states.folded && id !== states.unfolded)) {
         throw new Error('Cannot recover the STF foldable override with unknown state identifiers')
       }
       this.markerMayExist = true
       this.owned = marker
       await this.restoreSensor()
     }
-    else {
+    else if (states) {
       try {
         await this.waitForState(isSensor, AbortSignal.timeout(sensorTimeoutMs))
         this.publish('sensor')
@@ -153,11 +146,13 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       this.rotationMarkerError = null
     }
     catch (error) {
-      if (!(error instanceof InvalidRecoveryMarkerError)) {
+      if (error instanceof InvalidRecoveryMarkerError) {
+        this.rotationRecovery = null
+        this.rotationMarkerError = error
+      }
+      else if (states) {
         throw error
       }
-      this.rotationRecovery = null
-      this.rotationMarkerError = error
       this.report(error)
     }
     await this.restoreRotation()
@@ -198,16 +193,17 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  async prepare(shutdown: AbortSignal) {
+  async prepare(shutdown: AbortSignal, manual = true) {
     if (!this.supported) {
       return
     }
     const signal = withTimeout(preparationTimeoutMs, shutdown)
+    const recoverPosture = this.markerMayExist
     try {
-      if (this.markerMayExist) {
+      if (recoverPosture) {
         await this.restoreSensor(signal)
       }
-      else {
+      else if (manual) {
         // Verify the current sensor state even when it was already active at startup.
         await this.waitForState(isSensor, signal)
         this.publish('sensor')
@@ -216,7 +212,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     catch (error) {
       this.publish(null)
       this.report(error)
-      throw new Error('Unable to confirm Follow hinge on this device', {cause: error})
+      if (recoverPosture || !(error instanceof ExternalOverrideError)) {
+        throw new Error('Unable to confirm Follow hinge on this device', {cause: error})
+      }
     }
     // A previous owner can leave even when ADB cleanup fails.
     await this.restoreRotation(signal)
@@ -274,7 +272,10 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       throw this.rotationMarkerError
     }
     const applied = `lock ${rotation / 90 as 0 | 1 | 2 | 3}` as const
-    const operation = this.readRotation().then(async current => {
+    const stateSignal = AbortSignal.timeout(preparationTimeoutMs)
+    const operation = this.readState(stateSignal).then(async state => {
+      this.assertOwnedOverride(state)
+      const current = await this.readRotation()
       const fixed = await this.readFixedRotation()
       if (!this.isManualOwner(requester, reservationId)) {
         throw new Error('Foldable rotation reservation changed')
@@ -627,7 +628,7 @@ export default syrup.serial()
     await posture.initialize()
     if (posture.supported) {
       group.manageManualRotation()
-      group.beforeManualJoin(signal => posture.prepare(signal))
+      group.beforeJoin((signal, manual) => posture.prepare(signal, manual))
       group.beforeLeave((_owner, signal) => posture.release(signal))
     }
     return posture

@@ -296,18 +296,27 @@ describe('Foldable capture recovery', function() {
     return data
   }
 
-  async function setup(widths: Array<number | Promise<number>>) {
+  function deferStop() {
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => {
+      finish = resolve
+    })
+    return {pending, finish}
+  }
+
+  async function setup(widths: Array<number | Promise<number>>, firstStop?: Promise<void>) {
     const display = Object.assign(new EventEmitter(), {
       target, properties: target, refresh: sinon.stub().resolves()
     })
-    const opening = new EventEmitter()
+    const events = new EventEmitter()
     let output: PassThrough
     let captures = 0
+    let stops = 0
     const adb = {
       openLocal: () => {
         const width = widths[captures] ?? target.width
         const frame = ++captures
-        opening.emit('capture', frame)
+        events.emit('capture', frame)
         return Bluebird.resolve(width).then(value => {
           const socket = new PassThrough()
           socket.write(capture(value, frame))
@@ -315,8 +324,12 @@ describe('Foldable capture recovery', function() {
         })
       }
     , shell: () => {
-        output.end()
-        return Bluebird.resolve()
+        const stoppingOutput = output
+        const stopped = ++stops === 1 ? firstStop : null
+        events.emit('stopping')
+        return Bluebird.resolve(stopped).then(() => {
+          stoppingOutput.end()
+        })
       }
     , util: {readAll: () => Bluebird.resolve(Buffer.alloc(0))}
     }
@@ -355,7 +368,7 @@ describe('Foldable capture recovery', function() {
       })
     }
 
-    return {display, producer, subscribe, nextFrame, opening, captures: () => captures}
+    return {display, producer, subscribe, nextFrame, events, captures: () => captures}
   }
 
   it('drops two mismatched captures and publishes the matching frame', async function() {
@@ -401,7 +414,49 @@ describe('Foldable capture recovery', function() {
       expect(context.captures()).to.equal(2)
       expect(ws.readyState).to.equal(WebSocket.OPEN)
     })
+
+    it(`restarts for a new ${change} while the mismatched capture is stopping`, async function() {
+      const firstStop = deferStop()
+      const nextWidth = change === 'display revision' ? 1000 : target.width
+      const context = await setup([1812, nextWidth], firstStop.pending)
+      const ws = context.subscribe()
+      await once(context.events, 'stopping')
+
+      const frame = context.nextFrame(ws)
+      if (change === 'display revision') {
+        context.display.target = {...target, width: nextWidth, revision: 'inner'}
+        context.display.emit('change', context.display.target)
+        ws.emit('message', 'size inner 500x1158')
+      }
+      else {
+        ws.emit('message', `size ${target.revision} 390x1000`)
+      }
+      firstStop.finish()
+
+      expect(await frame).to.deep.equal(Buffer.from([2]))
+      expect(ws.sent.filter(Buffer.isBuffer)).to.have.length(1)
+      expect(context.captures()).to.equal(2)
+      expect(ws.readyState).to.equal(WebSocket.OPEN)
+    })
   }
+
+  it('drops the queued restart when the last viewer leaves during teardown', async function() {
+    const firstStop = deferStop()
+    const context = await setup([1812, target.width], firstStop.pending)
+    const ws = context.subscribe()
+    await once(context.events, 'stopping')
+    ws.emit('message', `size ${target.revision} 390x1000`)
+    ws.emit('message', 'off')
+    const stopped = new Promise<void>(resolve => {
+      context.producer.once('stop', resolve)
+    })
+    firstStop.finish()
+
+    await stopped
+    await delay(250)
+    expect(context.captures()).to.equal(1)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.be.empty
+  })
 
   it('does not count a failed start after its projection was replaced', async function() {
     let rejectFirst!: (error: Error) => void
@@ -410,7 +465,7 @@ describe('Foldable capture recovery', function() {
     })
     const context = await setup([first, target.width])
     const ws = context.subscribe()
-    await once(context.opening, 'capture')
+    await once(context.events, 'capture')
 
     const frame = context.nextFrame(ws)
     ws.emit('message', `size ${target.revision} 390x1000`)
