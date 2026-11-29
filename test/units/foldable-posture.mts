@@ -6,6 +6,7 @@ import type {FoldablePostureMode} from '../../lib/types/android-display.js'
 const manualOwner = 'operator@example.test'
 const reservation = 'current-reservation'
 const names = ['CLOSED', 'TENT', 'HALF_OPENED', 'OPENED', 'CONCURRENT_INNER', 'CONCURRENT_OUTER']
+const rotationMarkerPath = '/data/local/tmp/stf-foldable-rotation-v1'
 
 function fakeDevice() {
   const commands: string[][] = []
@@ -23,7 +24,7 @@ function fakeDevice() {
     , resources: {folded: '', unfolded: ''}
     , beforeOverride: () => Promise.resolve()
     , beforeDump: (_signal?: AbortSignal): void | Promise<void> => {}
-    , beforeRotationWrite: (_args: string[]): void | Promise<void> => {}
+    , beforeRotationWrite: (_args: string[], _signal?: AbortSignal): void | Promise<void> => {}
   }
   const record = (id: number) =>
     `DeviceState{identifier=${id}, name='${names[id]}', app_accessible=true}`
@@ -36,7 +37,7 @@ function fakeDevice() {
       if (args.length === 2) {
         return `${hardware[setting]}\n`
       }
-      await hardware.beforeRotationWrite(args)
+      await hardware.beforeRotationWrite(args, signal)
       hardware[setting] = args.slice(2).join(' ')
       return ''
     }
@@ -46,7 +47,8 @@ function fakeDevice() {
         hardware[marker] = args[5]!
         return ''
       }
-      return hardware[marker] ?? 'absent\n'
+      const contents = hardware[marker]
+      return contents === null ? 'absent' : `present:${contents}:read`
     }
     if (args[0] === 'rm') {
       const marker = args[2]?.includes('foldable-rotation') ? 'rotationMarker' : 'marker'
@@ -192,6 +194,128 @@ describe('Android foldable provider posture', function() {
     assert.equal(f.hardware.rotationMode, 'free')
     assert.equal(f.hardware.fixedRotation, 'default')
     assert.equal(f.hardware.rotationMarker, null)
+  })
+
+  for (const [kind, contents] of [
+    ['malformed JSON', '{garbage']
+    , ['an invalid policy', '{"rotation":null,"fixed":"enabled"}']
+    , ['an oversized value', ' '.repeat(513)]
+    , ['the absence sentinel', 'absent']
+  ] as const) {
+    it(`keeps hinge control available with ${kind} in the rotation marker`, async function() {
+      const f = fakeDevice()
+      f.hardware.marker = '0'
+      f.hardware.override = f.hardware.committed = 0
+      f.hardware.rotationMarker = contents
+      f.hardware.rotationMode = 'lock 2'
+      f.hardware.fixedRotation = 'enabled'
+
+      await f.posture.initialize()
+      await f.posture.prepare(new AbortController().signal)
+      assert.equal(f.posture.mode, 'sensor')
+      assert.equal(f.hardware.marker, null)
+      assert.deepEqual(f.overrideCommands(), ['reset'])
+      assert.equal(f.errors.length, 1)
+      assert.ok(f.errors[0] instanceof Error)
+      assert.ok(f.errors[0].message.includes(rotationMarkerPath))
+      await assert.rejects(f.posture.rotate(90, manualOwner, reservation), f.errors[0])
+
+      await f.set('folded')
+      f.releaseOwner()
+      await f.posture.release()
+      assert.deepEqual(f.overrideCommands(), ['reset', '0', 'reset'])
+      assert.equal(f.hardware.rotationMarker, contents)
+      assert.equal(f.hardware.rotationMode, 'lock 2')
+      assert.equal(f.hardware.fixedRotation, 'enabled')
+      assert.ok(!f.commands.some(args => args[0] === 'wm'))
+    })
+  }
+
+  it('surfaces rotation marker read failures separately from a corrupt marker', async function() {
+    const f = fakeDevice()
+    const disconnected = new Error('ADB transport closed')
+    for (const readFailure of [disconnected, 'present:']) {
+      const errors: unknown[] = []
+      const posture = new FoldablePosture(async(args, signal) => {
+        if (args[4] === rotationMarkerPath) {
+          if (readFailure instanceof Error) {
+            throw readFailure
+          }
+          return readFailure
+        }
+        return f.shell(args, signal)
+      }, () => true, error => errors.push(error))
+      const expected = readFailure === disconnected ? disconnected : {
+        message: `Unable to read the STF foldable recovery marker at ${rotationMarkerPath}`
+      }
+      await assert.rejects(posture.initialize(), expected)
+      assert.deepEqual(errors, [])
+    }
+  })
+
+  it('retries verified rotation cleanup before the next manual reservation', async function() {
+    const f = fakeDevice()
+    await f.posture.initialize()
+    await f.posture.rotate(90, manualOwner, reservation)
+    const marker = f.hardware.rotationMarker
+    assert.notEqual(marker, null)
+    f.releaseOwner()
+
+    f.hardware.beforeRotationWrite = args => {
+      if (args.join(' ') === 'wm user-rotation free') {
+        throw new Error('ADB transport closed')
+      }
+    }
+    await assert.rejects(f.posture.release(), /ADB transport closed/)
+    assert.equal(f.hardware.rotationMarker, marker)
+    assert.equal(f.hardware.rotationMode, 'lock 1')
+
+    f.hardware.beforeRotationWrite = () => {}
+    await f.posture.prepare(new AbortController().signal)
+    assert.equal(f.hardware.rotationMarker, null)
+    assert.equal(f.hardware.rotationMode, 'free')
+    assert.equal(f.hardware.fixedRotation, 'default')
+  })
+
+  it('restores rotation on release even if hinge cleanup fails', async function() {
+    const f = fakeDevice()
+    await f.posture.initialize()
+    await f.posture.rotate(90, manualOwner, reservation)
+    await f.set('folded')
+    f.hardware.refuseReset = true
+    f.releaseOwner()
+
+    await assert.rejects(f.posture.release(), /sensor restoration could not be verified/)
+    assert.equal(f.hardware.marker, '0')
+    assert.equal(f.hardware.rotationMarker, null)
+    assert.equal(f.hardware.rotationMode, 'free')
+    assert.equal(f.hardware.fixedRotation, 'default')
+  })
+
+  it('keeps the rotation marker when shutdown interrupts release', async function() {
+    const f = fakeDevice()
+    await f.posture.initialize()
+    await f.posture.rotate(90, manualOwner, reservation)
+    const marker = f.hardware.rotationMarker
+    f.releaseOwner()
+    const shutdown = new AbortController()
+    let enteredRestore!: () => void
+    const entered = new Promise<void>(resolve => {
+      enteredRestore = resolve
+    })
+    f.hardware.beforeRotationWrite = (_args, signal) => new Promise<void>((_resolve, reject) => {
+      assert.equal(signal, shutdown.signal)
+      signal.addEventListener('abort', () => reject(signal.reason), {once: true})
+      enteredRestore()
+    })
+
+    const releasing = assert.rejects(f.posture.release(shutdown.signal), {name: 'AbortError'})
+    await entered
+    shutdown.abort()
+    await releasing
+    assert.equal(f.hardware.rotationMarker, marker)
+    assert.equal(f.hardware.rotationMode, 'lock 1')
+    assert.equal(f.hardware.fixedRotation, 'enabled')
   })
 
   it('preserves an external angle after a confirmed STF change', async function() {

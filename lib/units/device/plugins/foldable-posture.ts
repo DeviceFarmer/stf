@@ -63,6 +63,13 @@ class ExternalOverrideError extends Error {
   }
 }
 
+class InvalidRecoveryMarkerError extends Error {
+  constructor(path: string, detail: string, cause?: unknown) {
+    const kind = path === rotationMarkerPath ? 'rotation' : 'posture'
+    super(`Invalid STF foldable ${kind} marker at ${path}: ${detail}`, {cause})
+  }
+}
+
 export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostureMode | null]}> {
   private states: FoldableStates | null = null
   private currentMode: FoldablePostureMode | null = null
@@ -71,6 +78,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   private pending: Promise<PostureTransition> | null = null
   private rotationPending: Promise<void> | null = null
   private rotationRecovery: RotationRecovery | null = null
+  private rotationMarkerError: InvalidRecoveryMarkerError | null = null
 
   constructor(
     private readonly shell: Shell
@@ -109,7 +117,6 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       return
     }
     this.states = states
-    this.rotationRecovery = await this.readRotationRecovery()
 
     if (marker) {
       if (marker.some(id => id !== states.folded && id !== states.unfolded)) {
@@ -127,6 +134,18 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       catch (error) {
         this.report(error)
       }
+    }
+    try {
+      this.rotationRecovery = await this.readRotationRecovery()
+      this.rotationMarkerError = null
+    }
+    catch (error) {
+      if (!(error instanceof InvalidRecoveryMarkerError)) {
+        throw error
+      }
+      this.rotationRecovery = null
+      this.rotationMarkerError = error
+      this.report(error)
     }
     await this.restoreRotation()
   }
@@ -171,6 +190,8 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       this.report(error)
       throw new Error('Unable to confirm Follow hinge on this device', {cause: error})
     }
+    // A previous owner can leave even when ADB cleanup fails.
+    await this.restoreRotation(signal)
   }
 
   async set(mode: FoldablePostureMode, requester: string, reservationId: string) {
@@ -198,15 +219,20 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  async release() {
+  async release(signal?: AbortSignal) {
     // The group marks itself as leaving before calling this hook. No new
     // owner or posture command can enter while the current operation drains.
     await this.pending?.catch(() => null)
     await this.rotationPending?.catch(() => null)
-    if (this.markerMayExist) {
-      await this.restoreSensor()
+    signal?.throwIfAborted()
+    try {
+      if (this.markerMayExist) {
+        await this.restoreSensor(signal)
+      }
     }
-    await this.restoreRotation()
+    finally {
+      await this.restoreRotation(signal)
+    }
   }
 
   async rotate(rotation: number, requester: string, reservationId: string) {
@@ -215,6 +241,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
     if (this.rotationPending || ![0, 90, 180, 270].includes(rotation)) {
       throw new Error('Invalid or overlapping foldable rotation')
+    }
+    if (this.rotationMarkerError) {
+      throw this.rotationMarkerError
     }
     const applied = `lock ${rotation / 90 as 0 | 1 | 2 | 3}` as const
     const operation = this.readRotation().then(async current => {
@@ -263,44 +292,47 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  private async readRotation(): Promise<RotationMode> {
-    const current = (await this.shell(rotationCommand)).trim()
+  private async readRotation(signal?: AbortSignal): Promise<RotationMode> {
+    const current = (await this.shell(rotationCommand, signal)).trim()
     if (isRotationMode(current)) {
       return current
     }
     throw new Error('Unable to read the foldable rotation policy')
   }
 
-  private async readFixedRotation(): Promise<FixedRotationMode> {
-    const current = (await this.shell(fixedRotationCommand)).trim()
+  private async readFixedRotation(signal?: AbortSignal): Promise<FixedRotationMode> {
+    const current = (await this.shell(fixedRotationCommand, signal)).trim()
     if (isFixedRotationMode(current)) {
       return current
     }
     throw new Error('Unable to read the foldable display rotation policy')
   }
 
-  private async applyRotationMode(command: string[], mode: RotationMode | FixedRotationMode) {
-    const output = await this.shell([...command, ...mode.split(' ')])
-    if (output.trim() || (await this.shell(command)).trim() !== mode) {
+  private async applyRotationMode(
+    command: string[], mode: RotationMode | FixedRotationMode, signal?: AbortSignal
+  ) {
+    const output = await this.shell([...command, ...mode.split(' ')], signal)
+    if (output.trim() || (await this.shell(command, signal)).trim() !== mode) {
       throw new Error('Android did not confirm the foldable rotation policy')
     }
   }
 
-  private async restoreRotation() {
+  private async restoreRotation(signal?: AbortSignal) {
+    signal?.throwIfAborted()
     const saved = this.rotationRecovery
     if (!saved) {
       return
     }
-    if (saved.fixed && await this.readFixedRotation() === 'enabled') {
-      await this.applyRotationMode(fixedRotationCommand, saved.fixed)
+    if (saved.fixed && await this.readFixedRotation(signal) === 'enabled') {
+      await this.applyRotationMode(fixedRotationCommand, saved.fixed, signal)
     }
     if (saved.rotation) {
-      const current = await this.readRotation()
+      const current = await this.readRotation(signal)
       if (isRotationLock(current) && saved.rotation.applied.includes(current)) {
-        await this.applyRotationMode(rotationCommand, saved.rotation.initial)
+        await this.applyRotationMode(rotationCommand, saved.rotation.initial, signal)
       }
     }
-    await this.saveRotationRecovery({rotation: null, fixed: null})
+    await this.saveRotationRecovery({rotation: null, fixed: null}, signal)
   }
 
   private async readRotationRecovery(): Promise<RotationRecovery | null> {
@@ -308,7 +340,13 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     if (marker === null) {
       return null
     }
-    const saved = JSON.parse(marker) as RotationRecovery | null
+    let saved: RotationRecovery | null
+    try {
+      saved = JSON.parse(marker) as RotationRecovery | null
+    }
+    catch (error) {
+      throw new InvalidRecoveryMarkerError(rotationMarkerPath, 'invalid JSON', error)
+    }
     const fixed: unknown = saved?.fixed
     const rotation = saved?.rotation
     const initial: unknown = rotation?.initial
@@ -319,20 +357,20 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
         new Set(applied).size !== applied.length ||
         (isRotationLock(initial) && applied.includes(initial)))) ||
       (rotation === null && fixed === null)) {
-      throw new Error('Invalid STF foldable rotation marker')
+      throw new InvalidRecoveryMarkerError(rotationMarkerPath, 'invalid rotation policy')
     }
     return {rotation: saved.rotation, fixed}
   }
 
-  private async saveRotationRecovery(recovery: RotationRecovery) {
+  private async saveRotationRecovery(recovery: RotationRecovery, signal?: AbortSignal) {
     if (!recovery.rotation && !recovery.fixed) {
       if (this.rotationRecovery) {
-        await this.removeMarkerFile(rotationMarkerPath)
+        await this.removeMarkerFile(rotationMarkerPath, signal)
       }
       this.rotationRecovery = null
       return
     }
-    await this.writeMarkerFile(rotationMarkerPath, JSON.stringify(recovery))
+    await this.writeMarkerFile(rotationMarkerPath, JSON.stringify(recovery), signal)
     this.rotationRecovery = recovery
   }
 
@@ -471,13 +509,24 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   }
 
   private async readMarkerFile(path: string, signal?: AbortSignal): Promise<string | null> {
-    const script = 'if [ -e "$1" ]; then head -c 513 "$1"; else printf "absent\\n"; fi'
-    const marker = await this.shell(['sh', '-c', script, 'stf-marker', path], signal)
-    if (marker.length > 512) {
-      throw new Error('STF foldable recovery marker is too long')
+    // The markers can contain any bytes. Frame the output to distinguish a file
+    // from absence, and require a trailer so a failed read cannot look like a marker.
+    const script = 'if [ -e "$1" ]; then printf "present:"; head -c 513 "$1" && ' +
+      'printf ":read"; else printf "absent"; fi'
+    const output = await this.shell(['sh', '-c', script, 'stf-marker', path], signal)
+    if (output === 'absent') {
+      return null
     }
-    const output = marker.trim()
-    return output === 'absent' ? null : output
+    const prefix = 'present:'
+    const suffix = ':read'
+    if (!output.startsWith(prefix) || !output.endsWith(suffix)) {
+      throw new Error(`Unable to read the STF foldable recovery marker at ${path}`)
+    }
+    const marker = output.slice(prefix.length, -suffix.length)
+    if (Buffer.byteLength(marker) > 512) {
+      throw new InvalidRecoveryMarkerError(path, 'file is too long')
+    }
+    return marker.trim()
   }
 
   private async readMarker(): Promise<number[] | null> {
@@ -501,10 +550,10 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     this.owned = ids
   }
 
-  private async writeMarkerFile(path: string, marker: string) {
+  private async writeMarkerFile(path: string, marker: string, signal?: AbortSignal) {
     const script = 'umask 077; printf "%s\\n" "$2" > "$1.tmp" && mv -f "$1.tmp" "$1"'
-    await this.shell(['sh', '-c', script, 'stf-marker', path, marker])
-    if (await this.readMarkerFile(path) !== marker) {
+    await this.shell(['sh', '-c', script, 'stf-marker', path, marker], signal)
+    if (await this.readMarkerFile(path, signal) !== marker) {
       throw new Error('Unable to write the STF foldable recovery marker')
     }
   }
@@ -547,7 +596,7 @@ export default syrup.serial()
     if (posture.supported) {
       group.manageManualRotation()
       group.beforeManualJoin(signal => posture.prepare(signal))
-      group.beforeLeave(() => posture.release())
+      group.beforeLeave((_owner, signal) => posture.release(signal))
     }
     return posture
   })

@@ -46,6 +46,8 @@ describe('screen stream WebSocket error handling (#36)', function() {
       ws as unknown as WebSocket, broadcastSet, {banner: null, updateProjection}, 1000
     )
 
+    ws.emit('message', 'SIZE 640x480')
+    ws.emit('message', 'size 640X480')
     ws.emit('message', 'size 640x480')
     ws.emit('message', 'size primary-rev 800x480')
     expect(updateProjection.callCount).to.equal(1)
@@ -53,6 +55,7 @@ describe('screen stream WebSocket error handling (#36)', function() {
     expect(updateProjection.firstCall.args[2]).to.be.undefined
 
     ws.emit('message', 'on')
+    ws.emit('message', 'size PRIMARY-REV 800x480')
     ws.emit('message', 'size primary-rev 800x480')
     expect(updateProjection.secondCall.args).to.deep.equal([800, 480, 'primary-rev'])
     ws.emit('message', 'off')

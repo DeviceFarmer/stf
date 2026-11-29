@@ -57,7 +57,7 @@ export default syrup.serial()
     let manualRotationManaged = false
     const shutdown = new AbortController()
     const beforeManualJoin: Array<(signal: AbortSignal) => PromiseLike<void>> = []
-    const beforeLeave: Array<(owner: OwnerMessage) => PromiseLike<void>> = []
+    const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
     const isManualUsage = (usage?: string | null) => (usage ?? 'manual') === 'manual'
 
     var plugin = new events.EventEmitter() as GroupPlugin
@@ -147,6 +147,34 @@ export default syrup.serial()
       }
     }
 
+    function runBeforeLeave(group: OwnerMessage) {
+      const {signal} = shutdown
+      let onAbort!: () => void
+      const stopped = new Promise<void>(resolve => {
+        onAbort = resolve
+      })
+      const listener = events.addAbortListener(signal, onAbort)
+
+      // Shutdown can arrive after a connected leave has already started.
+      return Promise.race<unknown>([
+        Promise.each(beforeLeave, async handler => {
+          if (signal.aborted) {
+            return
+          }
+
+          try {
+            await handler(group, signal)
+          }
+          catch (error) {
+            if (!signal.aborted) {
+              log.warn('Device cleanup before release failed: %s', error)
+            }
+          }
+        })
+      , stopped
+      ]).finally(() => listener[Symbol.dispose]())
+    }
+
     plugin.leave = function(reason, reservationId) {
       const managedUngroup = () => reason === 'ungroup_request' && currentLeaseId !== null
       if (managedUngroup()) {
@@ -166,7 +194,11 @@ export default syrup.serial()
           if (reservationId && group.reservationId !== reservationId) {
             throw new grouputil.RequirementMismatchError('reservationId')
           }
-          return Promise.each(beforeLeave, handler => handler(group)).return(group)
+          if (reason === 'device_absent' || shutdown.signal.aborted || !beforeLeave.length) {
+            return group
+          }
+
+          return runBeforeLeave(group).return(group)
         })
         .then(function(group) {
           const thawRotation = !manualRotationManaged || !isManualUsage(currentUsage)
@@ -191,12 +223,13 @@ export default syrup.serial()
           plugin.emit('leave', group)
           return group
         })
-      leaving = operation
-      return operation.finally(function() {
-        if (leaving === operation) {
+      const release = operation.finally(function() {
+        if (leaving === release) {
           leaving = null
         }
       })
+      leaving = release
+      return release
     }
 
     plugin.on('join', function() {
@@ -310,9 +343,9 @@ export default syrup.serial()
       const owner = currentGroup
       if (owner && channel === owner.group) {
         plugin.leave('automatic_timeout', owner.reservationId).catch(error => {
-          log.error('Device cleanup after timeout failed: %s', error)
-          // The timeout already unregistered this channel. Retry cleanup
-          // without releasing the reservation before its hooks succeed.
+          log.error('Device release after timeout failed: %s', error)
+          // The timeout already unregistered this channel. Retry if releasing
+          // the reservation failed before its owner was cleared.
           if (currentGroup === owner && !stopping) {
             channels.register(channel, {timeout: 5000, alias: solo.channel})
           }
@@ -324,6 +357,8 @@ export default syrup.serial()
       stopping = true
       shutdown.abort(new Error('Device worker is stopping'))
       return plugin.leave('device_absent')
+        // A concurrent leave from a stale reservation may finish without releasing the owner.
+        .catch(grouputil.RequirementMismatchError, () => plugin.leave('device_absent'))
         .catch(grouputil.NoGroupError, function() {
           return true
         })

@@ -167,7 +167,7 @@ export function handleScreenConnection(
   pingTimer = setInterval(wsPingNotifier, pingInterval)
 
   ws.on('message', function(data) {
-    const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/i
+    const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/
       .exec(data as unknown as string)
     if (match) {
       switch (match[2] || match[1]) {
