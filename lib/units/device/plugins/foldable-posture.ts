@@ -14,12 +14,17 @@ import {isDeviceStateId, parseFoldableStates, type FoldableStates} from './folda
 const postureMarkerPath = '/data/local/tmp/stf-fold4-posture-v1'
 const rotationMarkerPath = '/data/local/tmp/stf-foldable-rotation-v1'
 const shellTimeoutMs = 1200
+const probeTimeoutMs = 2000
+const startupProbeTimeoutMs = 5000
+const sensorTimeoutMs = 4500
+// Leave time for display confirmation and fallback within the 20 s control request.
+const postureChangeTimeoutMs = 6000
 const preparationTimeoutMs = 3500
 const stateCommand = ['cmd', 'device_state']
 const overlayLookup = ['cmd', 'overlay', 'lookup', 'android']
 const rotationCommand = ['wm', 'user-rotation']
 const fixedRotationCommand = ['wm', 'fixed-to-user-rotation']
-type Shell = (args: string[], signal?: AbortSignal) => Promise<string>
+type Shell = (args: string[], signal?: AbortSignal, timeoutMs?: number) => Promise<string>
 type RotationLock = `lock ${0 | 1 | 2 | 3}`
 type RotationMode = 'free' | RotationLock
 type FixedRotationMode = 'default' | 'disabled' | 'enabled' | 'enabled_if_no_auto_rotation'
@@ -38,6 +43,11 @@ export interface PostureTransition {
 interface RotationRecovery {
   rotation: {initial: RotationMode, applied: RotationLock[]} | null
   fixed: Exclude<FixedRotationMode, 'enabled'> | null
+}
+
+function withTimeout(timeoutMs: number, parentSignal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(timeoutMs)
+  return parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout
 }
 
 function isSensor(state: FoldableState) {
@@ -97,7 +107,10 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   }
 
   async initialize() {
-    const [discovery, saved] = await Promise.allSettled([this.detectStates(), this.readMarker()])
+    const discoverySignal = AbortSignal.timeout(startupProbeTimeoutMs)
+    const [discovery, saved] = await Promise.allSettled([
+      this.detectStates(discoverySignal), this.readMarker(discoverySignal)
+    ])
     if (discovery.status === 'rejected') {
       throw discovery.reason
     }
@@ -128,7 +141,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
     else {
       try {
-        await this.waitForState(isSensor)
+        await this.waitForState(isSensor, AbortSignal.timeout(sensorTimeoutMs))
         this.publish('sensor')
       }
       catch (error) {
@@ -150,14 +163,29 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     await this.restoreRotation()
   }
 
-  private async detectStates(): Promise<FoldableStates | null> {
+  private async readProbe(args: string[], signal: AbortSignal) {
+    signal.throwIfAborted()
     try {
-      const output = await this.shell([...stateCommand, 'print-states'])
+      return await this.shell(args, signal, probeTimeoutMs)
+    }
+    catch (error) {
+      // A deadline or shutdown ends the operation, including its retry.
+      signal.throwIfAborted()
+      if (!(error instanceof DOMException) || error.name !== 'TimeoutError') {
+        throw error
+      }
+      return await this.shell(args, signal, probeTimeoutMs)
+    }
+  }
+
+  private async detectStates(signal: AbortSignal): Promise<FoldableStates | null> {
+    try {
+      const output = await this.readProbe([...stateCommand, 'print-states'], signal)
       if ((output.match(/DeviceState\{identifier=/g)?.length ?? 0) < 2) {
         return null
       }
       const lookup = (resource: string) =>
-        this.shell([...overlayLookup, resource]).catch(() => '')
+        this.readProbe([...overlayLookup, resource], signal).catch(() => '')
       const [folded, unfolded] = await Promise.all([
         lookup('android:array/config_foldedDeviceStates')
         , lookup('android:array/config_openDeviceStates')
@@ -174,7 +202,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     if (!this.supported) {
       return
     }
-    const signal = AbortSignal.any([shutdown, AbortSignal.timeout(preparationTimeoutMs)])
+    const signal = withTimeout(preparationTimeoutMs, shutdown)
     try {
       if (this.markerMayExist) {
         await this.restoreSensor(signal)
@@ -336,7 +364,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   }
 
   private async readRotationRecovery(): Promise<RotationRecovery | null> {
-    const marker = await this.readMarkerFile(rotationMarkerPath)
+    const signal = AbortSignal.timeout(startupProbeTimeoutMs)
+    const marker = await this.readMarkerFile(rotationMarkerPath,
+      args => this.readProbe(args, signal))
     if (marker === null) {
       return null
     }
@@ -380,7 +410,8 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   , requester: string
   , reservationId: string
   ) {
-    const state = await this.readState()
+    const signal = AbortSignal.timeout(postureChangeTimeoutMs)
+    const state = await this.readState(signal)
     this.assertOwnedOverride(state)
     if (state.committed === expected && state.override === expected) {
       this.publish(mode)
@@ -394,18 +425,18 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       // override or the replacement request, both issued by this provider.
       const candidates = state.override === null ?
         [expected] : [...new Set([...this.owned, expected])]
-      await this.writeMarker(candidates)
+      await this.writeMarker(candidates, signal)
       if (!this.isManualOwner(requester, reservationId)) {
         throw new Error('Foldable posture reservation changed')
       }
-      const output = await this.shell([...stateCommand, 'state', String(expected)])
+      const output = await this.shell([...stateCommand, 'state', String(expected)], signal)
       if (output.trim()) {
         throw new Error('Android rejected the foldable posture command')
       }
       const confirmed = await this.waitForState(actual =>
-        actual.committed === expected && actual.override === expected)
+        actual.committed === expected && actual.override === expected, signal)
       if (candidates.length > 1) {
-        await this.writeMarker([expected])
+        await this.writeMarker([expected], signal)
       }
       this.publish(mode)
       return {previous: state.committed, committed: confirmed.committed}
@@ -424,12 +455,13 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  private async restoreSensor(signal?: AbortSignal) {
+  private async restoreSensor(parentSignal?: AbortSignal) {
+    const signal = withTimeout(sensorTimeoutMs, parentSignal)
     let failure: unknown
     let previous: number | null = null
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        signal?.throwIfAborted()
+        signal.throwIfAborted()
         const state = await this.readState(signal)
         if (attempt === 0) {
           previous = state.committed
@@ -440,23 +472,23 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
         }
         else if (this.markerMayExist && isSensor(state)) {
           // An interrupted request can still be completing on the device.
-          await delay(120, null, signal ? {signal} : {})
+          await delay(120, null, {signal})
         }
         const confirmed = this.markerMayExist || !isSensor(state) ?
           await this.waitForState(isSensor, signal) : state
         if (this.markerMayExist) {
           await this.removeMarkerFile(postureMarkerPath, signal)
         }
-        signal?.throwIfAborted()
+        signal.throwIfAborted()
         this.markerMayExist = false
         this.owned = []
         this.publish('sensor')
         return {previous, committed: confirmed.committed}
       }
       catch (error) {
-        signal?.throwIfAborted()
+        parentSignal?.throwIfAborted()
         failure = error
-        if (error instanceof ExternalOverrideError) {
+        if (signal.aborted || error instanceof ExternalOverrideError) {
           break
         }
       }
@@ -465,17 +497,17 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     throw new Error('Foldable sensor restoration could not be verified', {cause: failure})
   }
 
-  private async waitForState(check: (state: FoldableState) => boolean, signal?: AbortSignal) {
+  private async waitForState(check: (state: FoldableState) => boolean, signal: AbortSignal) {
     for (let attempt = 0; attempt < 4; attempt++) {
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       const state = await this.readState(signal)
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       this.assertOwnedOverride(state)
       if (check(state)) {
         return state
       }
       if (attempt < 3) {
-        await delay(120, null, signal ? {signal} : {})
+        await delay(120, null, {signal})
       }
     }
     throw new Error('Android did not confirm the requested foldable posture')
@@ -489,15 +521,15 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  private async readState(signal?: AbortSignal): Promise<FoldableState> {
-    const dump = await this.shell(['dumpsys', 'device_state'], signal)
+  private async readState(signal: AbortSignal): Promise<FoldableState> {
+    const dump = await this.readProbe(['dumpsys', 'device_state'], signal)
     const base = /^\s*mBaseState=Optional\[DeviceState\{identifier=(\d+),/m.exec(dump)
     const overridePattern =
       /^\s*mOverrideState=Optional(?:\.empty\b|\[DeviceState\{identifier=(\d+),)/m
     const override = overridePattern.exec(dump)
     const committedPattern = /^\s*mCommittedState=Optional\[DeviceState\{identifier=(\d+),/m
     const committed = committedPattern.exec(dump)?.[1] ??
-      (await this.shell([...stateCommand, 'print-state'], signal)).trim()
+      (await this.readProbe([...stateCommand, 'print-state'], signal)).trim()
     const read = {base: Number(base?.[1]), committed: Number(committed)
       , override: override?.[1] ? Number(override[1]) : null}
     if (!override || !/^\d+$/.test(committed) ||
@@ -508,12 +540,12 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     return read
   }
 
-  private async readMarkerFile(path: string, signal?: AbortSignal): Promise<string | null> {
+  private async readMarkerFile(path: string, read: (args: string[]) => Promise<string>) {
     // The markers can contain any bytes. Frame the output to distinguish a file
     // from absence, and require a trailer so a failed read cannot look like a marker.
     const script = 'if [ -e "$1" ]; then printf "present:"; head -c 513 "$1" && ' +
       'printf ":read"; else printf "absent"; fi'
-    const output = await this.shell(['sh', '-c', script, 'stf-marker', path], signal)
+    const output = await read(['sh', '-c', script, 'stf-marker', path])
     if (output === 'absent') {
       return null
     }
@@ -529,8 +561,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     return marker.trim()
   }
 
-  private async readMarker(): Promise<number[] | null> {
-    const marker = await this.readMarkerFile(postureMarkerPath)
+  private async readMarker(signal: AbortSignal): Promise<number[] | null> {
+    const marker = await this.readMarkerFile(postureMarkerPath,
+      args => this.readProbe(args, signal))
     if (marker === null) {
       return null
     }
@@ -542,25 +575,25 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     return ids
   }
 
-  private async writeMarker(ids: readonly number[]) {
+  private async writeMarker(ids: readonly number[], signal: AbortSignal) {
     this.markerMayExist = true
     // These are fixed shell arguments. The payload contains only verified
     // device state IDs, never a request parameter or an owner identity.
-    await this.writeMarkerFile(postureMarkerPath, ids.join(','))
+    await this.writeMarkerFile(postureMarkerPath, ids.join(','), signal)
     this.owned = ids
   }
 
   private async writeMarkerFile(path: string, marker: string, signal?: AbortSignal) {
     const script = 'umask 077; printf "%s\\n" "$2" > "$1.tmp" && mv -f "$1.tmp" "$1"'
     await this.shell(['sh', '-c', script, 'stf-marker', path, marker], signal)
-    if (await this.readMarkerFile(path, signal) !== marker) {
+    if (await this.readMarkerFile(path, args => this.shell(args, signal)) !== marker) {
       throw new Error('Unable to write the STF foldable recovery marker')
     }
   }
 
   private async removeMarkerFile(path: string, signal?: AbortSignal) {
     await this.shell(['rm', '-f', path, `${path}.tmp`], signal)
-    if (await this.readMarkerFile(path, signal) !== null) {
+    if (await this.readMarkerFile(path, args => this.shell(args, signal)) !== null) {
       throw new Error('Unable to clear the STF foldable recovery marker')
     }
   }
@@ -580,9 +613,8 @@ export default syrup.serial()
     options: DevicePluginOptions, adb: Adb, group: GroupPlugin
   ) {
     const log = logger.createLogger('device:plugins:foldable-posture')
-    const shell: Shell = async(args, parentSignal) => {
-      const timeout = AbortSignal.timeout(shellTimeoutMs)
-      const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout
+    const shell: Shell = async(args, parentSignal, timeoutMs = shellTimeoutMs) => {
+      const signal = withTimeout(timeoutMs, parentSignal)
       const stream = await adb.client.getDevice(options.serial).shell(args, {signal})
       try {
         return (await streamutil.readAll(stream)).toString()

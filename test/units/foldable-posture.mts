@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
+import sinon from 'sinon'
 import plugin, {FoldablePosture} from '../../lib/units/device/plugins/foldable-posture.js'
 import type {FoldablePostureMode} from '../../lib/types/android-display.js'
 
@@ -23,6 +24,7 @@ function fakeDevice() {
     , stateNames: names
     , resources: {folded: '', unfolded: ''}
     , beforeOverride: () => Promise.resolve()
+    , beforePrintStates: () => {}
     , beforeDump: (_signal?: AbortSignal): void | Promise<void> => {}
     , beforeRotationWrite: (_args: string[], _signal?: AbortSignal): void | Promise<void> => {}
   }
@@ -70,6 +72,7 @@ function fakeDevice() {
     assert.deepEqual(args.slice(0, 2), ['cmd', 'device_state'])
     switch (args[2]) {
     case 'print-states':
+      hardware.beforePrintStates()
       return hardware.stateNames
         .map((name, id) => `DeviceState{identifier=${id}, name='${name}', ...},`)
         .join('\n')
@@ -484,7 +487,122 @@ describe('Android foldable provider posture', function() {
     assert.deepEqual(f.overrideCommands(), [])
   })
 
-  it('cancels the preparation probe on shutdown', async function() {
+  it('retries a timed-out capability probe and still initializes the foldable', async function() {
+    const f = fakeDevice()
+    let attempts = 0
+    f.hardware.beforePrintStates = () => {
+      if (++attempts === 1) {
+        throw new DOMException('ADB command timed out', 'TimeoutError')
+      }
+    }
+
+    await f.posture.initialize()
+    assert.equal(attempts, 2)
+    assert.equal(f.posture.supported, true)
+    assert.equal(f.posture.mode, 'sensor')
+    assert.deepEqual(f.errors, [])
+  })
+
+  it('retries startup marker reads without retrying verification reads', async function() {
+    const f = fakeDevice()
+    const attempts = new Map<string, number>()
+    const posture = new FoldablePosture(async(args, signal, timeoutMs) => {
+      const path = args[4]
+      if (args[0] === 'sh' && path && timeoutMs) {
+        assert.equal(timeoutMs, 2000)
+        const count = (attempts.get(path) ?? 0) + 1
+        attempts.set(path, count)
+        if (count === 1) {
+          throw new DOMException('ADB command timed out', 'TimeoutError')
+        }
+      }
+      return f.shell(args, signal)
+    }, () => true, error => f.errors.push(error))
+    f.hardware.marker = '0'
+    f.hardware.override = f.hardware.committed = 0
+
+    await posture.initialize()
+    assert.equal(posture.mode, 'sensor')
+    assert.deepEqual(f.overrideCommands(), ['reset'])
+    assert.equal(f.hardware.marker, null)
+    assert.deepEqual([...attempts.values()], [2, 2])
+    assert.deepEqual(f.errors, [])
+  })
+
+  it('keeps the worker available after both capability probes time out', async function() {
+    const f = fakeDevice()
+    const timeout = new DOMException('ADB command timed out', 'TimeoutError')
+    let attempts = 0
+    f.hardware.beforePrintStates = () => {
+      attempts++
+      throw timeout
+    }
+
+    await f.posture.initialize()
+    assert.equal(attempts, 2)
+    assert.equal(f.posture.supported, false)
+    assert.equal(f.posture.mode, null)
+    assert.deepEqual(f.errors, [timeout])
+    assert.ok(!f.commands.some(args => args[0] === 'dumpsys'))
+  })
+
+  it('retains detected support when state probes time out and retries before a manual reservation',
+    async function() {
+      const f = fakeDevice()
+      const timeout = new DOMException('ADB command timed out', 'TimeoutError')
+      let attempts = 0
+      f.hardware.beforeDump = () => {
+        if (++attempts <= 3) {
+          throw timeout
+        }
+      }
+
+      await f.posture.initialize()
+      assert.equal(attempts, 2)
+      assert.equal(f.posture.supported, true)
+      assert.equal(f.posture.mode, null)
+      assert.deepEqual(f.errors, [timeout])
+
+      await f.posture.prepare(new AbortController().signal)
+      assert.equal(attempts, 4)
+      assert.equal(f.posture.mode, 'sensor')
+      assert.deepEqual(f.errors, [timeout])
+      assert.deepEqual(f.overrideCommands(), [])
+    })
+
+  it('withdraws posture until the hinge can be verified again after the recovery deadline',
+    async function() {
+      const f = fakeDevice()
+      await f.posture.initialize()
+      await f.set('folded')
+      const deadline = new AbortController()
+      const timeout = sinon.stub(AbortSignal, 'timeout').callThrough()
+      timeout.withArgs(4500).returns(deadline.signal)
+      let readStarted!: () => void
+      const entered = new Promise<void>(resolve => {
+        readStarted = resolve
+      })
+      f.hardware.beforeDump = signal => new Promise<void>((_resolve, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), {once: true})
+        readStarted()
+      })
+
+      try {
+        const recovering = f.set('sensor')
+        const rejected = assert.rejects(recovering, /sensor restoration could not be verified/)
+        await entered
+        deadline.abort(new DOMException('Operation deadline reached', 'TimeoutError'))
+        await rejected
+        assert.equal(f.posture.mode, null)
+        assert.equal(f.hardware.marker, '0')
+        assert.deepEqual(f.overrideCommands(), ['0'])
+      }
+      finally {
+        timeout.restore()
+      }
+    })
+
+  it('cancels the preparation probe on shutdown, including a timeout reason', async function() {
     const f = fakeDevice()
     const shutdown = new AbortController()
     await f.posture.initialize()
@@ -492,15 +610,20 @@ describe('Android foldable provider posture', function() {
     const entered = new Promise<void>(resolve => {
       readStarted = resolve
     })
+    let attempts = 0
     f.hardware.beforeDump = signal => new Promise<void>((_resolve, reject) => {
+      attempts++
       signal!.addEventListener('abort', () => reject(signal!.reason), {once: true})
       readStarted()
     })
     const preparation = f.posture.prepare(shutdown.signal)
     const preparing = assert.rejects(preparation, /Unable to confirm Follow hinge/)
     await entered
-    shutdown.abort()
+    const timeout = new DOMException('Operation deadline reached', 'TimeoutError')
+    shutdown.abort(timeout)
     await preparing
+    assert.equal(attempts, 1)
+    assert.deepEqual(f.errors, [timeout])
     assert.deepEqual(f.overrideCommands(), [])
     assert.equal(f.posture.mode, null)
   })
