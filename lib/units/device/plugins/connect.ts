@@ -17,7 +17,8 @@ import type {ExtendedPublicKey} from '@devicefarmer/adbkit'
 type TcpUsbServer = import('@devicefarmer/adbkit/dist/src/adb/tcpusb/server.js').default
 import type {EventEmitter} from 'events'
 import type {
-  AdbKeysUpdatedMessage
+  AdbKeyRejectedMessage
+, AdbKeysUpdatedMessage
 , ConnectStartMessageFields
 , OwnerMessage
 } from '../../../types/wire.js'
@@ -217,9 +218,18 @@ export default syrup.serial()
               }
             }
 
+            function keyRejectedListener(channel: unknown, message: AdbKeyRejectedMessage) {
+              if (message.fingerprint === key.fingerprint) {
+                var reason = message.reason || 'ADB key rejected'
+                log.info('Rejected ADB key "%s": %s', key.fingerprint, reason)
+                reject_(new Error(reason))
+              }
+            }
+
             group.on('join', joinListener)
             group.on('autojoin', autojoinListener)
             router.on(wire.AdbKeysUpdatedMessage, keysUpdatedListener)
+            router.on(wire.AdbKeyRejectedMessage, keyRejectedListener)
 
             notify()
 
@@ -229,6 +239,7 @@ export default syrup.serial()
                 group.removeListener('join', joinListener)
                 group.removeListener('autojoin', autojoinListener)
                 router.removeListener(wire.AdbKeysUpdatedMessage, keysUpdatedListener)
+                router.removeListener(wire.AdbKeyRejectedMessage, keyRejectedListener)
               })
           }
         })

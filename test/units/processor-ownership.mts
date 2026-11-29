@@ -300,11 +300,87 @@ describe('processor ownership', function() {
       claimFor('previous@example.test')
       const processor = fixture()
       processor.device.emit('message', 'worker-channel', wireutil.envelope(
-        new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp', 'comment', 'current-group')))
+        new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp', 'comment', keyOwner.group)))
       await new Promise(resolve => setTimeout(resolve, 10))
-      assert.deepEqual(processor.app.packets.filter(([channel]) =>
-        channel.toString() === 'current-group'), [])
+      assert.deepEqual(processor.app.packets, [])
+      const rejected = processor.device.packets
+        .map(([, data]) => wire.Envelope.decode(data))
+        .filter(envelope => envelope.type === wire.AdbKeyRejectedMessage.$code)
+        .map(envelope => wire.AdbKeyRejectedMessage.decode(envelope.message))
+      assert.equal(rejected.length, 1)
+      assert.equal(rejected[0]!.fingerprint, 'fp')
+      assert.equal(rejected[0]!.reason, 'Device is kept for its previous user')
     })
+
+    it('refuses a key registered to another user and notifies the current group', async function() {
+      lookupUserByAdbFingerprint.resolves(keyOwner)
+      const processor = fixture()
+      processor.device.emit('message', 'worker-channel', wireutil.envelope(
+        new wire.JoinGroupByAdbFingerprintMessage(
+          'phone', 'fp-other', 'laptop@host', 'bob-group', 'QAAA=='
+        )))
+      await new Promise(resolve => setTimeout(resolve, 10))
+
+      assert.equal(loadDeviceBySerial.callCount, 0)
+      const autoGroups = processor.device.packets
+        .map(([, data]) => wire.Envelope.decode(data))
+        .filter(envelope => envelope.type === wire.AutoGroupMessage.$code)
+      assert.deepEqual(autoGroups, [])
+
+      const workerRejected = processor.device.packets
+        .filter(([channel]) => channel === 'worker-channel')
+        .map(([, data]) => wire.AdbKeyRejectedMessage.decode(wire.Envelope.decode(data).message))
+      assert.equal(workerRejected.length, 1)
+      assert.equal(workerRejected[0]!.fingerprint, 'fp-other')
+      assert.equal(workerRejected[0]!.reason, 'ADB key belongs to another user')
+
+      const appRejected = processor.app.packets
+        .filter(([channel]) => channel === 'bob-group')
+        .map(([, data]) => wire.AdbKeyRejectedMessage.decode(wire.Envelope.decode(data).message))
+      assert.equal(appRejected.length, 1)
+      assert.equal(appRejected[0]!.serial, 'phone')
+      assert.equal(appRejected[0]!.fingerprint, 'fp-other')
+      assert.equal(appRejected[0]!.comment, 'laptop@host')
+      assert.ok(!JSON.stringify(appRejected[0]).includes(keyOwner.email))
+      assert.ok(!JSON.stringify(appRejected[0]).includes(keyOwner.name))
+    })
+
+    it('auto-joins when the key belongs to the current group owner', async function() {
+      lookupUserByAdbFingerprint.resolves(keyOwner)
+      loadDeviceBySerial.resolves({serial: 'phone', owner: keyOwner, restoreOwner: null})
+      const processor = fixture()
+      processor.device.emit('message', 'worker-channel', wireutil.envelope(
+        new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp-own', 'key@host', keyOwner.group)))
+      await new Promise(resolve => setTimeout(resolve, 10))
+
+      assert.deepEqual(processor.app.packets, [])
+      const autoGroups = processor.device.packets
+        .map(([, data]) => wire.Envelope.decode(data))
+        .filter(envelope => envelope.type === wire.AutoGroupMessage.$code)
+        .map(envelope => wire.AutoGroupMessage.decode(envelope.message))
+      assert.equal(autoGroups.length, 1)
+      assert.equal(autoGroups[0]!.owner.email, keyOwner.email)
+    })
+
+    it('rejects duplicate DB fingerprint entries without exposing users, but not DB outages',
+      async function() {
+        lookupUserByAdbFingerprint.onFirstCall().rejects(
+          new Error('Found multiple users for same ADB fingerprint')
+        )
+        lookupUserByAdbFingerprint.onSecondCall().rejects(new Error('db down'))
+        const processor = fixture()
+        processor.device.emit('message', 'worker-channel', wireutil.envelope(
+          new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp-dup', 'ci@host', 'bob-group')))
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(processor.device.packets.length, 1)
+        assert.equal(processor.app.packets.length, 1)
+
+        processor.device.emit('message', 'worker-channel', wireutil.envelope(
+          new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp-err', 'ci@host', 'bob-group')))
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(processor.device.packets.length, 1)
+        assert.equal(processor.app.packets.length, 1)
+      })
 
     it('refuses a credential join by anyone but the claimant', async function() {
       lookupUserByAdbFingerprint.resolves(keyOwner)

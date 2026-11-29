@@ -36,6 +36,7 @@ import {usersApi} from '@/core/users-api'
 import {ColorSchemeToggle} from './ColorSchemeToggle'
 import {basicMode, useAdminMode, usePlatform, useStandalone} from './modes'
 import {closeSocketDisconnected, openAddAdbKey, openSocketDisconnected, openVersionUpdate} from './modals'
+import {notifyFailure} from './notify'
 import {queryClient} from './Providers'
 import {StfLogo} from './StfLogo'
 import {animateContentFade} from './use-content-fade'
@@ -234,6 +235,15 @@ export function AppLayout() {
         acceptAdbKey(data)
       }
     })
+  })
+
+  useSocketEvent('user.keys.adb.conflict', (data: {fingerprint: string, title?: string | null}) => {
+    const key = data.title ? `${data.title} (${data.fingerprint})` : data.fingerprint
+    notifyFailure(
+      t('ADB key {{key}} is already registered to another account.', {key})
+      , t('ADB Keys')
+      , {id: `adb-key-conflict:${data.fingerprint}`, autoClose: false}
+    )
   })
 
   useEffect(() => {

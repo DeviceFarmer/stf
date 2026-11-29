@@ -92,6 +92,7 @@ enum MessageType {
   IosUnlockMessage            = 100;
   IosLockMessage              = 101;
   IosPowerMessage             = 102;
+  AdbKeyRejectedMessage       = 103;
   GroupUserChangeMessage     = 1200;
   DeviceGroupChangeMessage   = 1201;
   DeviceOriginGroupMessage   = 1202;
@@ -527,6 +528,13 @@ message JoinGroupByAdbFingerprintMessage {
   optional string comment = 3;
   optional string currentGroup = 4;
   optional string publicKey = 5;
+}
+
+message AdbKeyRejectedMessage {
+  required string serial = 1;
+  required string fingerprint = 2;
+  optional string comment = 3;
+  optional string reason = 4;
 }
 
 message JoinGroupByVncAuthResponseMessage {

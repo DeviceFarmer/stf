@@ -561,6 +561,13 @@ export default function(options: WebsocketOptions) {
         , fingerprint: message.fingerprint
         })
       })
+      .on(wire.AdbKeyRejectedMessage, function(channel, message) {
+        socket.emit('user.keys.adb.conflict', {
+          serial: message.serial
+        , title: message.comment
+        , fingerprint: message.fingerprint
+        })
+      })
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
@@ -815,30 +822,33 @@ export default function(options: WebsocketOptions) {
               return cursor.toArray()
             })
             .then(function(users) {
-              if (users.length) {
-                throw new dbapi.DuplicateSecondaryIndexError()
+              var own = users.some(function(existing) {
+                return existing.email === user.email
+              })
+              if (own) {
+                return null
               }
-              else {
-                return dbapi.insertUserAdbKey(user.email, {
+              if (users.length) {
+                socket.emit('user.keys.adb.conflict', {
                   title: data.title
                 , fingerprint: data.fingerprint
                 })
+                return null
               }
-            })
-            .then(function() {
-              socket.emit('user.keys.adb.added', {
+              return dbapi.insertUserAdbKey(user.email, {
                 title: data.title
               , fingerprint: data.fingerprint
               })
-            })
-            .then(function() {
-              push.send([
-                user.group
-              , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
-              ])
-            })
-            .catch(dbapi.DuplicateSecondaryIndexError, function() {
-              // No-op
+                .then(function() {
+                  socket.emit('user.keys.adb.added', {
+                    title: data.title
+                  , fingerprint: data.fingerprint
+                  })
+                  push.send([
+                    user.group
+                  , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
+                  ])
+                })
             })
         })
         .on('user.keys.adb.remove', function(data) {

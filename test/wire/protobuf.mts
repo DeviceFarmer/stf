@@ -783,7 +783,8 @@ describe('wire protobuf', function() {
       expect(wire.MessageType).to.eql({...pbjs5MessageType
         , IosInstallStatusMessage: 97, IosInstallCancelMessage: 98
         , IosShakeMessage: 99, IosUnlockMessage: 100
-        , IosLockMessage: 101, IosPowerMessage: 102, AutomationLeaseMessage: 1300})
+        , IosLockMessage: 101, IosPowerMessage: 102
+        , AdbKeyRejectedMessage: 103, AutomationLeaseMessage: 1300})
     })
 
     it('should keep the DeviceStatus values protobufjs 5 exposed', function() {
