@@ -124,20 +124,76 @@ describe('websocket ADB key events', function() {
     insertUserAdbKey.reset()
   })
 
-  it('forwards AdbKeyRejectedMessage to the user socket as user.keys.adb.conflict', async() => {
+  it('forwards conflict AdbKeyRejectedMessage to the user socket and ignores non-conflict reasons',
+    async() => {
+      const f = fixture()
+      try {
+        f.sendToUser(new wire.AdbKeyRejectedMessage(
+          'emulator-5554', '8e:4f:1d', null, 'Device is kept for its previous user'
+        ))
+        assert.deepEqual(f.emitted, [])
+
+        f.sendToUser(new wire.AdbKeyRejectedMessage(
+          'emulator-5554', '8e:4f:1d', 'laptop@host', 'ADB key belongs to another user'
+        ))
+        assert.deepEqual(f.emitted, [{
+          event: 'user.keys.adb.conflict'
+        , data: {
+            serial: 'emulator-5554'
+          , title: 'laptop@host'
+          , fingerprint: '8e:4f:1d'
+          }
+        }])
+      }
+      finally {
+        await f.close()
+      }
+    })
+
+  it('inserts an unknown accepted key, notifies the socket, and wakes the user group', async() => {
+    lookupUsersByAdbKey.resolves({toArray: () => Promise.resolve([])})
+    insertUserAdbKey.resolves({replaced: 1})
     const f = fixture()
     try {
-      f.sendToUser(new wire.AdbKeyRejectedMessage(
-        'emulator-5554', '8e:4f:1d', 'laptop@host', 'ADB key belongs to another user'
-      ))
+      await f.listeners.get('user.keys.adb.accept')!({
+        title: 'bob@host'
+      , fingerprint: '8e:4f:1d'
+      })
+      assert.deepEqual(insertUserAdbKey.args, [[currentUser.email, {
+        title: 'bob@host'
+      , fingerprint: '8e:4f:1d'
+      }]])
       assert.deepEqual(f.emitted, [{
-        event: 'user.keys.adb.conflict'
+        event: 'user.keys.adb.added'
       , data: {
-          serial: 'emulator-5554'
-        , title: 'laptop@host'
+          title: 'bob@host'
         , fingerprint: '8e:4f:1d'
         }
       }])
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0]![0], currentUser.group)
+      const envelope = wire.Envelope.decode(sent[0]![1] as Uint8Array)
+      assert.equal(envelope.type, wire.MessageType.AdbKeysUpdatedMessage)
+      assert.equal(wire.AdbKeysUpdatedMessage.decode(envelope.message).removedFingerprint, null)
+    }
+    finally {
+      await f.close()
+    }
+  })
+
+  it('guards malformed payloads and catches DB failures in user.keys.adb.accept', async() => {
+    lookupUsersByAdbKey.rejects(new Error('db down'))
+    const f = fixture()
+    try {
+      const accept = f.listeners.get('user.keys.adb.accept')!
+      await accept()
+      await accept({})
+      await accept({fingerprint: ''})
+      assert.equal(lookupUsersByAdbKey.callCount, 0)
+
+      await accept({title: 'bob@host', fingerprint: '8e:4f:1d'})
+      assert.equal(lookupUsersByAdbKey.callCount, 1)
+      assert.deepEqual(f.emitted, [])
     }
     finally {
       await f.close()

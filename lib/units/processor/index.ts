@@ -152,6 +152,8 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     ])
   }
 
+  // notifyGroup is only for ownership conflicts that should notify the current group's UI;
+  // non-conflict rejections (such as KEPT) settle only the pending worker auth on devDealer.
   function rejectAdbKey(
     deviceChannel: string | Buffer
   , serial: string

@@ -562,11 +562,14 @@ export default function(options: WebsocketOptions) {
         })
       })
       .on(wire.AdbKeyRejectedMessage, function(channel, message) {
-        socket.emit('user.keys.adb.conflict', {
-          serial: message.serial
-        , title: message.comment
-        , fingerprint: message.fingerprint
-        })
+        if (message.reason === 'ADB key belongs to another user' ||
+            message.reason === 'Found multiple users for same ADB fingerprint') {
+          socket.emit('user.keys.adb.conflict', {
+            serial: message.serial
+          , title: message.comment
+          , fingerprint: message.fingerprint
+          })
+        }
       })
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (!deviceAccess.released(message.serial, message.owner)) {
@@ -817,7 +820,11 @@ export default function(options: WebsocketOptions) {
             })
         })
         .on('user.keys.adb.accept', function(data) {
-          return dbapi.lookupUsersByAdbKey(data.fingerprint)
+          if (!data || typeof data.fingerprint !== 'string' || !data.fingerprint) {
+            return Promise.resolve(null)
+          }
+          var title = typeof data.title === 'string' ? data.title : ''
+          return Promise.resolve(dbapi.lookupUsersByAdbKey(data.fingerprint))
             .then(function(cursor) {
               return cursor.toArray()
             })
@@ -830,18 +837,18 @@ export default function(options: WebsocketOptions) {
               }
               if (users.length) {
                 socket.emit('user.keys.adb.conflict', {
-                  title: data.title
+                  title: title
                 , fingerprint: data.fingerprint
                 })
                 return null
               }
               return dbapi.insertUserAdbKey(user.email, {
-                title: data.title
+                title: title
               , fingerprint: data.fingerprint
               })
                 .then(function() {
                   socket.emit('user.keys.adb.added', {
-                    title: data.title
+                    title: title
                   , fingerprint: data.fingerprint
                   })
                   push.send([
@@ -849,6 +856,9 @@ export default function(options: WebsocketOptions) {
                   , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
                   ])
                 })
+            })
+            .catch(function(err) {
+              log.error('Failed to accept ADB key "%s"', data.fingerprint, err.stack)
             })
         })
         .on('user.keys.adb.remove', function(data) {

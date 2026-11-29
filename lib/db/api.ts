@@ -1518,9 +1518,14 @@ dbapi.lookupUserByAdbFingerprint = function(fingerprint) {
       return cursor.toArray()
     })
     .then(function(groups) {
-      switch (groups.length) {
+      // users.adbKeys is a multi-index, so duplicate entries on one user yield that row twice
+      var byEmail = new Map<string, UserIdentity>()
+      groups.forEach(function(group: UserIdentity) {
+        byEmail.set(group.email, group)
+      })
+      switch (byEmail.size) {
         case 1:
-          return groups[0]
+          return Array.from(byEmail.values())[0]!
         case 0:
           return null
         default:
