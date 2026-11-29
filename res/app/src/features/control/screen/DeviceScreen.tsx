@@ -224,6 +224,11 @@ export function DeviceScreen({
           <div className='screen-error-message'>
             {streamStatus === 'reconnecting' ? <Loader color='gray' type='dots' /> : <IconEyeOff size={30} />}
             <p>{streamStatusMessages[streamStatus]}</p>
+            {streamStatus === 'disconnected' && (
+              <Button fullWidth leftSection={<IconRefresh size={16} />} onClick={retryLoadingScreen}>
+                {t('Retry')}
+              </Button>
+            )}
           </div>
         </div>
       )}

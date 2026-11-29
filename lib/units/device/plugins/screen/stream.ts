@@ -57,19 +57,28 @@ interface Minicap {
 
 interface FrameProducerEvents {
   start: () => void
+  captureUnavailable: () => void
   stop: () => void
   readable: () => void
   pid: (pid: number) => void
   error: (err: Error) => void
 }
 
+interface BannerRecovery {
+  retries: number
+  waiting: boolean
+  timer?: ReturnType<typeof setTimeout>
+}
+
 var log = logger.createLogger('device:plugins:screen:stream')
 const foldProjectionWaitMs = 200
+const foldBannerRetryDelays = [200, 400]
 
 export interface ScreenClient {
   onStart: (producer?: any) => Promise<unknown>
   onFrame: (frame: Buffer) => Promise<unknown>
   onDisplays?: () => Promise<unknown>
+  onCaptureUnavailable?: () => void
 }
 
 export interface ScreenFrameProducer {
@@ -160,6 +169,13 @@ export function handleScreenConnection(
       }) : Promise.resolve()
   }
 
+  function wsCaptureUnavailableNotifier() {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.close(1011, 'capture-unavailable')
+    }
+    cleanup()
+  }
+
   // Sending a ping message every now and then makes sure that
   // reverse proxies like nginx don't time out the connection [1].
   //
@@ -167,6 +183,9 @@ export function handleScreenConnection(
   pingTimer = setInterval(wsPingNotifier, pingInterval)
 
   ws.on('message', function(data) {
+    if (ws.readyState !== WebSocket.OPEN) {
+      return
+    }
     const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/
       .exec(data as unknown as string)
     if (match) {
@@ -176,6 +195,7 @@ export function handleScreenConnection(
           onStart: wsStartNotifier
         , onFrame: wsFrameNotifier
         , onDisplays: wsDisplaysNotifier
+        , onCaptureUnavailable: wsCaptureUnavailableNotifier
         })
         break
       case 'off':
@@ -259,7 +279,7 @@ export default syrup.serial()
         timer: ReturnType<typeof setTimeout>
       } | null = null
       private restartPending = false
-      private bannerRetryRevision: string | null = null
+      private bannerRecovery: BannerRecovery = {retries: 0, waiting: false}
 
       constructor(config: FrameConfig) {
         super()
@@ -298,10 +318,11 @@ export default syrup.serial()
           // Just wait.
           break
         case FrameProducer.STATE_STOPPED:
-          if (this.postureHeld || this.awaitingProjection) {
+          if (this.postureHeld || this.awaitingProjection || this.bannerRecovery.waiting) {
             return
           }
           if (this.desiredState.next() === FrameProducer.STATE_STARTED) {
+            const recovery = this.bannerRecovery
             this.runningState = FrameProducer.STATE_STARTING
             this._startService().bind(this)
               .then(function(this: FrameProducer, out) {
@@ -322,26 +343,31 @@ export default syrup.serial()
                 return this._readBanner(this.socket.stream)
               })
               .then(function(this: FrameProducer, banner) {
-                if (trackPosture && !matchesDisplayBanner(banner, this.runningDisplay)) {
-                  const {revision, width, height, rotation} = this.runningDisplay
-                  log.warn('Foldable capture %dx%d/%d did not match the display %dx%d/%d',
-                    banner.realWidth, banner.realHeight, banner.orientation,
-                    width, height, rotation)
-                  return this._stop(true).then(async() => {
-                    await display.refresh()
-                    if (this.broadcastSet.count && this.bannerRetryRevision !== revision) {
-                      this.bannerRetryRevision = revision
-                      this.start()
-                    }
-                  })
+                if (trackPosture) {
+                  if (recovery !== this.bannerRecovery ||
+                      this.runningDisplay.revision !== display.target.revision) {
+                    this.runningState = FrameProducer.STATE_STOPPING
+                    return this._stop(true)
+                  }
+                  if (!matchesDisplayBanner(banner, this.runningDisplay)) {
+                    const {width, height, rotation} = this.runningDisplay
+                    log.warn('Foldable capture %dx%d/%d did not match the display %dx%d/%d',
+                      banner.realWidth, banner.realHeight, banner.orientation,
+                      width, height, rotation)
+                    return this.recoverBanner(recovery)
+                  }
+                  recovery.retries = 0
                 }
-                this.bannerRetryRevision = null
                 this.banner = trackPosture ? {...banner, display: this.runningDisplay} : banner
                 this.runningState = FrameProducer.STATE_STARTED
                 this.emit('start')
                 return this._readFrames(this.socket!.stream)
               })
               .catch(function(this: FrameProducer) {
+                if (trackPosture && recovery !== this.bannerRecovery) {
+                  this.runningState = FrameProducer.STATE_STOPPING
+                  return this._stop(true)
+                }
                 return this._stop().finally(function(this: FrameProducer) {
                   this.failCounter.inc()
                   // Only auto may switch grabbers; an explicit choice is kept
@@ -384,9 +410,42 @@ export default syrup.serial()
         log.info('Requesting frame producer to stop')
         this.clearProjectionWait()
         this.restartPending = false
-        this.bannerRetryRevision = null
+        this.resetBannerRecovery()
         this.desiredState.push(FrameProducer.STATE_STOPPED)
         this._ensureState()
+      }
+
+      private resetBannerRecovery() {
+        clearTimeout(this.bannerRecovery.timer)
+        this.bannerRecovery = {retries: 0, waiting: false}
+      }
+
+      private recoverBanner(recovery: BannerRecovery) {
+        const current = () => this.bannerRecovery === recovery && this.broadcastSet.count > 0
+        recovery.waiting = true
+        this.runningState = FrameProducer.STATE_STOPPING
+        return this._stop(true).then(async() => {
+          if (!current()) {
+            return
+          }
+          await display.refresh()
+          if (!current()) {
+            return
+          }
+
+          const delay = foldBannerRetryDelays[recovery.retries]
+          if (!delay) {
+            this.emit('captureUnavailable')
+            return
+          }
+
+          recovery.retries += 1
+          recovery.timer = setTimeout(() => {
+            delete recovery.timer
+            recovery.waiting = false
+            this.start()
+          }, delay)
+        })
       }
 
       restart() {
@@ -532,10 +591,14 @@ export default syrup.serial()
       }
 
       _configChanged() {
+        this.resetBannerRecovery()
         this.restart()
       }
 
       _socketEnded() {
+        if (trackPosture && this.runningState === FrameProducer.STATE_STOPPING) {
+          return
+        }
         log.warn('Connection to minicap ended unexpectedly')
         if (!this.postureHeld && !this.awaitingProjection) {
           this.failCounter.inc()
@@ -544,6 +607,9 @@ export default syrup.serial()
       }
 
       _outputEnded() {
+        if (trackPosture && this.runningState === FrameProducer.STATE_STOPPING) {
+          return
+        }
         log.warn('Shell keeping minicap running ended unexpectedly')
         if (!this.postureHeld && !this.awaitingProjection) {
           this.failCounter.inc()
@@ -579,8 +645,9 @@ export default syrup.serial()
           }
 
           if (/ERROR/.test(line)) {
-            if (this.postureHeld || this.awaitingProjection) {
-              log.warn('Minicap error while Foldable display is preparing: "%s"', line)
+            if ((trackPosture && this.runningState === FrameProducer.STATE_STOPPING) ||
+                this.postureHeld || this.awaitingProjection) {
+              log.warn('Minicap error during capture teardown or display preparation: "%s"', line)
               return
             }
             log.fatal('minicap error: "%s"', line)
@@ -640,22 +707,13 @@ export default syrup.serial()
           .then(function(this: FrameProducer) {
             return this._stopService(this.output).timeout(10000)
           })
-          .then(function(this: FrameProducer) {
-            this.runningState = FrameProducer.STATE_STOPPED
-            this.emit('stop')
-          })
           .catch(function(this: FrameProducer, err) {
-            // In practice we _should_ never get here due to _stopService()
-            // being quite aggressive. But if we do, well... assume it
-            // stopped anyway for now.
-            this.runningState = FrameProducer.STATE_STOPPED
             if (recoverable) {
               log.warn('Failed to stop previous Foldable capture: %s', err.message)
             }
             else {
               this.emit('error', err)
             }
-            this.emit('stop')
           })
           .finally(function(this: FrameProducer) {
             this.output = null
@@ -663,6 +721,8 @@ export default syrup.serial()
             this.pid = -1
             this.banner = null
             this.parser = null
+            this.runningState = FrameProducer.STATE_STOPPED
+            this.emit('stop')
           })
       }
 
@@ -856,6 +916,10 @@ export default syrup.serial()
           else {
             frameProducer.needFrame()
           }
+        })
+
+        frameProducer.on('captureUnavailable', function() {
+          broadcastSet.values().forEach(client => client?.onCaptureUnavailable?.())
         })
 
         frameProducer.on('error', function(err) {

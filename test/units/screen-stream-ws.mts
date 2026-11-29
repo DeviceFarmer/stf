@@ -1,10 +1,14 @@
-import EventEmitter from 'node:events'
+import EventEmitter, {once} from 'node:events'
+import {PassThrough} from 'node:stream'
+import {setTimeout as delay} from 'node:timers/promises'
+import Bluebird from 'bluebird'
 import {expect} from 'chai'
 import sinon from 'sinon'
 import WebSocket from 'ws'
+import lifecycle from '../../lib/util/lifecycle.js'
 import BroadcastSet from '../../lib/units/device/plugins/screen/util/broadcastset.js'
 import {matchesDisplayBanner} from '../../lib/units/device/plugins/screen/util/banner.js'
-import {
+import screenPlugin, {
   handleScreenConnection
 , type ScreenClient
 } from '../../lib/units/device/plugins/screen/stream.js'
@@ -15,10 +19,16 @@ class MockWebSocket extends EventEmitter {
 
   send(data: string | Buffer, _options: unknown, callback?: (err?: Error) => void) {
     this.sent.push(data)
+    this.emit('sent', data)
     if (callback) {
       callback()
     }
     return
+  }
+
+  close(code: number, reason: string) {
+    this.readyState = WebSocket.CLOSING
+    this.emit('closing', code, reason)
   }
 
   terminate() {
@@ -241,4 +251,190 @@ describe('Fold4 capture banner', function() {
     expect(matchesDisplayBanner(rotated, landscape)).to.equal(true)
     expect(matchesDisplayBanner({...rotated, orientation: 0}, landscape)).to.equal(false)
   })
+})
+
+describe('Foldable capture recovery', function() {
+  this.timeout(5000)
+
+  const target = {id: 0, width: 904, height: 2316, rotation: 0, revision: 'cover'}
+  let stopObservers: sinon.SinonStub
+    , clients: MockWebSocket[]
+
+  function shutdown() {
+    const observers = stopObservers.args
+    stopObservers.resetHistory()
+    for (const [stop] of observers) {
+      stop()
+    }
+  }
+
+  beforeEach(function() {
+    clients = []
+    stopObservers = sinon.stub(lifecycle, 'observe')
+    sinon.stub(lifecycle, 'fatal').throws(new Error('Capture mismatch killed the device worker'))
+  })
+
+  afterEach(function() {
+    for (const client of clients) {
+      client.terminate()
+    }
+    shutdown()
+    sinon.restore()
+  })
+
+  function capture(width: number, frame: number) {
+    const data = Buffer.alloc(29)
+    data[0] = 1
+    data[1] = 24
+    data.writeUInt32LE(100, 2)
+    data.writeUInt32LE(width, 6)
+    data.writeUInt32LE(target.height, 10)
+    data.writeUInt32LE(width, 14)
+    data.writeUInt32LE(target.height, 18)
+    data.writeUInt32LE(1, 24)
+    data[28] = frame
+    return data
+  }
+
+  async function setup(widths: Array<number | Promise<number>>) {
+    const display = Object.assign(new EventEmitter(), {
+      target, properties: target, refresh: sinon.stub().resolves()
+    })
+    const opening = new EventEmitter()
+    let output: PassThrough
+    let captures = 0
+    const adb = {
+      openLocal: () => {
+        const width = widths[captures] ?? target.width
+        const frame = ++captures
+        opening.emit('capture', frame)
+        return Bluebird.resolve(width).then(value => {
+          const socket = new PassThrough()
+          socket.write(capture(value, frame))
+          return socket
+        })
+      }
+    , shell: () => {
+        output.end()
+        return Bluebird.resolve()
+      }
+    , util: {readAll: () => Bluebird.resolve(Buffer.alloc(0))}
+    }
+    const minicap = {
+      grabber: 'minicap-apk'
+    , run: () => {
+        output = new PassThrough()
+        output.write('PID: 100\n')
+        return Bluebird.resolve(output)
+      }
+    }
+    const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})
+    const producer = await screenPlugin.invoke({
+      serial: 'foldable', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
+    }, adb, minicap, display, {publicPort: 0}, new EventEmitter(), {on: () => {}}, {}, posture,
+    {setRotationHandler: () => {}})
+
+    function subscribe() {
+      const ws = new MockWebSocket()
+      clients.push(ws)
+      handleScreenConnection(ws as unknown as WebSocket, producer.broadcastSet, producer, 60000)
+      ws.emit('message', 'on')
+      ws.emit('message', `size ${display.target.revision} ${target.width}x${target.height}`)
+      return ws
+    }
+
+    function nextFrame(ws: MockWebSocket) {
+      return new Promise<Buffer>(resolve => {
+        function onSent(data: string | Buffer) {
+          if (Buffer.isBuffer(data)) {
+            ws.removeListener('sent', onSent)
+            resolve(data)
+          }
+        }
+        ws.on('sent', onSent)
+      })
+    }
+
+    return {display, producer, subscribe, nextFrame, opening, captures: () => captures}
+  }
+
+  it('drops two mismatched captures and publishes the matching frame', async function() {
+    const context = await setup([1812, 1812, target.width])
+    const ws = context.subscribe()
+    expect(await context.nextFrame(ws)).to.deep.equal(Buffer.from([3]))
+    expect(ws.sent.filter(Buffer.isBuffer)).to.have.length(1)
+    expect(ws.sent.filter(message => typeof message === 'string' && message.startsWith('start ')))
+      .to.have.length(1)
+  })
+
+  it('closes the exhausted subscription and starts again for a new viewer', async function() {
+    const context = await setup([1812, 1812, 1812, target.width])
+    const ws = context.subscribe()
+    expect(await once(ws, 'closing')).to.deep.equal([1011, 'capture-unavailable'])
+    expect(ws.readyState).to.equal(WebSocket.CLOSING)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.be.empty
+    ws.emit('message', 'on')
+    expect(context.producer.broadcastSet.count).to.equal(0)
+    expect(context.captures()).to.equal(3)
+
+    const next = context.subscribe()
+    expect(await context.nextFrame(next)).to.deep.equal(Buffer.from([4]))
+  })
+
+  for (const change of ['display revision', 'projection size']) {
+    it(`discards the previous retry when the ${change} changes`, async function() {
+      const context = await setup([1812, target.width])
+      const ws = context.subscribe()
+      await new Promise<void>(resolve => context.producer.once('stop', resolve))
+      await new Promise(resolve => setImmediate(resolve))
+      const frame = context.nextFrame(ws)
+      if (change === 'display revision') {
+        context.display.target = {...target, revision: 'inner'}
+        context.display.emit('change', context.display.target)
+      }
+      else {
+        ws.emit('message', `size ${target.revision} 390x1000`)
+      }
+
+      expect(await frame).to.deep.equal(Buffer.from([2]))
+      await delay(250)
+      expect(context.captures()).to.equal(2)
+      expect(ws.readyState).to.equal(WebSocket.OPEN)
+    })
+  }
+
+  it('does not count a failed start after its projection was replaced', async function() {
+    let rejectFirst!: (error: Error) => void
+    const first = new Promise<number>((_resolve, reject) => {
+      rejectFirst = reject
+    })
+    const context = await setup([first, target.width])
+    const ws = context.subscribe()
+    await once(context.opening, 'capture')
+
+    const frame = context.nextFrame(ws)
+    ws.emit('message', `size ${target.revision} 390x1000`)
+    rejectFirst(new Error('The previous capture socket failed'))
+    expect(await frame).to.deep.equal(Buffer.from([2]))
+    expect(context.producer.failCounter.values).to.be.empty
+  })
+
+  for (const action of ['unsubscribing', 'shutdown']) {
+    it(`does not retry a pending capture after ${action}`, async function() {
+      const context = await setup([1812, target.width])
+      const ws = context.subscribe()
+      await new Promise<void>(resolve => context.producer.once('stop', resolve))
+      await new Promise(resolve => setImmediate(resolve))
+
+      if (action === 'unsubscribing') {
+        ws.emit('message', 'off')
+      }
+      else {
+        shutdown()
+      }
+      await delay(250)
+      expect(context.captures()).to.equal(1)
+      expect(ws.sent.filter(Buffer.isBuffer)).to.be.empty
+    })
+  }
 })

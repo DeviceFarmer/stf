@@ -546,6 +546,45 @@ describe('screen stream availability', () => {
     stream.stop()
   })
 
+  it('retries Android on request and waits for a frame matching the new display', async() => {
+    const view = foldFixture(true)
+    view.announce(view.unfolded, 'unfolded')
+    view.start(view.unfolded)
+    await view.frame()
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
+
+    view.socket.close()
+    expect(view.onStatusChange).toHaveBeenLastCalledWith('disconnected')
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(null)
+    view.stream.retry()
+    view.stream.retry()
+    expect(Socket.instances).toHaveLength(2)
+    expect(view.onStatusChange).toHaveBeenLastCalledWith('reconnecting')
+
+    const replacement = Socket.instances[1]!
+    replacement.open()
+    expect(replacement.sent).toContain('on')
+    replacement.message('displays ' + JSON.stringify({
+      selected: view.folded, posture: 'folded', singleTouch: true, projection: true
+    }))
+    const start = (display: typeof view.folded) => replacement.message('start ' +
+      JSON.stringify({display, quirks: {alwaysUpright: false}}))
+    const frame = new Blob([jpegFrame()], {type: 'image/jpeg'})
+    start(view.unfolded)
+    replacement.message(frame)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(view.decode).toHaveBeenCalledTimes(1)
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(null)
+    expect(view.onStatusChange).toHaveBeenLastCalledWith('reconnecting')
+
+    start(view.folded)
+    replacement.message(frame)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
+    expect(view.onStatusChange).toHaveBeenLastCalledWith(null)
+    view.stream.stop()
+  })
+
   it('distinguishes an offline device and resumes iPhone recovery when it returns', async() => {
     const {device, stream, onStatusChange} = fixture()
     Socket.instances[0]!.open()

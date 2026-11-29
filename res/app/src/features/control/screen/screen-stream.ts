@@ -144,6 +144,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let newestDrawnFrame = 0
   let frameGeneration = 0
   let transportLost = false
+  let reconnectingAndroid = false
   let streamStatus: ScreenStreamStatus = null
 
   function isOpen(): boolean {
@@ -180,7 +181,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         next = 'offline'
       }
       else if (transportLost) {
-        next = device.platform === 'iOS' ? 'reconnecting' : 'disconnected'
+        next = device.platform === 'iOS' || reconnectingAndroid ? 'reconnecting' : 'disconnected'
       }
     }
     if (next !== streamStatus) {
@@ -539,6 +540,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     updateImageArea(width, height, scale)
     g.drawImage(image, 0, 0, width, height)
     transportLost = false
+    reconnectingAndroid = false
     if (displayError) {
       setDisplayError(false)
     }
@@ -883,6 +885,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       closeHevc()
       cachedEnabled = false
       transportLost = true
+      reconnectingAndroid = false
       clearFrame()
       if (androidDisplay) {
         androidDisplay = null
@@ -900,6 +903,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (ws === socket && !stopped) {
         closeHevc()
         transportLost = true
+        reconnectingAndroid = false
         clearFrame()
         updateStatus()
       }
@@ -926,6 +930,12 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
 
   function retry() {
+    if (!isIPhone() && streamStatus === 'disconnected' && !ws && shouldViewScreen()) {
+      reconnectingAndroid = true
+      connect()
+      updateStatus()
+      return
+    }
     if (displayError === 'hevc-unavailable' && typeof iosBlock() === 'undefined') {
       retryAttempt = 0
       transportLost = true
