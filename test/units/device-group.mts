@@ -11,7 +11,7 @@ import type {GroupPlugin} from '../../lib/types/device-plugins.js'
 
 type Handler = (channel: string, message: unknown) => Bluebird<void>
 
-function setup() {
+function setup(screenReset = false) {
   var handlers: Record<number, Handler> = {}
   var router = {
     on: function(type: {$code: number}, handler: Handler) {
@@ -29,9 +29,11 @@ function setup() {
     wake: sinon.spy()
   , acquireWakeLock: sinon.spy()
   , releaseWakeLock: sinon.spy()
+  , pressKey: sinon.spy()
+  , thawRotation: sinon.spy()
   }
   var plugin = group.invoke(
-    {serial: 'test-device', groupTimeout: 1000}
+    {serial: 'test-device', groupTimeout: 1000, screenReset}
   , {channel: 'solo-channel'}
   , {}
   , service
@@ -40,7 +42,7 @@ function setup() {
   , sub
   , channels
   ) as GroupPlugin
-  return {plugin: plugin, handlers: handlers, push: push, channels: channels}
+  return {plugin, handlers, push, channels, service}
 }
 
 function messages(push: ReturnType<typeof setup>['push'], code: number) {
@@ -96,6 +98,20 @@ describe('Device group plugin', function() {
     return autoGroup(context.handlers, 'fingerprint').then(function() {
       expect(joins).to.eql(['fingerprint'])
     })
+  })
+
+  it('reports a failed autojoin when device preparation rejects', async function() {
+    const context = setup()
+    const autojoins: Array<[string, boolean]> = []
+    context.plugin.on('autojoin', (identifier, joined) => autojoins.push([identifier, joined]))
+    context.plugin.beforeJoin(async() => {
+      throw new Error('Unable to confirm the hinge state')
+    })
+
+    await autoGroup(context.handlers, 'fingerprint', 'manual')
+
+    expect(autojoins).to.eql([['fingerprint', false]])
+    expect(messages(context.push, wire.JoinGroupMessage.$code)).to.have.length(0)
   })
 
   it('should not send the autojoin identifier as the usage', function() {
@@ -159,6 +175,268 @@ describe('Device group plugin', function() {
     await plugin.leave('test')
     const second = await plugin.join(owner)
     expect(second.reservationId).to.not.equal(first.reservationId)
+  })
+
+  it('prepares fresh manual and automation reservations', async function() {
+    const {plugin, push, channels} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    let started!: () => void
+      , finish!: () => void
+    const entered = new Promise<void>(resolve => {
+      started = resolve
+    })
+    const prepare = sinon.stub<[AbortSignal, boolean], Promise<void>>().resolves()
+    prepare.onFirstCall().callsFake(() => new Promise<void>(resolve => {
+      finish = resolve
+      started()
+    }))
+    plugin.beforeJoin(prepare)
+    const acquiring = plugin.join(owner)
+    await entered
+    expect(await plugin.join(owner).then(() => true, () => false)).to.equal(false)
+    expect(await plugin.get().then(() => true, () => false)).to.equal(false)
+    expect(channels.register.callCount).to.equal(0)
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(0)
+    finish()
+    const acquired = await acquiring
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(1)
+    expect(await plugin.join(owner)).to.equal(acquired)
+    expect(prepare.callCount).to.equal(1)
+    expect(prepare.firstCall.args[1]).to.equal(true)
+    await plugin.leave('test')
+
+    await plugin.join(owner, 10000, 'automation', 'job', 'lease')
+    expect(prepare.callCount).to.equal(2)
+    expect(prepare.secondCall.args[1]).to.equal(false)
+    await plugin.leave('test')
+
+    await plugin.join(owner)
+    expect(prepare.callCount).to.equal(3)
+  })
+
+  it('does not publish ownership on failed preparation and allows a retry', async function() {
+    const {plugin, push} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    let ready = false
+    plugin.beforeJoin(async() => {
+      if (!ready) {
+        throw new Error('Sensor state not confirmed')
+      }
+    })
+    expect(await plugin.join(owner).then(() => true, () => false)).to.equal(false)
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(0)
+    ready = true
+    await plugin.join(owner, 10000, 'manual')
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(1)
+  })
+
+  it('aborts manual preparation on worker shutdown before announcing ownership', async function() {
+    const {plugin, push} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    let started!: () => void
+    const entered = new Promise<void>(resolve => {
+      started = resolve
+    })
+    plugin.beforeJoin(signal => new Promise<void>(resolve => {
+      // A command that settles concurrently with shutdown must still not acquire the device.
+      signal.addEventListener('abort', () => resolve(), {once: true})
+      started()
+    }))
+    const joined = plugin.join(owner).then(() => true, () => false)
+    await entered
+    const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as () => Promise<unknown>
+    await stop()
+    expect(await joined).to.equal(false)
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(0)
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(0)
+  })
+
+  it('fences manual commands and competing reservations until awaited cleanup completes',
+    async function() {
+      const {plugin, push} = setup()
+      const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+      const {reservationId} = await plugin.join(owner)
+      expect(plugin.isManualOwner(owner.email, reservationId!)).to.equal(true)
+      let beginCleanup!: () => void
+        , finishCleanup!: () => void
+      const entered = new Promise<void>(resolve => {
+        beginCleanup = resolve
+      })
+      plugin.beforeLeave(() => new Promise<void>(resolve => {
+        finishCleanup = resolve
+        beginCleanup()
+      }))
+      const leaving = plugin.leave('ungroup_request', reservationId)
+      expect(plugin.isManualOwner(owner.email, reservationId!)).to.equal(false)
+      const accepted = await plugin.join(owner).then(() => true, () => false)
+      expect(accepted).to.equal(false)
+      expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(0)
+      await entered
+      finishCleanup()
+      await leaving
+      expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
+    })
+
+  it('releases the reservation even when cleanup throws or rejects', async function() {
+    const context = setup()
+    const {plugin, push, channels} = context
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    const {reservationId} = await plugin.join(owner)
+    const throws = sinon.stub().throws(new Error('Synchronous cleanup failure'))
+    const rejects = sinon.stub().rejects(new Error('ADB cleanup failure'))
+    const cleanup = sinon.stub().resolves()
+    plugin.beforeLeave(throws)
+    plugin.beforeLeave(rejects)
+    plugin.beforeLeave(cleanup)
+
+    const reply = await transaction(context, wire.UngroupMessage,
+      new wire.UngroupMessage([], reservationId))
+    expect(reply.success).to.equal(true)
+    expect(throws.calledOnce).to.equal(true)
+    expect(rejects.calledOnce).to.equal(true)
+    expect(cleanup.calledOnce).to.equal(true)
+    expect(channels.unregister.calledOnceWithExactly(owner.group)).to.equal(true)
+    const left = messages(push, wire.LeaveGroupMessage.$code)
+    expect(left).to.have.length(1)
+    const release = wire.LeaveGroupMessage.decode(left[0]!.message)
+    expect(release.owner.reservationId).to.equal(reservationId)
+    expect(await plugin.get().then(() => true, () => false)).to.equal(false)
+  })
+
+  it('releases an absent device once without attempting cleanup', async function() {
+    const {plugin, push} = setup()
+    const owner = new wire.OwnerMessage('ci@example.test', 'CI', 'ci-channel')
+    const {reservationId} = await plugin.join(owner, null, 'automation', 'job', 'lease-a')
+    const cleanup = sinon.stub().rejects(new Error('ADB is offline'))
+    plugin.beforeLeave(cleanup)
+
+    const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as () => Promise<unknown>
+    await Promise.all([stop(), stop()])
+
+    expect(cleanup.called).to.equal(false)
+    const left = messages(push, wire.LeaveGroupMessage.$code)
+    expect(left).to.have.length(1)
+    const release = wire.LeaveGroupMessage.decode(left[0]!.message)
+    expect(release.owner.reservationId).to.equal(reservationId)
+    expect(release.reason).to.equal('device_absent')
+    expect(release.leaseId).to.equal(null)
+    expect(await plugin.get().then(() => true, () => false)).to.equal(false)
+  })
+
+  it('still releases an absent device when a concurrent leave targets a stale reservation',
+    async function() {
+      const {plugin, push} = setup()
+      const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+      const old = await plugin.join(owner)
+      await plugin.leave('test')
+      const current = await plugin.join(owner)
+
+      const staleLeave = plugin.leave('ungroup_request', old.reservationId)
+        .then(() => true, () => false)
+      const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as () => Promise<unknown>
+      await stop()
+
+      expect(await staleLeave).to.equal(false)
+      const left = messages(push, wire.LeaveGroupMessage.$code)
+      expect(left).to.have.length(2)
+      const release = wire.LeaveGroupMessage.decode(left[1]!.message)
+      expect(release.owner.reservationId).to.equal(current.reservationId)
+      expect(release.reason).to.equal('device_absent')
+    })
+
+  it('stops waiting for in-progress cleanup if the device disappears', async function() {
+    const {plugin, push} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    const {reservationId} = await plugin.join(owner)
+    let beginCleanup!: (signal: AbortSignal) => void
+      , rejectCleanup!: (error: Error) => void
+    const entered = new Promise<AbortSignal>(resolve => {
+      beginCleanup = resolve
+    })
+    plugin.beforeLeave((_owner, signal) => new Promise<void>((_resolve, reject) => {
+      rejectCleanup = reject
+      beginCleanup(signal)
+    }))
+    const nextCleanup = sinon.stub().resolves()
+    plugin.beforeLeave(nextCleanup)
+
+    const leaving = plugin.leave('ungroup_request', reservationId)
+    const signal = await entered
+    expect(signal.aborted).to.equal(false)
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(0)
+
+    const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as () => Promise<unknown>
+    await Promise.all([stop(), leaving])
+    rejectCleanup(new Error('ADB disconnected'))
+    expect(signal.aborted).to.equal(true)
+    expect(await plugin.join(owner).then(() => true, () => false)).to.equal(false)
+    expect(nextCleanup.called).to.equal(false)
+    const left = messages(push, wire.LeaveGroupMessage.$code)
+    expect(left).to.have.length(1)
+    const release = wire.LeaveGroupMessage.decode(left[0]!.message)
+    expect(release.owner.reservationId).to.equal(reservationId)
+    expect(release.reason).to.equal('ungroup_request')
+  })
+
+  for (const [usage, managed, thaw] of [
+    ['manual', true, false]
+  , [null, true, false]
+  , ['manual', false, true]
+  , ['automation', true, true]
+  ] as const) {
+    it(`returns to Home with the expected rotation cleanup for ${usage ?? 'default'} ` +
+      `(managed: ${managed})`, async function() {
+      const context = setup(true)
+      const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+      if (managed) {
+        context.plugin.manageManualRotation()
+      }
+      const cleanup = sinon.stub().resolves()
+      context.plugin.beforeLeave(cleanup)
+
+      const joined = await transaction(context, wire.GroupMessage,
+        new wire.GroupMessage(owner, 10000, [], usage))
+      expect(joined.success).to.equal(true)
+      const {reservationId} = lastJoin(context.push).owner
+      const released = await transaction(context, wire.UngroupMessage,
+        new wire.UngroupMessage([], reservationId))
+
+      expect(released.success).to.equal(true)
+      expect(cleanup.callCount).to.equal(1)
+      expect(context.service.pressKey.calledOnceWithExactly('home')).to.equal(true)
+      expect(cleanup.calledBefore(context.service.pressKey)).to.equal(true)
+      expect(context.service.thawRotation.callCount).to.equal(thaw ? 1 : 0)
+      expect(context.service.releaseWakeLock.callCount).to.equal(1)
+    })
+  }
+
+  it('releases an expired reservation after a cleanup failure without retrying', async function() {
+    const {plugin, push, channels} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    await plugin.join(owner)
+    const cleanup = sinon.stub().rejects(new Error('Sensor mode could not be restored'))
+    plugin.beforeLeave(cleanup)
+
+    const released = new Promise(resolve => plugin.once('leave', resolve))
+    channels.emit('timeout', owner.group)
+    await released
+
+    expect(cleanup.calledOnce).to.equal(true)
+    expect(channels.register.callCount).to.equal(1)
+    const left = messages(push, wire.LeaveGroupMessage.$code)
+    expect(left).to.have.length(1)
+    expect(wire.LeaveGroupMessage.decode(left[0]!.message).reason).to.equal('automatic_timeout')
+  })
+
+  it('fences the correct owner of a managed or replayed automation reservation', async function() {
+    const {plugin} = setup()
+    const owner = new wire.OwnerMessage('ci@example.test', 'CI', 'ci-channel')
+    const replay = await plugin.join(owner, 10000, 'automation')
+    expect(plugin.isManualOwner(owner.email, replay.reservationId!)).to.equal(false)
+    await plugin.leave('test')
+    const managed = await plugin.join(owner, 10000, 'automation', 'job', 'lease')
+    expect(plugin.isManualOwner(owner.email, managed.reservationId!)).to.equal(false)
+    await plugin.leave('test')
   })
 
   it('refuses a delayed release after the same user acquired a new reservation', async function() {

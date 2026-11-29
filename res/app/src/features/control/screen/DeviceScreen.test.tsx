@@ -107,22 +107,27 @@ describe('screen availability notice', () => {
       Socket.instances[0]!.frame(platform)
     })
     await act(async() => Socket.instances[0]!.close())
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+    const status = host.querySelector('[role="status"]')
+    expect(status?.querySelector('p')?.textContent).toBe(
       platform === 'iOS' ? 'Reconnecting…' : 'Screen disconnected'
     )
     expect(host.querySelector('.has-frame')).toBeNull()
+    const retry = status?.querySelector('button')
     if (platform === 'iOS') {
+      expect(retry).toBeNull()
       await act(async() => vi.advanceTimersByTimeAsync(500))
-      await act(async() => Socket.instances[1]!.open())
-      expect(host.querySelector('[role="status"]')?.textContent).toBe('Reconnecting…')
-      await act(async() => Socket.instances[1]!.frame(platform))
-      expect(host.querySelector('[role="status"]')).toBeNull()
-      expect(host.querySelector('.has-frame')).not.toBeNull()
     }
     else {
       await act(async() => vi.advanceTimersByTimeAsync(10000))
       expect(Socket.instances).toHaveLength(1)
+      expect(retry?.textContent).toBe('Retry')
+      await act(async() => retry?.click())
     }
+    await act(async() => Socket.instances[1]!.open())
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Reconnecting…')
+    await act(async() => Socket.instances[1]!.frame(platform))
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    expect(host.querySelector('.has-frame')).not.toBeNull()
   })
 
   it('updates on physical availability, hides notices with the screen and clears them after release', async() => {
