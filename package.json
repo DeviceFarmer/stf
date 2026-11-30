@@ -26,6 +26,9 @@
     "stf": "./bin/stf"
   },
   "scripts": {
+    "stc": "node tools/adb-tunnel/stc.mts",
+    "stc:gateway": "node tools/adb-tunnel/server.mts",
+    "test:stc": "node --test tools/adb-tunnel/test/*.test.mts tools/adb-tunnel/packaging/test/*.test.mts",
     "ios:prototype": "node tools/ios-prototype/main.mts",
     "ios:compose": "sh bin/stf-ios-compose",
     "test:ios-prototype": "node --test tools/ios-prototype/test/*.test.mts",

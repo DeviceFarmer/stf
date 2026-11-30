@@ -13,9 +13,10 @@
 /rethinkdb_data/
 /temp/
 /tmp/
-# Only the root lockfile is tracked.
+# Track the root lockfile and the standalone stc lockfile.
 package-lock.json
 !/package-lock.json
+!/tools/adb-tunnel/package-lock.json
 yarn.lock
 /test-results/
 /lib/**/*.js

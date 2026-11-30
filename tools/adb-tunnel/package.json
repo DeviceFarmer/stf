@@ -1,0 +1,34 @@
+{
+  "name": "@devicefarmer/stc",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "STF CLI with token sign-in and remote ADB",
+  "license": "Apache-2.0",
+  "bin": {
+    "stc": "stc.mts"
+  },
+  "files": [
+    "stc.mts",
+    "cli.mts",
+    "auth.mts",
+    "keychain.mts",
+    "terminal.mts",
+    "token-input.mts",
+    "client.mts",
+    "types.mts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "connect": "node stc.mts adb connect",
+    "gateway": "node server.mts",
+    "test": "node --test test/*.test.mts"
+  },
+  "dependencies": {
+    "ws": "8.22.0"
+  }
+}

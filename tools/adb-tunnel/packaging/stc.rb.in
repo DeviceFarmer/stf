@@ -1,0 +1,41 @@
+class Stc < Formula
+  desc "Command-line client for Smartphone Test Farm"
+  homepage __HOMEPAGE__
+  url __DOWNLOAD_URL__
+  version __VERSION__
+  sha256 __SHA256__
+  license "Apache-2.0"
+
+  depends_on :macos
+  depends_on "node@24"
+
+  def install
+    # All application dependencies are in the checksummed release, including ws.
+    # No npm install, dependency downloads, lifecycle scripts, or SDK installation.
+    libexec.install Dir["*"]
+    bin.mkpath
+    (bin/"stc").write <<~SH
+      #!/bin/sh
+      exec "#{Formula["node@24"].opt_bin}/node" "#{libexec}/stc.mts" "$@"
+    SH
+    chmod 0755, bin/"stc"
+  end
+
+  def caveats
+    <<~EOS
+      On macOS, run `stc auth login --server https://your-farm.example` to sign in.
+      Create a personal access token in the farm's web UI before running the command.
+
+      For remote ADB, install Android SDK Platform-Tools separately.
+    EOS
+  end
+
+  test do
+    assert_match "auth", shell_output("#{bin}/stc --help")
+    assert_match "--server", shell_output("#{bin}/stc auth login --help")
+    assert_match "stc adb list", shell_output("#{bin}/stc adb list --help")
+    # Validate installed argument handling without credentials, network, or adb.
+    output = shell_output("#{bin}/stc adb connect 2>&1", 1)
+    assert_match(/serial|required|provide|usage/i, output)
+  end
+end
