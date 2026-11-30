@@ -2,15 +2,17 @@ import {memo, useMemo, useState, type MouseEvent} from 'react'
 import {Group, Loader, Text} from '@mantine/core'
 import {IconBattery2, IconUser} from '@tabler/icons-react'
 import {createControl} from '@/core/control'
+import {matchesAdbReservation} from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {controlHref, type DeviceActions} from './device-actions'
 import {StatusButton} from './cells'
 import {DeviceContextMenu} from './DeviceContextMenu'
+import {AdbTunnelBadge} from '@/ui/AdbTunnelBadge'
 import {DeviceImage} from '@/ui/DeviceImage'
 import {IosHealthBadge} from '@/ui/IosDeviceHealth'
 import classes from './DeviceList.module.css'
 
-function TileMeta({device}: {device: Device}) {
+function TileMeta({device, adbActive}: {device: Device, adbActive: boolean}) {
   const battery = device.ios?.battery?.level ??
     (device.battery ? Math.floor(device.battery.level / device.battery.scale * 100) : null)
   return (
@@ -26,13 +28,15 @@ function TileMeta({device}: {device: Device}) {
           {battery}%
         </span>
       )}
+      <AdbTunnelBadge device={device} active={adbActive} />
     </Group>
   )
 }
 
-const DeviceTile = memo(function DeviceTile({device, actions}: {
+const DeviceTile = memo(function DeviceTile({device, actions, adbActive}: {
   device: Device
   actions: DeviceActions
+  adbActive: boolean
 }) {
   const [pending, setPending] = useState(false)
   const control = useMemo(() => (device.using ? createControl(device, device.channel) : null), [device])
@@ -56,7 +60,7 @@ const DeviceTile = memo(function DeviceTile({device, actions}: {
       <Text size='xs' c='dimmed' truncate className={classes.model}>
         {device.enhancedModel}
       </Text>
-      <TileMeta device={device} />
+      <TileMeta device={device} adbActive={adbActive} />
     </>
   )
 
@@ -77,7 +81,7 @@ const DeviceTile = memo(function DeviceTile({device, actions}: {
         <IosHealthBadge device={device} />
       </div>
       <div className={classes.tileFooter}>
-        <StatusButton device={device} actions={actions} />
+        <StatusButton device={device} actions={actions} adbActive={adbActive} />
         {device.owner && (
           <Group gap={4} wrap='nowrap' className={classes.owner}>
             <IconUser size={12} />
@@ -98,16 +102,23 @@ const DeviceTile = memo(function DeviceTile({device, actions}: {
   }
 
   return (
-    <DeviceContextMenu device={device} control={control} onStopUsing={() => actions.stop(device)}>
+    <DeviceContextMenu device={device} control={control} onStopUsing={() => actions.stop(device, adbActive)}>
       {tile}
     </DeviceContextMenu>
   )
 })
 
-export function DeviceIconsView({devices, actions}: {devices: Device[], actions: DeviceActions}) {
+export function DeviceIconsView({devices, actions, activeAdbReservations}: {
+  devices: Device[]
+  actions: DeviceActions
+  activeAdbReservations: ReadonlyMap<string, string>
+}) {
   return (
     <ul className={`devices-icon-view ${classes.grid}`}>
-      {devices.map((device) => <DeviceTile key={device.serial} device={device} actions={actions} />)}
+      {devices.map((device) => (
+        <DeviceTile key={device.serial} device={device} actions={actions}
+          adbActive={matchesAdbReservation(device, activeAdbReservations)} />
+      ))}
     </ul>
   )
 }

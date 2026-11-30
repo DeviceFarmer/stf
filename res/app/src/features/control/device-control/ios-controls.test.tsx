@@ -15,7 +15,7 @@ vi.mock('@/core/i18n', () => ({
 
 const device = {serial: 'iphone', platform: 'iOS', enhancedName: 'iPhone 16 Plus'} as Device
 const actions = {
-  groupDevices: [], rotation: 0, currentRotation: 'portrait', stopUsing: vi.fn()
+  groupDevices: [], activeAdbReservations: new Map(), rotation: 0, currentRotation: 'portrait', stopUsing: vi.fn()
 } as unknown as DeviceActions
 
 describe('iOS controls', () => {

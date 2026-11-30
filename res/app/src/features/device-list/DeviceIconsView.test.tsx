@@ -14,7 +14,9 @@ function setup(ready: boolean) {
     , ios: {reason: 'wda_profile_expired', wda: {profile: 'expired', expiresAt}}
   } as Device)
   const actions = {adminMode: false, open: vi.fn(), status: vi.fn(), stop: vi.fn()}
-  render(<MantineProvider env='test'><DeviceIconsView devices={[device]} actions={actions} /></MantineProvider>)
+  render(<MantineProvider env='test'>
+    <DeviceIconsView devices={[device]} actions={actions} activeAdbReservations={new Map()} />
+  </MantineProvider>)
   return {actions, badge: screen.getByRole('button', {name: 'WDA expired'})}
 }
 

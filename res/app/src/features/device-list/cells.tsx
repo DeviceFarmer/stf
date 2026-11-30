@@ -1,6 +1,7 @@
 import {memo, useState} from 'react'
 import {ActionIcon, Anchor, Button, Group, TextInput} from '@mantine/core'
 import {IconCheck, IconPencil, IconWorld, IconX} from '@tabler/icons-react'
+import {canStopAdbTunnel} from '@/core/devices/adb-tunnels'
 import {statusNameAction} from '@/core/devices/enhance'
 import {updateDeviceNote} from '@/core/devices/store'
 import type {Device, DeviceBrowserApp} from '@/core/devices/types'
@@ -14,32 +15,36 @@ export function canShowPhoto(device: Device): boolean {
   return Boolean(device.name && device.image)
 }
 
-export const StatusButton = memo(function StatusButton({device, actions}: {
+export const StatusButton = memo(function StatusButton({device, actions, adbActive = false}: {
   device: Device
   actions: DeviceActions
+  adbActive?: boolean
 }) {
   const [pending, setPending] = useState(false)
   const {t} = useTranslation()
   const stopAutomation = canStopAutomation(device)
-  const actionable = Boolean(device.usable || device.state === 'automation') || (actions.adminMode && device.state === 'busy' && Boolean(device.owner))
+  const stopAdb = canStopAdbTunnel(device, adbActive)
+  const actionable = Boolean(stopAdb || device.usable || device.state === 'automation') ||
+    (actions.adminMode && device.state === 'busy' && Boolean(device.owner))
+  const defaultLabel = stopAutomation ? t('Stop Automation') : statusNameAction(device.state)
 
   return (
     <Button
       size='compact-xs'
       radius='xl'
-      color={stopAutomation ? 'red' : stateColor(device.state)}
+      color={stopAdb || stopAutomation ? 'red' : stateColor(device.state)}
       variant={device.using ? 'filled' : 'light'}
       className={`device-status ${stateClass(device.state)} ${actionable ? '' : classes.inert}`}
       loading={pending}
       onClick={(event) => {
-        const result = actions.status(event, device)
+        const result = actions.status(event, device, adbActive)
         if (result) {
           setPending(true)
           result.finally(() => setPending(false))
         }
       }}
     >
-      {stopAutomation ? t('Stop Automation') : statusNameAction(device.state)}
+      {stopAdb ? t('Stop Using') : defaultLabel}
     </Button>
   )
 })

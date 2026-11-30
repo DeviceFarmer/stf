@@ -1,9 +1,12 @@
 import type {ReactNode} from 'react'
+import {Group} from '@mantine/core'
 import {getClassName} from '@/core/common'
+import {matchesAdbReservation} from '@/core/devices/adb-tunnels'
 import {batteryHealths, batterySources, batteryStatuses} from '@/core/devices/enhance'
 import type {Device, DeviceState} from '@/core/devices/types'
 import {formatDate, getDateFormat} from '@/core/date-format'
 import {gettext, translate} from '@/core/i18n'
+import {AdbTunnelBadge} from '@/ui/AdbTunnelBadge'
 import {BrowserIcons, ExternalLink, ModelCell, NameLink, NoteCell, StatusButton} from './cells'
 import type {DeviceActions} from './device-actions'
 import type {QueryOp, QueryTerm} from './query-parser'
@@ -16,6 +19,7 @@ export interface CellContext {
   dateFormat: string
   language: string
   onImage: (device: Device) => void
+  activeAdbReservations: ReadonlyMap<string, string>
 }
 
 export interface DeviceColumn {
@@ -239,7 +243,15 @@ const definitions: Record<string, DeviceColumn> = {
     , defaultOrder: 'asc'
     , compare: (a, b) => (stateOrder[a.state] ?? 100) - (stateOrder[b.state] ?? 100)
     , filter: (device, term) => device.state === term.query
-    , render: (device, context) => <StatusButton device={device} actions={context.actions} />
+    , render: (device, context) => {
+      const adbActive = matchesAdbReservation(device, context.activeAdbReservations)
+      return (
+        <Group gap={6} wrap='nowrap'>
+          <StatusButton device={device} actions={context.actions} adbActive={adbActive} />
+          <AdbTunnelBadge device={device} active={adbActive} />
+        </Group>
+      )
+    }
   }
   , group: textColumn(gettext('Group Name'), (device, language) => translated(language, device.group?.name))
   , groupSchedule: textColumn(gettext('Group Class'), (device, language) =>
