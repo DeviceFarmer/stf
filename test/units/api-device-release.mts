@@ -123,6 +123,25 @@ describe('conditional device release API', function() {
     assert.equal(f.push.send.called, false)
   })
 
+  it('allows only the administrator to stop another user’s ADB reservation', async function() {
+    const viewer = fixture('user')
+    viewer.device.usage = 'adb'
+    viewer.release()
+    await viewer.responded
+    assert.equal(viewer.response.statusCode, 403)
+    assert.equal(viewer.push.send.called, false)
+
+    const admin = fixture('admin')
+    admin.device.usage = 'adb'
+    admin.release()
+    await until(() => admin.push.send.calledOnce)
+    const envelope = wire.Envelope.decode(admin.push.send.firstCall.args[0][1])
+    assert.equal(wire.UngroupMessage.decode(envelope.message).reservationId, owner.reservationId)
+    admin.left()
+    await admin.responded
+    assert.equal(admin.response.statusCode, 200)
+  })
+
   it('does not expose a device outside subscribed groups', async function() {
     const f = fixture()
     loadDevice.returns(Bluebird.resolve({

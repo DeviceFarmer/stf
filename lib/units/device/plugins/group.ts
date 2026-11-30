@@ -58,7 +58,8 @@ export default syrup.serial()
     const shutdown = new AbortController()
     const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
-    const isManualUsage = (usage?: string | null) => (usage ?? 'manual') === 'manual'
+    const isManualUsage = (usage?: string | null) =>
+      (usage ?? 'manual') === 'manual' || usage === 'adb'
 
     var plugin = new events.EventEmitter() as GroupPlugin
     const automationLease = new AutomationLease(() => {

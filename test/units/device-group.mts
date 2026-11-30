@@ -381,6 +381,7 @@ describe('Device group plugin', function() {
   for (const [usage, managed, thaw] of [
     ['manual', true, false]
   , [null, true, false]
+  , ['adb', true, false]
   , ['manual', false, true]
   , ['automation', true, true]
   ] as const) {
@@ -438,6 +439,29 @@ describe('Device group plugin', function() {
     expect(plugin.isManualOwner(owner.email, managed.reservationId!)).to.equal(false)
     await plugin.leave('test')
   })
+
+  it('prepares an ADB reservation for manual control and fences it to the current owner',
+    async function() {
+      const context = setup()
+      const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+      const prepare = sinon.stub().resolves()
+      context.plugin.beforeJoin(prepare)
+
+      const joined = await transaction(context, wire.GroupMessage,
+        new wire.GroupMessage(owner, null, [], 'adb'))
+      expect(joined.success).to.equal(true)
+      const reservation = lastJoin(context.push)
+      const reservationId = reservation.owner.reservationId!
+      expect(reservation.usage).to.equal('adb')
+      expect(prepare.calledOnce).to.equal(true)
+      expect(prepare.firstCall.args[1]).to.equal(true)
+      expect(context.plugin.isManualOwner(owner.email, reservationId)).to.equal(true)
+      expect(context.plugin.isManualOwner('other@example.test', reservationId)).to.equal(false)
+      expect(context.plugin.isManualOwner(owner.email, 'stale-reservation')).to.equal(false)
+
+      await context.plugin.leave('test', reservationId)
+      expect(context.plugin.isManualOwner(owner.email, reservationId)).to.equal(false)
+    })
 
   it('refuses a delayed release after the same user acquired a new reservation', async function() {
     const context = setup()
