@@ -2,6 +2,7 @@
 * Copyright © 2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import fs from 'fs'
 import http from 'http'
 import url from 'url'
 import util from 'util'
@@ -36,10 +37,14 @@ export default function(options: ApkPluginOptions) {
     , req.params.id
     , req.params.name
     )
+    var tempPath: string | null = null
     download(url.resolve(options.storageUrl, orig), {
         dir: options.cacheDir
       })
-      .then(manifest)
+      .then(function(file) {
+        tempPath = file.path
+        return manifest(file)
+      })
       .then(function(data) {
         res.status(200)
           .json({
@@ -53,6 +58,15 @@ export default function(options: ApkPluginOptions) {
           .json({
             success: false
           })
+      })
+      .finally(function() {
+        if (tempPath) {
+          fs.unlink(tempPath, function(err) {
+            if (err && err.code !== 'ENOENT') {
+              log.warn('Unable to remove temporary APK "%s"', tempPath, err.message)
+            }
+          })
+        }
       })
   })
 

@@ -15,6 +15,7 @@ interface DownloadedFile {
 
 export default function download(url: string, options: temp.AffixOptions | string) {
   var resolve_!: (value: DownloadedFile) => void, reject_!: (reason: unknown) => void
+    , save: fs.WriteStream | undefined
   var promise = new Promise<DownloadedFile>(function(resolve, reject) {
     resolve_ = resolve
     reject_ = reject
@@ -22,6 +23,14 @@ export default function download(url: string, options: temp.AffixOptions | strin
   var path = temp.path(options)
 
   function errorListener(err: Error) {
+    // The caller never receives the path on failure, so don't leave a partial file behind.
+    if (save) {
+      save.once('close', function() {
+        fs.unlink(path, function() {})
+      })
+      save.on('error', function() {})
+      save.destroy()
+    }
     reject_(err)
   }
 
@@ -35,14 +44,14 @@ export default function download(url: string, options: temp.AffixOptions | strin
     var req = request(url)
       .on('error', errorListener)
 
-    var save = req.pipe(fs.createWriteStream(path))
+    save = req.pipe(fs.createWriteStream(path))
       .on('error', errorListener)
       .on('close', closeListener)
 
     promise.finally(function() {
       req.removeListener('error', errorListener)
-      save.removeListener('error', errorListener)
-      save.removeListener('close', closeListener)
+      save?.removeListener('error', errorListener)
+      save?.removeListener('close', closeListener)
     })
   }
   catch (err) {

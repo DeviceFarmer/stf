@@ -305,3 +305,115 @@ describe('storage image plugin', function() {
     expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
   })
 })
+
+describe('storage apk plugin', function() {
+  var blobServer: http.Server, server: http.Server, origin: string, cacheDir: string
+    , readManifest: sinon.SinonStub
+    , blobHandler: http.RequestListener
+  var sendApk: http.RequestListener = function(req, res) {
+    res.end(Buffer.from('apk bytes'))
+  }
+
+  before(async function() {
+    cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-apk-cache-'))
+    blobServer = http.createServer(function(req, res) {
+      blobHandler(req, res)
+    })
+    await new Promise<void>(function(resolve) {
+      blobServer.listen(0, '127.0.0.1', resolve)
+    })
+
+    readManifest = sinon.stub()
+    var restoreManifest = mockModule(
+      new URL('../../lib/units/storage/plugins/apk/task/manifest.js', import.meta.url)
+    , {default: readManifest}
+    )
+
+    var createServer = http.createServer
+    var capture = sinon.stub(http, 'createServer').callsFake(function(app) {
+      server = createServer.call(http, app)
+      return server
+    })
+    try {
+      var unit = await importFresh(
+        new URL('../../lib/units/storage/plugins/apk/index.js', import.meta.url)
+      )
+      unit.default({
+        port: 0
+      , cacheDir: cacheDir
+      , storageUrl: 'http://127.0.0.1:' + (blobServer.address() as AddressInfo).port + '/'
+      })
+    }
+    finally {
+      capture.restore()
+      restoreManifest()
+    }
+    await new Promise<void>(function(resolve) {
+      server.once('listening', resolve)
+    })
+    origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  })
+
+  beforeEach(function() {
+    blobHandler = sendApk
+    readManifest.resetHistory()
+  })
+
+  after(async function() {
+    await Promise.all([server, blobServer].map(function(instance) {
+      return new Promise(function(resolve) {
+        instance.close(resolve)
+      })
+    }))
+    await fs.rm(cacheDir, {recursive: true, force: true})
+  })
+
+  // The plugin deletes the download after it has answered, so give it a moment.
+  async function cacheDirFiles() {
+    for (var i = 0; i < 50; i++) {
+      var files = await fs.readdir(cacheDir)
+      if (files.length === 0) {
+        return files
+      }
+      await new Promise(function(resolve) {
+        setTimeout(resolve, 10)
+      })
+    }
+    return fs.readdir(cacheDir)
+  }
+
+  var cases = [
+    {result: 'is read', manifest: () => Promise.resolve({package: 'com.example'}), success: true}
+  , {result: 'cannot be read', manifest: () => Promise.reject(new Error('bad apk')), success: false}
+  ]
+
+  cases.forEach(function(test) {
+    it('should delete the downloaded APK when the manifest ' + test.result, async function() {
+      var downloaded: string[] = []
+      readManifest.callsFake(async function() {
+        downloaded = await fs.readdir(cacheDir)
+        return test.manifest()
+      })
+
+      var response = await fetch(origin + '/s/apk/some-id/app.apk/manifest')
+      expect((await response.json() as {success: boolean}).success).to.equal(test.success)
+      expect(downloaded).to.have.length(1)
+      expect(await cacheDirFiles()).to.deep.equal([])
+    })
+  })
+
+  it('should delete the partial download when the connection drops', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(200, {'Content-Length': 100000})
+      res.write(Buffer.alloc(5000))
+      setTimeout(function() {
+        req.socket.destroy()
+      }, 50)
+    }
+
+    var response = await fetch(origin + '/s/apk/some-id/app.apk/manifest')
+    expect((await response.json() as {success: boolean}).success).to.equal(false)
+    expect(readManifest.called).to.equal(false)
+    expect(await cacheDirFiles()).to.deep.equal([])
+  })
+})

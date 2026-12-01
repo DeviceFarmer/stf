@@ -12,7 +12,7 @@ This page explains both: what each value means, what causes it and what to do ab
 | `status` | number | The `adb` state of the device. See [`status` values](#status-values). |
 | `ready` | boolean | The device worker finished its setup. The device can be used. |
 | `owner` | object or `null` | The user who holds the device: `email`, `name` and `group`. |
-| `usage` | string or `null` | `"automation"` when the device was reserved through the API. `null` otherwise, for example when it was reserved in the web UI. |
+| `usage` | string or `null` | `"automation"` when the device was reserved through the API. `null` otherwise, for example when it was reserved in the web UI or through the API with `"usage": "manual"`. |
 | `using` | boolean | The device is held by you. It is computed for each request and not stored. |
 | `claimed` | boolean | The device is kept for its last owner while it reboots. It is computed for each request. |
 | `claimExpiresAt` | number or `null` | When the claim ends, in milliseconds since the epoch. `null` when `claimed` is `false`. |
