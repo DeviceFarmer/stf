@@ -183,14 +183,19 @@ describe('API user controller', function() {
   })
 
   it('rejects an unknown usage and manual usage combined with lease options', function() {
-    for (const body of [
-      {usage: 'robot'}
-    , {usage: 'manual', leaseId: 'lease-id'}
-    , {usage: 'manual', screenLifecycle: false}
-    ]) {
-      const reservation = beginReservation({body: {serial: 'phone', ...body}
-      } as {body: Partial<AddUserDeviceBody>})
-      assert.equal(reservation.responses[0]?.status, 400, JSON.stringify(body))
+    const invalid = 'Usage must be "automation" or "manual"'
+    const combined = 'Manual usage cannot be combined with leaseId or screenLifecycle'
+    for (const [request, description] of [
+      [{body: {usage: 'robot'}}, invalid]
+    , [{swagger: {params: {serial: {value: 'phone'}, timeout: {value: null}
+      , usage: {value: 'robot'}}}}, invalid]
+    , [{body: {usage: 'manual', leaseId: 'lease-id'}}, combined]
+    , [{body: {usage: 'manual', screenLifecycle: false}}, combined]
+    ] as const) {
+      const reservation = beginReservation('body' in request ?
+        {body: {serial: 'phone', ...request.body} as Partial<AddUserDeviceBody>} : request)
+      assert.deepEqual(reservation.responses[0], {status: 400
+        , body: {success: false, description}}, JSON.stringify(request))
       assert.equal(reservation.dispatched.length, 0)
       reservation.assertDetached()
     }
@@ -214,6 +219,10 @@ describe('API user controller', function() {
       assert.equal(group.screenLifecycle, null)
       assert.equal(reservation.subscriptions.size, 0)
 
+      // A same-user join in the other mode belongs to a concurrent reservation.
+      reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner
+        , expected ? null : 'automation'))
+      assert.equal(reservation.responses.length, 0)
       reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner, expected))
       assert.equal(reservation.responses[0]?.status, 200)
       reservation.assertClean()

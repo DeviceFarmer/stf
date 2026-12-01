@@ -1,6 +1,7 @@
 # Viewing automated devices
 
-Devices reserved through `POST /api/v1/user/devices` carry `usage: automation`.
+Devices reserved through `POST /api/v1/user/devices` carry `usage: automation`,
+unless the request sets `"usage": "manual"`.
 STF shows them as **Automated** and allows users in their device group to watch
 without taking ownership or interrupting the test. This works with Android and
 iOS devices and with the standalone control view.

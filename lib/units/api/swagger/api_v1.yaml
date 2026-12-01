@@ -1038,7 +1038,7 @@ paths:
           minimum: 0
         - name: usage
           in: query
-          description: '"automation" (default) shows the device as view only in the STF UI; "manual" lets the user control it there, like the UI''s Use button'
+          description: '"automation" (default) shows the device as view only in the STF UI; "manual" lets the user control it there, like the UI''s Use button, and leaves the device usage null'
           required: false
           type: string
           enum: [automation, manual]
@@ -1051,6 +1051,7 @@ paths:
         default:
           description: >
             Unexpected Error:
+              * 400: Bad Request => invalid usage, or manual usage with lease options
               * 401: Unauthorized => bad credentials
               * 403: Forbidden => Device is already controlled or is not available
               * 404: Not Found => unknown user or device
@@ -1435,6 +1436,7 @@ paths:
         default:
           description: >
             Unexpected Error:
+              * 400: Bad Request => invalid usage, or manual usage with lease options
               * 401: Unauthorized => bad credentials
               * 403: Forbidden => device is already controlled or is not available
               * 404: Not Found => unknown device 
@@ -1464,6 +1466,13 @@ paths:
           required: false
           type: integer 
           minimum: 0
+        - name: usage
+          in: query
+          description: '"automation" (default) shows the device as view only in the STF UI; "manual" lets the user control it there, like the UI''s Use button, and leaves the device usage null'
+          required: false
+          type: string
+          enum: [automation, manual]
+          default: automation
       responses:
         "200":
           description: Device controlling is OK
@@ -1472,6 +1481,7 @@ paths:
         default:
           description: >
             Unexpected Error:
+              * 400: Bad Request => invalid usage, or manual usage with lease options
               * 401: Unauthorized => bad credentials
               * 403: Forbidden => device is already controlled or is not available
               * 404: Not Found => unknown device 
@@ -2724,7 +2734,7 @@ definitions:
             type: string
             x-nullable: true
       usage:
-        description: '"automation" when the device was reserved through the API, null otherwise'
+        description: '"automation" when the device was reserved through the API for automation, null otherwise (including API reservations with usage "manual")'
         type: string
         x-nullable: true
       usageChangedAt:
@@ -3164,7 +3174,8 @@ definitions:
         description: >
           "automation" (default) marks the reservation as automated, so the STF UI shows the device
           as view only, including to its owner. "manual" reserves the device like the UI's Use button,
-          so the owner can control it in the STF UI; it cannot be combined with leaseId or screenLifecycle.
+          so the owner can control it in the STF UI, and leaves the device usage null. It cannot be
+          combined with leaseId or screenLifecycle.
         type: string
         enum: [automation, manual]
         default: automation

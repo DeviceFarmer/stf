@@ -181,6 +181,7 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
     apiutil.respond(res, 400, 'Manual usage cannot be combined with leaseId or screenLifecycle')
     return
   }
+  const groupUsage = usage === 'automation' ? 'automation' : null
   if (Object.hasOwn(req.body || {}, 'screenLifecycle') &&
       (typeof screenLifecycle !== 'boolean' || leaseId === null)) {
     apiutil.respond(res, 400, 'Screen lifecycle requires a managed automation lease')
@@ -265,6 +266,8 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
           .on(wire.JoinGroupMessage, function(channel, message) {
             if (String(channel) === wireutil.global && message.serial === serial &&
                 message.owner.email === req.user.email && (message.leaseId || null) === leaseId &&
+                // A concurrent reservation by the same user in the other mode is not this one.
+                (message.usage || null) === groupUsage &&
                 cleanup() && !res.destroyed) {
               res.json({
                 success: true
@@ -307,7 +310,7 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
           new wire.OwnerMessage(req.user.email, req.user.name, req.user.group)
         , timeout
         , wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
-        , usage === 'automation' ? 'automation' : null
+        , groupUsage
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null
         )
