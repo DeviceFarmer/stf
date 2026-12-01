@@ -52,10 +52,10 @@ finally {
   restoreIo()
 }
 
-function socketTemplate() {
+function socketTemplate(email = 'admin@example.test', privilege = 'admin') {
   return {
-    request: {user: {email: 'admin@example.test', name: 'Admin', group: 'admin-private'
-      , privilege: 'admin', groups: {subscribed: ['visible-group']}}, ip: '127.0.0.1'}
+    request: {user: {email, name: 'Viewer', group: `${email}-private`
+      , privilege, groups: {subscribed: ['visible-group']}}, ip: '127.0.0.1'}
     , handshake: {query: {}}
     , use() {}
     , on() {
@@ -65,7 +65,7 @@ function socketTemplate() {
   }
 }
 
-function fixture() {
+function fixture(email = 'admin@example.test', privilege = 'admin') {
   transports.length = 0
   const listen = sinon.spy()
   const server = sinon.stub(http, 'createServer').returns({listen} as unknown as http.Server)
@@ -79,7 +79,7 @@ function fixture() {
   const emitted: {event: string, data: any}[] = []
   const listeners = new Map<string, DisconnectHandler>()
   const socket = {
-    ...socketTemplate()
+    ...socketTemplate(email, privilege)
     , emit(event: string, data: unknown) {
       emitted.push({event, data: JSON.parse(JSON.stringify(data))})
     }
@@ -302,4 +302,72 @@ describe('websocket ownership events', function() {
       await f.close()
     }
   })
+
+  it('does not mark a restored owner join as owner_change, but still marks another owner taking it',
+    async function() {
+      const f = fixture()
+      const ownerEmitted: {event: string, data: any}[] = []
+      const ownerSocket = {
+        ...socketTemplate(owner.email, 'user')
+        , emit(event: string, data: unknown) {
+          ownerEmitted.push({event, data: JSON.parse(JSON.stringify(data))})
+        }
+      }
+      connect(ownerSocket)
+      const lastForOwner = () =>
+        ownerEmitted.filter(item => item.event === 'device.change').at(-1)!.data.data
+      try {
+        // Initial join: not owner_change for the joining user themselves
+        f.send(new wire.JoinGroupMessage('device', owner, null, null))
+        assert.equal('likelyLeaveReason' in lastForOwner(), false)
+
+        // Device reboots and processor restores the same owner on a new worker
+        f.send(new wire.LeaveGroupMessage('device', owner, 'device_absent', null))
+        assert.equal(lastForOwner().likelyLeaveReason, 'device_absent')
+        f.send(new wire.DeviceReadyMessage('device', 'replacement-runtime'))
+        const restored = f.send(new wire.JoinGroupMessage('device', {...owner
+          , reservationId: 'restored-reservation'}, null, null))
+        assert.equal('likelyLeaveReason' in restored, false)
+        assert.equal('likelyLeaveReason' in lastForOwner(), false)
+
+        // Another user taking the device afterwards is still reported as owner_change
+        const challenger = {email: 'other@example.test', name: 'Other', group: 'other-private'
+          , reservationId: 'other-reservation'}
+        f.send(new wire.LeaveGroupMessage('device', {...owner
+          , reservationId: 'restored-reservation'}, 'device_absent', null))
+        const taken = f.send(new wire.JoinGroupMessage('device', challenger, null, null))
+        assert.equal(taken.likelyLeaveReason, 'owner_change')
+        assert.equal(lastForOwner().likelyLeaveReason, 'owner_change')
+      }
+      finally {
+        await f.close()
+      }
+    })
+
+  it('refreshes previousOwners LRU order on leave so long-held devices are not evicted',
+    async function() {
+      const f = fixture()
+      try {
+        f.send(new wire.JoinGroupMessage('long-held', owner, null, null))
+        for (let index = 0; index < 4095; index++) {
+          f.send(new wire.JoinGroupMessage(`filler-${index}`, {
+            ...owner, email: `user-${index}@example.test`, reservationId: `r-${index}`
+          }, null, null))
+        }
+        // Refreshing on leave moves long-held to the tail before churn during its reboot
+        f.send(new wire.LeaveGroupMessage('long-held', owner, 'device_absent', null))
+        for (let index = 4095; index < 4110; index++) {
+          f.send(new wire.JoinGroupMessage(`filler-${index}`, {
+            ...owner, email: `user-${index}@example.test`, reservationId: `r-${index}`
+          }, null, null))
+        }
+        const restored = f.send(new wire.JoinGroupMessage('long-held', {
+          ...owner, reservationId: 'restored-after-churn'
+        }, null, null))
+        assert.equal('likelyLeaveReason' in restored, false)
+      }
+      finally {
+        await f.close()
+      }
+    })
 })

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   , listeners: new Set<() => void>()
   , reloadListeners: new Set<() => void>()
   , mountCount: 0
+  , lastJoined: undefined as Device | undefined
 }))
 vi.mock('@/core/devices/store', async() => {
   const {useSyncExternalStore} = await import('react')
@@ -42,11 +43,14 @@ vi.mock('@/core/settings', () => ({setSetting: vi.fn(), useSetting: () => ['dash
 vi.mock('@/ui/modes', () => ({basicMode: true, useStandalone: () => state.standalone}))
 vi.mock('@/ui/page-title', () => ({usePageTitle: vi.fn()}))
 vi.mock('@/ui/notify', () => ({notifyFailure: state.notify}))
-vi.mock('@/core/control', () => ({createControl: (_device: Device, _channel: string, readOnly: () => boolean) => ({
-  get readOnly() {
-    return readOnly()
+vi.mock('@/core/control', () => ({createControl: (joined: Device, _channel: string, readOnly: () => boolean) => {
+  state.lastJoined = joined
+  return {
+    get readOnly() {
+      return readOnly()
+    }
   }
-})}))
+}}))
 vi.mock('./device-control/DeviceControlPanel', async() => {
   const {useEffect} = await import('react')
   function MockDeviceControlPanel({control}: {control: Control}) {
@@ -100,6 +104,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     root = createRoot(host)
   })
   afterEach(async() => {
+    vi.useRealTimers()
     await act(async() => root.unmount())
     host.remove()
     vi.unstubAllGlobals()
@@ -469,5 +474,303 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(home().disabled).toBe(false)
     expect(state.mountCount).toBeGreaterThan(mountsBeforeRestart)
+  })
+  it('auto-reconnects without "Someone stole your device" when ownership is restored after a reboot', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+    expect(home().disabled).toBe(false)
+    const mountsBeforeReboot = state.mountCount
+
+    // Device reboots with keepOwnership: goes absent, then comes back ready + claimed, then restored
+    state.device = phone({
+      platform
+      , present: false
+      , ready: false
+      , owner: null
+      , usage: null
+      , likelyLeaveReason: 'device_absent'
+      , claimed: true
+      , claimedByYou: true
+      , claimExpiresAt: Date.now() + 120000
+    })
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(document.body.textContent).not.toContain('Someone stole your device.')
+
+    const restored = phone({
+      platform
+      , channel: 'rebooted-device-channel'
+      , owner: {email: state.user.email, reservationId: 'r2'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(state.invite).toHaveBeenLastCalledWith(expect.objectContaining({channel: 'rebooted-device-channel'}))
+    expect(document.body.textContent).not.toContain('Someone stole your device.')
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(home().disabled).toBe(false)
+    expect(state.mountCount).toBeGreaterThan(mountsBeforeReboot)
+  })
+  it('does not auto-reconnect when kicked or when an admin views another user restored device', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+
+    // Kicked / released: becomes available with no owner and no claim
+    state.device = phone({platform, owner: null, usage: null, likelyLeaveReason: 'ungroup_request'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(document.body.textContent).toContain('You (or someone else) kicked the device.')
+    expect(state.invite).toHaveBeenCalledTimes(1)
+
+    // Nor when an admin views another user's restored device after a reboot
+    state.user.privilege = 'admin'
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null})
+    await render()
+    state.device = phone({
+      platform
+      , channel: 'other-user-channel'
+      , owner: {email: 'other@example.test', reservationId: 'r-other'}
+      , usage: null
+      , using: true
+    })
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('Device was disconnected')
+  })
+  it('expires reboot auto-reconnect after 5s when restarted without keeping ownership, despite telemetry updates', async() => {
+    vi.useFakeTimers()
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+
+    // Plain restart without keepOwnership: departs, then comes back free & unclaimed (still carrying device_absent)
+    state.device = phone({
+      platform
+      , present: false
+      , ready: false
+      , owner: null
+      , usage: null
+      , likelyLeaveReason: 'device_absent'
+    })
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+
+    state.device = phone({
+      platform
+      , owner: null
+      , usage: null
+      , claimed: false
+      , claimedByYou: false
+      , likelyLeaveReason: 'device_absent'
+    })
+    await render()
+
+    // Unrelated telemetry allocations arriving every 2s must not reset the 5s free-window countdown
+    await act(async() => {
+      vi.advanceTimersByTime(2000)
+    })
+    state.device = phone({
+      platform
+      , owner: null
+      , usage: null
+      , claimed: false
+      , claimedByYou: false
+      , likelyLeaveReason: 'device_absent'
+      , battery: {level: 88} as NonNullable<Device['battery']>
+    })
+    await render()
+    await act(async() => {
+      vi.advanceTimersByTime(2000)
+    })
+    state.device = phone({
+      platform
+      , owner: null
+      , usage: null
+      , claimed: false
+      , claimedByYou: false
+      , likelyLeaveReason: 'device_absent'
+      , battery: {level: 89} as NonNullable<Device['battery']>
+    })
+    await render()
+    await act(async() => {
+      vi.advanceTimersByTime(1100)
+    })
+
+    // Same user acquiring a manual session in another tab afterwards must not hijack this tab
+    state.device = phone({
+      platform
+      , owner: {email: state.user.email, reservationId: 'other-tab'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('Device was disconnected')
+  })
+  it('falls back to claiming after 1.5s if claimedByYou stays unfulfilled and preserves fresher device fields', async() => {
+    vi.useFakeTimers()
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+
+    const claimedReady = phone({
+      platform
+      , channel: 'rebooted-channel'
+      , owner: null
+      , usage: null
+      , claimed: true
+      , claimedByYou: true
+      , claimExpiresAt: Date.now() + 120000
+      , likelyLeaveReason: 'device_absent'
+      , display: {url: 'ws://old-screen', width: 1080, height: 1920} as NonNullable<Device['display']>
+    })
+    state.device = claimedReady
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+
+    // Telemetry arriving before 1.5s must not restart the fallback timer
+    await act(async() => {
+      vi.advanceTimersByTime(800)
+    })
+    state.device = {...claimedReady, battery: {level: 95} as NonNullable<Device['battery']>}
+    await render()
+
+    let resolveInvite!: (value: Device) => void
+    state.invite.mockImplementationOnce((target: Device) => new Promise<Device>((resolve) => {
+      resolveInvite = (value) => resolve({...target, owner: value.owner ?? null})
+    }))
+
+    await act(async() => {
+      vi.advanceTimersByTime(750)
+    })
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    // ProbeMessage updates display while inviteDevice is in flight; accepted carries the stale target snapshot
+    state.device = {
+      ...state.device!
+      , owner: {email: state.user.email, reservationId: 'r-claimed'}
+      , using: true
+      , claimed: false
+      , claimedByYou: false
+      , display: {url: 'ws://fresh-screen', width: 1080, height: 1920} as NonNullable<Device['display']>
+    }
+    await render()
+    await act(async() => {
+      resolveInvite(phone({platform, owner: {email: state.user.email, reservationId: 'r-claimed'}}))
+    })
+
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(home().disabled).toBe(false)
+    expect(state.lastJoined?.display?.url).toBe('ws://fresh-screen')
+    expect(state.lastJoined?.owner?.reservationId).toBe('r-claimed')
+  })
+  it('recovers when background-tab requestAnimationFrame coalesces intermediate reboot updates', async() => {
+    state.standalone = true
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone?standalone')
+    state.device = owned
+    await render()
+    expect(state.report).toHaveBeenLastCalledWith(state.device, true)
+    const mountsInitial = state.mountCount
+
+    // Case 1: Tab hidden before LeaveGroupMessage flushes and focused after restore on the same channel
+    const coalescedRestore = phone({
+      platform
+      , owner: {email: state.user.email, reservationId: 'r2'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    state.invite.mockResolvedValueOnce(coalescedRestore)
+    state.device = coalescedRestore
+    await render()
+
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(state.mountCount).toBeGreaterThan(mountsInitial)
+    expect(state.report).toHaveBeenLastCalledWith(expect.objectContaining({
+      owner: {email: state.user.email, reservationId: 'r2'}
+    }), true)
+
+    // Case 2: LeaveGroupMessage(device_absent) opens modal while still present/ready, then focus flushes restored state
+    const mountsAfterFirst = state.mountCount
+    state.device = phone({
+      platform
+      , owner: null
+      , usage: null
+      , likelyLeaveReason: 'device_absent'
+    })
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+
+    const restoredSecond = phone({
+      platform
+      , owner: {email: state.user.email, reservationId: 'r3'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    state.invite.mockResolvedValueOnce(restoredSecond)
+    state.device = restoredSecond
+    await render()
+
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(state.mountCount).toBeGreaterThan(mountsAfterFirst)
+  })
+  it('keeps the disconnect modal open if the device goes offline again while reconnectSession is in flight', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null, likelyLeaveReason: 'device_absent'})
+    await render()
+
+    const restored = phone({
+      platform
+      , owner: {email: state.user.email, reservationId: 'r2'}
+      , usage: null
+      , using: true
+      , likelyLeaveReason: 'device_absent'
+    })
+    let resolveInvite!: (value: Device) => void
+    state.invite.mockImplementationOnce(() => new Promise<Device>((resolve) => {
+      resolveInvite = resolve
+    }))
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    // Device drops offline again before the invite reply lands
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null, likelyLeaveReason: 'device_absent'})
+    await render()
+    await act(async() => {
+      resolveInvite(restored)
+    })
+    expect(document.body.textContent).toContain('Device was disconnected')
   })
 })
