@@ -89,6 +89,10 @@ msgstr "활성 그룹"
 msgid "Activity"
 msgstr "액티비티"
 
+#: res/app/src/ui/AppLayout.tsx:243
+msgid "ADB key {{key}} is already registered to another account."
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
 msgid "ADB Keys"
 msgstr "ADB 키"

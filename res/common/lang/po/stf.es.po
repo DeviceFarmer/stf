@@ -95,6 +95,10 @@ msgstr "Grupos activos"
 msgid "Activity"
 msgstr "Actividad"
 
+#: res/app/src/ui/AppLayout.tsx:243
+msgid "ADB key {{key}} is already registered to another account."
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
 msgid "ADB Keys"
 msgstr "Llaves ADB"
