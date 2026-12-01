@@ -1036,6 +1036,13 @@ paths:
           required: false
           type: integer
           minimum: 0
+        - name: usage
+          in: query
+          description: '"automation" (default) shows the device as view only in the STF UI; "manual" lets the user control it there, like the UI''s Use button'
+          required: false
+          type: string
+          enum: [automation, manual]
+          default: automation
       responses:
         "200":
           description: Device controlling is OK
@@ -3153,6 +3160,14 @@ definitions:
       timeout:
         description: Device timeout in ms. If device is kept idle for this period, it will be automatically disconnected. Default is provider group timeout
         type: integer
+      usage:
+        description: >
+          "automation" (default) marks the reservation as automated, so the STF UI shows the device
+          as view only, including to its owner. "manual" reserves the device like the UI's Use button,
+          so the owner can control it in the STF UI; it cannot be combined with leaseId or screenLifecycle.
+        type: string
+        enum: [automation, manual]
+        default: automation
   AutomationLeaseReleasePayload:
     type: object
     required:
