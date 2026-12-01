@@ -221,7 +221,13 @@ clientWithPromise.then(function(api) {
 
 Reserves a device for automation under the authenticated user's ownership.
 The reservation is marked `usage: automation`; group members can
-[watch the automated session](automation-viewer.md) through STF.
+[watch the automated session](automation-viewer.md) through STF, and the
+STF UI shows the device as view only, including to its owner.
+
+To reserve a device for someone to use by hand in the STF UI, send
+`"usage": "manual"`. The device is then reserved like the UI's **Use** button
+and its `usage` stays `null`. `"manual"` cannot be combined with `leaseId` or
+`screenLifecycle`.
 
 ```bash
 POST /api/v1/user/devices

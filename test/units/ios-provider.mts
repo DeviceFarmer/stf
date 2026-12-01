@@ -8,6 +8,7 @@ import wireutil from '../../lib/wire/util.js'
 import {IosBridge, type BridgeOptions} from '../../lib/units/ios-provider/bridge.js'
 import {PrototypeClient, type IosDeviceState} from '../../lib/units/ios-provider/client.js'
 import type {IosDeviceStatus} from '../../lib/util/ios-device-status.js'
+import {iosAutomationCaptureTimeoutMs} from '../../lib/util/automation-lease.js'
 import {authorizeScreen} from '../../lib/units/ios-provider/access.js'
 import {CoreDeviceScreenDecoder} from '../../lib/units/ios-provider/coredevice-screen.js'
 import {MjpegDecoder} from '../../lib/units/ios-provider/mjpeg.js'
@@ -574,6 +575,25 @@ describe('Linux iOS integration', function() {
       finishLock()
       timeouts.restore()
       clock.restore()
+    }
+  })
+
+  it('bounds a manual API capture by the caller deadline but not a UI invite', async() => {
+    const f = await fixture({autoScreenSleep: true})
+    const timeouts = sinon.spy(AbortSignal, 'timeout')
+    try {
+      await f.register()
+      const ui = await f.transact(new wire.GroupMessage(owner, 900000, []))
+      assert.equal(ui.success, true)
+      assert.equal(timeouts.calledWith(iosAutomationCaptureTimeoutMs - 2000), false)
+      await f.bridge.leave('ungroup_request')
+      f.send(new wire.GroupMessage(owner, 900000, []))
+      await until(() => f.bridge.owner !== null)
+      assert.ok(timeouts.calledWith(iosAutomationCaptureTimeoutMs - 2000))
+      assert.deepEqual(f.errors, [])
+    }
+    finally {
+      timeouts.restore()
     }
   })
 

@@ -31,6 +31,7 @@ export type ApiParams = {
   duration: SwaggerParam<number | undefined>
   repetitions: SwaggerParam<number | undefined>
   timeout: SwaggerParam<number | undefined>
+  usage?: SwaggerParam<string | undefined>
   target: SwaggerParam<string | undefined>
   id: SwaggerParam<string>
   serial: SwaggerParam<string>
@@ -80,6 +81,7 @@ export type AddUserDeviceBody = {
   timeout?: number
   leaseId?: string
   screenLifecycle?: boolean
+  usage?: 'automation' | 'manual'
 }
 
 export type AutomationLeaseBody = {

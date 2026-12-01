@@ -86,6 +86,13 @@ function deferred() {
 }
 
 function beginCapture(leaseId: string, screenLifecycle?: boolean) {
+  return beginReservation({body: {serial: captureDevice.serial, leaseId
+    , ...(typeof screenLifecycle === 'boolean' ? {screenLifecycle} : {})}})
+}
+
+// The admin route passes the serial and query options as swagger params instead of a body.
+function beginReservation(request: {body: Partial<AddUserDeviceBody>} |
+  {swagger: {params: Record<string, {value: unknown}>}}) {
   const channelRouter = new EventEmitter()
   const subscriptions = new Set<string>()
   const responses: {status: number, body: unknown}[] = []
@@ -95,8 +102,7 @@ function beginCapture(leaseId: string, screenLifecycle?: boolean) {
     dispatch = resolve
   })
   const req = {
-    body: {serial: captureDevice.serial, leaseId
-      , ...(typeof screenLifecycle === 'boolean' ? {screenLifecycle} : {})}
+    ...request
   , user: {...captureOwner, groups: {subscribed: ['devices']}}
   , options: {channelRouter, automationLeaseAccounts: [captureOwner.email]
     , sub: {subscribe: (channel: string) => subscriptions.add(channel)
@@ -175,6 +181,53 @@ describe('API user controller', function() {
       assert.equal(res.statusCode, expectedStatus)
     }
   })
+
+  it('rejects an unknown usage and manual usage combined with lease options', function() {
+    const invalid = 'Usage must be "automation" or "manual"'
+    const combined = 'Manual usage cannot be combined with leaseId or screenLifecycle'
+    for (const [request, description] of [
+      [{body: {usage: 'robot'}}, invalid]
+    , [{swagger: {params: {serial: {value: 'phone'}, timeout: {value: null}
+      , usage: {value: 'robot'}}}}, invalid]
+    , [{body: {usage: 'manual', leaseId: 'lease-id'}}, combined]
+    , [{body: {usage: 'manual', screenLifecycle: false}}, combined]
+    ] as const) {
+      const reservation = beginReservation('body' in request ?
+        {body: {serial: 'phone', ...request.body} as Partial<AddUserDeviceBody>} : request)
+      assert.deepEqual(reservation.responses[0], {status: 400
+        , body: {success: false, description}}, JSON.stringify(request))
+      assert.equal(reservation.dispatched.length, 0)
+      reservation.assertDetached()
+    }
+  })
+
+  for (const [name, request, expected] of [
+    ['defaults to automation usage', {body: {serial: 'phone'}}, 'automation']
+  , ['reserves a manual device without the automation label'
+    , {body: {serial: 'phone', usage: 'manual'}}, null]
+  , ['reads manual usage from the admin route query'
+    , {swagger: {params: {serial: {value: 'phone'}, timeout: {value: null}
+      , usage: {value: 'manual'}}}}, null]
+  ] as const) {
+    it(name, async() => {
+      const reservation = beginReservation(request as Parameters<typeof beginReservation>[0])
+      const [deviceChannel, message] = await reservation.sent
+      assert.equal(deviceChannel, captureDevice.channel)
+      const group = wire.GroupMessage.decode(wire.Envelope.decode(message).message)
+      assert.equal(group.usage, expected)
+      assert.equal(group.leaseId, null)
+      assert.equal(group.screenLifecycle, null)
+      assert.equal(reservation.subscriptions.size, 0)
+
+      // A same-user join in the other mode belongs to a concurrent reservation.
+      reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner
+        , expected ? null : 'automation'))
+      assert.equal(reservation.responses.length, 0)
+      reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner, expected))
+      assert.equal(reservation.responses[0]?.status, 200)
+      reservation.assertClean()
+    })
+  }
 
   it('accepts only a wake refusal from the captured phone on the private channel', async() => {
     const capture = await startCapture('lease-id', true)
