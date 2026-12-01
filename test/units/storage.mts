@@ -309,11 +309,15 @@ describe('storage image plugin', function() {
 describe('storage apk plugin', function() {
   var blobServer: http.Server, server: http.Server, origin: string, cacheDir: string
     , readManifest: sinon.SinonStub
+    , blobHandler: http.RequestListener
+  var sendApk: http.RequestListener = function(req, res) {
+    res.end(Buffer.from('apk bytes'))
+  }
 
   before(async function() {
     cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-apk-cache-'))
     blobServer = http.createServer(function(req, res) {
-      res.end(Buffer.from('apk bytes'))
+      blobHandler(req, res)
     })
     await new Promise<void>(function(resolve) {
       blobServer.listen(0, '127.0.0.1', resolve)
@@ -348,6 +352,11 @@ describe('storage apk plugin', function() {
       server.once('listening', resolve)
     })
     origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  })
+
+  beforeEach(function() {
+    blobHandler = sendApk
+    readManifest.resetHistory()
   })
 
   after(async function() {
@@ -391,5 +400,20 @@ describe('storage apk plugin', function() {
       expect(downloaded).to.have.length(1)
       expect(await cacheDirFiles()).to.deep.equal([])
     })
+  })
+
+  it('should delete the partial download when the connection drops', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(200, {'Content-Length': 100000})
+      res.write(Buffer.alloc(5000))
+      setTimeout(function() {
+        req.socket.destroy()
+      }, 50)
+    }
+
+    var response = await fetch(origin + '/s/apk/some-id/app.apk/manifest')
+    expect((await response.json() as {success: boolean}).success).to.equal(false)
+    expect(readManifest.called).to.equal(false)
+    expect(await cacheDirFiles()).to.deep.equal([])
   })
 })

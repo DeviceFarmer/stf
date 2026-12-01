@@ -61,7 +61,11 @@ export default function(options: ApkPluginOptions) {
       })
       .finally(function() {
         if (tempPath) {
-          fs.unlink(tempPath, function() {})
+          fs.unlink(tempPath, function(err) {
+            if (err && err.code !== 'ENOENT') {
+              log.warn('Unable to remove temporary APK "%s"', tempPath, err.message)
+            }
+          })
         }
       })
   })
