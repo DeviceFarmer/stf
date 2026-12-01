@@ -587,8 +587,8 @@ export default function(options: WebsocketOptions) {
         })
       })
       .on(wire.AdbKeyRejectedMessage, function(channel, message) {
-        if (message.reason === 'ADB key belongs to another user' ||
-            message.reason === 'Found multiple users for same ADB fingerprint') {
+        if (message.code === wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER ||
+            message.code === wire.AdbKeyRejectionCode.MULTIPLE_USERS) {
           socket.emit('user.keys.adb.conflict', {
             serial: message.serial
           , title: message.comment

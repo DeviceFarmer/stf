@@ -158,6 +158,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     deviceChannel: string | Buffer
   , serial: string
   , fingerprint: string
+  , code: number
   , reason: string
   , comment?: string | null
   , notifyGroup?: string | null
@@ -167,6 +168,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     , fingerprint
     , comment || null
     , reason
+    , code
     ))
     devDealer.send([deviceChannel, rejected])
     if (notifyGroup) {
@@ -378,6 +380,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
               channel
             , message.serial
             , message.fingerprint
+            , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
             , 'ADB key belongs to another user'
             , message.comment
             , message.currentGroup
@@ -395,6 +398,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
               channel
             , message.serial
             , message.fingerprint
+            , wire.AdbKeyRejectionCode.KEPT_FOR_PREVIOUS_USER
             , 'Device is kept for its previous user'
             )
             return
@@ -422,11 +426,12 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
           , message.fingerprint
           , err.stack
           )
-          if (err && err.message === 'Found multiple users for same ADB fingerprint') {
+          if (err instanceof dbapi.MultipleAdbKeyOwnersError) {
             rejectAdbKey(
               channel
             , message.serial
             , message.fingerprint
+            , wire.AdbKeyRejectionCode.MULTIPLE_USERS
             , err.message
             , message.comment
             , message.currentGroup

@@ -37,6 +37,7 @@ const clearDeviceRestoreOwner = sinon.stub()
 const loadDeviceBySerial = sinon.stub()
 const lookupUserByAdbFingerprint = sinon.stub()
 const lookupUserByVncAuthResponse = sinon.stub()
+class MultipleAdbKeyOwnersError extends Error {}
 const mocks = [
   mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
     ensureConnectivity: (start: unknown) => start
@@ -44,6 +45,7 @@ const mocks = [
 , mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
     setDeviceOwner, releaseDeviceOwner, setDeviceReady, loadUser, clearDeviceRestoreOwner
   , loadDeviceBySerial, lookupUserByAdbFingerprint, lookupUserByVncAuthResponse
+  , MultipleAdbKeyOwnersError
   }})
 , mockModule(new URL('../../lib/util/adbutil.js', import.meta.url), {default: () => ({})})
 , mockModule(new URL('../../lib/util/lifecycle.js', import.meta.url), {default: {observe() {}}})
@@ -309,7 +311,7 @@ describe('processor ownership', function() {
         .map(envelope => wire.AdbKeyRejectedMessage.decode(envelope.message))
       assert.equal(rejected.length, 1)
       assert.equal(rejected[0]!.fingerprint, 'fp')
-      assert.equal(rejected[0]!.reason, 'Device is kept for its previous user')
+      assert.equal(rejected[0]!.code, wire.AdbKeyRejectionCode.KEPT_FOR_PREVIOUS_USER)
     })
 
     it('refuses a key registered to another user and notifies the current group', async function() {
@@ -332,7 +334,7 @@ describe('processor ownership', function() {
         .map(([, data]) => wire.AdbKeyRejectedMessage.decode(wire.Envelope.decode(data).message))
       assert.equal(workerRejected.length, 1)
       assert.equal(workerRejected[0]!.fingerprint, 'fp-other')
-      assert.equal(workerRejected[0]!.reason, 'ADB key belongs to another user')
+      assert.equal(workerRejected[0]!.code, wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER)
 
       const appRejected = processor.app.packets
         .filter(([channel]) => channel === 'bob-group')
@@ -364,16 +366,22 @@ describe('processor ownership', function() {
 
     it('rejects duplicate DB fingerprint entries without exposing users, but not DB outages',
       async function() {
-        lookupUserByAdbFingerprint.onFirstCall().rejects(
+        lookupUserByAdbFingerprint.onFirstCall().rejects(new MultipleAdbKeyOwnersError())
+        // Same text, but not the typed error: must not be reported as a conflict
+        lookupUserByAdbFingerprint.onSecondCall().rejects(
           new Error('Found multiple users for same ADB fingerprint')
         )
-        lookupUserByAdbFingerprint.onSecondCall().rejects(new Error('db down'))
         const processor = fixture()
         processor.device.emit('message', 'worker-channel', wireutil.envelope(
           new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp-dup', 'ci@host', 'bob-group')))
         await new Promise(resolve => setTimeout(resolve, 10))
         assert.equal(processor.device.packets.length, 1)
         assert.equal(processor.app.packets.length, 1)
+        const [, duplicate] = processor.app.packets[0]!
+        assert.equal(
+          wire.AdbKeyRejectedMessage.decode(wire.Envelope.decode(duplicate).message).code
+        , wire.AdbKeyRejectionCode.MULTIPLE_USERS
+        )
 
         processor.device.emit('message', 'worker-channel', wireutil.envelope(
           new wire.JoinGroupByAdbFingerprintMessage('phone', 'fp-err', 'ci@host', 'bob-group')))

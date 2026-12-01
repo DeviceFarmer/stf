@@ -352,6 +352,7 @@ describe('dbapi adb keys', function() {
       catch (err) {
         failure = err as Error
       }
+      expect(failure).to.be.instanceOf(dbapi.MultipleAdbKeyOwnersError)
       expect(failure?.message).to.equal('Found multiple users for same ADB fingerprint')
     })
   })

@@ -130,11 +130,17 @@ describe('websocket ADB key events', function() {
       try {
         f.sendToUser(new wire.AdbKeyRejectedMessage(
           'emulator-5554', '8e:4f:1d', null, 'Device is kept for its previous user'
+        , wire.AdbKeyRejectionCode.KEPT_FOR_PREVIOUS_USER
+        ))
+        // The reason text alone does not make a conflict
+        f.sendToUser(new wire.AdbKeyRejectedMessage(
+          'emulator-5554', '8e:4f:1d', null, 'ADB key belongs to another user'
         ))
         assert.deepEqual(f.emitted, [])
 
         f.sendToUser(new wire.AdbKeyRejectedMessage(
           'emulator-5554', '8e:4f:1d', 'laptop@host', 'ADB key belongs to another user'
+        , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
         ))
         assert.deepEqual(f.emitted, [{
           event: 'user.keys.adb.conflict'

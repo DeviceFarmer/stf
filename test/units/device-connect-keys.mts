@@ -193,6 +193,7 @@ describe('Device connect plugin removed keys', function() {
 
     emit(wire.AdbKeyRejectedMessage, new wire.AdbKeyRejectedMessage(
       'emulator-5554', 'fp-foreign', 'bob@host', 'ADB key belongs to another user'
+    , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
     ))
 
     let failure: Error | null = null
