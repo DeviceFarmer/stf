@@ -71,6 +71,7 @@ type DeviceGroupSource = Pick<
 
 interface DbApi {
   DuplicateSecondaryIndexError: new() => Error
+  MultipleAdbKeyOwnersError: new() => Error
   close(options?: unknown): Promise<void>
   unlockBookingObjects(): Promise<r.WriteResult[]>
   updateBootStrap(rootGroup: GroupDocument, env: BootStrapEnv): Promise<boolean | r.WriteResult>
@@ -237,6 +238,14 @@ dbapi.DuplicateSecondaryIndexError = class DuplicateSecondaryIndexError extends 
     super()
     this.name = 'DuplicateSecondaryIndexError'
     Error.captureStackTrace(this, DuplicateSecondaryIndexError)
+  }
+}
+
+dbapi.MultipleAdbKeyOwnersError = class MultipleAdbKeyOwnersError extends Error {
+  constructor() {
+    super('Found multiple users for same ADB fingerprint')
+    this.name = 'MultipleAdbKeyOwnersError'
+    Error.captureStackTrace(this, MultipleAdbKeyOwnersError)
   }
 }
 
@@ -1518,13 +1527,18 @@ dbapi.lookupUserByAdbFingerprint = function(fingerprint) {
       return cursor.toArray()
     })
     .then(function(groups) {
-      switch (groups.length) {
+      // users.adbKeys is a multi-index, so duplicate entries on one user yield that row twice
+      var byEmail = new Map<string, UserIdentity>()
+      groups.forEach(function(group: UserIdentity) {
+        byEmail.set(group.email, group)
+      })
+      switch (byEmail.size) {
         case 1:
-          return groups[0]
+          return Array.from(byEmail.values())[0]!
         case 0:
           return null
         default:
-          throw new Error('Found multiple users for same ADB fingerprint')
+          throw new dbapi.MultipleAdbKeyOwnersError()
       }
     })
 }

@@ -13,6 +13,7 @@ type InitialState = Parameters<typeof DbApi.saveDeviceInitialState>[1]
 // A built update term is [UPDATE, [[target], {document}]], so the document is the last argument.
 var lastUpdate: any = null
 var lastQuery: any = null
+var nextRows: any[] = []
 
 function built(query: unknown): unknown {
   return (query as {build(): unknown}).build()
@@ -25,7 +26,7 @@ mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
     if (lastUpdate === null) {
       lastUpdate = query.build()[1][1]
     }
-    return Promise.resolve({skipped: 0, toArray: () => Promise.resolve([])})
+    return Promise.resolve({skipped: 0, toArray: () => Promise.resolve(nextRows)})
   }
 }})
 
@@ -321,6 +322,38 @@ describe('dbapi adb keys', function() {
     it('should leave the full key out when there is none', function() {
       dbapi.insertUserAdbKey('email', {title: 'title', fingerprint: 'fp'})
       expect(appendedEntry()).to.deep.equal({title: 'title', fingerprint: 'fp'})
+    })
+  })
+
+  describe('lookupUserByAdbFingerprint', function() {
+    const alice = {email: 'alice@example.test', name: 'Alice', group: 'alice-group'}
+    const bob = {email: 'bob@example.test', name: 'Bob', group: 'bob-group'}
+
+    afterEach(function() {
+      nextRows = []
+    })
+
+    it('returns null when no user has the fingerprint', async function() {
+      nextRows = []
+      expect(await dbapi.lookupUserByAdbFingerprint('fp')).to.equal(null)
+    })
+
+    it('collapses duplicate multi-index rows belonging to the same user', async function() {
+      nextRows = [alice, {...alice}]
+      expect(await dbapi.lookupUserByAdbFingerprint('fp')).to.deep.equal(alice)
+    })
+
+    it('throws when distinct users share the fingerprint', async function() {
+      nextRows = [alice, bob]
+      let failure: Error | null = null
+      try {
+        await dbapi.lookupUserByAdbFingerprint('fp')
+      }
+      catch (err) {
+        failure = err as Error
+      }
+      expect(failure).to.be.instanceOf(dbapi.MultipleAdbKeyOwnersError)
+      expect(failure?.message).to.equal('Found multiple users for same ADB fingerprint')
     })
   })
 })

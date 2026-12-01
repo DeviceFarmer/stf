@@ -39,7 +39,8 @@ async function setup(getGroup?: () => Bluebird<{email: string, group: string}>) 
       handlers.set(type, [...handlers.get(type) || [], handler])
       return router
     }
-  , removeListener() {
+  , removeListener(type: unknown, handler: Handler) {
+      handlers.set(type, (handlers.get(type) || []).filter(item => item !== handler))
       return router
     }
   }
@@ -55,7 +56,7 @@ async function setup(getGroup?: () => Bluebird<{email: string, group: string}>) 
     {serial: 'emulator-5554', connectPort: 7401, connectUrlPattern: '${publicIp}:${publicPort}'}
   , adb, router, push, group, solo, () => '127.0.0.1:7401'
   )
-  return {bridgeOptions, emit, push, group}
+  return {bridgeOptions, emit, push, group, handlers}
 }
 
 async function until(condition: () => boolean) {
@@ -176,5 +177,38 @@ describe('Device connect plugin removed keys', function() {
     expect(joins()).to.equal(2)
     // Settles the waiting connection, so its timeout doesn't outlive the test
     group.emit('autojoin', 'fp-k4', false)
+  })
+
+  it('rejects a waiting key immediately when the processor refuses it', async function() {
+    const {bridgeOptions, emit, push, group, handlers} = await setup()
+    emit(wire.ConnectStartMessage, new wire.ConnectStartMessage('alice@example.com', []))
+    await until(() => push.send.callCount >= 2)
+
+    let otherSettled = false
+    const other = bridgeOptions.auth!({fingerprint: 'fp-other', comment: 'other@host'})
+      .finally(() => {
+        otherSettled = true
+      })
+    const foreign = bridgeOptions.auth!({fingerprint: 'fp-foreign', comment: 'bob@host'})
+
+    emit(wire.AdbKeyRejectedMessage, new wire.AdbKeyRejectedMessage(
+      'emulator-5554', 'fp-foreign', 'bob@host', 'ADB key belongs to another user'
+    , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
+    ))
+
+    let failure: Error | null = null
+    try {
+      await foreign
+    }
+    catch (err) {
+      failure = err as Error
+    }
+    expect(failure?.message).to.equal('ADB key belongs to another user')
+    expect(otherSettled).to.equal(false)
+    expect(handlers.get(wire.AdbKeyRejectedMessage)).to.have.lengthOf(1)
+
+    group.emit('autojoin', 'fp-other', false)
+    await other.catch(() => {})
+    expect(handlers.get(wire.AdbKeyRejectedMessage)).to.deep.equal([])
   })
 })

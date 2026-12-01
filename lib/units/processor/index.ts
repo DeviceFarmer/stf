@@ -152,8 +152,33 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     ])
   }
 
+  // notifyGroup is only for ownership conflicts that should notify the current group's UI;
+  // non-conflict rejections (such as KEPT) settle only the pending worker auth on devDealer.
+  function rejectAdbKey(
+    deviceChannel: string | Buffer
+  , serial: string
+  , fingerprint: string
+  , code: number
+  , reason: string
+  , comment?: string | null
+  , notifyGroup?: string | null
+  ) {
+    var rejected = wireutil.envelope(new wire.AdbKeyRejectedMessage(
+      serial
+    , fingerprint
+    , comment || null
+    , reason
+    , code
+    ))
+    devDealer.send([deviceChannel, rejected])
+    if (notifyGroup) {
+      appDealer.send([notifyGroup, rejected])
+    }
+  }
+
   // Not an unknown credential, so it must not be offered to the current group to confirm either
   const KEPT = Symbol('kept for its previous user')
+  const CONFLICT = Symbol('registered to another user')
 
   // A credential join must not hand a device that is kept for someone else to another user. Resolves
   // to the user when they may have it, or to KEPT when the device is kept for someone else.
@@ -344,11 +369,38 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     // Worker messages
     .on(wire.JoinGroupByAdbFingerprintMessage, function(channel, message) {
       dbapi.lookupUserByAdbFingerprint(message.fingerprint)
-        .then(function(user) {
+        .then<UserIdentity | typeof KEPT | typeof CONFLICT | null | undefined>(function(user) {
+          if (user && message.currentGroup && user.group !== message.currentGroup) {
+            log.info(
+              'Refusing ADB key "%s" on device "%s": registered to another user'
+            , message.fingerprint
+            , message.serial
+            )
+            rejectAdbKey(
+              channel
+            , message.serial
+            , message.fingerprint
+            , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
+            , 'ADB key belongs to another user'
+            , message.comment
+            , message.currentGroup
+            )
+            return CONFLICT
+          }
           return unlessKeptForOther(message.serial, user)
         })
         .then(function(user) {
+          if (user === CONFLICT) {
+            return
+          }
           if (user === KEPT) {
+            rejectAdbKey(
+              channel
+            , message.serial
+            , message.fingerprint
+            , wire.AdbKeyRejectionCode.KEPT_FOR_PREVIOUS_USER
+            , 'Device is kept for its previous user'
+            )
             return
           }
           if (user) {
@@ -374,6 +426,17 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
           , message.fingerprint
           , err.stack
           )
+          if (err instanceof dbapi.MultipleAdbKeyOwnersError) {
+            rejectAdbKey(
+              channel
+            , message.serial
+            , message.fingerprint
+            , wire.AdbKeyRejectionCode.MULTIPLE_USERS
+            , err.message
+            , message.comment
+            , message.currentGroup
+            )
+          }
         })
     })
     .on(wire.JoinGroupByVncAuthResponseMessage, function(channel, message) {

@@ -586,6 +586,16 @@ export default function(options: WebsocketOptions) {
         , fingerprint: message.fingerprint
         })
       })
+      .on(wire.AdbKeyRejectedMessage, function(channel, message) {
+        if (message.code === wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER ||
+            message.code === wire.AdbKeyRejectionCode.MULTIPLE_USERS) {
+          socket.emit('user.keys.adb.conflict', {
+            serial: message.serial
+          , title: message.comment
+          , fingerprint: message.fingerprint
+          })
+        }
+      })
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
@@ -836,35 +846,45 @@ export default function(options: WebsocketOptions) {
             })
         })
         .on('user.keys.adb.accept', function(data) {
-          return dbapi.lookupUsersByAdbKey(data.fingerprint)
+          if (!data || typeof data.fingerprint !== 'string' || !data.fingerprint) {
+            return Promise.resolve(null)
+          }
+          var title = typeof data.title === 'string' ? data.title : ''
+          return Promise.resolve(dbapi.lookupUsersByAdbKey(data.fingerprint))
             .then(function(cursor) {
               return cursor.toArray()
             })
             .then(function(users) {
-              if (users.length) {
-                throw new dbapi.DuplicateSecondaryIndexError()
+              var own = users.some(function(existing) {
+                return existing.email === user.email
+              })
+              if (own) {
+                return null
               }
-              else {
-                return dbapi.insertUserAdbKey(user.email, {
-                  title: data.title
+              if (users.length) {
+                socket.emit('user.keys.adb.conflict', {
+                  title: title
                 , fingerprint: data.fingerprint
                 })
+                return null
               }
-            })
-            .then(function() {
-              socket.emit('user.keys.adb.added', {
-                title: data.title
+              return dbapi.insertUserAdbKey(user.email, {
+                title: title
               , fingerprint: data.fingerprint
               })
+                .then(function() {
+                  socket.emit('user.keys.adb.added', {
+                    title: title
+                  , fingerprint: data.fingerprint
+                  })
+                  push.send([
+                    user.group
+                  , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
+                  ])
+                })
             })
-            .then(function() {
-              push.send([
-                user.group
-              , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
-              ])
-            })
-            .catch(dbapi.DuplicateSecondaryIndexError, function() {
-              // No-op
+            .catch(function(err) {
+              log.error('Failed to accept ADB key "%s"', data.fingerprint, err.stack)
             })
         })
         .on('user.keys.adb.remove', function(data) {
