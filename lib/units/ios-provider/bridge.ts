@@ -107,8 +107,11 @@ export class IosBridge {
           channel !== this.channel
         const captureTimeout = message.screenLifecycle ? iosScreenLifecycleCaptureTimeoutMs :
           iosAutomationCaptureTimeoutMs
-        // Count time spent behind an idle lock against the caller's capture deadline.
-        const deadline = options.autoScreenSleep && message.usage === 'automation' ?
+        // Count time spent behind an idle lock against the caller's capture deadline. API
+        // reservations arrive as plain envelopes on the device channel, including manual ones,
+        // and their caller gives up after the capture timeout.
+        const deadline = options.autoScreenSleep &&
+          (message.usage === 'automation' || String(channel) === this.channel) ?
           AbortSignal.timeout(captureTimeout - 2000) : undefined
         this.transaction(String(channel), async() => {
           await grouputil.match({serial: options.serial}, message.requirements)
