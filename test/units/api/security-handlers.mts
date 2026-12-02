@@ -12,7 +12,9 @@ const users: Record<string, {email: string, privilege?: string}> = {
 
 const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {
   default: {
-    loadUser: (email: string) => Promise.resolve(users[email])
+    loadUser: (email: string) => email === 'broken@example.test' ?
+      Promise.reject(new Error('database unavailable')) :
+      Promise.resolve(users[email])
   , loadAccessToken: (tokenId: string) =>
       Promise.resolve(tokenId ? {jwt: `jwt:${tokenId}`} : null)
   }
@@ -144,6 +146,12 @@ describe('api/helpers/securityHandlers accessTokenAuth', () => {
       const {nextCalled} = await run(req, res)
       assert.equal(nextCalled, true)
     })
+
+    it('passes a failure to load the user on to next', async() => {
+      const req = makeReq({admin: false, session: {jwt: {email: 'broken@example.test'}}})
+      const {res} = makeRes()
+      await assert.rejects(run(req, res), /database unavailable/)
+    })
   })
 
   describe('bearer token path', () => {
@@ -168,6 +176,12 @@ describe('api/helpers/securityHandlers accessTokenAuth', () => {
       const {nextCalled} = await run(req, res)
       assert.equal(nextCalled, false)
       assert.equal(result.statusCode, 403)
+    })
+
+    it('passes a failure to load the user on to next', async() => {
+      const req = makeReq({admin: false, authorization: 'Bearer broken@example.test'})
+      const {res} = makeRes()
+      await assert.rejects(run(req, res), /database unavailable/)
     })
   })
 })

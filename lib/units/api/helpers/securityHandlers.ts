@@ -89,6 +89,7 @@ function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unkno
           })
           .catch(function(err) {
             log.error('Failed to load user: ', err.stack)
+            return next(err)
           })
       })
       .catch(function(err) {
