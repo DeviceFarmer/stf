@@ -24,7 +24,7 @@ jobs:
   chart:
     name: Helm render, install and upgrade
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
 
@@ -56,12 +56,24 @@ jobs:
           helm lint kubernetes/helm --set session.existingSecret=stf-session
           "$RUNNER_TEMP/stf-chart-venv/bin/python" kubernetes/helm/tests/render_test.py
 
+      # The chart defaults to the image of the release it ships in. A release pull
+      # request sets that version before Release publishes the image, so build the
+      # checkout under the chart's default name instead of pulling it. The smoke then
+      # tests the chart against this checkout's code. The image is never pushed.
+      - name: Build the image the chart defaults to
+        run: |
+          set -euo pipefail
+          image="devicefarmer/stf:$(sed -nE 's/^appVersion: "([^"]+)"$/\1/p' kubernetes/helm/Chart.yaml)"
+          docker build --tag "$image" .
+          echo "STF_CHART_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: Install and upgrade the core using HTTP APIs
         run: |
           "$RUNNER_TEMP/stf-chart-venv/bin/python" kubernetes/helm/tests/smoke.py \
             --cluster-name stf-chart-ci-smoke \
             --kubeconfig "$STF_CHART_KUBECONFIG" \
-            --artifacts test-results/kubernetes
+            --artifacts test-results/kubernetes \
+            --load-image "$STF_CHART_IMAGE"
 
       - name: Remove the isolated cluster
         if: always()

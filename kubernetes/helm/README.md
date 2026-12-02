@@ -79,7 +79,7 @@ kubectl --context "$KUBE_CONTEXT" --namespace stf \
   port-forward service/stf-proxy 7100:7100
 ```
 
-The default STF image is `devicefarmer/stf:3.9.0`. Pin an immutable `image.digest` when recording a reproducible deployment. The examples use local browser access at `http://localhost:7100`; the database needs a working StorageClass before the installation can become ready. A successful Helm render does not establish cluster or hardware readiness.
+The default STF image is `devicefarmer/stf` at the chart's `appVersion`, which each release sets to its own version. Pin an immutable `image.digest` when recording a reproducible deployment. The examples use local browser access at `http://localhost:7100`; the database needs a working StorageClass before the installation can become ready. A successful Helm render does not establish cluster or hardware readiness.
 
 ## Configuration
 
@@ -190,11 +190,11 @@ forwarded only when an Appium port is configured.
 
 ## Appium coordinator
 
-The coordinator is disabled by default. Enable it with an STF image built from
-this checkout, and use matching API, processor and provider builds with
-[automation lease support](../../doc/API.md#automation-leases). The default
-`devicefarmer/stf:3.9.0` image predates this command. Use `coordinator.image` to override the coordinator image and set matching
-versions for the other units.
+The coordinator is disabled by default. It needs matching API, processor and
+provider builds with
+[automation lease support](../../doc/API.md#automation-leases); the default STF
+image includes it. Use `coordinator.image` only to run a different coordinator
+build, and then set matching versions for the other units.
 
 Prepare an external Appium Grid with device slots as described in the
 [coordinator guide](../../doc/coordinator.md#start-the-coordinator). This chart
@@ -274,6 +274,18 @@ python3 kubernetes/helm/tests/smoke.py \
   --cluster-name stf-chart-local \
   --kubeconfig /tmp/stf-chart-new.kubeconfig \
   --artifacts /tmp/stf-chart-smoke
+```
+
+To test the chart against this checkout instead of a published image, as CI does, build it under the default name and load it into the cluster. The chart values stay unchanged:
+
+```sh
+image="devicefarmer/stf:$(sed -nE 's/^appVersion: "([^"]+)"$/\1/p' kubernetes/helm/Chart.yaml)"
+docker build --tag "$image" .
+python3 kubernetes/helm/tests/smoke.py \
+  --cluster-name stf-chart-local \
+  --kubeconfig /tmp/stf-chart-new.kubeconfig \
+  --artifacts /tmp/stf-chart-smoke \
+  --load-image "$image"
 ```
 
 Use a new kubeconfig path. The current smoke was verified with Helm 4.3.1 and Kubernetes 1.37.0. For a hardware check, confirm database readiness, completed migration, healthy STF units and browser login. For each enabled provider, check device discovery, live screen, input, disconnect/reconnect and persistence across pod replacement. Record the tested image, cluster and devices separately; a device-free smoke test does not establish those hardware results.
