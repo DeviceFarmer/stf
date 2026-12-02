@@ -57,16 +57,82 @@ In the physical-device steps below, use `node /path/to/stc/dist/stc.mjs` in plac
 
 ## Configure a test deployment
 
-Run the STF app, API and Android provider from this checkout with at least one ready USB-connected Android test device. See the [STF deployment guide](../../doc/DEPLOYMENT.md) and the [Compose guide](../../docker/compose/README.md).
+Run the STF app, API and Android provider workers from this checkout with at least one ready USB-connected Android test device. Older workers must be updated before they can accept automatic ADB reservations. If a device has a reservation without an ID from before the update, release it in STF before testing. [STF deployment guide](../../doc/DEPLOYMENT.md)
 
-1. Copy [`config.example.json`](config.example.json) and set `stfUrl` to the STF API origin reachable from the gateway. Set `publicUrl` to the HTTPS origin used by the CLI. Replace `providers` with the provider names STF reports, their addresses on the private provider network and the explicit Remote ADB bridge ports assigned to their workers. Each worker takes four ports and uses the second for its ADB bridge. For a provider starting at port `7400`, the first two bridge ports are `7401` and `7405`.
-2. Start the gateway with `npm run adb:gateway -- --config /path/to/gateway.json --listen 127.0.0.1:8080` if the proxy runs on the same host. To build the container, run `docker build -t stf-adb-gateway:review tools/adb-tunnel`. Mount the config read-only at `/etc/stf-adb/gateway.json` and put the gateway on the private network with the proxy, STF app and provider routes. The container listens on port `8080`. Point the proxy and STF app at the same single gateway instance so they share in-memory session state.
-3. Route `/adb-tunnel/` on the public STF HTTPS origin to the gateway. Preserve the URI and `Authorization` header, allow WebSocket upgrades and configure a timeout suitable for long-lived connections. Keep `/internal/v1/active`, the provider bridge ports and the raw ADB server port private. Use `/healthz` on the private listener for readiness.
-4. Set `STF_ADB_TUNNEL_GATEWAY_URL` on the STF app process to the gateway's private HTTP(S) origin, for example `http://adb-gateway:8080`. The app serves status for visible devices and matches each tunnel to the current reservation.
+| Setting | Example | Used for |
+| --- | --- | --- |
+| `stfUrl` | `https://stf.example.test` | The gateway calls `/api/v1/` at this origin. Use an HTTPS endpoint reachable from the gateway, such as the public TLS proxy. Plain HTTP is accepted only on loopback. |
+| `publicUrl` | `https://stf.example.test` | The gateway builds WSS stream URLs from this origin. Use the same HTTPS origin as `stc auth login --server`. |
+| `STF_ADB_TUNNEL_GATEWAY_URL` | `http://adb-gateway:8080` | The STF app reads tunnel status from the gateway's private HTTP or HTTPS listener. Point the app and public reverse proxy at the same gateway instance. |
 
-The gateway verifies STF HTTPS certificates. For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA bundle on the processes that need to trust it. The CLI's `adb` commands also accept `--ca-file`. The HTTPS route for the CLI must use the same origin as the saved STF profile.
+Copy [`config.example.json`](config.example.json) and set the first two URLs. In `providers`, use the name STF reports, the provider's address on the private network and the exact bridge ports. Each worker takes four ports and uses the second for its ADB bridge. A provider starting at `7400` uses `7401` and `7405` for the first two workers. For a private CA, mount its bundle where needed and set `NODE_EXTRA_CA_CERTS` for the gateway and CLI. The CLI's `adb` commands also accept `--ca-file`.
 
-The gateway needs STF API and app components from this checkout. If a device still has an older reservation without an ID after upgrading, release it in STF before testing. The tunnel supports device ADB services such as shell and file transfer. `adb reverse` is unsupported.
+### Docker Compose and HTTPS
+
+Start with the root Compose file and configure authentication and the TLS proxy as in [Compose production settings](../../docker/compose/README.md#production-settings). Set the app's `--auth-url` to the HTTPS login endpoint and `--websocket-url` to `wss://stf.example.test/`. Set the auth service's `--app-url` to `https://stf.example.test/` and use the same HTTPS origin for any login callback. Replace the example hostname with the DNS name on the TLS certificate. Set `STF_IMAGE` to an STF image built from this checkout.
+
+The default Compose file serves plain HTTP and publishes the provider port range. Add the settings below to the same `docker-compose.override.yaml` as the TLS configuration. The example uses Compose 2.24.4 or newer and one Android worker. Save the gateway JSON as `adb-gateway.json` at the repository root and set `providers` to `{"compose":{"host":"provider","adbPorts":[7401]}}`.
+
+```yaml
+services:
+  app:
+    environment:
+      STF_ADB_TUNNEL_GATEWAY_URL: http://adb-gateway:8080
+  adb-gateway:
+    build: ./tools/adb-tunnel
+    volumes:
+      - ./adb-gateway.json:/etc/stf-adb/gateway.json:ro
+  proxy:
+    networks:
+      default:
+        aliases:
+          - stf.example.test
+  provider:
+    ports: !override []
+    command: >-
+      stf provider --name compose --adb-host adb --public-ip 127.0.0.1
+      --min-port 7400 --max-port 7403
+      --screen-ws-url-pattern "wss://stf.example.test/d/compose/<%= serial %>/<%= publicPort %>/"
+      --storage-url http://proxy:7100/
+      --connect-sub tcp://triproxy-dev:7111
+      --connect-push tcp://triproxy-dev:7113
+```
+
+Inside the Nginx TLS server for `stf.example.test`, add the locations below alongside the existing STF routes. The Compose Nginx configuration supplies `$connection_upgrade` and the Docker DNS resolver. Only the screen port is proxied for the example worker. Extend the screen routes and the JSON bridge allowlist separately when adding workers.
+
+```nginx
+location ^~ /adb-tunnel/ {
+    set $adb_gateway http://adb-gateway:8080;
+    proxy_pass $adb_gateway;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+}
+location = /internal/v1/active { return 404; }
+location ~ ^/d/compose/[^/]+/7400/$ {
+    set $adb_screen http://provider:7400;
+    proxy_pass $adb_screen/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+}
+```
+
+If the TLS proxy runs directly on the same Linux host, use the stock HTTP `proxy` without the HTTPS DNS alias. Use `ports: !override` to publish `127.0.0.1:7100:7100` on `proxy` and `127.0.0.1:7400:7400` on `provider` for the example screen route. Publish `127.0.0.1:8080:8080` on `adb-gateway`. Keep the app and auth public URLs on HTTPS and point the host's public locations at those loopback backends. If the gateway cannot resolve the HTTPS hostname to the host, add `extra_hosts: ["stf.example.test:host-gateway"]` on `adb-gateway` and make sure the TLS listener is reachable from the Docker network. Keep `STF_ADB_TUNNEL_GATEWAY_URL` and `providers` on the Compose network. Keep the bridge port `7401` and the raw ADB server port `5037` private in both layouts.
+
+Check the merged port bindings with `docker compose config`, then start the services with `docker compose up -d --wait`. From the gateway container, verify that `stfUrl` reaches the HTTPS API. This request should return HTTP 401 without a token.
+
+```sh
+docker compose exec adb-gateway node -e \
+  'fetch("https://stf.example.test/api/v1/user", {redirect: "manual"}).then(r => { console.log(r.status); process.exitCode = r.status === 401 ? 0 : 1 })'
+```
+
+Outside Compose, start the gateway with `npm run adb:gateway -- --config /path/to/gateway.json --listen 127.0.0.1:8080` for a reverse proxy on the same host. Route `/adb-tunnel/` with its URI and authorization intact and allow WebSocket upgrades. Use `/healthz` on the private listener for readiness.
+
+The gateway ends each session one hour after creation, including sessions carrying traffic. Run `stc adb connect DEVICE_SERIAL` again to continue. Earlier STF reservation expiry or release also ends the tunnel. The tunnel supports shell and file transfer. `adb reverse` is unsupported.
 
 ## Run automated tests
 
