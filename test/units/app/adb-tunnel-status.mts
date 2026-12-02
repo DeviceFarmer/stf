@@ -17,16 +17,19 @@ const account = {
 }
 const other = {...account, email: 'other@example.com'}
 const admin = {...account, email: 'admin@example.com', privilege: 'admin'}
-const unsubscribed = {...admin, email: 'unsubscribed@example.com', groups: {subscribed: ['hidden']}}
+const unsubscribed = {...admin, email: 'unsubscribed@example.com', groups: {subscribed: ['other']}}
 const owner = {email: account.email, reservationId: 'current'}
 const visible = {serial: 'visible-device', present: true, platform: 'Android'
-  , status: 3, ready: true, owner}
+  , status: 3, ready: true, owner, group: {id: 'visible'}}
 const offline = {...visible, serial: 'offline-device', status: 1}
 const previousOwner = {...visible, serial: 'reassigned-device'
   , owner: {...owner, email: other.email}}
 const rebooked = {
   ...visible, serial: 'rebooked-device', owner: {...owner, reservationId: 'new-reservation'}
 }
+const hidden = {...visible, serial: 'hidden-device', group: {id: 'hidden'}}
+const inactive = {...visible, serial: 'inactive-device'}
+const storedDevices = [visible, previousOwner, rebooked, offline, hidden, inactive]
 
 describe('STF browser ADB tunnel status', function() {
   let createApp: typeof App
@@ -34,7 +37,7 @@ describe('STF browser ADB tunnel status', function() {
    , gateway: http.Server
    , gatewayRequests: http.IncomingMessage[]
    , gatewayResponse: unknown
-   , lookups: string[][]
+   , lookups: Array<{groups: string[], serials: string[]}>
 
   before(async function() {
     const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {
@@ -42,9 +45,10 @@ describe('STF browser ADB tunnel status', function() {
       , async loadUser(email: string) {
         return [account, admin, other, unsubscribed].find(user => user.email === email) ?? null
       }
-      , async loadDevices(groups: string[]) {
-        lookups.push(groups)
-        return groups.includes('visible') ? [visible, previousOwner, rebooked, offline] : []
+      , async loadAdbTunnelStatusDevices(groups: string[], serials: string[]) {
+        lookups.push({groups, serials})
+        return storedDevices.filter(device =>
+          groups.includes(device.group.id) && serials.includes(device.serial))
       }
     }})
     const authUrl = new URL('../../../lib/units/app/middleware/auth.js', import.meta.url)
@@ -104,7 +108,8 @@ describe('STF browser ADB tunnel status', function() {
       , {serial: previousOwner.serial, ownerEmail: owner.email, reservationId: owner.reservationId}
       , {serial: rebooked.serial, ownerEmail: owner.email, reservationId: 'expired-reservation'}
       , {serial: offline.serial, ownerEmail: owner.email, reservationId: owner.reservationId}
-      , {serial: 'hidden-event', ownerEmail: owner.email, reservationId: owner.reservationId}
+      , {serial: hidden.serial, ownerEmail: owner.email, reservationId: owner.reservationId}
+      , {serial: visible.serial, ownerEmail: owner.email, reservationId: 'expired-reservation'}
     ]}
     gateway = http.createServer((req, res) => {
       gatewayRequests.push(req)
@@ -137,7 +142,12 @@ describe('STF browser ADB tunnel status', function() {
     assert.deepEqual(await response.json(), {
       devices: [{serial: visible.serial, reservationId: owner.reservationId}]
     })
-    assert.deepEqual(lookups, [['visible']])
+    assert.deepEqual(lookups, [{
+      groups: ['visible']
+      , serials: [
+        visible.serial, previousOwner.serial, rebooked.serial, offline.serial, hidden.serial
+      ]
+    }])
     assert.equal(gatewayRequests[0]?.url, '/internal/v1/active')
     assert.ok(gatewayRequests[0] && !('cookie' in gatewayRequests[0].headers))
 

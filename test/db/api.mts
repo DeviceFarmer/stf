@@ -377,3 +377,30 @@ describe('dbapi device channel resolution', function() {
     expect(lastQuery[1][1]).to.equal(1)
   })
 })
+
+describe('dbapi ADB tunnel status', function() {
+  it('loads the requested primary keys, filters subscribed groups and projects status fields'
+  , async function() {
+    const tables = (await import('../../lib/db/tables.js')).default
+    expect(tables.devices!.primaryKey).to.equal('serial')
+    await dbapi.loadAdbTunnelStatusDevices(['shared-group'], ['serial-one', 'serial-two'])
+
+    // PLUCK(FILTER(GET_ALL(devices, serials), groups), status fields).
+    const [pluck, [filter, ...fields]] = lastQuery
+    expect(pluck).to.equal(33)
+    expect(fields).to.deep.equal(['serial', 'platform', 'present', 'ready', 'status', 'owner'])
+    expect(filter[0]).to.equal(39)
+    const [getAll, predicate] = filter[1]
+    expect(getAll).to.deep.equal([78, [[15, ['devices']], 'serial-one', 'serial-two']])
+    const [, [[, [row]], groupCheck]] = predicate
+    expect(groupCheck).to.deep.equal([93, [[2, ['shared-group']], [170, [
+      [170, [[10, [row]], 'group']], 'id'
+    ]]]])
+  })
+
+  it('skips the database when there are no active serials', async function() {
+    lastQuery = null
+    expect(await dbapi.loadAdbTunnelStatusDevices(['shared-group'], [])).to.deep.equal([])
+    expect(lastQuery).to.equal(null)
+  })
+})

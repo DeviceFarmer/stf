@@ -53,7 +53,8 @@ export default function adbTunnelStatus(gatewayOrigin: string): RequestHandler {
         }
       }
 
-      const devices = active.size ? await dbapi.loadDevices(user.groups.subscribed) : []
+      const devices = active.size ?
+        await dbapi.loadAdbTunnelStatusDevices(user.groups.subscribed, [...active.keys()]) : []
       res.json({devices: devices.flatMap(device => {
         const owner = device.owner
         return device.platform === 'Android' && device.present && device.ready &&
