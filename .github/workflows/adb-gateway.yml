@@ -1,17 +1,17 @@
-name: STF CLI and ADB gateway
+name: STF ADB gateway
 
 on:
   pull_request:
     paths:
       - tools/adb-tunnel/**
-      - .github/workflows/stc.yml
+      - .github/workflows/adb-gateway.yml
       - .nvmrc
       - package.json
   push:
     branches: [master]
     paths:
       - tools/adb-tunnel/**
-      - .github/workflows/stc.yml
+      - .github/workflows/adb-gateway.yml
       - .nvmrc
       - package.json
 
@@ -29,5 +29,5 @@ jobs:
           node-version-file: .nvmrc
       - name: Install standalone dependencies
         run: npm --prefix tools/adb-tunnel ci --omit=optional --ignore-scripts --no-audit --no-fund
-      - name: Test the CLI, gateway and release archive
-        run: npm run test:stc
+      - name: Test the ADB gateway
+        run: npm run test:adb-gateway

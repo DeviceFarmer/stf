@@ -13,7 +13,7 @@
 /rethinkdb_data/
 /temp/
 /tmp/
-# Track the root lockfile and the standalone stc lockfile.
+# Track the root lockfile and the standalone ADB gateway lockfile.
 package-lock.json
 !/package-lock.json
 !/tools/adb-tunnel/package-lock.json

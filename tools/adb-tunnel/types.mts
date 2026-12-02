@@ -20,16 +20,6 @@ export interface AdbDevice {
   state?: 'available' | 'reserved'
 }
 
-export interface GatewaySession {
-  id: string
-  serial: string
-  websocketUrl: string
-  ticket: string
-  controlToken: string
-  expiresAt: string
-  sessionExpiresAt: string
-}
-
 type GatewayErrorCode = 'adb_key_missing' | 'adb_key_unregistered' | 'device_busy' |
   'device_unavailable' | 'adb_reservation_required' | 'adb_reservation_unsupported'
 

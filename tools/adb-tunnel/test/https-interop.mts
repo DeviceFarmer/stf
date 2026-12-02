@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
+import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
+import {setTimeout as delay} from 'node:timers/promises'
+import {pathToFileURL} from 'node:url'
 
 import {StfAccess} from '../access.mts'
-import {connectTunnel, listAdbDevices} from '../client.mts'
 import {createGateway} from '../gateway.mts'
+
+const cliPath = process.env.STC_CLI_PATH
 
 function packet(command: string, arg0: number, arg1: number, value = ''): Buffer {
   const body = Buffer.from(value)
@@ -31,12 +34,26 @@ async function listen(server: net.Server): Promise<number> {
   return (server.address() as net.AddressInfo).port
 }
 
-test('CLI reserves a free Android over HTTPS/WSS and an STF release stops its stream',
-  {timeout: 15000}, async t => {
+async function waitFor<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
+  const deadline = Date.now() + 5000
+  for (;;) {
+    const result = await check()
+    if (result) return result
+    assert.ok(Date.now() < deadline, 'Timed out waiting for the CLI or ADB fixture')
+    await delay(20)
+  }
+}
+
+test('standalone stc reserves a free Android over HTTPS/WSS and releases the tunnel when STF stops using it',
+  {timeout: 30000}, async t => {
+    assert.ok(cliPath, 'Set STC_CLI_PATH to the built stc entry point (dist/stc.mjs)')
+    const entry = pathToFileURL(await realpath(cliPath))
+    const {main} = await import(new URL('./cli.mjs', entry).href)
+    const {listAdbDevices, connectTunnel} = await import(new URL('./client.mjs', entry).href)
     const directory = await mkdtemp(join(tmpdir(), 'stf-adb-https-'))
     t.after(() => rm(directory, {recursive: true, force: true}))
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-      '-subj', '/CN=STF isolated prototype', '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-subj', '/CN=STF gateway interop', '-addext', 'subjectAltName=IP:127.0.0.1',
       '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')], {stdio: 'ignore'})
 
     const token = 'isolated-stf-user-credential'
@@ -134,6 +151,7 @@ test('CLI reserves a free Android over HTTPS/WSS and an STF release stops its st
         providers: {'fixture-provider': {host: '127.0.0.1', adbPorts: [backendPort]}}})
     , publicUrl: server, pollMs: 25
     })
+    const privatePort = await listen(gateway.server)
     t.after(async () => {
       await gateway!.close()
       frontend.closeAllConnections()
@@ -141,54 +159,97 @@ test('CLI reserves a free Android over HTTPS/WSS and an STF release stops its st
     })
 
     const caFile = join(directory, 'cert.pem')
-    assert.deepEqual(await listAdbDevices({server, token, caFile}), [
-      {serial: 'ANDROID-FIXTURE', name: 'Fixture phone', state: 'available'}
-    ])
+    const serial = 'ANDROID-FIXTURE'
+    const tokenFile = join(directory, 'token')
+    const endpointFile = join(directory, 'adb-endpoint')
+    const adb = join(directory, 'adb')
+    await writeFile(tokenFile, token, {mode: 0o600})
+    // The executable hands the loopback endpoint to the test's in-process SDK daemon fixture.
+    // Keep that daemon socket open until the gateway observes the STF release.
+    await writeFile(adb, `#!/bin/sh
+case "$1" in
+  version) printf 'Android Debug Bridge version 1.0.41\\n' ;;
+  -H)
+    if [ "$5" = connect ]; then
+      printf '%s\\n' "$6" > "$STF_TEST_ADB_ENDPOINT_FILE"
+      printf 'connected to %s\\n' "$6"
+    else
+      [ "$5" = disconnect ]
+    fi
+    ;;
+  *) exit 1 ;;
+esac
+`, {mode: 0o700})
+
+    const cliArgs = [cliPath, 'adb', 'connect', serial, '--server', server, '--token-file', tokenFile,
+      '--ca-file', caFile, '--adb', adb]
+    const env = {...process.env, STF_TEST_ADB_ENDPOINT_FILE: endpointFile, ANDROID_USER_HOME: directory}
+    function connect() {
+      const child = spawn(process.execPath, cliArgs, {env, stdio: ['ignore', 'pipe', 'pipe']})
+      let stdout = ''
+      let stderr = ''
+      child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+      child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+      const result = once(child, 'close').then(([code]) => ({code, stdout, stderr}))
+      t.after(async () => {
+        child.kill('SIGTERM')
+        await result
+      })
+      return {result, get stdout() { return stdout }}
+    }
+
+    const devices = async () => {
+      let output = ''
+      await main(['adb', 'list', '--ca-file', caFile], {
+        readLogin: async () => ({server, token, email: owner.email}),
+        listAdbDevices,
+        connectTunnel,
+        print: (message: string) => { output += message }
+      })
+      return output
+    }
+    assert.equal(await devices(), `SERIAL\tDEVICE\tSTATUS\n${serial}\tFixture phone\tAvailable\n`)
     assert.equal(state.reserved, false)
     assert.equal(state.started, false)
-    await assert.rejects(connectTunnel({server, serial: 'ANDROID-FIXTURE', token, caFile,
-      async runAdb() { assert.fail('ADB ran before the caller registered a key') }
-    }), /no registered ADB key.*Settings > Keys > ADB Keys/)
+    const missingKey = await connect().result
+    assert.equal(missingKey.code, 1)
+    assert.match(missingKey.stderr, /no registered ADB key.*Settings > Keys > ADB Keys/)
+    await assert.rejects(access(endpointFile), {code: 'ENOENT'})
     assert.equal(state.reserved, false)
     assert.equal(state.started, false)
     state.keyRegistered = true
 
-    let local: net.Socket | undefined
+    const cli = connect()
+    const endpoint = await Promise.race([
+      waitFor(async () => (await readFile(endpointFile, 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return ''
+        throw error
+      })).trim())
+    , cli.result.then(result => { throw new Error(`stc exited early: ${result.stderr}`) })
+    ])
+    assert.match(endpoint, /^127\.0\.0\.1:[1-9]\d{0,4}$/)
+    const local = net.createConnection({host: '127.0.0.1', port: Number(endpoint.split(':')[1])})
+    peers.add(local)
+    local.once('close', () => peers.delete(local))
+    local.on('error', () => {})
     const received: Buffer[] = []
-    const calls: string[][] = []
-    const tunnel = await connectTunnel({
-      server, serial: 'ANDROID-FIXTURE', token, caFile
-    , runAdb: async args => {
-        calls.push(args)
-        if (args[4] === 'connect') {
-          local = net.createConnection({host: '127.0.0.1', port: Number(args[5]!.split(':')[1])})
-          peers.add(local)
-          local.on('error', () => {})
-          local.on('data', (data: Buffer) => received.push(data))
-          await once(local, 'connect')
-          local.write(packet('CNXN', 0x01000000, 65535, 'host::features=\0'))
-        }
-      }
-    })
-    t.after(() => tunnel.close())
-    const lost = assert.rejects(tunnel.closed, /ended|closed|lost|disconnected|interrupted/i)
-    const waitFor = async (predicate: () => boolean) => {
-      const deadline = Date.now() + 3000
-      while (!predicate()) {
-        assert.ok(Date.now() < deadline, 'ADB fixture timed out')
-        await new Promise(resolve => setTimeout(resolve, 5))
-      }
-    }
+    local.on('data', (data: Buffer) => received.push(data))
+    await once(local, 'connect')
+    local.write(packet('CNXN', 0x01000000, 65535, 'host::features=\0'))
+    await waitFor(() => cli.stdout.includes(`Connected ${serial} as ${endpoint}`))
     await waitFor(() => Buffer.concat(received).includes(Buffer.from('device::')))
-    local!.write(packet('OPEN', 1, 0, 'shell:echo verified-tunnel\0'))
+    local.write(packet('OPEN', 1, 0, 'shell:echo verified-tunnel\0'))
     await waitFor(() => Buffer.concat(received).includes(Buffer.from('verified-tunnel\n')))
     assert.deepEqual(backendPackets, ['CNXN', 'OPEN'])
     assert.equal(state.started, true)
     assert.ok(state.apiChecks >= 9)
-    assert.deepEqual(await listAdbDevices({server, token, caFile}), [
-      {serial: 'ANDROID-FIXTURE', name: 'Fixture phone', state: 'reserved'}
-    ])
+    assert.equal(await devices(), `SERIAL\tDEVICE\tSTATUS\n${serial}\tFixture phone\tReserved by you\n`)
+    const active = async () => (await fetch(`http://127.0.0.1:${privatePort}/internal/v1/active`)).json()
+    assert.deepEqual(await active(), {devices: [{serial, ownerEmail: owner.email, reservationId: owner.reservationId}]})
+
     state.reserved = false
-    await lost
-    assert.ok(calls.some(args => args[4] === 'disconnect' && args[5] === tunnel.endpoint))
+    const result = await cli.result
+    assert.equal(result.code, 1)
+    assert.match(result.stderr, /STF tunnel stream closed/)
+    assert.deepEqual(await active(), {devices: []})
   })
