@@ -33,12 +33,31 @@ def iphone(name='iphone-a', udid='00008100-0000000000000001'):
 
 IOS_IMAGE = {'repository': 'example.invalid/ios-runtime', 'tag': 'test'}
 
+# Prepare release sets the chart's appVersion and default image tag to the
+# version it releases, so the chart always defaults to its own release's image.
+APP_VERSION = yaml.safe_load((CHART / 'Chart.yaml').read_text())['appVersion']
+DEFAULT_IMAGE = 'devicefarmer/stf:' + APP_VERSION
+
 def coordinator(**overrides):
     return {'enabled': True, 'existingSecret': 'coordinator-credentials',
             'appiumGridUrl': 'http://grid.appium.svc:4444',
             'stfServiceAccountEmail': 'coordinator@example.test', **overrides}
 
 class ChartTest(unittest.TestCase):
+    def test_default_image_is_the_release_the_chart_ships_in(self):
+        package = json.loads((CHART.parents[1] / 'package.json').read_text())
+        self.assertEqual(APP_VERSION, package['version'])
+        values = yaml.safe_load((CHART / 'values.yaml').read_text())
+        self.assertEqual(values['image']['tag'], APP_VERSION)
+        images = []
+        for x in render():
+            pod = x.get('spec', {}).get('template', {}).get('spec', {})
+            images += [c['image'] for c in pod.get('initContainers', []) + pod.get('containers', [])]
+        stf = [image for image in images if 'devicefarmer/stf' in image]
+        self.assertTrue(stf, images)
+        for image in stf:
+            self.assertEqual(image, DEFAULT_IMAGE)
+
     def test_default_core_has_no_usb_and_exposes_only_http(self):
         items = render()
         self.assertEqual(len([x for x in items if x['kind'] == 'Deployment']), 13)
@@ -69,7 +88,7 @@ class ChartTest(unittest.TestCase):
         self.assertEqual([c['name'] for c in pod['containers']], ['coordinator'])
         c = pod['containers'][0]
         self.assertEqual(c['command'], ['stf', 'coordinator'])
-        self.assertEqual(c['image'], 'devicefarmer/stf:3.9.0')
+        self.assertEqual(c['image'], DEFAULT_IMAGE)
         for flag in ['--stf-api-url=http://stf-api:7100/api/v1',
                      '--appium-grid-url=http://grid.appium.svc:4444',
                      '--public-url=http://stf-coordinator.test-stf.svc:8080',

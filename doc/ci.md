@@ -401,12 +401,18 @@ carries per action screenshots and traces are large.
 Releasing takes two dispatches with a pull request between them.
 
 1. Run `Prepare release` with the version as input, for example `3.8.0`. It
-   bumps `package.json`, writes the `CHANGELOG.md` section from GitHub's
+   bumps `package.json`, sets the Helm chart's `appVersion` and default image
+   tag to the same version, writes the `CHANGELOG.md` section from GitHub's
    generated notes, and pushes `release/v3.8.0`. It writes nothing to `master`.
+   When this changes the chart, the `Kubernetes` check runs on the release pull
+   request. That check builds the image from the checkout instead of pulling
+   `devicefarmer/stf:3.8.0`, which `Release` has not published yet.
 2. Open the pull request it links to in the job summary, label it
    `ignore-for-release`, and merge it once the checks pass.
 3. Run `Release` with the same version. It tags `v3.8.0`, publishes the GitHub
-   release, then publishes to npm and pushes the Docker image.
+   release, then publishes to npm and pushes the Docker image. Run it right
+   after the merge: until it pushes `devicefarmer/stf:3.8.0`, installing the
+   chart from `master` with its default image fails to pull.
 
 The bump lands through a pull request because `master` is protected. A workflow
 holding only `GITHUB_TOKEN` cannot push to it, and having the workflow open the

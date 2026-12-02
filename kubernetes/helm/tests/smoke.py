@@ -388,6 +388,13 @@ console.log(JSON.stringify(results))
             self.command([self.args.kind, 'create', 'cluster', '--name', self.args.cluster_name,
                           '--kubeconfig', str(self.kubeconfig), '--wait', '3m'], timeout=240)
             self.kubeconfig.chmod(0o600)
+            if self.args.load_image:
+                self.step('Load local images into the cluster')
+            for image in self.args.load_image:
+                # Kind nodes cannot see the host's Docker images; with the chart's
+                # IfNotPresent policy a loaded image is used instead of a pull.
+                self.command([self.args.kind, 'load', 'docker-image', image,
+                              '--name', self.args.cluster_name], timeout=600)
             self.kubectl('create', 'namespace', 'stf-smoke')
             secret = {'apiVersion': 'v1', 'kind': 'Secret', 'metadata': {'name': 'stf-session'},
                       'stringData': {'SECRET': self.secret}}
@@ -462,6 +469,9 @@ def main():
     parser.add_argument('--kind', default=os.environ.get('KIND', 'kind'))
     parser.add_argument('--kubectl', default='kubectl')
     parser.add_argument('--image', help='Optional real STF image repository:tag for local builds')
+    parser.add_argument('--load-image', action='append', default=[], metavar='IMAGE',
+                        help='Local Docker image to load into the cluster without changing '
+                             'chart values; repeatable')
     args = parser.parse_args()
     smoke = Smoke(args)
     try:
