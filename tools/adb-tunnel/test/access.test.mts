@@ -213,7 +213,9 @@ test('reserves one free Android for ADB and waits until its exact ownership is v
 test('does not open a bridge when the reservation fails or changes before being observed', async t => {
   const {state, access} = await fixture(t)
   state.device.owner = null
-  for (const [status, code] of [[404, 'adb_reservation_unsupported'], [403, 'device_busy']] as const) {
+  for (const [status, code] of [
+    [404, 'adb_reservation_unsupported'], [501, 'adb_reservation_unsupported'], [403, 'device_busy']
+  ] as const) {
     state.reserveStatus = status
     await assert.rejects(access.open(state.token, 'PHONE-123'), error =>
       error instanceof HttpError && error.code === code)

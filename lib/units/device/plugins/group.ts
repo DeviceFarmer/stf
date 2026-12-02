@@ -7,7 +7,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
-import grouputil from '../../../util/grouputil.js'
+import grouputil, {adbReservationCapability} from '../../../util/grouputil.js'
 import lifecycle from '../../../util/lifecycle.js'
 import {AutomationLease} from '../../../util/automation-lease.js'
 import type {OwnerMessage} from '../../../types/wire.js'
@@ -244,10 +244,11 @@ export default syrup.serial()
     router
       .on(wire.GroupMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        return grouputil.match(
-          ident as unknown as Record<string, string | undefined>
-        , message.requirements
-        )
+        const identity = ident as unknown as Record<string, string | undefined>
+        const capabilities = message.usage === 'adb' && message.owner.reservationId ?
+          {...identity, [adbReservationCapability.name]: adbReservationCapability.version} :
+          identity
+        return grouputil.match(capabilities, message.requirements)
           .then(function() {
             return plugin.join(
               message.owner, message.timeout, message.usage, undefined, message.leaseId

@@ -13,6 +13,7 @@ import dbapi from '../../../db/api.js'
 import logger from '../../../util/logger.js'
 import datautil from '../../../util/datautil.js'
 import deviceutil from '../../../util/deviceutil.js'
+import grouputil, {adbReservationCapability} from '../../../util/grouputil.js'
 import {
   automationReleaseTimeoutMs, iosAutomationCaptureTimeoutMs, iosScreenLifecycleCaptureTimeoutMs
 , iosScreenWakeFailed, isAutomationLeaseTimeout
@@ -37,6 +38,9 @@ import type {
 var adb = adbutil()
 
 var log = logger.createLogger('api:controllers:user')
+
+const missingAdbReservationCapability =
+  new grouputil.RequirementMismatchError(adbReservationCapability.name).message
 
 function reservationTimeout(device: DeviceDocument, screenLifecycle = false) {
   // The iOS provider drains CoreDevice and hands WDA over before acknowledging.
@@ -186,7 +190,7 @@ async function captureUserDevice(
   const lock: ApiLock = {}
   let settled = false
   let cleanupWait: (() => void) | undefined
-    , cancelAdbReservation: (() => void) | undefined
+  let cancelAdbReservation: (() => void) | null = null
   const cleanup = (confirmed = false) => {
     const pending = !settled
     if (pending) {
@@ -241,8 +245,9 @@ async function captureUserDevice(
           return
         }
 
-        const responseChannel = device.platform === 'iOS' && leaseId ? 'txn_' + uuid.v4() : null
         const adbReservationId = usage === 'adb' ? uuid.v4() : null
+        const responseChannel = adbReservationId || (device.platform === 'iOS' && leaseId) ?
+          'txn_' + uuid.v4() : null
 
         // Stop waiting if the provider has not acknowledged the reservation.
         const responseTimer = setTimeout(function() {
@@ -281,10 +286,25 @@ async function captureUserDevice(
             }
           })
           .on(wire.TransactionDoneMessage, function(channel, message) {
+            if (String(channel) !== responseChannel ||
+                message.source !== serial || message.success || settled || res.destroyed) {
+              return
+            }
+            if (adbReservationId) {
+              const unsupported = message.data === missingAdbReservationCapability
+              if (unsupported) {
+                // An older worker rejects the required capability before attempting the join.
+                cancelAdbReservation = null
+              }
+              cleanup()
+              const description = unsupported ?
+                'The Android provider must be upgraded to support fenced ADB reservations' :
+                'The device could not be reserved for ADB'
+              apiutil.respond(res, unsupported ? 501 : 409, description)
+              return
+            }
             // Only a confirmed pre-capture wake refusal can resolve a failed transaction.
-            if (String(channel) === responseChannel && message.source === serial &&
-                message.success === false && message.data === iosScreenWakeFailed &&
-                cleanup() && !res.destroyed) {
+            if (message.data === iosScreenWakeFailed && cleanup() && !res.destroyed) {
               res.status(409).json({success: false, code: iosScreenWakeFailed
                 , description: 'iPhone screen could not be unlocked'})
             }
@@ -308,10 +328,19 @@ async function captureUserDevice(
           cleanup()
           return
         }
+        const requirements: Record<string, wireutil.RequirementSpec> = {
+          serial: {value: serial, match: 'exact'}
+        }
+        if (adbReservationId) {
+          // The worker checks the capability before joining, even if it replaced
+          // a newer worker on the stable device channel during a rolling update.
+          const {name, version} = adbReservationCapability
+          requirements[name] = {value: version, match: 'exact'}
+        }
         const group = new wire.GroupMessage(
           new wire.OwnerMessage(req.user.email, req.user.name, req.user.group, adbReservationId)
         , timeout
-        , wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
+        , wireutil.toDeviceRequirements(requirements)
         , usage
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null

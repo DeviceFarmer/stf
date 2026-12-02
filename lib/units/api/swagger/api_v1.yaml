@@ -1584,6 +1584,10 @@ paths:
           description: Provider acknowledged the reservation
           schema:
             $ref: "#/definitions/AddUserDeviceResponse"
+        "501":
+          description: The Android provider does not support fenced ADB reservations
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
         default:
           description: The device could not be reserved
           schema:

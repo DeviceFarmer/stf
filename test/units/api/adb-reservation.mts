@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import type {Response} from 'express'
+import sinon from 'sinon'
 import type {DeviceDocument} from '../../../lib/types/stf.js'
 import type {ApiRequest} from '../../../lib/types/units-api.js'
 import wire from '../../../lib/wire/index.js'
 import wireutil from '../../../lib/wire/util.js'
+import grouputil, {adbReservationCapability} from '../../../lib/util/grouputil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 
 const serial = 'phone'
@@ -52,12 +54,17 @@ async function reserve(overrides: Partial<DeviceDocument> = {}) {
   lockRequests = []
   unlocked = []
   const channelRouter = new EventEmitter()
+  const subscriptions = new Set<string>()
   const dispatched: [string, Buffer][] = []
   const replies: {status: number, body: unknown}[] = []
   const req = {body: {serial: 'ignored-body-serial'}
     , swagger: {params: {serial: {value: serial}}}
     , user: {...owner, privilege: 'user', groups}
     , options: {channelRouter
+      , sub: {
+        subscribe: (topic: string) => subscriptions.add(topic)
+      , unsubscribe: (topic: string) => subscriptions.delete(topic)
+      }
       , push: {send: (message: [string, Buffer]) => dispatched.push(message)}}}
   const response = Object.assign(new EventEmitter(), {
     destroyed: false, writableFinished: false, statusCode: 200
@@ -71,13 +78,16 @@ async function reserve(overrides: Partial<DeviceDocument> = {}) {
     }
   })
   await reserveAdbDevice(req as unknown as ApiRequest, response as unknown as Response)
-  return {channelRouter, dispatched, replies, lockRequests, unlocked, close() {
+  return {channelRouter, dispatched, replies, lockRequests, unlocked, subscriptions, close() {
     response.destroyed = true
     response.emit('close')
   }, joined(usage: string | null, reservationId?: string, group = owner.group) {
     const joinedOwner = new wire.OwnerMessage(owner.email, owner.name, group, reservationId)
     const joined = wireutil.envelope(new wire.JoinGroupMessage(serial, joinedOwner, usage))
     channelRouter.emit(wireutil.global, Buffer.from(wireutil.global), joined)
+  }, transactionFailed(transaction: string, reason: string, source = serial) {
+    const reply = wireutil.reply(source).fail(reason)
+    channelRouter.emit(transaction, Buffer.from(transaction), reply)
   }}
 }
 
@@ -89,11 +99,17 @@ describe('ADB reservation API', function() {
       const [dispatch] = capture.dispatched
       assert.ok(dispatch)
       assert.equal(dispatch[0], channel)
-      const message = wire.GroupMessage.decode(wire.Envelope.decode(dispatch[1]).message)
+      const wrapper = wire.Envelope.decode(dispatch[1])
+      assert.match(wrapper.channel!, /^txn_/)
+      assert.deepEqual([...capture.subscriptions], [wrapper.channel])
+      const message = wire.GroupMessage.decode(wrapper.message)
       assert.equal(message.usage, 'adb')
       assert.equal(message.leaseId, null)
       assert.equal(message.timeout, null)
       assert.equal(message.requirements[0]?.value, serial)
+      assert.equal(message.requirements[1]?.name, adbReservationCapability.name)
+      assert.equal(message.requirements[1]?.value, adbReservationCapability.version)
+      assert.equal(message.requirements[1]?.type, wire.RequirementType.EXACT)
       const reservationId = message.owner.reservationId
       assert.ok(reservationId)
       capture.joined(null, 'manual-reservation')
@@ -108,10 +124,66 @@ describe('ADB reservation API', function() {
         , owner: {...owner, reservationId}, deviceChannel: channel
       }}])
       assert.equal(capture.channelRouter.listenerCount(wireutil.global), 0)
+      assert.equal(capture.subscriptions.size, 0)
       assert.deepEqual(capture.unlocked, [serial])
     }
     finally {
       capture.close()
+    }
+  })
+
+  it('lets an older worker reject the group request before acquiring a reservation', async() => {
+    const capture = await reserve()
+    try {
+      const start = wire.Envelope.decode(capture.dispatched[0]![1])
+      const group = wire.GroupMessage.decode(start.message)
+      const reason = new grouputil.RequirementMismatchError(adbReservationCapability.name).message
+      // Older workers match the request against the unextended device identity before join.
+      await assert.rejects(async() => {
+        await grouputil.match({serial}, group.requirements)
+      }, {message: reason})
+      capture.transactionFailed(start.channel!, reason, 'unrelated-device')
+      assert.deepEqual(capture.replies, [])
+      capture.transactionFailed(start.channel!, reason)
+      assert.deepEqual(capture.replies, [{status: 501, body: {
+        success: false
+      , description: 'The Android provider must be upgraded to support fenced ADB reservations'
+      }}])
+      assert.equal(capture.dispatched.length, 1)
+      assert.equal(capture.subscriptions.size, 0)
+      assert.deepEqual(capture.unlocked, [serial])
+    }
+    finally {
+      capture.close()
+    }
+  })
+
+  it('cancels the exact reservation after timeout and ignores late replies', async() => {
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      const capture = await reserve()
+      try {
+        const start = wire.Envelope.decode(capture.dispatched[0]![1])
+        const group = wire.GroupMessage.decode(start.message)
+        await clock.tickAsync(5000)
+        assert.deepEqual(capture.replies, [{status: 504, body: {
+          success: false, description: 'Device is not responding'
+        }}])
+        assert.equal(capture.dispatched[1]![0], channel)
+        const cancel = wire.Envelope.decode(capture.dispatched[1]![1])
+        const ungroup = wire.UngroupMessage.decode(cancel.message)
+        assert.equal(ungroup.reservationId, group.owner.reservationId)
+        capture.transactionFailed(start.channel!, 'Device preparation failed')
+        capture.joined('adb', group.owner.reservationId!)
+        assert.equal(capture.replies.length, 1)
+        assert.equal(capture.subscriptions.size, 0)
+      }
+      finally {
+        capture.close()
+      }
+    }
+    finally {
+      clock.restore()
     }
   })
 

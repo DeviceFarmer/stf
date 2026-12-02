@@ -139,7 +139,7 @@ export class StfAccess implements Access {
       })
       if (!response.ok) {
         await response.body?.cancel()
-        const status = [401, 403, 404, 409].includes(response.status) ? response.status : 502
+        const status = [401, 403, 404, 409, 501].includes(response.status) ? response.status : 502
         throw new HttpError(status, status === 401 ? 'STF access token was rejected' :
           status === 403 ? 'The device must be occupied by your STF account' :
             status === 404 ? 'The device or STF endpoint was not found' :
@@ -259,6 +259,10 @@ export class StfAccess implements Access {
     catch (error) {
       if (error instanceof HttpError && error.status === 404) {
         throw new HttpError(404, 'This STF API cannot reserve the device for ADB', 'adb_reservation_unsupported')
+      }
+      if (error instanceof HttpError && error.status === 501) {
+        throw new HttpError(501, 'The Android provider must be upgraded to support fenced ADB reservations',
+          'adb_reservation_unsupported')
       }
       if (error instanceof HttpError && [403, 409].includes(error.status)) {
         throw new HttpError(409, 'The device is no longer available to reserve', 'device_busy')
