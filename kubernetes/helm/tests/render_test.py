@@ -49,11 +49,14 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(APP_VERSION, package['version'])
         values = yaml.safe_load((CHART / 'values.yaml').read_text())
         self.assertEqual(values['image']['tag'], APP_VERSION)
+        images = []
         for x in render():
             pod = x.get('spec', {}).get('template', {}).get('spec', {})
-            for c in pod.get('initContainers', []) + pod.get('containers', []):
-                if c['image'].startswith('devicefarmer/stf'):
-                    self.assertEqual(c['image'], DEFAULT_IMAGE)
+            images += [c['image'] for c in pod.get('initContainers', []) + pod.get('containers', [])]
+        stf = [image for image in images if 'devicefarmer/stf' in image]
+        self.assertTrue(stf, images)
+        for image in stf:
+            self.assertEqual(image, DEFAULT_IMAGE)
 
     def test_default_core_has_no_usb_and_exposes_only_http(self):
         items = render()

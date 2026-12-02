@@ -388,6 +388,8 @@ console.log(JSON.stringify(results))
             self.command([self.args.kind, 'create', 'cluster', '--name', self.args.cluster_name,
                           '--kubeconfig', str(self.kubeconfig), '--wait', '3m'], timeout=240)
             self.kubeconfig.chmod(0o600)
+            if self.args.load_image:
+                self.step('Load local images into the cluster')
             for image in self.args.load_image:
                 # Kind nodes cannot see the host's Docker images; with the chart's
                 # IfNotPresent policy a loaded image is used instead of a pull.

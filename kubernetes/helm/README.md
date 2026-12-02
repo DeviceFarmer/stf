@@ -276,17 +276,19 @@ python3 kubernetes/helm/tests/smoke.py \
   --artifacts /tmp/stf-chart-smoke
 ```
 
-To test the chart against this checkout instead of a published image, as CI does, build it under the default name and load it into the cluster. The chart values stay unchanged:
+To test the chart against this checkout instead of a published image, build it under a local tag and load it into the cluster:
 
 ```sh
-image="devicefarmer/stf:$(sed -nE 's/^appVersion: "([^"]+)"$/\1/p' kubernetes/helm/Chart.yaml)"
-docker build --tag "$image" .
+docker build --tag stf-chart:local .
 python3 kubernetes/helm/tests/smoke.py \
   --cluster-name stf-chart-local \
   --kubeconfig /tmp/stf-chart-new.kubeconfig \
   --artifacts /tmp/stf-chart-smoke \
-  --load-image "$image"
+  --image stf-chart:local \
+  --load-image stf-chart:local
 ```
+
+CI builds the checkout under the chart's default image name instead, so its smoke also covers the default image values. Locally that name would replace the published release image in your Docker.
 
 Use a new kubeconfig path. The current smoke was verified with Helm 4.3.1 and Kubernetes 1.37.0. For a hardware check, confirm database readiness, completed migration, healthy STF units and browser login. For each enabled provider, check device discovery, live screen, input, disconnect/reconnect and persistence across pod replacement. Record the tested image, cluster and devices separately; a device-free smoke test does not establish those hardware results.
 
