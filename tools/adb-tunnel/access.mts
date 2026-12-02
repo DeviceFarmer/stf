@@ -250,7 +250,7 @@ export class StfAccess implements Access {
     return available
   }
 
-  async #reserve(token: string, serial: string, email: string, signal?: AbortSignal): Promise<ObjectValue> {
+  async #reserve(token: string, serial: string, email: string, signal?: AbortSignal) {
     let result: ObjectValue
     try {
       result = await this.#request(token,
@@ -267,13 +267,17 @@ export class StfAccess implements Access {
     }
     const owner = object(result.owner)
     if (owner.email !== email) throw new HttpError(409, 'The device reservation changed', 'device_busy')
-    const reservationId = field(owner, 'reservationId')
-    const channel = field(result, 'deviceChannel')
+    return {reservationId: field(owner, 'reservationId'), deviceChannel: field(result, 'deviceChannel')}
+  }
+
+  async #waitForReservation(
+    token: string, serial: string, email: string, reservationId: string, deviceChannel: string, signal?: AbortSignal
+  ) {
     // The worker acknowledges its reservation before the processor necessarily publishes it.
     for (let attempt = 0; ; attempt++) {
       try {
         const device = await this.#owned(token, serial, email, signal)
-        if (object(device.owner).reservationId !== reservationId || device.channel !== channel) {
+        if (object(device.owner).reservationId !== reservationId || device.channel !== deviceChannel) {
           throw new HttpError(409, 'The device reservation changed', 'device_busy')
         }
         return device
@@ -283,6 +287,28 @@ export class StfAccess implements Access {
         await delay(100, undefined, signal ? {signal} : {})
       }
     }
+  }
+
+  async #releaseReservation(token: string, serial: string, reservation: {
+    reservationId: string
+    deviceChannel: string
+  }) {
+    const query = new URLSearchParams(reservation)
+    const signal = AbortSignal.timeout(this.#timeoutMs)
+    for (const wait of [0, 100, 250, 500, 1000]) {
+      if (wait) await delay(wait, undefined, {signal}).catch(() => {})
+      if (signal.aborted) break
+      try {
+        await this.#request(token, `/api/v1/user/devices/${encodeURIComponent(serial)}?${query}`, 'DELETE', signal)
+        return
+      }
+      catch (error) {
+        // A 403 can mean that the worker's successful join has not reached the database yet.
+        // A different reservation or worker means there is nothing for this request to release.
+        if (!(error instanceof HttpError) || ![403, 502].includes(error.status)) return
+      }
+    }
+    console.warn('STF did not confirm release of an unconfirmed ADB reservation')
   }
 
   async open(token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints: string[] = []): Promise<Target> {
@@ -299,26 +325,37 @@ export class StfAccess implements Access {
     this.#deviceRoute(device)
     checkAdbKeys(user, adbKeyFingerprints)
 
-    const initial = state === 'available' ? await this.#reserve(token, serial, email, signal) : device
-    this.#deviceRoute(initial)
-    const response = await this.#request(token,
-      `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'POST', signal)
-    const target = this.#target(email, initial, response.remoteConnectUrl)
-    // Ownership, worker or port assignment may change while Remote ADB is starting.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await this.check(token, target, signal)
-        break
-      }
-      catch (error) {
-        // STF announces the URL before its asynchronous database update is necessarily visible.
-        if (!(error instanceof RemoteStoppedError) || attempt === 4) {
-          throw error
+    const reservation = state === 'available' ? await this.#reserve(token, serial, email, signal) : undefined
+    const releaseReservation = reservation ? () => this.#releaseReservation(token, serial, reservation) : undefined
+    try {
+      const initial = reservation ? await this.#waitForReservation(
+        token, serial, email, reservation.reservationId, reservation.deviceChannel, signal
+      ) : device
+      this.#deviceRoute(initial)
+      const response = await this.#request(token,
+        `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'POST', signal)
+      const target = this.#target(email, initial, response.remoteConnectUrl)
+      // Ownership, worker or port assignment may change while Remote ADB is starting.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await this.check(token, target, signal)
+          break
         }
-        await delay(100, undefined, signal ? {signal} : {})
+        catch (error) {
+          // STF announces the URL before its asynchronous database update is necessarily visible.
+          if (!(error instanceof RemoteStoppedError) || attempt === 4) {
+            throw error
+          }
+          await delay(100, undefined, signal ? {signal} : {})
+        }
       }
+      signal?.throwIfAborted()
+      return releaseReservation ? {...target, releaseReservation} : target
     }
-    return target
+    catch (error) {
+      await releaseReservation?.()
+      throw error
+    }
   }
 
   async check(token: string, target: Target, signal?: AbortSignal): Promise<void> {

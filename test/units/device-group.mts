@@ -100,6 +100,33 @@ describe('Device group plugin', function() {
     })
   })
 
+  it('can cancel the fenced ADB reservation while the worker is preparing to join', async() => {
+    const context = setup()
+    let started!: () => void
+      , finish!: () => void
+    const preparing = new Promise<void>(resolve => {
+      started = resolve
+    })
+    context.plugin.beforeJoin(() => new Promise<void>(resolve => {
+      finish = resolve
+      started()
+    }))
+    const reservationId = 'adb-reservation'
+    const owner = new wire.OwnerMessage('a@example.com', 'a', 'group-channel', reservationId)
+    const joining = context.handlers[wire.GroupMessage.$code]!('solo-channel',
+      new wire.GroupMessage(owner, null, [], 'adb'))
+    await preparing
+    const cancelling = context.handlers[wire.UngroupMessage.$code]!('solo-channel',
+      new wire.UngroupMessage([], reservationId))
+    finish()
+    await Promise.all([joining, cancelling])
+    expect(lastJoin(context.push).owner.reservationId).to.equal(reservationId)
+    const leave = messages(context.push, wire.LeaveGroupMessage.$code)
+    expect(leave).to.have.length(1)
+    const left = wire.LeaveGroupMessage.decode(leave[0]!.message)
+    expect(left.owner.reservationId).to.equal(reservationId)
+  })
+
   it('reports a failed autojoin when device preparation rejects', async function() {
     const context = setup()
     const autojoins: Array<[string, boolean]> = []

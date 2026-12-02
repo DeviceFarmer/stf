@@ -6,6 +6,7 @@ export interface Target {
   port: number
   provider: string
   binding: string
+  releaseReservation?: () => Promise<void>
 }
 
 export interface Access {

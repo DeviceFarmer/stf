@@ -82,7 +82,7 @@ To check the standalone build against this gateway, run the following from the S
 STC_CLI_PATH=/path/to/stc/dist/stc.mjs npm run test:adb-gateway:interop
 ```
 
-The interoperability test uses a temporary token and loopback fixtures. It lists a fixture device, checks the missing-key error, reserves the device, exchanges ADB shell packets over WSS, observes the active tunnel and checks that an STF release closes it.
+The interoperability test uses a temporary token and loopback fixtures. It lists a fixture device, checks the missing-key error, reserves the device, exchanges ADB shell packets over WSS and checks that an STF release closes the active tunnel. It also checks that a connection which fails at startup frees the device it just reserved.
 
 Install [STF's development requirements](../../README.md#requirements) for the API, provider and UI tests. The iOS unit suite also uses Python 3.10 or later. Run from the repository root.
 
@@ -98,9 +98,11 @@ Use a disposable Android test device and two STF accounts with access to it, one
 
 1. Create a personal access token in STF for the ordinary account. Run `stc auth login --server https://stf.example.test`, paste the token into the hidden terminal prompt and check the saved profile with `stc auth status`. Replace the example origin with your test deployment.
 2. With the ordinary account that has no registered ADB keys, run `stc adb list` and choose an Android marked **Available**. Run `stc adb connect DEVICE_SERIAL`. The CLI should direct you to add the public key in **Settings → Keys → ADB Keys**. Verify the device is still available.
-3. In the administrator's terminal, sign in with the administrator's token. Register its public ADB key, usually `~/.android/adbkey.pub`, then run `stc adb connect DEVICE_SERIAL --adb /path/to/platform-tools/adb`. Check that the device switches from **Available** to reserved when the tunnel connects. Using the endpoint printed by the CLI, run the SDK's `adb -s 127.0.0.1:PORT shell getprop ro.product.model`. The device should return its model and the administrator should be able to open manual control in STF while the **ADB** badge is present.
+3. In the administrator's terminal, sign in with the administrator's token. Register its public ADB key, usually `~/.android/adbkey.pub`, then run `stc adb connect DEVICE_SERIAL --adb /path/to/platform-tools/adb`. Check that the device is reserved and displays **ADB** once the SDK connects. Using the endpoint printed by the CLI, run the SDK's `adb -s 127.0.0.1:PORT shell getprop ro.product.model`. The device should return its model and the administrator should be able to open manual control in STF while the **ADB** badge is present.
 4. While the administrator owns the tunnel, look at the same device in the ordinary user's browser. It should show **Busy** and **ADB**. Press Ctrl+C in the CLI and confirm the badge and local ADB endpoint disappear. Release the STF reservation with **Stop Using**.
 5. Register the ordinary account's public ADB key and connect as that account. In the administrator's browser, click **Stop Using** on the ordinary user's device. Check that `stc` exits, the endpoint disappears from `adb devices`, the badge clears and the device is available again.
 6. Run `stc auth logout` in both terminals to remove the local profiles. Revoke the test tokens in STF after the session checks.
+
+With the current CLI and gateway, STF reserves an available device provisionally while the SDK connects. If setup fails or is cancelled before the CLI confirms the connection, STF releases that new reservation. Existing reservations remain held. After a successful connection, **Stop Using** releases the reservation.
 
 `adb list` aligns fields and uses color in a terminal. Set `NO_COLOR=1` to disable color. Redirected output uses TSV. `stc adb connect` also accepts an explicit `--server` with `STF_ACCESS_TOKEN` or a private `--token-file` for scripted tests.

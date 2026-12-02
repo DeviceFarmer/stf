@@ -14,7 +14,7 @@ async function fixture(t: TestContext) {
   const state = {
     email: 'developer@example.test', token: 'private-stf-token', status: 200, redirect: false
   , publishAfterMs: 0, pauseProfile: false, inventory: [] as unknown
-  , started: false, address: 'public.example.test:12011', requests: [] as string[]
+  , started: false, address: 'public.example.test:12011', requests: [] as string[], bridgeStatus: 200
   , adbKeys: [{fingerprint}], reserveStatus: 200, deferPublication: false, replaceReservation: false
   , device: {
       serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true, remoteConnect: true
@@ -68,11 +68,25 @@ async function fixture(t: TestContext) {
       data = {owner: claim, deviceChannel: state.device.channel}
     }
     else if (request.url === '/api/v1/user/devices/PHONE-123/remoteConnect' && request.method === 'POST') {
+      if (state.bridgeStatus !== 200) {
+        response.writeHead(state.bridgeStatus).end(JSON.stringify({success: false}))
+        return
+      }
       state.started = true
       if (state.publishAfterMs) {
         setTimeout(() => { state.device.remoteConnect = true }, state.publishAfterMs)
       }
       data = {remoteConnectUrl: state.address}
+    }
+    else if (request.method === 'DELETE' && request.url?.startsWith('/api/v1/user/devices/PHONE-123?')) {
+      const {searchParams} = new URL(request.url, 'http://127.0.0.1')
+      if (state.device.owner?.reservationId !== searchParams.get('reservationId') ||
+          state.device.channel !== searchParams.get('deviceChannel')) {
+        response.writeHead(409).end(JSON.stringify({success: false}))
+        return
+      }
+      state.device.owner = null
+      data = {}
     }
     else {
       response.writeHead(404)
@@ -192,6 +206,8 @@ test('reserves one free Android for ADB and waits until its exact ownership is v
   const bridge = state.requests.indexOf('POST /api/v1/user/devices/PHONE-123/remoteConnect')
   assert.ok(capture > 0 && bridge > capture + 1)
   assert.equal(state.requests.slice(capture + 1, bridge).length, 2)
+  await target.releaseReservation!()
+  assert.equal(state.device.owner, null)
 })
 
 test('does not open a bridge when the reservation fails or changes before being observed', async t => {
@@ -206,7 +222,28 @@ test('does not open a bridge when the reservation fails or changes before being 
   state.replaceReservation = true
   await assert.rejects(access.open(state.token, 'PHONE-123'), /reservation changed/)
   assert.equal(state.started, false)
+  assert.equal(state.device.owner!.reservationId, 'other-reservation')
+  assert.ok(state.requests.includes(
+    'DELETE /api/v1/user/devices/PHONE-123?reservationId=new-adb-reservation&deviceChannel=device-channel'
+  ))
   assert.ok(!state.requests.some(request => request === 'POST /api/v1/user/devices'))
+})
+
+test('rolls back a newly reserved Android when STF refuses to start Remote ADB', async t => {
+  const {state, access} = await fixture(t)
+  state.device.owner = null
+  state.bridgeStatus = 500
+  await assert.rejects(access.open(state.token, 'PHONE-123'), /STF API is unavailable/)
+  assert.equal(state.device.owner, null)
+  assert.equal(state.requests.filter(request => request.startsWith('DELETE ')).length, 1)
+})
+
+test('keeps a pre-existing reservation when STF refuses to start Remote ADB', async t => {
+  const {state, access} = await fixture(t)
+  state.bridgeStatus = 500
+  await assert.rejects(access.open(state.token, 'PHONE-123'), /STF API is unavailable/)
+  assert.equal(state.device.owner?.reservationId, 'reservation-1')
+  assert.equal(state.requests.filter(request => request.startsWith('DELETE ')).length, 0)
 })
 
 test('reports missing and mismatched ADB keys before booking or opening a device', async t => {

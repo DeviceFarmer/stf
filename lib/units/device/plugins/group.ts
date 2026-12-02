@@ -91,7 +91,7 @@ export default syrup.serial()
     }
 
     plugin.join = function(
-      newGroup: OwnerMessage, timeout, usage, identifier, leaseId
+      newGroup: OwnerMessage, timeout, usage, identifier, leaseId, reservationId
     ) {
       if (joining || leaving || stopping) {
         return Promise.reject(new grouputil.AlreadyGroupedError())
@@ -112,7 +112,9 @@ export default syrup.serial()
             await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
             shutdown.signal.throwIfAborted()
           }
-          const group = new wire.OwnerMessage({...newGroup, reservationId: randomUUID()})
+          const group = new wire.OwnerMessage({
+            ...newGroup, reservationId: reservationId ?? randomUUID()
+          })
           const automationLeaseId = usage === 'automation' ? leaseId || null : null
           if (automationLeaseId) {
             automationLease.start(group.email, automationLeaseId, timeout ?? options.groupTimeout)
@@ -249,6 +251,7 @@ export default syrup.serial()
           .then(function() {
             return plugin.join(
               message.owner, message.timeout, message.usage, undefined, message.leaseId
+            , message.usage === 'adb' ? message.owner.reservationId : null
             )
           })
           .then(function(owner) {

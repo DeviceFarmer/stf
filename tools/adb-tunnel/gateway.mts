@@ -11,7 +11,9 @@ interface GatewayOptions {
   publicUrl: string
   prefix?: string
   pollMs?: number
+  reservationTimeoutMs?: number
   ticketTtlMs?: number
+  startupTtlMs?: number
   sessionTtlMs?: number
   maxSessions?: number
 }
@@ -23,6 +25,9 @@ interface Session {
   ticket: string
   controlToken: string
   state: 'pending' | 'claimed' | 'active' | 'closed'
+  starting: boolean
+  startupConfirmation: boolean
+  releaseReservation?: () => Promise<void>
   expiresAt: number
   deadline: number
   timers: ReturnType<typeof setTimeout>[]
@@ -141,7 +146,7 @@ async function readBody(req: IncomingMessage) {
   catch {
     throw new HttpError(400, 'A device serial is required')
   }
-  const {serial, adbKeyFingerprints} = details
+  const {serial, adbKeyFingerprints, startupConfirmation} = details
   if (typeof serial !== 'string' || serial.length === 0 || serial.length > 256 || /[\x00-\x1f]/.test(serial)) {
     throw new HttpError(400, 'A device serial is required')
   }
@@ -150,7 +155,11 @@ async function readBody(req: IncomingMessage) {
         /^(?:[a-f0-9]{2}:){15}[a-f0-9]{2}$/i.test(value)))) {
     throw new HttpError(400, 'Invalid ADB key fingerprints')
   }
-  return {serial, adbKeyFingerprints: adbKeyFingerprints as string[] | undefined}
+  if (startupConfirmation !== undefined && typeof startupConfirmation !== 'boolean') {
+    throw new HttpError(400, 'Invalid startup confirmation option')
+  }
+  return {serial, adbKeyFingerprints: adbKeyFingerprints as string[] | undefined,
+    startupConfirmation: startupConfirmation === true}
 }
 
 export function createGateway(options: GatewayOptions) {
@@ -160,18 +169,30 @@ export function createGateway(options: GatewayOptions) {
     throw new Error('Invalid gateway path prefix')
   }
   const pollMs = options.pollMs ?? 2000
+  const reservationTimeoutMs = options.reservationTimeoutMs ?? RESERVATION_TIMEOUT_MS
   const ticketTtlMs = options.ticketTtlMs ?? 30000
+  const startupTtlMs = options.startupTtlMs ?? 30000
   const sessionTtlMs = options.sessionTtlMs ?? 3600000
   const maxSessions = options.maxSessions ?? 128
-  if (![pollMs, ticketTtlMs, sessionTtlMs, maxSessions].every(value => Number.isSafeInteger(value) && value > 0)) {
+  if (![pollMs, reservationTimeoutMs, ticketTtlMs, startupTtlMs, sessionTtlMs, maxSessions]
+    .every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new Error('Gateway limits must be positive integers')
   }
   const sessionsPath = `${prefix}/v1/sessions`
   const sessions = new Map<string, Session>()
+  const starting = new Set<string>()
+  const openings = new Set<Promise<void>>()
+  const cleanups = new Set<Promise<void>>()
   const sockets = new Set<Socket>()
   const wss = new WebSocketServer({noServer: true, maxPayload: MAX_WS_PAYLOAD, perMessageDeflate: false})
-  let opening = 0
   let closing = false
+
+  function finishStartup(session: Session) {
+    if (!session.starting) return
+    session.starting = false
+    delete session.releaseReservation
+    starting.delete(session.target.serial)
+  }
 
   function closeSession(session: Session, destroyHandshake = true) {
     if (session.state === 'closed') return
@@ -186,11 +207,89 @@ export function createGateway(options: GatewayOptions) {
     session.ws?.terminate()
     session.tcp?.destroy()
     if (destroyHandshake) session.handshake?.destroy()
+    if (!session.releaseReservation) {
+      finishStartup(session)
+      return
+    }
+    const cleanup = session.releaseReservation()
+      .catch(() => console.warn('STF did not confirm release of an unconfirmed ADB reservation'))
+      .finally(() => {
+        finishStartup(session)
+        cleanups.delete(cleanup)
+      })
+    cleanups.add(cleanup)
+    return cleanup
   }
 
   function validateOrigin(req: IncomingMessage) {
     if (req.headers.origin !== undefined && req.headers.origin !== publicUrl.origin) {
       throw new HttpError(403, 'Origin is not allowed')
+    }
+  }
+
+  async function openSession(req: IncomingMessage, res: ServerResponse) {
+    const token = bearer(req)
+    const {serial, adbKeyFingerprints, startupConfirmation} = await readBody(req)
+    if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
+    if (starting.has(serial)) throw new HttpError(409, 'An ADB connection is already starting for this device', 'device_busy')
+    starting.add(serial)
+    let session: Session | undefined
+    let reservation: Promise<Target> | undefined
+    try {
+      // Keep the reservation request alive if the CLI has disconnected. The
+      // exact reservation must be known before it can be rolled back.
+      const {releaseReservation, ...target} = await authorize(signal => {
+        reservation = options.access.open(token, serial, signal, adbKeyFingerprints).then(async acquired => {
+          if (signal.aborted) {
+            await acquired.releaseReservation?.()
+            signal.throwIfAborted()
+          }
+          return acquired
+        })
+        return reservation
+      }, reservationTimeoutMs)
+      if (closing || req.aborted || res.destroyed) {
+        await releaseReservation?.()
+        throw new HttpError(503, 'Request is no longer available')
+      }
+      const now = Date.now()
+      session = {
+        id: secret(), token, target, ticket: secret(), controlToken: secret(), state: 'pending',
+        starting: true, startupConfirmation, ...(releaseReservation ? {releaseReservation} : {}),
+        expiresAt: now + Math.min(ticketTtlMs, sessionTtlMs), deadline: now + sessionTtlMs, timers: []
+      }
+      const current = session
+      sessions.set(current.id, current)
+      res.once('close', () => {
+        if (!res.writableFinished) closeSession(current)
+      })
+      current.timers.push(setTimeout(() => {
+        if (current.state === 'pending' || current.state === 'claimed') closeSession(current)
+      }, current.expiresAt - now))
+      current.timers.push(setTimeout(() => closeSession(current), sessionTtlMs))
+      const websocketUrl = new URL(`${sessionsPath}/${current.id}/stream`, publicUrl)
+      websocketUrl.protocol = publicUrl.protocol === 'https:' ? 'wss:' : 'ws:'
+      respond(res, 201, {
+        id: current.id, serial, websocketUrl: websocketUrl.href,
+        ticket: current.ticket, controlToken: current.controlToken,
+        expiresAt: new Date(current.expiresAt).toISOString(),
+        sessionExpiresAt: new Date(current.deadline).toISOString(),
+        ...(startupConfirmation ? {startupConfirmation} : {})
+      })
+    }
+    catch (error) {
+      if (session) await closeSession(session)
+      else if (reservation) {
+        // The authorization timer may respond before the underlying STF
+        // operation has cancelled its reservation.
+        const cleanup = reservation.catch(() => {}).then(() => {
+          starting.delete(serial)
+          cleanups.delete(cleanup)
+        })
+        cleanups.add(cleanup)
+      }
+      else starting.delete(serial)
+      throw error
     }
   }
 
@@ -203,8 +302,9 @@ export function createGateway(options: GatewayOptions) {
       // The browser app reads this on the private listener. Ingress routes only the public prefix.
       if (req.method === 'GET' && req.url === '/internal/v1/active') {
         const devices = []
-        for (const {state, target} of sessions.values()) {
-          if (state === 'active') {
+        for (const session of sessions.values()) {
+          if (session.state === 'active' && !session.starting) {
+            const {target} = session
             const {serial, email, reservationId} = target
             devices.push({serial, ownerEmail: email, reservationId})
           }
@@ -223,35 +323,14 @@ export function createGateway(options: GatewayOptions) {
         return
       }
       if (req.method === 'POST' && url.pathname === sessionsPath) {
-        const token = bearer(req)
-        if (sessions.size + opening >= maxSessions) throw new HttpError(503, 'Session limit reached')
-        opening++
+        if (sessions.size + openings.size >= maxSessions) throw new HttpError(503, 'Session limit reached')
+        const opening = openSession(req, res)
+        openings.add(opening)
         try {
-          const {serial, adbKeyFingerprints} = await readBody(req)
-          const target = await authorize(signal => options.access.open(token, serial, signal, adbKeyFingerprints),
-            RESERVATION_TIMEOUT_MS)
-          if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
-          const now = Date.now()
-          const session: Session = {
-            id: secret(), token, target, ticket: secret(), controlToken: secret(), state: 'pending',
-            expiresAt: now + Math.min(ticketTtlMs, sessionTtlMs), deadline: now + sessionTtlMs, timers: []
-          }
-          sessions.set(session.id, session)
-          session.timers.push(setTimeout(() => {
-            if (session.state === 'pending' || session.state === 'claimed') closeSession(session)
-          }, session.expiresAt - now))
-          session.timers.push(setTimeout(() => closeSession(session), sessionTtlMs))
-          const websocketUrl = new URL(`${sessionsPath}/${session.id}/stream`, publicUrl)
-          websocketUrl.protocol = publicUrl.protocol === 'https:' ? 'wss:' : 'ws:'
-          respond(res, 201, {
-            id: session.id, serial: target.serial, websocketUrl: websocketUrl.href,
-            ticket: session.ticket, controlToken: session.controlToken,
-            expiresAt: new Date(session.expiresAt).toISOString(),
-            sessionExpiresAt: new Date(session.deadline).toISOString()
-          })
+          await opening
         }
         finally {
-          opening--
+          openings.delete(opening)
         }
         return
       }
@@ -261,8 +340,21 @@ export function createGateway(options: GatewayOptions) {
         if (!session || !equalSecret(bearer(req), session.controlToken)) {
           throw new HttpError(404, 'Session not found')
         }
-        closeSession(session)
+        await closeSession(session)
         respond(res, 200, {closed: true})
+        return
+      }
+      if (req.method === 'POST' && url.pathname.startsWith(`${sessionsPath}/`) && url.pathname.endsWith('/ready')) {
+        const id = url.pathname.slice(sessionsPath.length + 1, -'/ready'.length)
+        const session = sessions.get(id)
+        if (!session || !session.startupConfirmation || !equalSecret(bearer(req), session.controlToken)) {
+          throw new HttpError(404, 'Session not found')
+        }
+        if (session.state !== 'active' || session.ws?.readyState !== WebSocket.OPEN) {
+          throw new HttpError(409, 'ADB stream is not connected')
+        }
+        finishStartup(session)
+        respond(res, 200, {ready: true})
         return
       }
       throw new HttpError(404, 'Route not found')
@@ -337,6 +429,14 @@ export function createGateway(options: GatewayOptions) {
         current.state = 'active'
         delete current.handshake
         current.ws = ws
+        if (current.startupConfirmation) {
+          current.timers.push(setTimeout(() => {
+            if (current.starting) closeSession(current)
+          }, startupTtlMs))
+        }
+        else {
+          finishStartup(current)
+        }
         let alive = true
         let checking = false
         ws.on('pong', () => { alive = true })
@@ -384,6 +484,8 @@ export function createGateway(options: GatewayOptions) {
       closing = true
       for (const session of sessions.values()) closeSession(session)
       for (const socket of sockets) socket.destroy()
+      await Promise.allSettled(openings)
+      await Promise.allSettled(cleanups)
       await new Promise<void>(resolve => {
         wss.close(() => resolve())
       })

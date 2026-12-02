@@ -164,6 +164,13 @@ function authorizeAutomationLease(
   return false
 }
 
+function ungroupDevice(req: ApiRequest, serial: string, channel: string, reservationId?: string) {
+  const requirements = wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
+  req.options.push.send([
+    channel, wireutil.envelope(new wire.UngroupMessage(requirements, reservationId))
+  ])
+}
+
 async function captureUserDevice(
   req: ApiRequest
 , res: Response
@@ -179,12 +186,16 @@ async function captureUserDevice(
   const lock: ApiLock = {}
   let settled = false
   let cleanupWait: (() => void) | undefined
-  const cleanup = () => {
+    , cancelAdbReservation: (() => void) | undefined
+  const cleanup = (confirmed = false) => {
     const pending = !settled
     if (pending) {
       settled = true
       res.off('close', cleanup)
       cleanupWait?.()
+      if (!confirmed) {
+        cancelAdbReservation?.()
+      }
     }
     // A pending DB call can acquire the lock after the response has closed.
     const device = lock.device
@@ -231,6 +242,7 @@ async function captureUserDevice(
         }
 
         const responseChannel = device.platform === 'iOS' && leaseId ? 'txn_' + uuid.v4() : null
+        const adbReservationId = usage === 'adb' ? uuid.v4() : null
 
         // Stop waiting if the provider has not acknowledged the reservation.
         const responseTimer = setTimeout(function() {
@@ -249,8 +261,16 @@ async function captureUserDevice(
                 // A concurrent reservation by the same user in the other mode is not this one.
                 (message.usage || null) === usage &&
                 (usage !== 'adb' ||
-                  (message.owner.group === req.user.group && message.owner.reservationId)) &&
-                cleanup() && !res.destroyed) {
+                  (message.owner.group === req.user.group &&
+                    message.owner.reservationId === adbReservationId)) &&
+                !res.destroyed && cleanup(true)) {
+              if (cancelAdbReservation) {
+                res.once('close', () => {
+                  if (!res.writableFinished) {
+                    cancelAdbReservation?.()
+                  }
+                })
+              }
               res.json({
                 success: true
               , description: 'Device successfully added'
@@ -289,13 +309,25 @@ async function captureUserDevice(
           return
         }
         const group = new wire.GroupMessage(
-          new wire.OwnerMessage(req.user.email, req.user.name, req.user.group)
+          new wire.OwnerMessage(req.user.email, req.user.name, req.user.group, adbReservationId)
         , timeout
         , wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
         , usage
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null
         )
+        if (adbReservationId) {
+          // A disconnect can arrive before the worker publishes the owner. The push
+          // channel preserves order and the worker waits for its pending join.
+          cancelAdbReservation = () => {
+            try {
+              ungroupDevice(req, serial, device.channel, adbReservationId)
+            }
+            catch (error) {
+              log.warn('Could not cancel an unconfirmed ADB reservation: %s', error)
+            }
+          }
+        }
         req.options.push.send([device.channel, responseChannel ?
           wireutil.transaction(responseChannel, group) : wireutil.envelope(group)])
       }
@@ -505,20 +537,7 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
 
     req.options.channelRouter.on(wireutil.global, messageListener)
 
-    req.options.push.send([
-      device.channel
-    , wireutil.envelope(
-        new wire.UngroupMessage(
-          wireutil.toDeviceRequirements({
-            serial: {
-              value: serial
-            , match: 'exact'
-            }
-          })
-        , reservationId
-        )
-      )
-    ])
+    ungroupDevice(req, serial, device.channel, reservationId)
   })
 }
 

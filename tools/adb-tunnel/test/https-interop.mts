@@ -44,7 +44,7 @@ async function waitFor<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> 
   }
 }
 
-test('standalone stc reserves a free Android over HTTPS/WSS and releases the tunnel when STF stops using it',
+test('standalone stc connects through the gateway and rolls back a failed startup',
   {timeout: 30000}, async t => {
     assert.ok(cliPath, 'Set STC_CLI_PATH to the built stc entry point (dist/stc.mjs)')
     const entry = pathToFileURL(await realpath(cliPath))
@@ -57,7 +57,7 @@ test('standalone stc reserves a free Android over HTTPS/WSS and releases the tun
       '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')], {stdio: 'ignore'})
 
     const token = 'isolated-stf-user-credential'
-    const state = {reserved: false, started: false, keyRegistered: false, apiChecks: 0}
+    const state = {reserved: false, started: false, keyRegistered: false, apiChecks: 0, rollbacks: 0}
     const owner = {email: 'developer@example.test', group: 'user-group', reservationId: 'adb-reservation'}
     const backendPackets: string[] = []
     const peers = new Set<net.Socket>()
@@ -119,6 +119,15 @@ test('standalone stc reserves a free Android over HTTPS/WSS and releases the tun
         assert.equal(state.reserved, true)
         state.started = true
         data = {remoteConnectUrl: device.remoteConnectUrl}
+      }
+      else if (request.method === 'DELETE' && request.url?.startsWith(`/api/v1/user/devices/${device.serial}?`)) {
+        const {searchParams} = new URL(request.url, 'http://127.0.0.1')
+        assert.equal(searchParams.get('reservationId'), owner.reservationId)
+        assert.equal(searchParams.get('deviceChannel'), device.channel)
+        assert.equal(state.reserved, true)
+        state.reserved = false
+        state.rollbacks++
+        data = {}
       }
       else if (request.url === `/api/v1/user/devices/${device.serial}` && !state.reserved) {
         response.writeHead(403).end(JSON.stringify({success: false}))
@@ -184,8 +193,8 @@ esac
     const cliArgs = [cliPath, 'adb', 'connect', serial, '--server', server, '--token-file', tokenFile,
       '--ca-file', caFile, '--adb', adb]
     const env = {...process.env, STF_TEST_ADB_ENDPOINT_FILE: endpointFile, ANDROID_USER_HOME: directory}
-    function connect() {
-      const child = spawn(process.execPath, cliArgs, {env, stdio: ['ignore', 'pipe', 'pipe']})
+    function connect(extraArgs: string[] = []) {
+      const child = spawn(process.execPath, [...cliArgs, ...extraArgs], {env, stdio: ['ignore', 'pipe', 'pipe']})
       let stdout = ''
       let stderr = ''
       child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
@@ -251,5 +260,16 @@ esac
     const result = await cli.result
     assert.equal(result.code, 1)
     assert.match(result.stderr, /STF tunnel stream closed/)
+    assert.deepEqual(await active(), {devices: []})
+    assert.equal(state.rollbacks, 0)
+
+    const busy = net.createServer()
+    const busyPort = await listen(busy)
+    t.after(() => new Promise<void>(resolve => busy.close(() => resolve())))
+    const failed = await connect(['--local-port', String(busyPort)]).result
+    assert.equal(failed.code, 1)
+    assert.match(failed.stderr, /Cannot open the local ADB listener/)
+    await waitFor(() => state.rollbacks === 1)
+    assert.equal(state.reserved, false)
     assert.deepEqual(await active(), {devices: []})
   })

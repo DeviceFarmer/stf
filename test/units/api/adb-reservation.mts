@@ -60,13 +60,14 @@ async function reserve(overrides: Partial<DeviceDocument> = {}) {
     , options: {channelRouter
       , push: {send: (message: [string, Buffer]) => dispatched.push(message)}}}
   const response = Object.assign(new EventEmitter(), {
-    destroyed: false, statusCode: 200
+    destroyed: false, writableFinished: false, statusCode: 200
     , status(code: number) {
       this.statusCode = code
       return this
     }
     , json(body: unknown) {
       replies.push({status: this.statusCode, body: JSON.parse(JSON.stringify(body))})
+      this.writableFinished = true
     }
   })
   await reserveAdbDevice(req as unknown as ApiRequest, response as unknown as Response)
@@ -93,15 +94,18 @@ describe('ADB reservation API', function() {
       assert.equal(message.leaseId, null)
       assert.equal(message.timeout, null)
       assert.equal(message.requirements[0]?.value, serial)
+      const reservationId = message.owner.reservationId
+      assert.ok(reservationId)
       capture.joined(null, 'manual-reservation')
       capture.joined('automation', 'automated-reservation')
-      capture.joined('adb', 'another-group', 'other-channel')
+      capture.joined('adb', reservationId, 'other-channel')
       capture.joined('adb')
+      capture.joined('adb', 'previous-adb-reservation')
       assert.deepEqual(capture.replies, [])
-      capture.joined('adb', 'adb-reservation')
+      capture.joined('adb', reservationId)
       assert.deepEqual(capture.replies, [{status: 200, body: {
         success: true, description: 'Device successfully added'
-        , owner: {...owner, reservationId: 'adb-reservation'}, deviceChannel: channel
+        , owner: {...owner, reservationId}, deviceChannel: channel
       }}])
       assert.equal(capture.channelRouter.listenerCount(wireutil.global), 0)
       assert.deepEqual(capture.unlocked, [serial])
@@ -109,6 +113,23 @@ describe('ADB reservation API', function() {
     finally {
       capture.close()
     }
+  })
+
+  it('cancels the exact worker reservation when the client disconnects', async() => {
+    const capture = await reserve()
+    capture.close()
+    assert.equal(capture.dispatched.length, 2)
+    const [start, cancel] = capture.dispatched
+    assert.equal(start![0], channel)
+    assert.equal(cancel![0], channel)
+    const group = wire.GroupMessage.decode(wire.Envelope.decode(start![1]).message)
+    const ungroup = wire.UngroupMessage.decode(wire.Envelope.decode(cancel![1]).message)
+    assert.ok(group.owner.reservationId)
+    assert.equal(ungroup.reservationId, group.owner.reservationId)
+    assert.equal(ungroup.requirements[0]?.value, serial)
+    assert.equal(capture.channelRouter.listenerCount(wireutil.global), 0)
+    assert.deepEqual(capture.unlocked, [serial])
+    assert.deepEqual(capture.replies, [])
   })
 
   const unavailable: [string, Partial<DeviceDocument>][] = [

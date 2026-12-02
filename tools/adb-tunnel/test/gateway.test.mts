@@ -14,6 +14,13 @@ interface IssuedSession {
   controlToken: string
   expiresAt: string
   sessionExpiresAt: string
+  startupConfirmation?: true
+}
+
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>(done => { resolve = done })
+  return {promise, resolve}
 }
 
 function adbPacket(command: string, data = '', arg0 = 0, arg1 = 0) {
@@ -94,8 +101,8 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
         body: JSON.stringify(body)
       })
     },
-    async issue() {
-      const response = await this.request()
+    async issue(startupConfirmation = false) {
+      const response = await this.request({serial: target.serial, startupConfirmation})
       assert.equal(response.status, 201)
       assert.equal(response.headers.get('cache-control'), 'no-store')
       return await response.json() as IssuedSession
@@ -111,6 +118,11 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
     async remove(session: IssuedSession, credential = session.controlToken) {
       return fetch(`${base}/adb-tunnel/v1/sessions/${session.id}`, {
         method: 'DELETE', headers: {Authorization: `Bearer ${credential}`}
+      })
+    },
+    async ready(session: IssuedSession, credential = session.controlToken) {
+      return fetch(`${base}/adb-tunnel/v1/sessions/${session.id}/ready`, {
+        method: 'POST', headers: {Authorization: `Bearer ${credential}`}
       })
     }
   }
@@ -196,6 +208,104 @@ test('tickets and control credentials have distinct permissions', async t => {
   await assert.rejects(f.connect(session), /401/)
   assert.equal(ws.readyState, WebSocket.OPEN)
   ws.terminate()
+})
+
+test('only authenticated SDK confirmation makes a new tunnel active and commits its auto-reservation', async t => {
+  const f = await fixture(t)
+  let releases = 0
+  f.target.releaseReservation = async () => { releases++ }
+  const session = await f.issue(true)
+  assert.equal(session.startupConfirmation, true)
+  assert.equal((await f.ready(session)).status, 409)
+  const ws = await f.connect(session)
+  assert.deepEqual(await f.active(), {devices: []})
+  const competing = await f.request()
+  assert.equal(competing.status, 409)
+  assert.equal((await f.ready(session, session.ticket)).status, 404)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const confirmed = await f.ready(session)
+    assert.equal(confirmed.status, 200)
+    assert.deepEqual(await confirmed.json(), {ready: true})
+  }
+  assert.deepEqual(await f.active(), {devices: [{
+    serial: f.target.serial, ownerEmail: f.target.email, reservationId: f.target.reservationId
+  }]})
+  const ended = once(ws, 'close')
+  assert.equal((await f.remove(session)).status, 200)
+  await ended
+  assert.equal(releases, 0)
+})
+
+test('rolls back both an unused ticket and a stream whose SDK never confirms readiness', async t => {
+  const f = await fixture(t, {ticketTtlMs: 200, startupTtlMs: 50})
+  let released = deferred()
+  f.target.releaseReservation = async () => { released.resolve() }
+  await f.issue(true)
+  await released.promise
+  released = deferred()
+  await new Promise(resolve => setImmediate(resolve))
+  const session = await f.issue(true)
+  const ws = await f.connect(session)
+  await Promise.all([once(ws, 'close'), released.promise])
+  assert.equal((await f.ready(session)).status, 404)
+  assert.deepEqual(await f.active(), {devices: []})
+})
+
+test('cancels the auto-reservation if the client drops the response during STF booking', {timeout: 2000}, async t => {
+  const f = await fixture(t)
+  const reserving = deferred()
+  const reserved = deferred()
+  const released = deferred()
+  const disconnected = deferred()
+  f.gateway.server.prependOnceListener('request', (_request, response) => {
+    response.once('close', () => disconnected.resolve())
+  })
+  f.access.open = async () => {
+    reserving.resolve()
+    await reserved.promise
+    return {...f.target, releaseReservation: async () => { released.resolve() }}
+  }
+  const controller = new AbortController()
+  const request = fetch(`${f.base}/adb-tunnel/v1/sessions`, {
+    method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer stf-user-token'},
+    body: JSON.stringify({serial: f.target.serial, startupConfirmation: true}), signal: controller.signal
+  })
+  const aborted = assert.rejects(request, {name: 'AbortError'})
+  await reserving.promise
+  controller.abort()
+  await Promise.all([aborted, disconnected.promise])
+  reserved.resolve()
+  await released.promise
+  assert.deepEqual(await f.active(), {devices: []})
+})
+
+test('holds the startup slot after a timeout until the underlying reservation is rolled back', async t => {
+  const f = await fixture(t, {reservationTimeoutMs: 100})
+  const reserved = deferred()
+  const rollingBack = deferred()
+  const rolledBack = deferred()
+  const originalOpen = f.access.open
+  f.access.open = async () => {
+    await reserved.promise
+    return {...f.target, async releaseReservation() {
+      rollingBack.resolve()
+      await rolledBack.promise
+    }}
+  }
+  try {
+    assert.equal((await f.request()).status, 504)
+    assert.equal((await f.request()).status, 409)
+    reserved.resolve()
+    await rollingBack.promise
+    assert.equal((await f.request()).status, 409)
+  }
+  finally {
+    reserved.resolve()
+    rolledBack.resolve()
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  f.access.open = originalOpen
+  assert.equal((await f.request()).status, 201)
 })
 
 test('claims one-use tickets before asynchronous authorization and preserves the winning stream', async t => {
