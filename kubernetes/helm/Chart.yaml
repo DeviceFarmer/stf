@@ -6,5 +6,5 @@ type: application
 # and it does not follow releases. appVersion and values.yaml image.tag do: each
 # release sets them to its own version.
 version: 0.1.0
-appVersion: "3.10.0"
+appVersion: "3.11.0"
 kubeVersion: ">=1.27.0-0"
