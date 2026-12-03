@@ -24,10 +24,13 @@ import type {
 import soloSyrup from './solo.js'
 import identitySyrup from './util/identity.js'
 import serviceSyrup from './service.js'
+import {restoreRotationState, type RotationState} from './util/rotation-state.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import subSyrup from '../support/sub.js'
 import channelsSyrup from '../support/channels.js'
+
+const rotationTimeoutMs = 2000
 
 export default syrup.serial()
   .dependency(soloSyrup)
@@ -55,6 +58,9 @@ export default syrup.serial()
     let leaving: Promise<OwnerMessage> | null = null
     let stopping = false
     let manualRotationManaged = false
+    // The device's own rotation settings from before the current owner took it, if read.
+    let savedRotation: RotationState | null = null
+    let rotationLocked = false
     const shutdown = new AbortController()
     const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
@@ -90,6 +96,49 @@ export default syrup.serial()
       manualRotationManaged = true
     }
 
+    // Saves the device's rotation settings so leaving can put them back, and with --lock-rotation
+    // keeps the sensors from turning the screen until the owner rotates it. Never fails the join.
+    // A session restored after a reboot (an autojoin without an identifier) skips this: the
+    // settings may already be the ones the session changed, so leaving falls back to a thaw.
+    async function prepareRotation(restored: boolean) {
+      savedRotation = null
+      rotationLocked = false
+      if (restored || manualRotationManaged || !(options.screenReset || options.lockRotation)) {
+        return
+      }
+      const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)])
+      try {
+        savedRotation = await service.getRotationState(signal)
+      }
+      catch (error) {
+        log.warn('Unable to read the rotation settings: %s', error)
+      }
+      if (!savedRotation || !options.lockRotation || shutdown.signal.aborted) {
+        return
+      }
+      try {
+        const display = await service.getDisplay(0).timeout(rotationTimeoutMs)
+        service.freezeRotation(display.rotation)
+        rotationLocked = true
+      }
+      catch (error) {
+        log.warn('Unable to lock the rotation: %s', error)
+      }
+    }
+
+    function resetRotation(thaw: boolean) {
+      const saved = savedRotation
+      const restore = options.screenReset || rotationLocked
+      savedRotation = null
+      rotationLocked = false
+      if (saved && restore) {
+        restoreRotationState(service, saved)
+      }
+      else if (options.screenReset && thaw) {
+        service.thawRotation()
+      }
+    }
+
     plugin.join = function(
       newGroup: OwnerMessage, timeout, usage, identifier, leaseId, reservationId
     ) {
@@ -112,6 +161,7 @@ export default syrup.serial()
             await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
             shutdown.signal.throwIfAborted()
           }
+          await prepareRotation(identifier === '')
           const group = new wire.OwnerMessage({
             ...newGroup, reservationId: reservationId ?? randomUUID()
           })
@@ -219,10 +269,8 @@ export default syrup.serial()
           currentGroup = null
           if (options.screenReset) {
             service.pressKey('home')
-            if (thawRotation) {
-              service.thawRotation()
-            }
           }
+          resetRotation(thawRotation)
           service.releaseWakeLock()
           plugin.emit('leave', group)
           return group

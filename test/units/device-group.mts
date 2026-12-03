@@ -2,17 +2,27 @@ import events from 'node:events'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import type Bluebird from 'bluebird'
+import Bluebird from 'bluebird'
 
 import wire from '../../lib/wire/index.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import {adbReservationCapability} from '../../lib/util/grouputil.js'
 import group from '../../lib/units/device/plugins/group.js'
 import type {GroupPlugin} from '../../lib/types/device-plugins.js'
+import {parseRotationSettings} from '../../lib/units/device/plugins/util/rotation-state.js'
+import type {RotationState} from '../../lib/units/device/plugins/util/rotation-state.js'
 
 type Handler = (channel: string, message: unknown) => Bluebird<void>
 
-function setup(screenReset = false) {
+interface SetupOptions {
+  lockRotation?: boolean
+  rotation?: RotationState | null | Error
+  displayRotation?: number
+}
+
+function setup(screenReset = false, {
+  lockRotation = false, rotation = null, displayRotation = 0
+}: SetupOptions = {}) {
   var handlers: Record<number, Handler> = {}
   var router = {
     on: function(type: {$code: number}, handler: Handler) {
@@ -32,9 +42,14 @@ function setup(screenReset = false) {
   , releaseWakeLock: sinon.spy()
   , pressKey: sinon.spy()
   , thawRotation: sinon.spy()
+  , freezeRotation: sinon.spy()
+  , getRotationState: rotation instanceof Error ?
+      sinon.stub().rejects(rotation) :
+      sinon.stub().resolves(rotation)
+  , getDisplay: sinon.stub().callsFake(() => Bluebird.resolve({rotation: displayRotation}))
   }
   var plugin = group.invoke(
-    {serial: 'test-device', groupTimeout: 1000, screenReset}
+    {serial: 'test-device', groupTimeout: 1000, screenReset, lockRotation}
   , {channel: 'solo-channel'}
   , {}
   , service
@@ -455,6 +470,122 @@ describe('Device group plugin', function() {
       expect(context.service.releaseWakeLock.callCount).to.equal(1)
     })
   }
+
+  describe('device rotation settings', function() {
+    const owner = () => new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    const autoOff = {auto: false, rotation: 90} as const
+    const autoOn = {auto: true, rotation: 0} as const
+
+    async function session(context: ReturnType<typeof setup>, between?: () => void) {
+      await context.plugin.join(owner())
+      between?.()
+      await context.plugin.leave('ungroup_request')
+    }
+
+    it('keeps auto-rotate off at the saved rotation after a screen reset', async function() {
+      const context = setup(true, {rotation: autoOff})
+      await session(context)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+      expect(context.service.freezeRotation.args).to.eql([[90]])
+    })
+
+    it('turns auto-rotate back on if it was on', async function() {
+      const context = setup(true, {rotation: autoOn})
+      await session(context)
+      expect(context.service.thawRotation.callCount).to.equal(1)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+    })
+
+    it('locks the current rotation on join and restores it without a screen reset',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOn, displayRotation: 270})
+        await session(context, () => {
+          expect(context.service.freezeRotation.args).to.eql([[270]])
+          expect(context.service.thawRotation.callCount).to.equal(0)
+        })
+        expect(context.service.freezeRotation.callCount).to.equal(1)
+        expect(context.service.thawRotation.callCount).to.equal(1)
+        expect(context.service.pressKey.callCount).to.equal(0)
+      })
+
+    it('puts auto-rotate back off after a locked session', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff, displayRotation: 0})
+      await session(context)
+      expect(context.service.freezeRotation.args).to.eql([[0], [90]])
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('neither reads nor changes the rotation without a screen reset or lock', async function() {
+      const context = setup(false, {rotation: autoOff})
+      await session(context)
+      expect(context.service.getRotationState.callCount).to.equal(0)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('joins and falls back to auto-rotate if the settings cannot be read', async function() {
+      const context = setup(true, {lockRotation: true, rotation: new Error('adb went away')})
+      await session(context)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(1)
+    })
+
+    it('does not lock the rotation if it could not save the settings', async function() {
+      const context = setup(false, {lockRotation: true, rotation: null})
+      await session(context)
+      expect(context.service.getDisplay.callCount).to.equal(0)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('leaves the rotation of a managed foldable to its own handling', async function() {
+      const context = setup(true, {lockRotation: true, rotation: autoOff})
+      context.plugin.manageManualRotation()
+      await session(context)
+      expect(context.service.getRotationState.callCount).to.equal(0)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('falls back to a thaw for a session restored after a reboot', async function() {
+      const context = setup(true, {lockRotation: true, rotation: autoOff})
+      await autoGroup(context.handlers, '')
+      await context.plugin.leave('ungroup_request')
+      expect(context.service.getRotationState.callCount).to.equal(0)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(1)
+    })
+
+    it('saves the settings for an autojoin by an ADB key', async function() {
+      const context = setup(true, {rotation: autoOff})
+      await autoGroup(context.handlers, 'fingerprint')
+      await context.plugin.leave('ungroup_request')
+      expect(context.service.freezeRotation.args).to.eql([[90]])
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('reads the saved settings of the next session afresh', async function() {
+      const context = setup(true, {rotation: autoOff})
+      await session(context)
+      context.service.getRotationState.resolves(null)
+      await session(context)
+      expect(context.service.freezeRotation.args).to.eql([[90]])
+      expect(context.service.thawRotation.callCount).to.equal(1)
+    })
+
+    for (const [output, expected] of [
+      ['1\n0\n', {auto: true, rotation: 0}]
+    , ['0\r\n3\r\n', {auto: false, rotation: 270}]
+    , ['0\nnull\n', {auto: false, rotation: 0}]
+    , ['null\n1\n', null]
+    , ['0\n4\n', null]
+    , ['', null]
+    ] as const) {
+      it(`parses rotation settings ${JSON.stringify(output)}`, function() {
+        expect(parseRotationSettings(output)).to.eql(expected)
+      })
+    }
+  })
 
   it('releases an expired reservation after a cleanup failure without retrying', async function() {
     const {plugin, push, channels} = setup()

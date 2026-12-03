@@ -47,7 +47,10 @@ async function setup() {
     return Bluebird.resolve(conn as any)
   })
   const shell = sinon.stub().callsFake(() => Bluebird.resolve(endedStream()))
-  const adb = {shell, Keycode: {KEYCODE_V: 50}}
+  const deviceShell = sinon.stub()
+  const adb = {
+    shell, Keycode: {KEYCODE_V: 50}, client: {getDevice: () => ({shell: deviceShell})}
+  }
   const router = {on: () => router}
   const push = {send: sinon.spy()}
   const apk = {
@@ -60,7 +63,7 @@ async function setup() {
   const plugin = await (service as any).invoke(
     {serial: 'emulator-5554'}, adb, router, push, {level: 30}, apk
   ) as ServicePlugin
-  return {plugin, sockets, killed, shell}
+  return {plugin, sockets, killed, shell, deviceShell}
 }
 
 // Only for asserting that something did NOT happen; use until() otherwise.
@@ -192,6 +195,18 @@ describe('Device service plugin agent connection', function() {
       expect(fatal.called).to.equal(false)
       expect(sockets['localabstract:stfagent']).to.have.length(2)
     })
+  })
+
+  it('reads the device rotation settings in one shell call', async function() {
+    const {plugin, deviceShell} = await setup()
+    const out = new PassThrough()
+    out.end('0\n1\n')
+    deviceShell.resolves(out)
+    const signal = new AbortController().signal
+    expect(await plugin.getRotationState(signal)).to.eql({auto: false, rotation: 90})
+    expect(deviceShell.calledOnceWithExactly(
+      'settings get system accelerometer_rotation; settings get system user_rotation', {signal}
+    )).to.equal(true)
   })
 
   it('still treats an error on the live agent connection as fatal', async function() {

@@ -10,6 +10,7 @@ import type zmqutil from '../util/zmqutil.js'
 import type wirerouter from '../wire/router.js'
 import type ChannelManager from '../wire/channelmanager.js'
 import type {HwProbeResult} from '../units/device/plugins/util/hwprobe.js'
+import type {RotationState} from '../units/device/plugins/util/rotation-state.js'
 import type {ConnectStartMessageFields, LogcatFilter, OwnerMessage} from './wire.js'
 import type {ScreenGrabber} from './device.js'
 import type {
@@ -190,6 +191,7 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   ): void
   freezeRotation(rotation: number): void
   thawRotation(): void
+  getRotationState(signal: AbortSignal): Promise<RotationState | null>
   version(): Bluebird<string | null>
   unlock(): Bluebird<void>
   lock(): Bluebird<void>
