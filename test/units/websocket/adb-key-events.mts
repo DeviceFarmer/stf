@@ -209,7 +209,9 @@ describe('websocket ADB key events', function() {
   it('sends the serial with user.keys.adb.confirm so the accept can name the device', async() => {
     const f = fixture()
     try {
-      f.sendToUser(new wire.JoinGroupByAdbFingerprintMessage('emulator-5554', '8e:4f:1d', 'bob@host'))
+      f.sendToUser(new wire.JoinGroupByAdbFingerprintMessage(
+        'emulator-5554', '8e:4f:1d', 'bob@host'
+      ))
       assert.deepEqual(f.emitted, [{
         event: 'user.keys.adb.confirm'
       , data: {serial: 'emulator-5554', title: 'bob@host', fingerprint: '8e:4f:1d'}
@@ -256,13 +258,16 @@ describe('websocket ADB key events', function() {
       }
     })
 
-  it('still fails the pending connection when an older client accepts without a serial', async() => {
+  it('fails the pending connection when an older client accepts without a serial', async() => {
     lookupUsersByAdbKey.resolves({
       toArray: () => Promise.resolve([{email: 'alice@example.test'}])
     })
     const f = fixture()
     try {
-      await f.listeners.get('user.keys.adb.accept')!({title: 'shared@host', fingerprint: '8e:4f:1d'})
+      await f.listeners.get('user.keys.adb.accept')!({
+        title: 'shared@host'
+      , fingerprint: '8e:4f:1d'
+      })
       assert.equal(sent.length, 1)
       const envelope = wire.Envelope.decode(sent[0]![1] as Uint8Array)
       const rejected = wire.AdbKeyRejectedMessage.decode(envelope.message)
