@@ -4,6 +4,7 @@ import {test} from 'node:test'
 import type {TestContext} from 'node:test'
 
 import {StfAccess} from '../access.mts'
+import {createGateway} from '../gateway.mts'
 import {HttpError, originUrl} from '../types.mts'
 
 const fingerprint = Array(16).fill('ab').join(':')
@@ -15,7 +16,7 @@ async function fixture(t: TestContext) {
     email: 'developer@example.test', token: 'private-stf-token', status: 200, redirect: false
   , publishAfterMs: 0, pauseProfile: false, inventory: [] as unknown
   , started: false, address: 'public.example.test:12011', requests: [] as string[], bridgeStatus: 200
-  , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0
+  , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0, reserveReceipt: undefined as Promise<void> | undefined
   , deferPublication: false, replaceReservation: false
   , device: {
       serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true, remoteConnect: true
@@ -67,6 +68,13 @@ async function fixture(t: TestContext) {
       if (state.deferPublication) scheduledOwner = published
       else state.device.owner = published
       data = {owner: claim, deviceChannel: state.device.channel}
+      if (state.reserveReceipt) {
+        response.flushHeaders()
+        void state.reserveReceipt.then(() => {
+          if (!response.destroyed) response.end(JSON.stringify({success: true, ...data}))
+        })
+        return
+      }
       if (state.reserveDelayMs) {
         const timer = setTimeout(() => response.end(JSON.stringify({success: true, ...data})), state.reserveDelayMs)
         response.once('close', () => clearTimeout(timer))
@@ -221,8 +229,8 @@ test('uses a longer timeout for reservation acknowledgements while keeping the o
   const access = new StfAccess({...options, timeoutMs: 250})
   state.device.owner = null
   state.reserveDelayMs = 400
-  const profile = await access.authenticate(state.token)
-  const target = await access.open(state.token, 'PHONE-123', undefined, [fingerprint], profile)
+  const open = await access.prepare(state.token, 'PHONE-123', undefined, [fingerprint])
+  const target = await open()
   assert.equal(target.reservationId, 'new-adb-reservation')
   const capture = state.requests.indexOf('POST /api/v1/user/devices/PHONE-123/adbReservation')
   assert.equal(state.requests.slice(0, capture).filter(request => request === 'GET /api/v1/user').length, 1)
@@ -230,6 +238,56 @@ test('uses a longer timeout for reservation acknowledgements while keeping the o
 
   state.pauseProfile = true
   await assert.rejects(access.authenticate(state.token), /STF API request failed/)
+})
+
+test('releases the exact reservation when its receipt arrives after the gateway deadline', {timeout: 4000}, async t => {
+  const {state, access} = await fixture(t)
+  const gateway = createGateway({access, publicUrl: 'http://127.0.0.1', reservationTimeoutMs: 350})
+  await new Promise<void>(resolve => gateway.server.listen(0, '127.0.0.1', resolve))
+  const port = (gateway.server.address() as import('node:net').AddressInfo).port
+  let sendReceipt!: () => void
+  state.reserveReceipt = new Promise<void>(resolve => { sendReceipt = resolve })
+  state.device.owner = null
+  const reservePath = '/api/v1/user/devices/PHONE-123/adbReservation'
+  const releasePath = '/api/v1/user/devices/PHONE-123?reservationId=new-adb-reservation&deviceChannel=device-channel'
+  const sessionRequest = () => fetch(`http://127.0.0.1:${port}/adb-tunnel/v1/sessions`, {
+    method: 'POST', headers: {Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json'},
+    body: JSON.stringify({serial: 'PHONE-123'})
+  })
+  try {
+    // The upstream API has reserved the phone, but the client gets its own
+    // response before the withheld receipt is delivered.
+    const response = await sessionRequest()
+    assert.equal(response.status, 504)
+    assert.equal(state.requests.filter(request => request === `POST ${reservePath}`).length, 1)
+    assert.ok(!state.requests.includes(`DELETE ${releasePath}`))
+    assert.equal((await sessionRequest()).status, 409)
+  }
+  finally {
+    sendReceipt()
+    await gateway.close()
+  }
+  assert.equal(state.requests.filter(request => request === `DELETE ${releasePath}`).length, 1)
+  assert.equal(state.device.owner, null)
+  assert.equal(state.started, false)
+  assert.ok(!state.requests.includes('POST /api/v1/user/devices/PHONE-123/remoteConnect'))
+})
+
+test('rechecks the exact existing reservation before starting Remote ADB', async t => {
+  const {state, access} = await fixture(t)
+  const open = await access.prepare(state.token, 'PHONE-123')
+  state.device.owner!.reservationId = 'later-reservation'
+  await assert.rejects(open(), {status: 409, code: 'device_busy'})
+  assert.equal(state.started, false)
+  assert.ok(!state.requests.some(request => /^(POST|DELETE) /.test(request)))
+})
+
+test('does not send an automatic reservation if the prepared opening was cancelled', async t => {
+  const {state, access} = await fixture(t)
+  state.device.owner = null
+  const open = await access.prepare(state.token, 'PHONE-123')
+  await assert.rejects(open(AbortSignal.abort()), {name: 'AbortError'})
+  assert.ok(!state.requests.some(request => /^(POST|DELETE) /.test(request)))
 })
 
 test('does not open a bridge when the reservation fails or changes before being observed', async t => {

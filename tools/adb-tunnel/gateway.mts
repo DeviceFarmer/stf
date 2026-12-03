@@ -4,7 +4,7 @@ import {randomBytes, timingSafeEqual} from 'node:crypto'
 import type {Duplex, Transform} from 'node:stream'
 import {WebSocket, WebSocketServer, createWebSocketStream} from 'ws'
 import {createAdbGuard} from './adb-guard.mts'
-import {HttpError, originUrl, type Access, type AuthenticatedUser, type Target} from './types.mts'
+import {HttpError, originUrl, type Access, type PreparedOpen, type Target} from './types.mts'
 
 interface GatewayOptions {
   access: Access
@@ -247,22 +247,22 @@ export function createGateway(options: GatewayOptions) {
       return time
     }
 
-    // Bound body reads and token checks separately from the authorized session
+    // Bound body reads and access checks separately from the authorized session
     // capacity. The whole opening still shares one deadline.
     if (preAuthRequests >= PRE_AUTH_REQUEST_LIMIT) throw new HttpError(503, 'Too many requests awaiting authorization')
     preAuthRequests++
     let details: Awaited<ReturnType<typeof readBody>>
-    let user: AuthenticatedUser
+    let open: PreparedOpen
     try {
       details = await readBody(req, Math.min(REQUEST_BODY_TIMEOUT_MS, remaining()))
       if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
-      user = await authorize(signal => options.access.authenticate(token, signal),
-        Math.min(ACCESS_TIMEOUT_MS, remaining()))
+      const {serial, adbKeyFingerprints} = details
+      open = await authorize(signal => options.access.prepare(token, serial, signal, adbKeyFingerprints), remaining())
     }
     finally {
       preAuthRequests--
     }
-    const {serial, adbKeyFingerprints, startupConfirmation} = details
+    const {serial, startupConfirmation} = details
     if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
     if (sessions.size + openingSessions >= maxSessions) throw new HttpError(503, 'Session limit reached')
     if (starting.has(serial)) throw new HttpError(409, 'An ADB connection is already starting for this device', 'device_busy')
@@ -276,7 +276,7 @@ export function createGateway(options: GatewayOptions) {
       // Keep the reservation request alive if the CLI has disconnected. The
       // exact reservation must be known before it can be rolled back.
       const {releaseReservation, ...target} = await authorize(signal => {
-        reservation = options.access.open(token, serial, signal, adbKeyFingerprints, user).then(async acquired => {
+        reservation = open(signal).then(async acquired => {
           if (signal.aborted) {
             await acquired.releaseReservation?.()
             signal.throwIfAborted()

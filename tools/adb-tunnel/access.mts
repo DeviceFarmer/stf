@@ -2,7 +2,7 @@ import net from 'node:net'
 import {setTimeout as delay} from 'node:timers/promises'
 
 import {HttpError, originUrl} from './types.mts'
-import type {Access, AdbDevice, AuthenticatedUser, Target} from './types.mts'
+import type {Access, AdbDevice, PreparedOpen, Target} from './types.mts'
 
 export interface ProviderRoute {
   host: string
@@ -73,10 +73,10 @@ function deviceState(device: ObjectValue, email: string): NonNullable<AdbDevice[
   return 'reserved'
 }
 
-function checkAdbKeys(user: AuthenticatedUser, localKeys: string[]) {
+function checkAdbKeys(adbKeys: unknown, localKeys: string[]) {
   const registered = new Set<string>()
-  if (Array.isArray(user.adbKeys)) {
-    for (const entry of user.adbKeys) {
+  if (Array.isArray(adbKeys)) {
+    for (const entry of adbKeys) {
       const key = entry?.fingerprint
       if (typeof key === 'string' && /^(?:[a-f0-9]{2}:){15}[a-f0-9]{2}$/i.test(key)) {
         registered.add(key.toLowerCase())
@@ -185,7 +185,7 @@ export class StfAccess implements Access {
     }
   }
 
-  async authenticate(token: string, signal?: AbortSignal): Promise<AuthenticatedUser> {
+  async authenticate(token: string, signal?: AbortSignal) {
     const profile = await this.#request(token, '/api/v1/user', 'GET', signal)
     const user = object(profile.user)
     return {email: field(user, 'email'), adbKeys: user.adbKeys}
@@ -255,12 +255,14 @@ export class StfAccess implements Access {
     return available
   }
 
-  async #reserve(token: string, serial: string, email: string, signal?: AbortSignal) {
+  async #reserve(token: string, serial: string, email: string) {
     let result: ObjectValue
     try {
       // STF starts its worker acknowledgement timer after taking the device lock.
+      // Keep reading an in-flight reservation until its own timeout so startup
+      // cancellation can release it by the exact ID returned in the receipt.
       result = await this.#request(token,
-        `/api/v1/user/devices/${encodeURIComponent(serial)}/adbReservation`, 'POST', signal,
+        `/api/v1/user/devices/${encodeURIComponent(serial)}/adbReservation`, 'POST', undefined,
         Math.max(this.#timeoutMs, RESERVATION_REQUEST_TIMEOUT_MS))
     }
     catch (error) {
@@ -322,29 +324,40 @@ export class StfAccess implements Access {
     console.warn('STF did not confirm release of an unconfirmed ADB reservation')
   }
 
-  async open(
-    token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints: string[] = [],
-    authenticatedUser?: AuthenticatedUser
-  ): Promise<Target> {
+  async prepare(
+    token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints: string[] = []
+  ): Promise<PreparedOpen> {
     if (!validSerial(serial)) {
       throw new HttpError(400, 'Provide a valid Android device serial')
     }
-    const user = authenticatedUser ?? await this.authenticate(token, signal)
-    const {email} = user
+    const {email, adbKeys} = await this.authenticate(token, signal)
     const visible = await this.#request(token, `/api/v1/devices/${encodeURIComponent(serial)}`, 'GET', signal)
     const device = object(visible.device)
     if (device.serial !== serial) throw new HttpError(404, 'Device not found', 'device_unavailable')
-    const state = deviceState(device, email)
+    deviceState(device, email)
     // Reject incomplete or unknown routes before asking STF to start anything.
     this.#deviceRoute(device)
-    checkAdbKeys(user, adbKeyFingerprints)
+    checkAdbKeys(adbKeys, adbKeyFingerprints)
+    return openingSignal => this.#open(token, serial, email, device, openingSignal)
+  }
 
-    const reservation = state === 'available' ? await this.#reserve(token, serial, email, signal) : undefined
+  async open(token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints?: string[]): Promise<Target> {
+    const open = await this.prepare(token, serial, signal, adbKeyFingerprints)
+    return open(signal)
+  }
+
+  async #open(token: string, serial: string, email: string, device: ObjectValue, signal?: AbortSignal): Promise<Target> {
+    signal?.throwIfAborted()
+    const reservation = device.owner === null ? await this.#reserve(token, serial, email) : undefined
     const releaseReservation = reservation ? () => this.#releaseReservation(token, serial, reservation) : undefined
     try {
+      signal?.throwIfAborted()
       const initial = reservation ? await this.#waitForReservation(
         token, serial, email, reservation.reservationId, reservation.deviceChannel, signal
-      ) : device
+      ) : await this.#owned(token, serial, email, signal)
+      if (!reservation && (currentReservation(initial) !== currentReservation(device) || initial.channel !== device.channel)) {
+        throw new HttpError(409, 'The device reservation changed', 'device_busy')
+      }
       this.#deviceRoute(initial)
       const response = await this.#request(token,
         `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'POST', signal)

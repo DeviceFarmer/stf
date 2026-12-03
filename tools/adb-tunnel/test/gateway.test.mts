@@ -59,18 +59,19 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
   }
   let valid = true
   let checks = 0
-  const access: Access = {
-    async authenticate(token) {
-      if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
-      return {email: target.email}
-    },
+  const access: Access & {
+    open(token: string, serial: string, signal?: AbortSignal, keys?: string[]): Promise<Target>
+  } = {
     async list(token) {
       if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
       return [{serial: target.serial, name: 'Test phone'}]
     },
-    async open(token, serial) {
+    async prepare(token, serial, _signal, keys) {
       if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
       if (serial !== target.serial) throw new HttpError(403, 'Device is not owned by you')
+      return signal => this.open(token, serial, signal, keys)
+    },
+    async open() {
       return {...target}
     },
     async check(token, binding) {
@@ -157,7 +158,7 @@ test('forwards valid ADB fingerprints and returns a structured registration erro
   const f = await fixture(t)
   const fingerprint = Array(16).fill('ab').join(':')
   let requests = 0
-  f.access.open = async (_token, _serial, _signal, keys) => {
+  f.access.prepare = async (_token, _serial, _signal, keys) => {
     requests++
     assert.deepEqual(keys, [fingerprint])
     throw new HttpError(403, 'Register an ADB key in STF', 'adb_key_unregistered')
@@ -231,13 +232,13 @@ test('keeps authenticated session capacity available while another request check
   const f = await fixture(t, {maxSessions: 1})
   const checking = deferred()
   const proceed = deferred()
-  const authenticate = f.access.authenticate
-  f.access.authenticate = async (token, signal) => {
+  const prepare = f.access.prepare.bind(f.access)
+  f.access.prepare = async (token, serial, signal, keys) => {
     if (token !== 'stf-user-token') {
       checking.resolve()
       await proceed.promise
     }
-    return authenticate(token, signal)
+    return prepare(token, serial, signal, keys)
   }
   const pending = f.request(undefined, 'unverified-token')
   try {
@@ -250,13 +251,37 @@ test('keeps authenticated session capacity available while another request check
   assert.equal((await pending).status, 401)
 })
 
+test('keeps session and device slots available until STF eligibility has been checked', async t => {
+  const f = await fixture(t, {maxSessions: 1})
+  const checking = deferred()
+  const proceed = deferred()
+  const prepare = f.access.prepare.bind(f.access)
+  f.access.prepare = async (token, serial, signal, keys) => {
+    if (token === 'account-without-device-access') {
+      checking.resolve()
+      await proceed.promise
+      throw new HttpError(403, 'Device is not visible to this STF account')
+    }
+    return prepare(token, serial, signal, keys)
+  }
+  const pending = f.request(undefined, 'account-without-device-access')
+  try {
+    await checking.promise
+    assert.equal((await f.request()).status, 201)
+  }
+  finally {
+    proceed.resolve()
+  }
+  assert.equal((await pending).status, 403)
+})
+
 test('shares the startup deadline between authentication and reservation', {timeout: 3000}, async t => {
   const f = await fixture(t, {reservationTimeoutMs: 650})
-  const authenticate = f.access.authenticate
+  const prepare = f.access.prepare.bind(f.access)
   let reservationStarted = false
-  f.access.authenticate = async (token, signal) => {
+  f.access.prepare = async (token, serial, signal, keys) => {
     await delay(400, undefined, {signal})
-    return authenticate(token, signal)
+    return prepare(token, serial, signal, keys)
   }
   f.access.open = async (_token, _serial, signal) => {
     reservationStarted = true
