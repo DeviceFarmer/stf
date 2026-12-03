@@ -13,6 +13,24 @@ var log = logger.createLogger('api:helpers:securityHandlers')
 
 // Specifications: https://tools.ietf.org/html/rfc6750#section-2.1
 
+// A user may only invoke an operation that the swagger spec tags as "admin"
+// when they are an administrator, regardless of which authentication path
+// (bearer token or browser session) they came in through. This is an
+// allowlist (fail closed): any non-admin privilege, including a missing or
+// unexpected one, is denied. An operation without tags is not an admin one.
+function isAdminForbidden(req: SecurityRequest, user: {privilege?: string}) {
+  var tags = req.swagger.operation.definition.tags || []
+  return tags.indexOf('admin') > -1 &&
+    user.privilege !== apiutil.ADMIN
+}
+
+function forbidAdmin(res: Response) {
+  return res.status(403).json({
+    success: false
+  , description: 'Forbidden: privileged operation (admin)'
+  })
+}
+
 function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unknown) => void) {
   if (req.headers.authorization) {
     var authHeader = req.headers.authorization.split(' ')
@@ -56,12 +74,8 @@ function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unkno
         return dbapi.loadUser(data.email)
           .then(function(user) {
             if (user) {
-              if (user.privilege === apiutil.USER &&
-                  req.swagger.operation.definition.tags.indexOf('admin') > -1) {
-                return res.status(403).json({
-                  success: false
-                , description: 'Forbidden: privileged operation (admin)'
-                })
+              if (isAdminForbidden(req, user)) {
+                return forbidAdmin(res)
               }
               req.user = user
               return next()
@@ -75,6 +89,7 @@ function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unkno
           })
           .catch(function(err) {
             log.error('Failed to load user: ', err.stack)
+            return next(err)
           })
       })
       .catch(function(err) {
@@ -92,6 +107,9 @@ function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unkno
     return dbapi.loadUser(req.session.jwt.email)
       .then(function(user) {
         if (user) {
+          if (isAdminForbidden(req, user)) {
+            return forbidAdmin(res)
+          }
           req.user = user
           return next()
         }

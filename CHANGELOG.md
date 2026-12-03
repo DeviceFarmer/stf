@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.11.0 (2026-12-02)
+
+* build(deps): bump the npm-minor-and-patch group with 4 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1185
+* fix(install): stop installs hanging on small APKs, missing Content-Length and stalled transfers by @koral-- in https://github.com/DeviceFarmer/stf/pull/1187
+* feat(android): add foldable posture controls by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1175
+* build(deps): bump the npm-minor-and-patch group with 9 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1192
+* build(deps): bump the npm-minor-and-patch group with 5 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1195
+* build(deps): bump cross-spawn from 7.0.6 to 7.1.2 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1196
+* build(deps): bump engine.io from 6.6.11 to 6.6.13 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1197
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1190
+* fix(storage): delete temporary APK after reading its manifest by @dlstjd0237 in https://github.com/DeviceFarmer/stf/pull/1191
+* feat(api): allow manual usage for API reservations by @koral-- in https://github.com/DeviceFarmer/stf/pull/1198
+* fix(control): reconnect cleanly after "Restart and Keep Device" by @koral-- in https://github.com/DeviceFarmer/stf/pull/1188
+* build: move the runtime and CI to Node.js 26 (LTS) by @koral-- in https://github.com/DeviceFarmer/stf/pull/1186
+* fix(connect): reject ADB keys registered to another account and notify UI by @koral-- in https://github.com/DeviceFarmer/stf/pull/1189
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1199
+* build(deps-dev): bump the npm-minor-and-patch group with 5 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1200
+* build(deps-dev): bump terser from 5.51.2 to 5.51.4 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1203
+* build(deps): bump node-forge from 1.4.3 to 1.4.4 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1202
+* ci(helm): let each release set the chart's default image by @koral-- in https://github.com/DeviceFarmer/stf/pull/1204
+* fix(api): enforce the admin check for browser-session requests by @koral-- in https://github.com/DeviceFarmer/stf/pull/1205
+
+### New Contributors
+
+* @dlstjd0237 made their first contribution in https://github.com/DeviceFarmer/stf/pull/1191
+
+**Full Changelog**: https://github.com/DeviceFarmer/stf/compare/v3.10.0...v3.11.0
+
 ## 3.10.0 (2026-11-26)
 
 * feat(automation): add read-only viewing of automated devices by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1053

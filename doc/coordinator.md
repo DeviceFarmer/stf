@@ -78,8 +78,8 @@ full list.
 For Kubernetes, the [Helm chart](../kubernetes/helm/README.md#appium-coordinator)
 can deploy this process with an existing credentials Secret, a persistent claim
 and an external Grid. It is opt-in and renders one replica with `Recreate`.
-Use matching STF API, processor, provider and coordinator images. The chart's
-default STF 3.9.0 image predates the coordinator. Give each coordinator an exclusive device and system-port pool and its own
+Use matching STF API, processor, provider and coordinator images; the chart's
+default STF image includes the coordinator. Give each coordinator an exclusive device and system-port pool and its own
 state file. `Recreate` runs one replica at a time during a normal rollout.
 
 ## Credentials

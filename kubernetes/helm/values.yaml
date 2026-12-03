@@ -7,7 +7,7 @@ resourceNames: {}
 selectorOverrides: {}
 image:
   repository: devicefarmer/stf
-  tag: "3.9.0"
+  tag: "3.11.0"
   digest: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []

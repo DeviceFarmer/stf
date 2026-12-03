@@ -2,6 +2,9 @@ apiVersion: v2
 name: stf
 description: Smartphone Test Farm with optional Linux USB providers
 type: application
+# The chart is not published to a Helm repository, so nothing reads this version
+# and it does not follow releases. appVersion and values.yaml image.tag do: each
+# release sets them to its own version.
 version: 0.1.0
-appVersion: "3.9.0"
+appVersion: "3.11.0"
 kubeVersion: ">=1.27.0-0"

@@ -93,6 +93,24 @@ jobs:
               lock.packages[""].version = process.argv[1]
               fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n")
             }
+            // The Helm chart defaults to the image of the release it ships in.
+            // Test for a match instead of comparing output, because the chart
+            // may already be at this version.
+            // Group 1 is everything before the quoted version.
+            var chart = [
+              ["kubernetes/helm/Chart.yaml", /^(appVersion: )"[^"]*"$/m]
+            , ["kubernetes/helm/values.yaml", /^(image:\n(?:  .*\n)*?  tag: )"[^"]*"$/m]
+            ]
+            chart.forEach(function(entry) {
+              var text = fs.readFileSync(entry[0], "utf8")
+              if (!entry[1].test(text)) {
+                console.error("::error::could not find the image version in " + entry[0])
+                process.exit(1)
+              }
+              fs.writeFileSync(entry[0], text.replace(entry[1], function(match, prefix) {
+                return prefix + "\"" + process.argv[1] + "\""
+              }))
+            })
           ' "$VERSION"
           node .github/scripts/changelog.mts CHANGELOG.md "$VERSION" notes.md
           git diff --stat
@@ -105,7 +123,8 @@ jobs:
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package.json package-lock.json CHANGELOG.md
+          git add package.json package-lock.json CHANGELOG.md \
+            kubernetes/helm/Chart.yaml kubernetes/helm/values.yaml
           # Signed off because the pull request this branch becomes is subject to
           # the DCO check like any other.
           git commit -s -m "Bump version from $CURRENT to $VERSION"
