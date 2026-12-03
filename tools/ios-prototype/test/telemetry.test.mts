@@ -79,6 +79,11 @@ describe('iPhone diagnostics and WDA profiles', () => {
     assert.equal(diagnosticReason('tunnel', 'failed'), 'tunnel_unavailable')
     assert.equal(diagnosticReason('mounting', 'failed'), 'image_mount_failed')
     assert.equal(diagnosticReason('wda', 'failed /private/path'), 'wda_unavailable')
+    // go-ios runwda stderr from an iPhone that was restarted and not yet unlocked with its passcode
+    assert.equal(diagnosticReason('wda', 'ios exited (1): {"level":"ERROR"' +
+      ',"msg":"Failed running WDA"' +
+      ',"error":"runXUITestWithBundleIdsXcode15Ctx: cannot initiate a IDE session: Timed out' +
+      ' waiting for response for message:1 channel:1"}'), 'passcode_required')
   })
 
   it('selects a UDID and distinguishes power from charging', async() => {

@@ -54,6 +54,11 @@ export function diagnosticReason(phase: string, error: unknown): string {
   if (/pair|trust|InvalidHostID|UserDenied/i.test(message)) {
     return 'trust_required'
   }
+  // After a restart, iOS will not start an XCTest session until the passcode is entered on the
+  // iPhone; go-ios then fails with this text while the phone itself looks unlocked.
+  if (/cannot initiate a IDE session/i.test(message)) {
+    return 'passcode_required'
+  }
   if (/locked|passcode|password.?protected|ServiceProhibited/i.test(message)) {
     return 'locked'
   }

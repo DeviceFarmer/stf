@@ -238,6 +238,7 @@ and `reason` tells what went wrong. The runtime then retries from the start.
 | `disconnected` | The iPhone is not on USB. Connect it. |
 | `trust_required` | Unlock the iPhone and confirm Trust This Computer. |
 | `locked` | The iPhone is locked. It stays present. Open control and use **Unlock screen**. |
+| `passcode_required` | The iPhone was restarted and iOS will not start UI automation (WDA) until someone enters the passcode on the phone. Enter it; the runtime recovers on its own. |
 | `developer_mode_required` | Enable Developer Mode in Settings, Privacy & Security. |
 | `wda_missing` | Install the signed WDA runner on the iPhone. |
 | `wda_profile_expired` | The WDA profile expired. Rebuild and reinstall WDA. |
