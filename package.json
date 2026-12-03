@@ -65,7 +65,7 @@
     "chalk": "^6.0.0",
     "compression": "^1.7.5",
     "cookie-session": "^2.0.0-alpha.1",
-    "cross-spawn": "^7.0.5",
+    "cross-spawn": "^8.0.0",
     "debug": "^4.4.3",
     "eventemitter3": "^5.0.4",
     "express": "^5.2.1",
@@ -144,7 +144,7 @@
       "minimatch": "^11.0.1"
     },
     "gm": {
-      "cross-spawn": "^7.0.5"
+      "cross-spawn": "^8.0.0"
     },
     "openid": {
       "axios": "^1.8.2"
@@ -152,7 +152,7 @@
   },
   "resolutions": {
     "axios": "^1.8.2",
-    "cross-spawn": "^7.0.5",
+    "cross-spawn": "^8.0.0",
     "json-schema-faker": "^0.5.9",
     "machinepack-http": "^9.0.0",
     "superagent": "^10.2.1"
