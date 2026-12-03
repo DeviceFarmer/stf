@@ -136,6 +136,17 @@ describe('conditional device release API', function() {
     assert.equal(f.push.send.called, false)
   })
 
+  it('says an absent device with a stale owner is not in use', async function() {
+    const f = fixture('user')
+    Object.assign(f.device, {present: false})
+    f.release()
+    await f.responded
+    assert.equal(f.response.statusCode, 403)
+    assert.equal(f.response.body.description,
+      'You cannot release this device. It is not in use')
+    assert.equal(f.push.send.called, false)
+  })
+
   it('allows only the administrator to stop another user’s ADB reservation', async function() {
     const viewer = fixture('user')
     viewer.device.usage = 'adb'
