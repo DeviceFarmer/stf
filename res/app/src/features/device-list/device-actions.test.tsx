@@ -1,7 +1,7 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {MemoryRouter, useLocation} from 'react-router'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
-import {enhanceDevice} from '@/core/devices/enhance'
+import {canViewDevice, enhanceDevice} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
 
@@ -21,18 +21,20 @@ function phone(overrides: Partial<Device> = {}): Device {
     , usage: 'automation', owner: {email: 'runner@example.test', reservationId: 'reservation'}, ...overrides} as Device)
 }
 
-function Fixture({device}: {device: Device}) {
+function Fixture({device, adbActive}: {device: Device, adbActive: boolean}) {
   const controls = useDeviceActions()
   const location = useLocation()
   return <>
     <a href={controlHref(device)} onClick={(event) => controls.open(event, device)}>Device</a>
-    <StatusButton device={device} actions={controls} />
+    <StatusButton device={device} actions={controls} adbActive={adbActive} />
     <output>{location.pathname}{location.search}</output>
   </>
 }
 
-function setup(device = phone()) {
-  render(<AuthProviders><MemoryRouter initialEntries={['/devices']}><Fixture device={device} /></MemoryRouter></AuthProviders>)
+function setup(device = phone(), adbActive = false) {
+  render(<AuthProviders><MemoryRouter initialEntries={['/devices']}>
+    <Fixture device={device} adbActive={adbActive} />
+  </MemoryRouter></AuthProviders>)
 }
 
 beforeEach(() => {
@@ -177,6 +179,42 @@ describe('administrator Stop Automation action', () => {
     await waitFor(() => expect(actions.kick).toHaveBeenCalledWith(device, false))
     expect(actions.confirm).not.toHaveBeenCalled()
     expect(actions.release).not.toHaveBeenCalled()
+  })
+})
+
+describe('ADB device ownership', () => {
+  it('lets the ADB reservation owner open ordinary control without another invite', () => {
+    const device = phone({usage: 'adb', using: true})
+    setup(device, true)
+    expect(canViewDevice(device)).toBe(true)
+    expect(screen.getByRole('link').getAttribute('href')).toBe('#/control/phone')
+    expect(screen.getByRole('button', {name: 'Stop Using'})).toBeTruthy()
+    fireEvent.click(screen.getByRole('link'))
+    expect(actions.invite).not.toHaveBeenCalled()
+  })
+
+  it('keeps another user’s ADB reservation busy and prevents a viewer from releasing it', () => {
+    actions.adminMode = true
+    const device = phone({usage: 'adb', using: false})
+    setup(device, true)
+    expect(canViewDevice(device)).toBe(false)
+    expect(screen.queryByRole('button', {name: 'Stop Using'})).toBeNull()
+    fireEvent.click(screen.getByRole('button', {name: 'Busy'}))
+    expect(actions.release).not.toHaveBeenCalled()
+    expect(actions.kick).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])('lets an administrator release an active ADB reservation (admin mode: %s)', async(adminMode) => {
+    actions.adminMode = adminMode
+    actions.user.privilege = 'admin'
+    const device = phone({usage: 'adb', using: false})
+    setup(device, true)
+    fireEvent.click(screen.getByRole('button', {name: 'Stop Using'}))
+    await waitFor(() => expect(actions.release).toHaveBeenCalledWith(expect.objectContaining({
+      channel: 'channel', owner: expect.objectContaining({reservationId: 'reservation'})
+    })))
+    expect(actions.confirm).not.toHaveBeenCalled()
+    expect(actions.kick).not.toHaveBeenCalled()
   })
 })
 

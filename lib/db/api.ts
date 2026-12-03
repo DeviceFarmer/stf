@@ -69,6 +69,11 @@ type DeviceGroupSource = Pick<
 , 'id' | 'name' | 'owner' | 'dates' | 'class' | 'repetitions'
 >
 
+type AdbTunnelStatusDevice = Pick<
+  DeviceDocument
+, 'serial' | 'platform' | 'present' | 'ready' | 'status' | 'owner'
+>
+
 interface DbApi {
   DuplicateSecondaryIndexError: new() => Error
   MultipleAdbKeyOwnersError: new() => Error
@@ -204,6 +209,7 @@ interface DbApi {
   saveDeviceIdentity(serial: string, identity: DeviceIdentity): Promise<r.WriteResult>
   getDevices(): Promise<DeviceDocument[]>
   loadDevices(groups: string[]): Promise<DeviceDocument[]>
+  loadAdbTunnelStatusDevices(groups: string[], serials: string[]): Promise<AdbTunnelStatusDevice[]>
   loadDevicesByOrigin(groups: string[]): Promise<DeviceDocument[]>
   loadBookableDevices(groups: string[]): Promise<DeviceDocument[]>
   loadStandardDevices(groups: string[]): Promise<DeviceDocument[]>
@@ -1986,6 +1992,18 @@ dbapi.loadDevices = function(groups) {
   .then(function(cursor) {
     return cursor.toArray()
   })
+}
+
+dbapi.loadAdbTunnelStatusDevices = function(groups, serials) {
+  if (!serials.length) {
+    return Promise.resolve([])
+  }
+  return db.run(r.table('devices').getAll(...serials).filter(function(device) {
+    return r.expr(groups).contains(device('group')('id'))
+  }).pluck('serial', 'platform', 'present', 'ready', 'status', 'owner'))
+    .then(function(cursor) {
+      return cursor.toArray()
+    })
 }
 
 dbapi.loadDevicesByOrigin = function(groups) {

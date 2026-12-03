@@ -13,6 +13,7 @@ import dbapi from '../../../db/api.js'
 import logger from '../../../util/logger.js'
 import datautil from '../../../util/datautil.js'
 import deviceutil from '../../../util/deviceutil.js'
+import grouputil, {adbReservationCapability} from '../../../util/grouputil.js'
 import {
   automationReleaseTimeoutMs, iosAutomationCaptureTimeoutMs, iosScreenLifecycleCaptureTimeoutMs
 , iosScreenWakeFailed, isAutomationLeaseTimeout
@@ -37,6 +38,9 @@ import type {
 var adb = adbutil()
 
 var log = logger.createLogger('api:controllers:user')
+
+const missingAdbReservationCapability =
+  new grouputil.RequirementMismatchError(adbReservationCapability.name).message
 
 function reservationTimeout(device: DeviceDocument, screenLifecycle = false) {
   // The iOS provider drains CoreDevice and hands WDA over before acknowledging.
@@ -164,49 +168,38 @@ function authorizeAutomationLease(
   return false
 }
 
-function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
-  var serial = req.hasOwnProperty('body') ? req.body.serial : req.swagger.params.serial.value
-  const requestedTimeout = (req.hasOwnProperty('body') ? req.body.timeout :
-    req.swagger.params.timeout.value) ?? null
-  const leaseId = req.body?.leaseId ?? null
-  const screenLifecycle = req.body?.screenLifecycle
-  // Manual reservations carry no usage, like the UI's Use button, so the owner keeps control.
-  const usage = req.body?.usage ?? req.swagger?.params.usage?.value ?? 'automation'
-  if (usage !== 'automation' && usage !== 'manual') {
-    apiutil.respond(res, 400, 'Usage must be "automation" or "manual"')
-    return
+function ungroupDevice(req: ApiRequest, serial: string, channel: string, reservationId?: string) {
+  const requirements = wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
+  req.options.push.send([
+    channel, wireutil.envelope(new wire.UngroupMessage(requirements, reservationId))
+  ])
+}
+
+async function captureUserDevice(
+  req: ApiRequest
+, res: Response
+, capture: {
+    serial: string
+    timeout: number | null
+    usage: 'automation' | 'adb' | null
+    leaseId: string | null
+    screenLifecycle?: boolean
   }
-  const leaseOptions = leaseId !== null || Object.hasOwn(req.body || {}, 'screenLifecycle')
-  if (usage === 'manual' && leaseOptions) {
-    apiutil.respond(res, 400, 'Manual usage cannot be combined with leaseId or screenLifecycle')
-    return
-  }
-  const groupUsage = usage === 'automation' ? 'automation' : null
-  if (Object.hasOwn(req.body || {}, 'screenLifecycle') &&
-      (typeof screenLifecycle !== 'boolean' || leaseId === null)) {
-    apiutil.respond(res, 400, 'Screen lifecycle requires a managed automation lease')
-    return
-  }
-  if (leaseId !== null) {
-    if (!authorizeAutomationLease(req, res)) {
-      return
-    }
-    if (typeof leaseId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(leaseId) ||
-        (requestedTimeout !== null && !isAutomationLeaseTimeout(requestedTimeout))) {
-      apiutil.respond(res, 400, 'Invalid automation lease ID or timeout')
-      return
-    }
-  }
-  const timeout = requestedTimeout || null
+) {
+  const {serial, timeout, usage, leaseId, screenLifecycle} = capture
   const lock: ApiLock = {}
   let settled = false
   let cleanupWait: (() => void) | undefined
-  const cleanup = () => {
+  let cancelAdbReservation: (() => void) | null = null
+  const cleanup = (confirmed = false) => {
     const pending = !settled
     if (pending) {
       settled = true
       res.off('close', cleanup)
       cleanupWait?.()
+      if (!confirmed) {
+        cancelAdbReservation?.()
+      }
     }
     // A pending DB call can acquire the lock after the response has closed.
     const device = lock.device
@@ -221,16 +214,18 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
   }
   res.once('close', cleanup)
 
-  lockutil.lockGenericDevice(req, res, lock, dbapi.lockDeviceByCurrent)
+  const deviceRequest = {swagger: req.swagger, user: req.user, body: {serial}}
+  await lockutil.lockGenericDevice(deviceRequest, res, lock, dbapi.lockDeviceByCurrent)
     .then(async function(lockingSuccessed) {
       if (!lockingSuccessed || settled || res.destroyed) {
         cleanup()
       }
       else {
-        const device = lock.device!
+        const device: DeviceDocument & {claimed?: boolean} = lock.device!
 
         datautil.normalize(device, req.user)
-        if (!deviceutil.isAddable(device, req.user)) {
+        if (!deviceutil.isAddable(device, req.user) || (usage === 'adb' &&
+            (device.platform !== 'Android' || device.automationLeaseId || device.claimed))) {
           cleanup()
           res.status(403).json({
             success: false
@@ -250,7 +245,9 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
           return
         }
 
-        const responseChannel = device.platform === 'iOS' && leaseId ? 'txn_' + uuid.v4() : null
+        const adbReservationId = usage === 'adb' ? uuid.v4() : null
+        const responseChannel = adbReservationId || (device.platform === 'iOS' && leaseId) ?
+          'txn_' + uuid.v4() : null
 
         // Stop waiting if the provider has not acknowledged the reservation.
         const responseTimer = setTimeout(function() {
@@ -267,8 +264,18 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
             if (String(channel) === wireutil.global && message.serial === serial &&
                 message.owner.email === req.user.email && (message.leaseId || null) === leaseId &&
                 // A concurrent reservation by the same user in the other mode is not this one.
-                (message.usage || null) === groupUsage &&
-                cleanup() && !res.destroyed) {
+                (message.usage || null) === usage &&
+                (usage !== 'adb' ||
+                  (message.owner.group === req.user.group &&
+                    message.owner.reservationId === adbReservationId)) &&
+                !res.destroyed && cleanup(true)) {
+              if (cancelAdbReservation) {
+                res.once('close', () => {
+                  if (!res.writableFinished) {
+                    cancelAdbReservation?.()
+                  }
+                })
+              }
               res.json({
                 success: true
               , description: 'Device successfully added'
@@ -279,10 +286,25 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
             }
           })
           .on(wire.TransactionDoneMessage, function(channel, message) {
+            if (String(channel) !== responseChannel ||
+                message.source !== serial || message.success || settled || res.destroyed) {
+              return
+            }
+            if (adbReservationId) {
+              const unsupported = message.data === missingAdbReservationCapability
+              if (unsupported) {
+                // An older worker rejects the required capability before attempting the join.
+                cancelAdbReservation = null
+              }
+              cleanup()
+              const description = unsupported ?
+                'The Android provider must be upgraded to support fenced ADB reservations' :
+                'The device could not be reserved for ADB'
+              apiutil.respond(res, unsupported ? 501 : 409, description)
+              return
+            }
             // Only a confirmed pre-capture wake refusal can resolve a failed transaction.
-            if (String(channel) === responseChannel && message.source === serial &&
-                message.success === false && message.data === iosScreenWakeFailed &&
-                cleanup() && !res.destroyed) {
+            if (message.data === iosScreenWakeFailed && cleanup() && !res.destroyed) {
               res.status(409).json({success: false, code: iosScreenWakeFailed
                 , description: 'iPhone screen could not be unlocked'})
             }
@@ -306,14 +328,35 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
           cleanup()
           return
         }
+        const requirements: Record<string, wireutil.RequirementSpec> = {
+          serial: {value: serial, match: 'exact'}
+        }
+        if (adbReservationId) {
+          // The worker checks the capability before joining, even if it replaced
+          // a newer worker on the stable device channel during a rolling update.
+          const {name, version} = adbReservationCapability
+          requirements[name] = {value: version, match: 'exact'}
+        }
         const group = new wire.GroupMessage(
-          new wire.OwnerMessage(req.user.email, req.user.name, req.user.group)
+          new wire.OwnerMessage(req.user.email, req.user.name, req.user.group, adbReservationId)
         , timeout
-        , wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
-        , groupUsage
+        , wireutil.toDeviceRequirements(requirements)
+        , usage
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null
         )
+        if (adbReservationId) {
+          // A disconnect can arrive before the worker publishes the owner. The push
+          // channel preserves order and the worker waits for its pending join.
+          cancelAdbReservation = () => {
+            try {
+              ungroupDevice(req, serial, device.channel, adbReservationId)
+            }
+            catch (error) {
+              log.warn('Could not cancel an unconfirmed ADB reservation: %s', error)
+            }
+          }
+        }
         req.options.push.send([device.channel, responseChannel ?
           wireutil.transaction(responseChannel, group) : wireutil.envelope(group)])
       }
@@ -323,6 +366,51 @@ function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
         apiutil.internalError(res, `Failed to take control of ${serial} device: `, err.stack)
       }
     })
+}
+
+function addUserDevice(req: ApiRequest<AddUserDeviceBody>, res: Response) {
+  var serial = req.hasOwnProperty('body') ? req.body.serial : req.swagger.params.serial.value
+  const requestedTimeout = (req.hasOwnProperty('body') ? req.body.timeout :
+    req.swagger.params.timeout.value) ?? null
+  const leaseId = req.body?.leaseId ?? null
+  const screenLifecycle = req.body?.screenLifecycle
+  const usage = req.body?.usage ?? req.swagger?.params.usage?.value ?? 'automation'
+  if (usage !== 'automation' && usage !== 'manual') {
+    apiutil.respond(res, 400, 'Usage must be "automation" or "manual"')
+    return
+  }
+  const leaseOptions = leaseId !== null || Object.hasOwn(req.body || {}, 'screenLifecycle')
+  if (usage === 'manual' && leaseOptions) {
+    apiutil.respond(res, 400, 'Manual usage cannot be combined with leaseId or screenLifecycle')
+    return
+  }
+  // Manual reservations carry no usage, like the UI's Use button, so the owner keeps control.
+  const groupUsage = usage === 'automation' ? 'automation' : null
+  if (Object.hasOwn(req.body || {}, 'screenLifecycle') &&
+      (typeof screenLifecycle !== 'boolean' || leaseId === null)) {
+    apiutil.respond(res, 400, 'Screen lifecycle requires a managed automation lease')
+    return
+  }
+  if (leaseId !== null) {
+    if (!authorizeAutomationLease(req, res)) {
+      return
+    }
+    if (typeof leaseId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(leaseId) ||
+        (requestedTimeout !== null && !isAutomationLeaseTimeout(requestedTimeout))) {
+      apiutil.respond(res, 400, 'Invalid automation lease ID or timeout')
+      return
+    }
+  }
+  captureUserDevice(req, res, {
+    serial, timeout: requestedTimeout || null, usage: groupUsage, leaseId
+  , screenLifecycle: screenLifecycle === true
+  })
+}
+
+function reserveAdbDevice(req: ApiRequest, res: Response) {
+  return captureUserDevice(req, res, {
+    serial: req.swagger.params.serial.value, timeout: null, usage: 'adb', leaseId: null
+  })
 }
 
 function automationLeaseOperation(
@@ -478,20 +566,7 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
 
     req.options.channelRouter.on(wireutil.global, messageListener)
 
-    req.options.push.send([
-      device.channel
-    , wireutil.envelope(
-        new wire.UngroupMessage(
-          wireutil.toDeviceRequirements({
-            serial: {
-              value: serial
-            , match: 'exact'
-            }
-          })
-        , reservationId
-        )
-      )
-    ])
+    ungroupDevice(req, serial, device.channel, reservationId)
   })
 }
 
@@ -862,6 +937,7 @@ export {
   getUser
 , getUserDevices
 , addUserDevice
+, reserveAdbDevice
 , getUserDeviceBySerial
 , deleteUserDeviceBySerial
 , renewAutomationLease

@@ -7,7 +7,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
-import grouputil from '../../../util/grouputil.js'
+import grouputil, {adbReservationCapability} from '../../../util/grouputil.js'
 import lifecycle from '../../../util/lifecycle.js'
 import {AutomationLease} from '../../../util/automation-lease.js'
 import type {OwnerMessage} from '../../../types/wire.js'
@@ -58,7 +58,8 @@ export default syrup.serial()
     const shutdown = new AbortController()
     const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
-    const isManualUsage = (usage?: string | null) => (usage ?? 'manual') === 'manual'
+    const isManualUsage = (usage?: string | null) =>
+      (usage ?? 'manual') === 'manual' || usage === 'adb'
 
     var plugin = new events.EventEmitter() as GroupPlugin
     const automationLease = new AutomationLease(() => {
@@ -90,7 +91,7 @@ export default syrup.serial()
     }
 
     plugin.join = function(
-      newGroup: OwnerMessage, timeout, usage, identifier, leaseId
+      newGroup: OwnerMessage, timeout, usage, identifier, leaseId, reservationId
     ) {
       if (joining || leaving || stopping) {
         return Promise.reject(new grouputil.AlreadyGroupedError())
@@ -111,7 +112,9 @@ export default syrup.serial()
             await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
             shutdown.signal.throwIfAborted()
           }
-          const group = new wire.OwnerMessage({...newGroup, reservationId: randomUUID()})
+          const group = new wire.OwnerMessage({
+            ...newGroup, reservationId: reservationId ?? randomUUID()
+          })
           const automationLeaseId = usage === 'automation' ? leaseId || null : null
           if (automationLeaseId) {
             automationLease.start(group.email, automationLeaseId, timeout ?? options.groupTimeout)
@@ -241,13 +244,15 @@ export default syrup.serial()
     router
       .on(wire.GroupMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        return grouputil.match(
-          ident as unknown as Record<string, string | undefined>
-        , message.requirements
-        )
+        const identity = ident as unknown as Record<string, string | undefined>
+        const capabilities = message.usage === 'adb' && message.owner.reservationId ?
+          {...identity, [adbReservationCapability.name]: adbReservationCapability.version} :
+          identity
+        return grouputil.match(capabilities, message.requirements)
           .then(function() {
             return plugin.join(
               message.owner, message.timeout, message.usage, undefined, message.leaseId
+            , message.usage === 'adb' ? message.owner.reservationId : null
             )
           })
           .then(function(owner) {

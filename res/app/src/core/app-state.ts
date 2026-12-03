@@ -34,6 +34,7 @@ export interface AppConfig {
   websocketUrl: string
   stfVersion?: string
   userProfileUrl?: string
+  adbTunnelStatusEnabled?: boolean
 }
 
 export interface AppState {

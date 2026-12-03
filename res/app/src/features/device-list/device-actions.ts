@@ -1,5 +1,6 @@
 import {useMemo, type MouseEvent} from 'react'
 import {useNavigate} from 'react-router'
+import {canStopAdbTunnel} from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {isAutomated} from '@/core/devices/enhance'
 import {inviteDevice, kickDevice, releaseDevice} from '@/core/group'
@@ -13,8 +14,8 @@ import {openStandalone} from './standalone'
 export interface DeviceActions {
   adminMode: boolean
   open: (event: MouseEvent, device: Device) => Promise<void> | undefined
-  status: (event: MouseEvent, device: Device) => Promise<void> | undefined
-  stop: (device: Device) => Promise<void>
+  status: (event: MouseEvent, device: Device, adbActive?: boolean) => Promise<void> | undefined
+  stop: (device: Device, adbActive?: boolean) => Promise<void>
 }
 
 export function controlHref(device: Device): string {
@@ -33,7 +34,8 @@ export function canStopAutomation(device: Device): boolean {
 export function useDeviceActions(): DeviceActions {
   const navigate = useNavigate()
   const {t} = useTranslation()
-  const [adminMode] = useAdminMode()
+  const [showAdminActions] = useAdminMode()
+  const adminMode = showAdminActions && currentUser.privilege === 'admin'
 
   return useMemo(() => {
     function fail(error: unknown) {
@@ -115,7 +117,11 @@ export function useDeviceActions(): DeviceActions {
         }
         return undefined
       }
-      , status(event, device) {
+      , status(event, device, adbActive = false) {
+        if (canStopAdbTunnel(device, adbActive)) {
+          event.preventDefault()
+          return releaseDevice(device).catch(fail)
+        }
         if (isAutomated(device)) {
           event.preventDefault()
           if (event.shiftKey) {
@@ -145,7 +151,12 @@ export function useDeviceActions(): DeviceActions {
         }
         return undefined
       }
-      , stop: (device) => canStopAutomation(device) ? stopAutomation(device) : kick(device)
+      , stop(device, adbActive = false) {
+        if (canStopAdbTunnel(device, adbActive)) {
+          return releaseDevice(device).catch(fail)
+        }
+        return canStopAutomation(device) ? stopAutomation(device) : kick(device)
+      }
     }
   }, [navigate, t, adminMode])
 }

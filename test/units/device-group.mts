@@ -6,6 +6,7 @@ import type Bluebird from 'bluebird'
 
 import wire from '../../lib/wire/index.js'
 import lifecycle from '../../lib/util/lifecycle.js'
+import {adbReservationCapability} from '../../lib/util/grouputil.js'
 import group from '../../lib/units/device/plugins/group.js'
 import type {GroupPlugin} from '../../lib/types/device-plugins.js'
 
@@ -98,6 +99,50 @@ describe('Device group plugin', function() {
     return autoGroup(context.handlers, 'fingerprint').then(function() {
       expect(joins).to.eql(['fingerprint'])
     })
+  })
+
+  it('can cancel the fenced ADB reservation while the worker is preparing to join', async() => {
+    const context = setup()
+    let started!: () => void
+      , finish!: () => void
+    const preparing = new Promise<void>(resolve => {
+      started = resolve
+    })
+    context.plugin.beforeJoin(() => new Promise<void>(resolve => {
+      finish = resolve
+      started()
+    }))
+    const reservationId = 'adb-reservation'
+    const owner = new wire.OwnerMessage('a@example.com', 'a', 'group-channel', reservationId)
+    const requiresFencing = new wire.DeviceRequirement(adbReservationCapability.name
+    , adbReservationCapability.version, wire.RequirementType.EXACT)
+    const joining = context.handlers[wire.GroupMessage.$code]!('solo-channel',
+      new wire.GroupMessage(owner, null, [requiresFencing], 'adb'))
+    await preparing
+    const cancelling = context.handlers[wire.UngroupMessage.$code]!('solo-channel',
+      new wire.UngroupMessage([], reservationId))
+    finish()
+    await Promise.all([joining, cancelling])
+    expect(lastJoin(context.push).owner.reservationId).to.equal(reservationId)
+    const leave = messages(context.push, wire.LeaveGroupMessage.$code)
+    expect(leave).to.have.length(1)
+    const left = wire.LeaveGroupMessage.decode(leave[0]!.message)
+    expect(left.owner.reservationId).to.equal(reservationId)
+  })
+
+  it('rejects an unsupported fencing version before preparing the device', async() => {
+    const context = setup()
+    const prepare = sinon.stub().resolves()
+    context.plugin.beforeJoin(prepare)
+    const owner = new wire.OwnerMessage('a@example.com', 'a', 'group-channel', 'adb-reservation')
+    const requirement = new wire.DeviceRequirement(adbReservationCapability.name
+    , 'unsupported-version', wire.RequirementType.EXACT)
+    const reply = await transaction(context, wire.GroupMessage,
+      new wire.GroupMessage(owner, null, [requirement], 'adb'))
+    expect(reply.success).to.equal(false)
+    expect(reply.data).to.equal(`Requirement mismatch for "${adbReservationCapability.name}"`)
+    expect(prepare.called).to.equal(false)
+    expect(messages(context.push, wire.JoinGroupMessage.$code)).to.have.length(0)
   })
 
   it('reports a failed autojoin when device preparation rejects', async function() {
@@ -381,6 +426,7 @@ describe('Device group plugin', function() {
   for (const [usage, managed, thaw] of [
     ['manual', true, false]
   , [null, true, false]
+  , ['adb', true, false]
   , ['manual', false, true]
   , ['automation', true, true]
   ] as const) {
@@ -438,6 +484,29 @@ describe('Device group plugin', function() {
     expect(plugin.isManualOwner(owner.email, managed.reservationId!)).to.equal(false)
     await plugin.leave('test')
   })
+
+  it('prepares an ADB reservation for manual control and fences it to the current owner',
+    async function() {
+      const context = setup()
+      const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+      const prepare = sinon.stub().resolves()
+      context.plugin.beforeJoin(prepare)
+
+      const joined = await transaction(context, wire.GroupMessage,
+        new wire.GroupMessage(owner, null, [], 'adb'))
+      expect(joined.success).to.equal(true)
+      const reservation = lastJoin(context.push)
+      const reservationId = reservation.owner.reservationId!
+      expect(reservation.usage).to.equal('adb')
+      expect(prepare.calledOnce).to.equal(true)
+      expect(prepare.firstCall.args[1]).to.equal(true)
+      expect(context.plugin.isManualOwner(owner.email, reservationId)).to.equal(true)
+      expect(context.plugin.isManualOwner('other@example.test', reservationId)).to.equal(false)
+      expect(context.plugin.isManualOwner(owner.email, 'stale-reservation')).to.equal(false)
+
+      await context.plugin.leave('test', reservationId)
+      expect(context.plugin.isManualOwner(owner.email, reservationId)).to.equal(false)
+    })
 
   it('refuses a delayed release after the same user acquired a new reservation', async function() {
     const context = setup()

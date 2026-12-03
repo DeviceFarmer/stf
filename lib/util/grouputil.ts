@@ -7,6 +7,8 @@ import {minimatch} from 'minimatch'
 import wire from '../wire/index.js'
 import type {DeviceRequirement} from '../types/wire.js'
 
+export const adbReservationCapability = {name: 'adbReservationFencing', version: '1'} as const
+
 class RequirementMismatchError extends Error {
   constructor(name: string) {
     super()

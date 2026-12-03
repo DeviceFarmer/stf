@@ -22,6 +22,7 @@ import logger from '../../util/logger.js'
 import pathutil from '../../util/pathutil.js'
 import cookieutil, {type CookieUnitOptions} from '../../util/cookieutil.js'
 
+import adbTunnelStatus from './middleware/adb-tunnel-status.js'
 import auth from './middleware/auth.js'
 import deviceIconMiddleware from './middleware/device-icons.js'
 import browserIconMiddleware from './middleware/browser-icons.js'
@@ -40,6 +41,8 @@ interface AppOptions extends CookieUnitOptions {
   authUrl: string
   websocketUrl: string
   userProfileUrl?: string
+  adbTunnelGatewayUrl?: string
+  adbTunnelGatewayToken?: string
 }
 
 interface AppState {
@@ -47,6 +50,7 @@ interface AppState {
     websocketUrl: string
     stfVersion: string
     userProfileUrl?: string
+    adbTunnelStatusEnabled?: boolean
   }
   user: unknown
 }
@@ -55,6 +59,19 @@ export default function(options: AppOptions) {
   var log = logger.createLogger('app')
   var app = express()
   var server = http.createServer(app)
+  const adbGatewayUrl = options.adbTunnelGatewayUrl ?? process.env.STF_ADB_TUNNEL_GATEWAY_URL
+  const adbGatewayToken = options.adbTunnelGatewayToken ?? process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN
+  let adbStatus: ReturnType<typeof adbTunnelStatus> | undefined
+  if (adbGatewayUrl) {
+    if (adbGatewayToken && adbGatewayToken.length <= 4096 - 'Bearer '.length &&
+        adbGatewayToken.trim() === adbGatewayToken &&
+        /^[A-Za-z0-9._~+/-]+=*$/.test(adbGatewayToken)) {
+      adbStatus = adbTunnelStatus(adbGatewayUrl, adbGatewayToken)
+    }
+    else {
+      log.warn('ADB tunnel status disabled. Configure a valid STF_ADB_TUNNEL_GATEWAY_TOKEN.')
+    }
+  }
 
   cookieutil.warnIfInsecureSameSiteNone(options, log)
 
@@ -113,6 +130,10 @@ export default function(options: AppOptions) {
   , authUrl: options.authUrl
   }))
 
+  if (adbStatus) {
+    app.get('/app/api/v1/adb-tunnel/active', adbStatus)
+  }
+
   // This needs to be before the csrf() middleware or we'll get nasty
   // errors in the logs. The dummy endpoint is a hack used to enable
   // autocomplete on some text fields.
@@ -152,6 +173,9 @@ export default function(options: AppOptions) {
         return options.userProfileUrl
       })()
     }
+    if (adbStatus) {
+      state.config.adbTunnelStatusEnabled = true
+    }
 
     res.type('application/javascript')
     res.send('var GLOBAL_APPSTATE = ' + JSON.stringify(state))
@@ -159,4 +183,5 @@ export default function(options: AppOptions) {
 
   server.listen(options.port)
   log.info('Listening on port %d', options.port)
+  return server
 }

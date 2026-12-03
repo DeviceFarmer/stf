@@ -1566,6 +1566,34 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: []
+  /user/devices/{serial}/adbReservation:
+    x-swagger-router-controller: user
+    post:
+      summary: Reserve an available Android device for ADB and manual control
+      operationId: reserveAdbDevice
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device identifier
+          required: true
+          type: string
+      responses:
+        "200":
+          description: Provider acknowledged the reservation
+          schema:
+            $ref: "#/definitions/AddUserDeviceResponse"
+        "501":
+          description: The Android provider does not support fenced ADB reservations
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+        default:
+          description: The device could not be reserved
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   # I do know this is against REST principal to use verb as endpoint. But I feel it is more easy to
   # understand in comparision of using PUT/PATCH
   /user/devices/{serial}/automation/renew:
@@ -2734,7 +2762,9 @@ definitions:
             type: string
             x-nullable: true
       usage:
-        description: '"automation" when the device was reserved through the API for automation, null otherwise (including API reservations with usage "manual")'
+        description: >
+          The reservation usage, such as "automation" or "adb", or null when unset.
+          API reservations with usage "manual" also carry a null value.
         type: string
         x-nullable: true
       usageChangedAt:

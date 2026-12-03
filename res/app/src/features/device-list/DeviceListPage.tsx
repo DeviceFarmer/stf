@@ -4,6 +4,7 @@ import {DeviceImage, deviceImageUrl} from '@/ui/DeviceImage'
 import {useDebouncedValue, useReducedMotion} from '@mantine/hooks'
 import {IconLayoutGrid, IconList, IconSearch, IconSitemap} from '@tabler/icons-react'
 import {useDateFormat} from '@/core/date-format'
+import {useActiveAdbTunnels} from '@/core/devices/adb-tunnels'
 import {useDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
@@ -38,6 +39,7 @@ type ViewMode = 'icons' | 'details'
 export default function DeviceListPage() {
   const {t, language} = useTranslation()
   const {devices, loading} = useDevices()
+  const activeAdbReservations = useActiveAdbTunnels()
   const actions = useDeviceActions()
   const [storedColumns, setStoredColumns] = useSetting<unknown>('deviceListColumns', defaultColumns)
   const [storedSort, setStoredSort] = useSetting<unknown>('deviceListSort', defaultSort)
@@ -82,7 +84,8 @@ export default function DeviceListPage() {
     , dateFormat
     , language
     , onImage: setPhoto
-  }), [actions, dateFormat, language])
+    , activeAdbReservations
+  }), [actions, dateFormat, language, activeAdbReservations])
 
   const choiceItems = useMemo<ColumnChoiceItem[]>(() => columns.map((column) => ({
     id: column.name
@@ -134,7 +137,7 @@ export default function DeviceListPage() {
             onSort={(name, multiple) => setStoredSort(nextSort(sort, name, multiple))}
             context={context}
           /> :
-          <DeviceIconsView devices={sorted} actions={actions} />}
+          <DeviceIconsView devices={sorted} actions={actions} activeAdbReservations={activeAdbReservations} />}
         {!filtered.length && (
           <NothingToShow message={t('No results')} icon={<IconSearch size={30} />} />
         )}
