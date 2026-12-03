@@ -139,13 +139,14 @@ export default syrup.serial()
 
     function resetRotation(thaw: boolean) {
       const saved = savedRotation
-      const restore = options.screenReset || rotationLocked
       savedRotation = null
       rotationLocked = false
-      if (saved && restore) {
+      if (saved) {
         restoreRotationState(service, saved)
       }
-      else if ((options.screenReset || options.lockRotation) && thaw) {
+      // Nothing saved: thaw as before, and also after a --lock-rotation session (a rotate froze
+      // it). Foldables rotate on their own and never take the lock.
+      else if ((options.screenReset || options.lockRotation && !manualRotationManaged) && thaw) {
         service.thawRotation()
       }
     }
@@ -182,40 +183,41 @@ export default syrup.serial()
             shutdown.signal.throwIfAborted()
           }
           await prepareRotation(identifier === '')
+          let group: OwnerMessage, automationLeaseId: string | null
           try {
             shutdown.signal.throwIfAborted()
-            const group = new wire.OwnerMessage({
+            group = new wire.OwnerMessage({
               ...newGroup, reservationId: reservationId ?? randomUUID()
             })
-            const automationLeaseId = usage === 'automation' ? leaseId || null : null
+            automationLeaseId = usage === 'automation' ? leaseId || null : null
             if (automationLeaseId) {
               automationLease.start(
                 group.email, automationLeaseId, timeout ?? options.groupTimeout
               )
             }
-            currentGroup = group
-            currentUsage = usage ?? null
-            currentLeaseId = automationLeaseId
-            log.important('Now owned by "%s"', currentGroup.email)
-            log.info('Subscribing to group channel "%s"', currentGroup.group)
-            channels.register(currentGroup.group, {
-              timeout: automationLeaseId ? Infinity : timeout || options.groupTimeout
-            , alias: solo.channel
-            })
-            sub.subscribe(currentGroup.group)
-            // The requested timeout, not the resolved one, so a restore after a reboot falls back
-            // to the provider default just like the original reservation did
-            push.send([wireutil.global, wireutil.envelope(new wire.JoinGroupMessage(
-              options.serial, currentGroup, usage, leaseId, timeout || null
-            ))])
-            plugin.emit('join', currentGroup, identifier)
-            return currentGroup
           }
           catch (error) {
             // A join that does not happen leaves the rotation as it found it
             undoPrepareRotation()
             throw error
           }
+          currentGroup = group
+          currentUsage = usage ?? null
+          currentLeaseId = automationLeaseId
+          log.important('Now owned by "%s"', currentGroup.email)
+          log.info('Subscribing to group channel "%s"', currentGroup.group)
+          channels.register(currentGroup.group, {
+            timeout: automationLeaseId ? Infinity : timeout || options.groupTimeout
+          , alias: solo.channel
+          })
+          sub.subscribe(currentGroup.group)
+          // The requested timeout, not the resolved one, so a restore after a reboot falls back to
+          // the provider default just like the original reservation did
+          push.send([wireutil.global, wireutil.envelope(new wire.JoinGroupMessage(
+            options.serial, currentGroup, usage, leaseId, timeout || null
+          ))])
+          plugin.emit('join', currentGroup, identifier)
+          return currentGroup
         })
       joining = operation
       return operation.finally(function() {

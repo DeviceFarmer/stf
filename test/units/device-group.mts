@@ -595,6 +595,35 @@ describe('Device group plugin', function() {
       expect(context.service.thawRotation.callCount).to.equal(0)
     })
 
+    it('restores the saved settings even if the lock failed, without a screen reset',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        context.service.getDisplay.callsFake(() => Bluebird.reject(new Error('no display')))
+        await session(context)
+        expect(context.service.freezeRotation.args).to.eql([[90]])
+        expect(context.service.thawRotation.callCount).to.equal(0)
+      })
+
+    it('does not thaw a foldable after automation without a screen reset', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff})
+      context.plugin.manageManualRotation()
+      await context.plugin.join(owner(), 1000, 'automation', 'id', 'lease-1')
+      await context.plugin.leave('automatic_timeout')
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+    })
+
+    it('keeps the lock of a joined session when a join listener throws', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff, displayRotation: 180})
+      context.plugin.once('join', () => {
+        throw new Error('listener failed')
+      })
+      await context.plugin.join(owner()).catch(() => null)
+      expect(context.service.freezeRotation.args).to.eql([[180]])
+      await context.plugin.leave('ungroup_request')
+      expect(context.service.freezeRotation.args).to.eql([[180], [90]])
+    })
+
     it('falls back to a thaw for a session restored after a reboot', async function() {
       const context = setup(true, {lockRotation: true, rotation: autoOff})
       await autoGroup(context.handlers, '')
