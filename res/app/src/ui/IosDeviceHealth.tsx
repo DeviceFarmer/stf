@@ -175,9 +175,12 @@ export function IosDeviceHealth({device}: {device: Device}) {
   if (status.battery?.charging) {
     power = t('Charging')
   }
+  // The runtime reports several matching profiles as wda_profile_unknown; the ambiguous-profile
+  // alert below already says more, so don't also claim the profile could not be identified
+  const ambiguousUnknown = status.reason === 'wda_profile_unknown' && status.wda.profile === 'ambiguous'
   return <WidgetCard title={t('iPhone status')} icon={IconDeviceMobileCog} color='blue'>
     <Stack gap='xs'>
-      {status.reason !== 'ready' && <Alert color={device.ready ? 'yellow' : 'red'}>
+      {status.reason !== 'ready' && !ambiguousUnknown && <Alert color={device.ready ? 'yellow' : 'red'}>
         {iosReasonText(status.reason)}
       </Alert>}
       <Text size='sm'>{t('Device Name')}: {status.name || '—'}</Text>

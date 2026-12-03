@@ -53,6 +53,23 @@ describe('iPhone health', () => {
       , wda: {...device.ios!.wda, profile: 'ambiguous'}}})).toContain('earliest expiry')
     expect(render({...device, ios: null})).not.toContain('iPhone status')
   })
+
+  it('shows one profile message in the status card when several WDA profiles match', () => {
+    const card = (reason: string) => renderToStaticMarkup(<MantineProvider>
+      <IosDeviceHealth device={{...device, ios: {...device.ios!, reason
+        , wda: {...device.ios!.wda, profile: 'ambiguous'}}} as Device} />
+    </MantineProvider>)
+    const html = card('wda_profile_unknown')
+    expect(html).toContain('Several WDA profiles match this device.')
+    expect(html).not.toContain('could not be identified')
+    // Other problems on the same phone still get their own alert
+    expect(card('wda_unavailable')).toContain('WebDriverAgent is restarting.')
+    // A profile that really is unknown still says so
+    expect(renderToStaticMarkup(<MantineProvider>
+      <IosDeviceHealth device={{...device, ios: {...device.ios!, reason: 'wda_profile_unknown'
+        , wda: {...device.ios!.wda, profile: 'unknown'}}} as Device} />
+    </MantineProvider>)).toContain('could not be identified')
+  })
 })
 
 describe('iPhone card health badge', () => {
