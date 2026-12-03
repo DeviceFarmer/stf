@@ -120,13 +120,15 @@ function withOwnedDevice(
   req: ApiRequest
 , res: Response
 , serial: string
-, notOwnedMessage: string
+, notOwnedMessage: string | ((device: DeviceDocument) => string)
 , handler: (device: DeviceDocument) => void
 , access: 'manual' | 'read' = 'manual'
 ) {
   return withVisibleDevice(req, res, serial, device => {
     if (!deviceutil.isOwnedByUser(device, req.user)) {
-      apiutil.respond(res, 403, notOwnedMessage)
+      apiutil.respond(res, 403, typeof notOwnedMessage === 'function' ?
+        notOwnedMessage(device) :
+        notOwnedMessage)
       return
     }
 
@@ -530,7 +532,9 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     return
   }
 
-  withOwnedDevice(req, res, serial, 'You cannot release this device. Not owned by you'
+  withOwnedDevice(req, res, serial, device => device.owner ?
+    'You cannot release this device. Not owned by you' :
+    'You cannot release this device. It is not in use'
   , function(device) {
     if (reservationId && (device.owner?.reservationId !== reservationId ||
         device.channel !== deviceChannel)) {
