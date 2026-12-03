@@ -120,6 +120,19 @@ describe('conditional device release API', function() {
     f.release()
     await f.responded
     assert.equal(f.response.statusCode, 403)
+    assert.equal(f.response.body.description,
+      'You cannot release this device. Not owned by you')
+    assert.equal(f.push.send.called, false)
+  })
+
+  it('says a free device is not in use instead of owned by someone else', async function() {
+    const f = fixture('user')
+    Object.assign(f.device, {owner: null})
+    f.release()
+    await f.responded
+    assert.equal(f.response.statusCode, 403)
+    assert.equal(f.response.body.description,
+      'You cannot release this device. It is not in use')
     assert.equal(f.push.send.called, false)
   })
 
