@@ -206,7 +206,59 @@ describe('websocket ADB key events', function() {
     }
   })
 
-  it('emits user.keys.adb.conflict when accepting a key already owned by another user', async() => {
+  it('sends the serial with user.keys.adb.confirm so the accept can name the device', async() => {
+    const f = fixture()
+    try {
+      f.sendToUser(new wire.JoinGroupByAdbFingerprintMessage(
+        'emulator-5554', '8e:4f:1d', 'bob@host'
+      ))
+      assert.deepEqual(f.emitted, [{
+        event: 'user.keys.adb.confirm'
+      , data: {serial: 'emulator-5554', title: 'bob@host', fingerprint: '8e:4f:1d'}
+      }])
+    }
+    finally {
+      await f.close()
+    }
+  })
+
+  it('emits user.keys.adb.conflict and fails the pending connection when another user owns the key',
+    async() => {
+      lookupUsersByAdbKey.resolves({
+        toArray: () => Promise.resolve([{email: 'alice@example.test'}])
+      })
+      const f = fixture()
+      try {
+        await f.listeners.get('user.keys.adb.accept')!({
+          serial: 'emulator-5554'
+        , title: 'shared@host'
+        , fingerprint: '8e:4f:1d'
+        })
+        assert.equal(insertUserAdbKey.callCount, 0)
+        assert.deepEqual(f.emitted, [{
+          event: 'user.keys.adb.conflict'
+        , data: {
+            serial: 'emulator-5554'
+          , title: 'shared@host'
+          , fingerprint: '8e:4f:1d'
+          }
+        }])
+        assert.equal(sent.length, 1)
+        assert.equal(sent[0]![0], currentUser.group)
+        const envelope = wire.Envelope.decode(sent[0]![1] as Uint8Array)
+        assert.equal(envelope.type, wire.MessageType.AdbKeyRejectedMessage)
+        const rejected = wire.AdbKeyRejectedMessage.decode(envelope.message)
+        assert.equal(rejected.serial, 'emulator-5554')
+        assert.equal(rejected.fingerprint, '8e:4f:1d')
+        assert.equal(rejected.comment, 'shared@host')
+        assert.equal(rejected.code, wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER)
+      }
+      finally {
+        await f.close()
+      }
+    })
+
+  it('fails the pending connection when an older client accepts without a serial', async() => {
     lookupUsersByAdbKey.resolves({
       toArray: () => Promise.resolve([{email: 'alice@example.test'}])
     })
@@ -216,15 +268,12 @@ describe('websocket ADB key events', function() {
         title: 'shared@host'
       , fingerprint: '8e:4f:1d'
       })
-      assert.equal(insertUserAdbKey.callCount, 0)
-      assert.deepEqual(sent, [])
-      assert.deepEqual(f.emitted, [{
-        event: 'user.keys.adb.conflict'
-      , data: {
-          title: 'shared@host'
-        , fingerprint: '8e:4f:1d'
-        }
-      }])
+      assert.equal(sent.length, 1)
+      const envelope = wire.Envelope.decode(sent[0]![1] as Uint8Array)
+      const rejected = wire.AdbKeyRejectedMessage.decode(envelope.message)
+      assert.equal(rejected.serial, '')
+      assert.equal(rejected.fingerprint, '8e:4f:1d')
+      assert.equal(rejected.code, wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER)
     }
     finally {
       await f.close()
