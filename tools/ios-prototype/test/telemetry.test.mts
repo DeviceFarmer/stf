@@ -79,6 +79,34 @@ describe('iPhone diagnostics and WDA profiles', () => {
     assert.equal(diagnosticReason('tunnel', 'failed'), 'tunnel_unavailable')
     assert.equal(diagnosticReason('mounting', 'failed'), 'image_mount_failed')
     assert.equal(diagnosticReason('wda', 'failed /private/path'), 'wda_unavailable')
+    // go-ios runwda stderr from an iPhone that was restarted and not yet unlocked with its passcode
+    assert.equal(diagnosticReason('wda', 'ios exited (1): {"level":"ERROR"' +
+      ',"msg":"Failed running WDA"' +
+      ',"error":"runXUITestWithBundleIdsXcode15Ctx: cannot initiate a IDE session: Timed out' +
+      ' waiting for response for message:1 channel:1"}'), 'passcode_required')
+    assert.equal(diagnosticReason('wda', 'ios exited (1): {"level":"ERROR"' +
+      ',"msg":"Failed running WDA","error":"app not installed"}'), 'wda_unavailable')
+    assert.equal(diagnosticReason('wda', 'runXUITestWithBundleIdsXcode15Ctx:' +
+      ' cannot initiate a IDE session: EOF'), 'wda_unavailable')
+  })
+
+  it('keeps the passcode hint through retries until WDA is ready or a step names a reason', () => {
+    const telemetry = new Telemetry(options, async() => null)
+    telemetry.phase('wda', 'passcode_required')
+    for (const phase of ['checking_usb', 'pairing', 'tunnel', 'mounting', 'wda', 'session']) {
+      telemetry.phase(phase)
+      assert.equal(telemetry.status.reason, 'passcode_required', phase)
+    }
+    telemetry.phase('checking_usb', 'disconnected')
+    assert.equal(telemetry.status.reason, 'disconnected')
+    telemetry.phase('wda')
+    assert.equal(telemetry.status.reason, 'recovering')
+    telemetry.phase('wda', 'passcode_required')
+    telemetry.phase('ready', 'ready')
+    assert.equal(telemetry.status.reason, 'ready')
+    telemetry.phase('wda', 'passcode_required')
+    telemetry.phase('recovering', 'recovering')
+    assert.equal(telemetry.status.reason, 'recovering')
   })
 
   it('selects a UDID and distinguishes power from charging', async() => {
@@ -147,6 +175,12 @@ describe('iPhone diagnostics and WDA profiles', () => {
     assert.equal(second.status.name, 'Lab iPhone')
     assert.equal(second.status.wda.expiresAt, '2099-01-01T00:00:00.000Z')
     assert.equal(second.status.phase, 'checking_usb')
+    // A saved passcode hint must not outlive the runtime that saw the failure
+    first.phase('wda', 'passcode_required')
+    await first.refresh(new AbortController().signal, true)
+    const third = new Telemetry({...options, stateDirectory: directory})
+    await third.load()
+    assert.equal(third.status.reason, 'recovering')
     const foreign = new Telemetry({...options, udid: 'another-phone', stateDirectory: directory})
     await foreign.load()
     assert.equal(foreign.status.wda.expiresAt, null)

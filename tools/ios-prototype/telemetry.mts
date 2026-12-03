@@ -54,6 +54,12 @@ export function diagnosticReason(phase: string, error: unknown): string {
   if (/pair|trust|InvalidHostID|UserDenied/i.test(message)) {
     return 'trust_required'
   }
+  // After a restart, iOS will not start an XCTest session until the passcode is entered on the
+  // iPhone; go-ios then times out with this text while the phone itself looks unlocked.
+  // Other session failures (EOF, connection reset) are transport problems, not the passcode.
+  if (/cannot initiate a IDE session: Timed out/i.test(message)) {
+    return 'passcode_required'
+  }
   if (/locked|passcode|password.?protected|ServiceProhibited/i.test(message)) {
     return 'locked'
   }
@@ -87,9 +93,13 @@ export class Telemetry {
         , profile: 'unknown', expiresAt: null, checkedAt: null}}
   }
 
-  phase(phase: string, reason = 'recovering') {
+  phase(phase: string, reason?: string) {
     this.clock()
-    Object.assign(this.status, {phase, reason, updatedAt: new Date().toISOString()})
+    // A retry starts with no reason of its own. Keep the passcode hint through it, or the
+    // dashboard shows it only for the moment between two attempts.
+    const next = reason ??
+      (this.status.reason === 'passcode_required' ? 'passcode_required' : 'recovering')
+    Object.assign(this.status, {phase, reason: next, updatedAt: new Date().toISOString()})
   }
 
   private clock() {
@@ -113,7 +123,7 @@ export class Telemetry {
       if (cache.udid === this.options.udid && cache.bundleId === this.options.bundleId &&
           status?.wda.bundleId === this.options.bundleId) {
         Object.assign(this.status, status)
-        this.phase('checking_usb')
+        this.phase('checking_usb', 'recovering')
       }
     }
     catch {

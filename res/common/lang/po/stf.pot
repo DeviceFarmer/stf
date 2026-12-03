@@ -987,6 +987,10 @@ msgstr ""
 msgid "If a passcode is required, unlock the iPhone on the device."
 msgstr ""
 
+#: res/app/src/ui/IosDeviceHealth.tsx:15
+msgid "If the iPhone asks for its passcode, enter it. iOS needs it after a restart before UI automation can start."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx:251
 msgid "IMEI"
 msgstr ""

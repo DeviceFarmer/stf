@@ -238,6 +238,7 @@ and `reason` tells what went wrong. The runtime then retries from the start.
 | `disconnected` | The iPhone is not on USB. Connect it. |
 | `trust_required` | Unlock the iPhone and confirm Trust This Computer. |
 | `locked` | The iPhone is locked. It stays present. Open control and use **Unlock screen**. |
+| `passcode_required` | WDA could not start an XCTest session, usually because the iPhone was restarted and iOS asks for the passcode before it allows UI automation. Enter the passcode on the phone; the runtime recovers on its own. |
 | `developer_mode_required` | Enable Developer Mode in Settings, Privacy & Security. |
 | `wda_missing` | Install the signed WDA runner on the iPhone. |
 | `wda_profile_expired` | The WDA profile expired. Rebuild and reinstall WDA. |

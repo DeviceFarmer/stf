@@ -86,6 +86,12 @@ describe('iPhone card health badge', () => {
     expect(badge({...lockedPhone, ready: false})).toContain('The iPhone is locked')
   })
 
+  it('asks for the passcode when a restarted phone cannot start UI automation', () => {
+    const restarted = {...device, ready: false, ios: {...device.ios!, phase: 'wda', reason: 'passcode_required'}}
+    expect(badge(restarted)).toContain('If the iPhone asks for its passcode, enter it.')
+    expect(render(restarted)).toContain('If the iPhone asks for its passcode, enter it.')
+  })
+
   const wdaWarning = (profile: 'valid' | 'expiring' | 'expired' | 'ambiguous', expiresAt: string | null) =>
     ({...lockedPhone, ios: {...lockedPhone.ios, wda: {...lockedPhone.ios.wda, profile, expiresAt}}})
   const badgeView = (phone: Device) => <MantineProvider env='test'><IosHealthBadge device={phone} /></MantineProvider>
