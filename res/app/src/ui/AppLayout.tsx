@@ -229,7 +229,8 @@ export function AppLayout() {
   useKonamiAdminToggle()
   useSocketState()
 
-  useSocketEvent('user.keys.adb.confirm', (data: {fingerprint: string, title: string}) => {
+  useSocketEvent('user.keys.adb.confirm', (data: {serial?: string, fingerprint: string, title: string}) => {
+    // The whole payload goes back, so the server can fail this device's pending connection on conflict
     openAddAdbKey(data).then((accepted) => {
       if (accepted) {
         acceptAdbKey(data)

@@ -113,7 +113,7 @@ interface WebsocketClientEvents {
   'user.keys.accessToken.generate': (data: {title: string}) => void
   'user.keys.accessToken.remove': (data: {title: string}) => void
   'user.keys.adb.add': (data: {title: string, key: string}) => void
-  'user.keys.adb.accept': (data: {title: string, fingerprint: string}) => void
+  'user.keys.adb.accept': (data: {serial?: string, title: string, fingerprint: string}) => void
   'user.keys.adb.remove': (data: {fingerprint: string}) => void
   'input.touchDown': ChannelEvent<TouchDownMessageFields>
   'input.touchMove': ChannelEvent<TouchMoveMessageFields>
@@ -582,7 +582,8 @@ export default function(options: WebsocketOptions) {
       })
       .on(wire.JoinGroupByAdbFingerprintMessage, function(channel, message) {
         socket.emit('user.keys.adb.confirm', {
-          title: message.comment
+          serial: message.serial
+        , title: message.comment
         , fingerprint: message.fingerprint
         })
       })
@@ -850,6 +851,7 @@ export default function(options: WebsocketOptions) {
             return Promise.resolve(null)
           }
           var title = typeof data.title === 'string' ? data.title : ''
+          var serial = typeof data.serial === 'string' ? data.serial : ''
           return Promise.resolve(dbapi.lookupUsersByAdbKey(data.fingerprint))
             .then(function(cursor) {
               return cursor.toArray()
@@ -863,9 +865,22 @@ export default function(options: WebsocketOptions) {
               }
               if (users.length) {
                 socket.emit('user.keys.adb.conflict', {
-                  title: title
+                  serial: serial
+                , title: title
                 , fingerprint: data.fingerprint
                 })
+                // Another account registered the key after the dialog opened. Fail the pending
+                // connection now instead of leaving it to the 120 s wait for the key.
+                push.send([
+                  user.group
+                , wireutil.envelope(new wire.AdbKeyRejectedMessage(
+                    serial
+                  , data.fingerprint
+                  , title || null
+                  , 'ADB key belongs to another user'
+                  , wire.AdbKeyRejectionCode.REGISTERED_TO_OTHER_USER
+                  ))
+                ])
                 return null
               }
               return dbapi.insertUserAdbKey(user.email, {
