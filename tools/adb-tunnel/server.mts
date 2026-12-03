@@ -41,7 +41,9 @@ export async function main(args = process.argv.slice(2)) {
   const port = Number(listen[2])
   if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new Error('Invalid listen port')
   const access = new StfAccess({stfUrl: data.stfUrl, providers})
-  const gateway = createGateway({access, publicUrl: data.publicUrl})
+  const gateway = createGateway({
+    access, publicUrl: data.publicUrl, internalToken: process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN ?? ''
+  })
   await new Promise<void>((resolve, reject) => {
     gateway.server.once('error', reject)
     gateway.server.listen(port, host, resolve)

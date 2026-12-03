@@ -4,11 +4,12 @@ import {randomBytes, timingSafeEqual} from 'node:crypto'
 import type {Duplex, Transform} from 'node:stream'
 import {WebSocket, WebSocketServer, createWebSocketStream} from 'ws'
 import {createAdbGuard} from './adb-guard.mts'
-import {HttpError, originUrl, type Access, type Target} from './types.mts'
+import {HttpError, originUrl, type Access, type AuthenticatedUser, type Target} from './types.mts'
 
 interface GatewayOptions {
   access: Access
   publicUrl: string
+  internalToken?: string
   prefix?: string
   pollMs?: number
   reservationTimeoutMs?: number
@@ -41,6 +42,10 @@ interface Session {
 const ACCESS_TIMEOUT_MS = 5000
 const RESERVATION_TIMEOUT_MS = 12000
 const CONNECT_TIMEOUT_MS = 5000
+const AUTHORIZATION_HEADER_LIMIT = 4096
+const BEARER_PREFIX = 'Bearer '
+const PRE_AUTH_REQUEST_LIMIT = 32
+const REQUEST_BODY_TIMEOUT_MS = 5000
 const MAX_BODY_BYTES = 8192
 const MAX_WS_PAYLOAD = 1024 * 1024
 
@@ -56,10 +61,10 @@ function equalSecret(actual: string, expected: string) {
 
 function bearer(req: IncomingMessage) {
   const header = req.headers.authorization
-  if (!header || header.length > 4096 || !/^Bearer [^\s]+$/.test(header)) {
+  if (!header || header.length > AUTHORIZATION_HEADER_LIMIT || !/^Bearer [^\s]+$/.test(header)) {
     throw new HttpError(401, 'A Bearer credential is required')
   }
-  return header.slice(7)
+  return header.slice(BEARER_PREFIX.length)
 }
 
 function bounded<T>(promise: Promise<T>, milliseconds: number): Promise<T> {
@@ -102,14 +107,14 @@ function errorResponse(res: ServerResponse, error: unknown) {
   })
 }
 
-async function readBody(req: IncomingMessage) {
+async function readBody(req: IncomingMessage, timeoutMs: number) {
   if (req.headers['content-type']?.split(';', 1)[0]?.trim() !== 'application/json') {
     throw new HttpError(415, 'Content-Type must be application/json')
   }
   const chunks: Buffer[] = []
   let size = 0
   await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => finish(new HttpError(408, 'Request body timed out')), 5000)
+    const timeout = setTimeout(() => finish(new HttpError(408, 'Request body timed out')), timeoutMs)
     const finish = (error?: Error) => {
       clearTimeout(timeout)
       req.off('data', onData)
@@ -164,6 +169,10 @@ async function readBody(req: IncomingMessage) {
 
 export function createGateway(options: GatewayOptions) {
   const publicUrl = originUrl(options.publicUrl, 'publicUrl')
+  const internalToken = options.internalToken &&
+    options.internalToken.length <= AUTHORIZATION_HEADER_LIMIT - BEARER_PREFIX.length &&
+    options.internalToken.trim() === options.internalToken &&
+    /^[A-Za-z0-9._~+\/-]+=*$/.test(options.internalToken) ? options.internalToken : undefined
   const prefix = options.prefix ?? '/adb-tunnel'
   if (!/^\/[a-zA-Z0-9/_-]+$/.test(prefix) || prefix.endsWith('/')) {
     throw new Error('Invalid gateway path prefix')
@@ -181,11 +190,13 @@ export function createGateway(options: GatewayOptions) {
   const sessionsPath = `${prefix}/v1/sessions`
   const sessions = new Map<string, Session>()
   const starting = new Set<string>()
-  const openings = new Set<Promise<void>>()
+  const sessionRequests = new Set<Promise<void>>()
   const cleanups = new Set<Promise<void>>()
   const sockets = new Set<Socket>()
   const wss = new WebSocketServer({noServer: true, maxPayload: MAX_WS_PAYLOAD, perMessageDeflate: false})
   let closing = false
+  let preAuthRequests = 0
+  let openingSessions = 0
 
   function finishStartup(session: Session) {
     if (!session.starting) return
@@ -229,17 +240,43 @@ export function createGateway(options: GatewayOptions) {
 
   async function openSession(req: IncomingMessage, res: ServerResponse) {
     const token = bearer(req)
-    const {serial, adbKeyFingerprints, startupConfirmation} = await readBody(req)
+    const deadline = performance.now() + reservationTimeoutMs
+    const remaining = () => {
+      const time = Math.floor(deadline - performance.now())
+      if (time < 1) throw new HttpError(504, 'Authorization timed out')
+      return time
+    }
+
+    // Bound body reads and token checks separately from the authorized session
+    // capacity. The whole opening still shares one deadline.
+    if (preAuthRequests >= PRE_AUTH_REQUEST_LIMIT) throw new HttpError(503, 'Too many requests awaiting authorization')
+    preAuthRequests++
+    let details: Awaited<ReturnType<typeof readBody>>
+    let user: AuthenticatedUser
+    try {
+      details = await readBody(req, Math.min(REQUEST_BODY_TIMEOUT_MS, remaining()))
+      if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
+      user = await authorize(signal => options.access.authenticate(token, signal),
+        Math.min(ACCESS_TIMEOUT_MS, remaining()))
+    }
+    finally {
+      preAuthRequests--
+    }
+    const {serial, adbKeyFingerprints, startupConfirmation} = details
     if (closing || req.aborted || res.destroyed) throw new HttpError(503, 'Request is no longer available')
+    if (sessions.size + openingSessions >= maxSessions) throw new HttpError(503, 'Session limit reached')
     if (starting.has(serial)) throw new HttpError(409, 'An ADB connection is already starting for this device', 'device_busy')
+    const openTimeout = remaining()
+    openingSessions++
     starting.add(serial)
     let session: Session | undefined
     let reservation: Promise<Target> | undefined
+    let cleanupPending = false
     try {
       // Keep the reservation request alive if the CLI has disconnected. The
       // exact reservation must be known before it can be rolled back.
       const {releaseReservation, ...target} = await authorize(signal => {
-        reservation = options.access.open(token, serial, signal, adbKeyFingerprints).then(async acquired => {
+        reservation = options.access.open(token, serial, signal, adbKeyFingerprints, user).then(async acquired => {
           if (signal.aborted) {
             await acquired.releaseReservation?.()
             signal.throwIfAborted()
@@ -247,7 +284,7 @@ export function createGateway(options: GatewayOptions) {
           return acquired
         })
         return reservation
-      }, reservationTimeoutMs)
+      }, openTimeout)
       if (closing || req.aborted || res.destroyed) {
         await releaseReservation?.()
         throw new HttpError(503, 'Request is no longer available')
@@ -282,14 +319,19 @@ export function createGateway(options: GatewayOptions) {
       else if (reservation) {
         // The authorization timer may respond before the underlying STF
         // operation has cancelled its reservation.
+        cleanupPending = true
         const cleanup = reservation.catch(() => {}).then(() => {
           starting.delete(serial)
+          openingSessions--
           cleanups.delete(cleanup)
         })
         cleanups.add(cleanup)
       }
       else starting.delete(serial)
       throw error
+    }
+    finally {
+      if (!cleanupPending) openingSessions--
     }
   }
 
@@ -299,8 +341,10 @@ export function createGateway(options: GatewayOptions) {
       validateOrigin(req)
       const url = new URL(req.url ?? '/', 'http://gateway.invalid')
       if (url.search) throw new HttpError(400, 'Query parameters are not accepted')
-      // The browser app reads this on the private listener. Ingress routes only the public prefix.
+      // The STF app uses a separate service token for this snapshot.
       if (req.method === 'GET' && req.url === '/internal/v1/active') {
+        if (!internalToken) throw new HttpError(404, 'Route not found')
+        if (!equalSecret(bearer(req), internalToken)) throw new HttpError(401, 'Invalid gateway status credential')
         const devices = []
         for (const session of sessions.values()) {
           if (session.state === 'active' && !session.starting) {
@@ -323,14 +367,13 @@ export function createGateway(options: GatewayOptions) {
         return
       }
       if (req.method === 'POST' && url.pathname === sessionsPath) {
-        if (sessions.size + openings.size >= maxSessions) throw new HttpError(503, 'Session limit reached')
         const opening = openSession(req, res)
-        openings.add(opening)
+        sessionRequests.add(opening)
         try {
           await opening
         }
         finally {
-          openings.delete(opening)
+          sessionRequests.delete(opening)
         }
         return
       }
@@ -484,7 +527,7 @@ export function createGateway(options: GatewayOptions) {
       closing = true
       for (const session of sessions.values()) closeSession(session)
       for (const socket of sockets) socket.destroy()
-      await Promise.allSettled(openings)
+      await Promise.allSettled(sessionRequests)
       await Promise.allSettled(cleanups)
       await new Promise<void>(resolve => {
         wss.close(() => resolve())

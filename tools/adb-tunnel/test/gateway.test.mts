@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import net from 'node:net'
 import {test, type TestContext} from 'node:test'
+import {setTimeout as delay} from 'node:timers/promises'
 import {WebSocket} from 'ws'
 import {createGateway} from '../gateway.mts'
 import {HttpError, type Access, type Target} from '../types.mts'
@@ -16,6 +17,8 @@ interface IssuedSession {
   sessionExpiresAt: string
   startupConfirmation?: true
 }
+
+const statusToken = 'gateway-status-service'
 
 function deferred() {
   let resolve!: () => void
@@ -57,6 +60,10 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
   let valid = true
   let checks = 0
   const access: Access = {
+    async authenticate(token) {
+      if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
+      return {email: target.email}
+    },
     async list(token) {
       if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
       return [{serial: target.serial, name: 'Test phone'}]
@@ -73,7 +80,9 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
       }
     }
   }
-  const gateway = createGateway({access, publicUrl: 'http://127.0.0.1', pollMs: 20, ...overrides})
+  const gateway = createGateway({
+    access, publicUrl: 'http://127.0.0.1', internalToken: statusToken, pollMs: 20, ...overrides
+  })
   gateway.server.listen(0, '127.0.0.1')
   await once(gateway.server, 'listening')
   const base = `http://127.0.0.1:${(gateway.server.address() as net.AddressInfo).port}`
@@ -90,7 +99,9 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
     disconnectTarget() { for (const socket of targetSockets) socket.destroy() },
     revoke() { valid = false },
     async active() {
-      const response = await fetch(`${base}/internal/v1/active`)
+      const response = await fetch(`${base}/internal/v1/active`, {
+        headers: {Authorization: `Bearer ${statusToken}`}
+      })
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('cache-control'), 'no-store')
       return await response.json()
@@ -171,6 +182,11 @@ test('native HTTP/WS flow forwards binary ADB through the server-resolved target
   assert.ok(!session.websocketUrl.includes(session.ticket))
   assert.ok(!session.websocketUrl.includes('stf-user-token'))
   const ws = await f.connect(session)
+  for (const headers of [{}, {Authorization: 'Bearer stf-user-token'}]) {
+    const denied = await fetch(`${f.base}/internal/v1/active`, {headers})
+    assert.equal(denied.status, 401)
+    assert.doesNotMatch(await denied.text(), /"devices"\s*:/)
+  }
   assert.deepEqual(await f.active(), {devices: [{
     serial: f.target.serial, ownerEmail: f.target.email, reservationId: f.target.reservationId
   }]})
@@ -187,6 +203,18 @@ test('native HTTP/WS flow forwards binary ADB through the server-resolved target
   assert.deepEqual(await f.active(), {devices: []})
 })
 
+test('disables the internal status route without a valid service token', async t => {
+  for (const internalToken of ['', 'gateway-status-service\n']) {
+    const f = await fixture(t, {internalToken})
+    const response = await fetch(`${f.base}/internal/v1/active`, {
+      headers: {Authorization: `Bearer ${statusToken}`}
+    })
+    assert.equal(response.status, 404)
+    assert.doesNotMatch(await response.text(), /"devices"\s*:/)
+    assert.equal((await f.request()).status, 201)
+  }
+})
+
 test('requires STF authorization and rejects foreign browser origins', async t => {
   const f = await fixture(t)
   assert.equal((await f.request(undefined, 'invalid')).status, 401)
@@ -197,6 +225,46 @@ test('requires STF authorization and rejects foreign browser origins', async t =
   assert.equal(f.connections, 0)
   const ws = await f.connect(session)
   ws.terminate()
+})
+
+test('keeps authenticated session capacity available while another request checks its credential', async t => {
+  const f = await fixture(t, {maxSessions: 1})
+  const checking = deferred()
+  const proceed = deferred()
+  const authenticate = f.access.authenticate
+  f.access.authenticate = async (token, signal) => {
+    if (token !== 'stf-user-token') {
+      checking.resolve()
+      await proceed.promise
+    }
+    return authenticate(token, signal)
+  }
+  const pending = f.request(undefined, 'unverified-token')
+  try {
+    await checking.promise
+    assert.equal((await f.request()).status, 201)
+  }
+  finally {
+    proceed.resolve()
+  }
+  assert.equal((await pending).status, 401)
+})
+
+test('shares the startup deadline between authentication and reservation', {timeout: 3000}, async t => {
+  const f = await fixture(t, {reservationTimeoutMs: 650})
+  const authenticate = f.access.authenticate
+  let reservationStarted = false
+  f.access.authenticate = async (token, signal) => {
+    await delay(400, undefined, {signal})
+    return authenticate(token, signal)
+  }
+  f.access.open = async (_token, _serial, signal) => {
+    reservationStarted = true
+    await delay(400, undefined, {signal})
+    return f.target
+  }
+  assert.equal((await f.request()).status, 504)
+  assert.equal(reservationStarted, true)
 })
 
 test('tickets and control credentials have distinct permissions', async t => {

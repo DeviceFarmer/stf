@@ -8,7 +8,10 @@ interface ActiveReservation {
   reservationId: string
 }
 
-export default function adbTunnelStatus(gatewayOrigin: string): RequestHandler {
+export default function adbTunnelStatus(
+  gatewayOrigin: string
+, gatewayToken: string
+): RequestHandler {
   const origin = URL.parse(gatewayOrigin)
   if (!origin || !['http:', 'https:'].includes(origin.protocol) || origin.username ||
       origin.password || origin.pathname !== '/' || origin.search || origin.hash) {
@@ -26,7 +29,10 @@ export default function adbTunnelStatus(gatewayOrigin: string): RequestHandler {
 
     try {
       const response = await fetch(url, {
-        headers: {Accept: 'application/json'}, redirect: 'error', signal: AbortSignal.timeout(1500)
+        headers: {Accept: 'application/json', Authorization: `Bearer ${gatewayToken}`}
+        , credentials: 'omit'
+        , redirect: 'error'
+        , signal: AbortSignal.timeout(1500)
       })
       if (!response.ok) {
         await response.body?.cancel()

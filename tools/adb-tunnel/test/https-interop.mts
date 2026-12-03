@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
+import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises'
 import http from 'node:http'
@@ -57,6 +58,7 @@ test('standalone stc connects through the gateway and rolls back a failed startu
       '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')], {stdio: 'ignore'})
 
     const token = 'isolated-stf-user-credential'
+    const internalToken = randomBytes(32).toString('hex')
     const state = {reserved: false, started: false, keyRegistered: false, apiChecks: 0, rollbacks: 0}
     const owner = {email: 'developer@example.test', group: 'user-group', reservationId: 'adb-reservation'}
     const backendPackets: string[] = []
@@ -158,7 +160,7 @@ test('standalone stc connects through the gateway and rolls back a failed startu
     gateway = createGateway({
       access: new StfAccess({stfUrl: `http://127.0.0.1:${apiPort}`,
         providers: {'fixture-provider': {host: '127.0.0.1', adbPorts: [backendPort]}}})
-    , publicUrl: server, pollMs: 25
+    , publicUrl: server, internalToken, pollMs: 25
     })
     const privatePort = await listen(gateway.server)
     t.after(async () => {
@@ -253,7 +255,15 @@ esac
     assert.equal(state.started, true)
     assert.ok(state.apiChecks >= 9)
     assert.equal(await devices(), `SERIAL\tDEVICE\tSTATUS\n${serial}\tFixture phone\tReserved by you\n`)
-    const active = async () => (await fetch(`http://127.0.0.1:${privatePort}/internal/v1/active`)).json()
+    const statusUrl = `http://127.0.0.1:${privatePort}/internal/v1/active`
+    const userStatus = await fetch(statusUrl, {headers: {Authorization: `Bearer ${token}`}})
+    assert.equal(userStatus.status, 401)
+    assert.doesNotMatch(await userStatus.text(), /developer@example\.test|adb-reservation/)
+    const active = async () => {
+      const response = await fetch(statusUrl, {headers: {Authorization: `Bearer ${internalToken}`}})
+      assert.equal(response.status, 200)
+      return response.json()
+    }
     assert.deepEqual(await active(), {devices: [{serial, ownerEmail: owner.email, reservationId: owner.reservationId}]})
 
     state.reserved = false

@@ -7,11 +7,13 @@ import sinon from 'sinon'
 
 import type App from '../../../lib/units/app/index.js'
 import jwtutil from '../../../lib/util/jwtutil.js'
+import logger from '../../../lib/util/logger.js'
 import pathutil from '../../../lib/util/pathutil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 
 const endpoint = '/app/api/v1/adb-tunnel/active'
 const secret = 'adb-tunnel-status-test'
+const gatewayToken = 'adb-gateway~service-secret'
 const account = {
   name: 'Test', email: 'browser@example.com', privilege: 'user', groups: {subscribed: ['visible']}
 }
@@ -31,6 +33,10 @@ const hidden = {...visible, serial: 'hidden-device', group: {id: 'hidden'}}
 const inactive = {...visible, serial: 'inactive-device'}
 const storedDevices = [visible, previousOwner, rebooked, offline, hidden, inactive]
 
+type GatewayOptions = Pick<
+  Parameters<typeof App>[0], 'adbTunnelGatewayUrl' | 'adbTunnelGatewayToken'
+>
+
 describe('STF browser ADB tunnel status', function() {
   let createApp: typeof App
    , app: http.Server
@@ -38,6 +44,7 @@ describe('STF browser ADB tunnel status', function() {
    , gatewayRequests: http.IncomingMessage[]
    , gatewayResponse: unknown
    , lookups: Array<{groups: string[], serials: string[]}>
+   , originalEnv: NodeJS.ProcessEnv
 
   before(async function() {
     const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {
@@ -75,14 +82,16 @@ describe('STF browser ADB tunnel status', function() {
     return 'http://127.0.0.1:' + (server.address() as AddressInfo).port
   }
 
-  async function startApp(withGateway = true) {
+  async function startApp(gatewayOptions: GatewayOptions = {
+    adbTunnelGatewayUrl: origin(gateway), adbTunnelGatewayToken: gatewayToken
+  }) {
     const hasBuild = sinon.stub(fs, 'existsSync').callThrough()
     hasBuild.withArgs(pathutil.resource('build')).returns(true)
     try {
       app = createApp({
         port: 0, ssid: 'adb-tunnel-status', secret
         , authUrl: '/auth/oauth/', websocketUrl: 'https://stf.example.com/'
-        , ...(withGateway ? {adbTunnelGatewayUrl: origin(gateway)} : {})
+        , ...gatewayOptions
       })
     }
     finally {
@@ -101,6 +110,10 @@ describe('STF browser ADB tunnel status', function() {
   }
 
   beforeEach(async function() {
+    originalEnv = process.env
+    process.env = {...originalEnv}
+    delete process.env.STF_ADB_TUNNEL_GATEWAY_URL
+    delete process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN
     lookups = []
     gatewayRequests = []
     gatewayResponse = {devices: [
@@ -113,6 +126,10 @@ describe('STF browser ADB tunnel status', function() {
     ]}
     gateway = http.createServer((req, res) => {
       gatewayRequests.push(req)
+      if (req.headers.authorization !== `Bearer ${gatewayToken}`) {
+        res.writeHead(401).end('Private gateway authentication error')
+        return
+      }
       res.setHeader('Content-Type', 'application/json')
       res.end(JSON.stringify(gatewayResponse))
     }).listen(0, '127.0.0.1')
@@ -120,6 +137,7 @@ describe('STF browser ADB tunnel status', function() {
   })
 
   afterEach(async function() {
+    process.env = originalEnv
     await Promise.all([app, gateway].filter(server => server?.listening)
       .map(server => new Promise<void>((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve())
@@ -127,14 +145,19 @@ describe('STF browser ADB tunnel status', function() {
   })
 
   it('checks the browser session, device visibility and current owner', async function() {
-    await startApp()
+    process.env.STF_ADB_TUNNEL_GATEWAY_URL = origin(gateway)
+    process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN = gatewayToken
+    await startApp({})
     const anonymous = await fetch(origin(app) + endpoint, {redirect: 'manual'})
     assert.equal(anonymous.status, 302)
     assert.equal(gatewayRequests.length, 0)
 
-    const headers = {Cookie: await login()}
+    const headers = {Cookie: await login(), Authorization: 'Bearer browser-token'}
     const state = await fetch(`${origin(app)}/app/api/v1/state.js`, {headers})
-    assert.match(await state.text(), /"adbTunnelStatusEnabled":true/)
+    const stateScript = await state.text()
+    assert.match(stateScript, /"adbTunnelStatusEnabled":true/)
+    assert.ok(!stateScript.includes(gatewayToken))
+    assert.ok(!stateScript.includes(origin(gateway)))
 
     const response = await fetch(origin(app) + endpoint, {headers})
     assert.equal(response.status, 200)
@@ -149,6 +172,7 @@ describe('STF browser ADB tunnel status', function() {
       ]
     }])
     assert.equal(gatewayRequests[0]?.url, '/internal/v1/active')
+    assert.equal(gatewayRequests[0]?.headers.authorization, `Bearer ${gatewayToken}`)
     assert.ok(gatewayRequests[0] && !('cookie' in gatewayRequests[0].headers))
 
     gatewayResponse = {devices: []}
@@ -161,12 +185,60 @@ describe('STF browser ADB tunnel status', function() {
   })
 
   it('omits the gateway route and polling flag when disabled', async function() {
-    await startApp(false)
+    await startApp({})
     const headers = {Cookie: await login()}
     const state = await fetch(`${origin(app)}/app/api/v1/state.js`, {headers})
     assert.doesNotMatch(await state.text(), /adbTunnelStatusEnabled/)
     assert.equal((await fetch(origin(app) + endpoint, {headers})).status, 404)
     assert.equal(gatewayRequests.length, 0)
+  })
+
+  const badgeDisabledCases = [
+    {reason: 'missing'}
+    , {reason: 'empty', token: ''}
+    , {reason: 'malformed', token: 'private-test-credential\n'}
+    , {reason: 'too long', token: 'a'.repeat(4090)}
+  ]
+  badgeDisabledCases.forEach(({reason, token}) => {
+    it(`keeps STF usable when the gateway token is ${reason}`, async function() {
+      process.env.STF_ADB_TUNNEL_GATEWAY_URL = origin(gateway)
+      if (typeof token === 'string') {
+        process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN = token
+      }
+      const warnings: string[] = []
+      const captureWarning = (entry: logger.Entry) => {
+        if (entry.tag === 'app' && entry.priority === logger.Level.WARNING) {
+          warnings.push(entry.message)
+        }
+      }
+      logger.on('entry', captureWarning)
+      try {
+        await startApp({})
+      }
+      finally {
+        logger.off('entry', captureWarning)
+      }
+      assert.deepEqual(warnings, [
+        'ADB tunnel status disabled. Configure a valid STF_ADB_TUNNEL_GATEWAY_TOKEN.'
+      ])
+      const headers = {Cookie: await login()}
+      const state = await fetch(`${origin(app)}/app/api/v1/state.js`, {headers})
+      assert.equal(state.status, 200)
+      assert.doesNotMatch(await state.text(), /adbTunnelStatusEnabled/)
+      assert.equal((await fetch(origin(app) + endpoint, {headers})).status, 404)
+      assert.equal(gatewayRequests.length, 0)
+    })
+  })
+
+  it('keeps the gateway rejection private when its token is rejected', async function() {
+    await startApp({adbTunnelGatewayUrl: origin(gateway), adbTunnelGatewayToken: 'wrong-token'})
+    const headers = {Cookie: await login(), Authorization: `Bearer ${gatewayToken}`}
+    const response = await fetch(origin(app) + endpoint, {headers})
+    assert.equal(response.status, 502)
+    assert.equal(await response.text(), 'Bad Gateway')
+    assert.equal(gatewayRequests.length, 1)
+    assert.equal(gatewayRequests[0]?.headers.authorization, 'Bearer wrong-token')
+    assert.equal(lookups.length, 0)
   })
 
   it('limits reservations to devices visible to users and administrators', async function() {

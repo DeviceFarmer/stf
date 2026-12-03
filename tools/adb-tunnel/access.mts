@@ -2,7 +2,7 @@ import net from 'node:net'
 import {setTimeout as delay} from 'node:timers/promises'
 
 import {HttpError, originUrl} from './types.mts'
-import type {Access, AdbDevice, Target} from './types.mts'
+import type {Access, AdbDevice, AuthenticatedUser, Target} from './types.mts'
 
 export interface ProviderRoute {
   host: string
@@ -16,6 +16,8 @@ export interface StfAccessOptions {
 }
 
 type ObjectValue = Record<string, unknown>
+
+const RESERVATION_REQUEST_TIMEOUT_MS = 10000
 
 class RemoteStoppedError extends HttpError {
   constructor() {
@@ -71,7 +73,7 @@ function deviceState(device: ObjectValue, email: string): NonNullable<AdbDevice[
   return 'reserved'
 }
 
-function checkAdbKeys(user: ObjectValue, localKeys: string[]) {
+function checkAdbKeys(user: AuthenticatedUser, localKeys: string[]) {
   const registered = new Set<string>()
   if (Array.isArray(user.adbKeys)) {
     for (const entry of user.adbKeys) {
@@ -127,15 +129,17 @@ export class StfAccess implements Access {
     }
   }
 
-  async #request(token: string, path: string, method = 'GET', signal?: AbortSignal): Promise<ObjectValue> {
+  async #request(
+    token: string, path: string, method = 'GET', signal?: AbortSignal, timeoutMs = this.#timeoutMs
+  ): Promise<ObjectValue> {
     if (!token || token.length > 4096 || /[\s\x00-\x1f\x7f]/.test(token)) {
       throw new HttpError(401, 'A valid STF access token is required')
     }
     try {
+      const requestTimeout = AbortSignal.timeout(timeoutMs)
       const response = await fetch(new URL(path, this.#origin), {
         method, headers: {Authorization: `Bearer ${token}`, Accept: 'application/json'}
-      , redirect: 'manual', signal: signal ?
-          AbortSignal.any([signal, AbortSignal.timeout(this.#timeoutMs)]) : AbortSignal.timeout(this.#timeoutMs)
+      , redirect: 'manual', signal: signal ? AbortSignal.any([signal, requestTimeout]) : requestTimeout
       })
       if (!response.ok) {
         await response.body?.cancel()
@@ -181,9 +185,10 @@ export class StfAccess implements Access {
     }
   }
 
-  async #user(token: string, signal?: AbortSignal): Promise<ObjectValue> {
+  async authenticate(token: string, signal?: AbortSignal): Promise<AuthenticatedUser> {
     const profile = await this.#request(token, '/api/v1/user', 'GET', signal)
-    return object(profile.user)
+    const user = object(profile.user)
+    return {email: field(user, 'email'), adbKeys: user.adbKeys}
   }
 
   async #owned(token: string, serial: string, email: string, signal?: AbortSignal): Promise<ObjectValue> {
@@ -221,7 +226,7 @@ export class StfAccess implements Access {
   }
 
   async list(token: string, signal?: AbortSignal): Promise<AdbDevice[]> {
-    const email = field(await this.#user(token, signal), 'email')
+    const {email} = await this.authenticate(token, signal)
     const fields = ['serial', 'marketName', 'name', 'model', 'platform', 'present', 'status', 'ready', 'owner',
       'provider', 'channel', 'claimed', 'automationLeaseId', 'remoteConnect', 'remoteConnectUrl']
     const {devices} = await this.#request(token, `/api/v1/devices?fields=${fields.join(',')}`, 'GET', signal)
@@ -253,8 +258,10 @@ export class StfAccess implements Access {
   async #reserve(token: string, serial: string, email: string, signal?: AbortSignal) {
     let result: ObjectValue
     try {
+      // STF starts its worker acknowledgement timer after taking the device lock.
       result = await this.#request(token,
-        `/api/v1/user/devices/${encodeURIComponent(serial)}/adbReservation`, 'POST', signal)
+        `/api/v1/user/devices/${encodeURIComponent(serial)}/adbReservation`, 'POST', signal,
+        Math.max(this.#timeoutMs, RESERVATION_REQUEST_TIMEOUT_MS))
     }
     catch (error) {
       if (error instanceof HttpError && error.status === 404) {
@@ -315,12 +322,15 @@ export class StfAccess implements Access {
     console.warn('STF did not confirm release of an unconfirmed ADB reservation')
   }
 
-  async open(token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints: string[] = []): Promise<Target> {
+  async open(
+    token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints: string[] = [],
+    authenticatedUser?: AuthenticatedUser
+  ): Promise<Target> {
     if (!validSerial(serial)) {
       throw new HttpError(400, 'Provide a valid Android device serial')
     }
-    const user = await this.#user(token, signal)
-    const email = field(user, 'email')
+    const user = authenticatedUser ?? await this.authenticate(token, signal)
+    const {email} = user
     const visible = await this.#request(token, `/api/v1/devices/${encodeURIComponent(serial)}`, 'GET', signal)
     const device = object(visible.device)
     if (device.serial !== serial) throw new HttpError(404, 'Device not found', 'device_unavailable')
@@ -363,7 +373,7 @@ export class StfAccess implements Access {
   }
 
   async check(token: string, target: Target, signal?: AbortSignal): Promise<void> {
-    const email = field(await this.#user(token, signal), 'email')
+    const {email} = await this.authenticate(token, signal)
     const device = await this.#owned(token, target.serial, email, signal)
     if (device.remoteConnect !== true) {
       throw new RemoteStoppedError()

@@ -10,9 +10,16 @@ export interface Target {
 }
 
 export interface Access {
+  authenticate(token: string, signal?: AbortSignal): Promise<AuthenticatedUser>
   list(token: string, signal?: AbortSignal): Promise<AdbDevice[]>
-  open(token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints?: string[]): Promise<Target>
+  open(token: string, serial: string, signal?: AbortSignal, adbKeyFingerprints?: string[],
+    user?: AuthenticatedUser): Promise<Target>
   check(token: string, target: Target, signal?: AbortSignal): Promise<void>
+}
+
+export interface AuthenticatedUser {
+  email: string
+  adbKeys?: unknown
 }
 
 export interface AdbDevice {

@@ -42,6 +42,7 @@ interface AppOptions extends CookieUnitOptions {
   websocketUrl: string
   userProfileUrl?: string
   adbTunnelGatewayUrl?: string
+  adbTunnelGatewayToken?: string
 }
 
 interface AppState {
@@ -59,6 +60,18 @@ export default function(options: AppOptions) {
   var app = express()
   var server = http.createServer(app)
   const adbGatewayUrl = options.adbTunnelGatewayUrl ?? process.env.STF_ADB_TUNNEL_GATEWAY_URL
+  const adbGatewayToken = options.adbTunnelGatewayToken ?? process.env.STF_ADB_TUNNEL_GATEWAY_TOKEN
+  let adbStatus: ReturnType<typeof adbTunnelStatus> | undefined
+  if (adbGatewayUrl) {
+    if (adbGatewayToken && adbGatewayToken.length <= 4096 - 'Bearer '.length &&
+        adbGatewayToken.trim() === adbGatewayToken &&
+        /^[A-Za-z0-9._~+/-]+=*$/.test(adbGatewayToken)) {
+      adbStatus = adbTunnelStatus(adbGatewayUrl, adbGatewayToken)
+    }
+    else {
+      log.warn('ADB tunnel status disabled. Configure a valid STF_ADB_TUNNEL_GATEWAY_TOKEN.')
+    }
+  }
 
   cookieutil.warnIfInsecureSameSiteNone(options, log)
 
@@ -117,8 +130,8 @@ export default function(options: AppOptions) {
   , authUrl: options.authUrl
   }))
 
-  if (adbGatewayUrl) {
-    app.get('/app/api/v1/adb-tunnel/active', adbTunnelStatus(adbGatewayUrl))
+  if (adbStatus) {
+    app.get('/app/api/v1/adb-tunnel/active', adbStatus)
   }
 
   // This needs to be before the csrf() middleware or we'll get nasty
@@ -160,7 +173,7 @@ export default function(options: AppOptions) {
         return options.userProfileUrl
       })()
     }
-    if (adbGatewayUrl) {
+    if (adbStatus) {
       state.config.adbTunnelStatusEnabled = true
     }
 

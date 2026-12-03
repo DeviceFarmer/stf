@@ -15,7 +15,8 @@ async function fixture(t: TestContext) {
     email: 'developer@example.test', token: 'private-stf-token', status: 200, redirect: false
   , publishAfterMs: 0, pauseProfile: false, inventory: [] as unknown
   , started: false, address: 'public.example.test:12011', requests: [] as string[], bridgeStatus: 200
-  , adbKeys: [{fingerprint}], reserveStatus: 200, deferPublication: false, replaceReservation: false
+  , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0
+  , deferPublication: false, replaceReservation: false
   , device: {
       serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true, remoteConnect: true
     , owner: {...owner} as typeof owner | null
@@ -66,6 +67,11 @@ async function fixture(t: TestContext) {
       if (state.deferPublication) scheduledOwner = published
       else state.device.owner = published
       data = {owner: claim, deviceChannel: state.device.channel}
+      if (state.reserveDelayMs) {
+        const timer = setTimeout(() => response.end(JSON.stringify({success: true, ...data})), state.reserveDelayMs)
+        response.once('close', () => clearTimeout(timer))
+        return
+      }
     }
     else if (request.url === '/api/v1/user/devices/PHONE-123/remoteConnect' && request.method === 'POST') {
       if (state.bridgeStatus !== 200) {
@@ -208,6 +214,22 @@ test('reserves one free Android for ADB and waits until its exact ownership is v
   assert.equal(state.requests.slice(capture + 1, bridge).length, 2)
   await target.releaseReservation!()
   assert.equal(state.device.owner, null)
+})
+
+test('uses a longer timeout for reservation acknowledgements while keeping the ordinary limit', {timeout: 3000}, async t => {
+  const {state, options} = await fixture(t)
+  const access = new StfAccess({...options, timeoutMs: 250})
+  state.device.owner = null
+  state.reserveDelayMs = 400
+  const profile = await access.authenticate(state.token)
+  const target = await access.open(state.token, 'PHONE-123', undefined, [fingerprint], profile)
+  assert.equal(target.reservationId, 'new-adb-reservation')
+  const capture = state.requests.indexOf('POST /api/v1/user/devices/PHONE-123/adbReservation')
+  assert.equal(state.requests.slice(0, capture).filter(request => request === 'GET /api/v1/user').length, 1)
+  await target.releaseReservation!()
+
+  state.pauseProfile = true
+  await assert.rejects(access.authenticate(state.token), /STF API request failed/)
 })
 
 test('does not open a bridge when the reservation fails or changes before being observed', async t => {
