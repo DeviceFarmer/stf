@@ -565,6 +565,9 @@ export default function(options: WebsocketOptions) {
         const ownerChanged = Boolean(message.owner?.email &&
           message.owner.email !== user.email &&
           message.owner.email !== previousOwner)
+        // A join by this user or by the previous owner sends no likelyLeaveReason, so the UI
+        // keeps the one it had, such as 'device_absent' after "Restart and Keep Device".
+        // The reboot restore in res/app/src/features/control/use-reboot-restore.ts relies on it.
         socket.emit('device.change', {
           important: true
         , data: datautil.applyOwner({
