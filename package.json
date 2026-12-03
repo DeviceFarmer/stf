@@ -151,6 +151,9 @@
     },
     "openid": {
       "axios": "^1.8.2"
+    },
+    "engine.io-client": {
+      "ws": "^8.23.0"
     }
   },
   "resolutions": {
