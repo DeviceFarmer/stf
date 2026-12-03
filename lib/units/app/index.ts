@@ -27,6 +27,7 @@ import auth from './middleware/auth.js'
 import deviceIconMiddleware from './middleware/device-icons.js'
 import browserIconMiddleware from './middleware/browser-icons.js'
 import appstoreIconMiddleware from './middleware/appstore-icons.js'
+import buildInfo from './middleware/build-info.js'
 import entryStatic from './middleware/entry-static.js'
 
 import markdownServe from 'markdown-serve'
@@ -91,6 +92,9 @@ export default function(options: AppOptions) {
   if (fs.existsSync(pathutil.resource('build'))) {
     log.info('Using pre-built resources')
     app.use(compression())
+    // Before the session and auth middleware: the build hash is public, and an expired session
+    // must not turn the check into a redirect
+    app.get('/app/api/v1/build', buildInfo(pathutil.resource('build/build.json')))
     app.use('/static/app/build/entry', entryStatic(pathutil.resource('build/entry')))
     app.use('/static/app/build', serveStatic(pathutil.resource('build'), {
       maxAge: '10d'
