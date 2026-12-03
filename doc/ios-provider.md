@@ -309,10 +309,11 @@ every phase and reason.
 
 Diagnostics distinguish missing USB, trust/unlock, WDA missing or expired,
 tunnel, developer-image and WDA/session startup failures. Recovery retries
-automatically. After a restart, iOS will not start WDA until someone enters the
-passcode on the phone, even once the screen is open; STF reports
-`passcode_required` and continues by itself after the passcode is entered. A screen lock keeps the phone present and owned while WDA remains
-ready. The live screen is available after unlock. The owner can use
+automatically. After a restart, iOS usually asks for the passcode on the phone
+before it lets WDA start, even once the screen is open. STF then reports
+`passcode_required` and continues by itself after the passcode is entered. A
+screen lock keeps the phone present and owned while WDA remains ready. The live
+screen is available after unlock. The owner can use
 **Lock screen / Unlock screen**;
 iOS 27 uses a 200 ms IOHID Power press to avoid activating Siri. Earlier versions
 use the standard English/Russian AssistiveTouch Lock Screen action and restore

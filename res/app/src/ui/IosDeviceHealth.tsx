@@ -12,7 +12,7 @@ const reasons: Record<string, string> = {
   disconnected: gettext('Connect the iPhone by USB.')
   , trust_required: gettext('Unlock the iPhone and confirm Trust This Computer.')
   , locked: gettext('The iPhone is locked. Open control and use Unlock screen.')
-  , passcode_required: gettext('Enter the passcode on the iPhone. iOS asks for it after a restart before UI automation can start.')
+  , passcode_required: gettext('If the iPhone asks for its passcode, enter it. iOS needs it after a restart before UI automation can start.')
   , developer_mode_required: gettext('Enable Developer Mode in Settings, Privacy & Security on the iPhone.')
   , wda_missing: gettext('Install the signed WebDriverAgent runner.')
   , wda_profile_expired: gettext('The WebDriverAgent profile has expired. Rebuild and reinstall WDA.')

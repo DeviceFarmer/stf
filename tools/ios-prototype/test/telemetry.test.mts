@@ -84,6 +84,8 @@ describe('iPhone diagnostics and WDA profiles', () => {
       ',"msg":"Failed running WDA"' +
       ',"error":"runXUITestWithBundleIdsXcode15Ctx: cannot initiate a IDE session: Timed out' +
       ' waiting for response for message:1 channel:1"}'), 'passcode_required')
+    assert.equal(diagnosticReason('wda', 'ios exited (1): {"level":"ERROR"' +
+      ',"msg":"Failed running WDA","error":"app not installed"}'), 'wda_unavailable')
   })
 
   it('selects a UDID and distinguishes power from charging', async() => {

@@ -700,10 +700,6 @@ msgstr ""
 msgid "Encrypted"
 msgstr ""
 
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid "Enter the passcode on the iPhone. iOS asks for it after a restart before UI automation can start."
-msgstr ""
-
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:218
 #: res/app/src/features/device-list/device-actions.ts:32
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx:64
@@ -989,6 +985,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:84
 msgid "If a passcode is required, unlock the iPhone on the device."
+msgstr ""
+
+#: res/app/src/ui/IosDeviceHealth.tsx:15
+msgid "If the iPhone asks for its passcode, enter it. iOS needs it after a restart before UI automation can start."
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx:251
