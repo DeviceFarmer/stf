@@ -23,7 +23,7 @@ vi.mock('@/core/build-version', async(importOriginal) => ({
   }
 }))
 
-import {PageLoadError, useVersionCheck} from './version-update'
+import {ChunkLoadBoundary, PageLoadError, useVersionCheck} from './version-update'
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({
@@ -96,6 +96,28 @@ it('checks a tab coming back to the foreground at most once a minute', async() =
   expect(build.calls).toBe(1)
 })
 
+it('checks a visible tab every five minutes, so a missed or failed check is caught later', async() => {
+  vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval']})
+  build.served = undefined
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  renderChecker()
+  socketHandlers.get('connect')!()
+  expect(build.calls).toBe(1)
+  build.served = 'new'
+  visibility.mockReturnValue('hidden')
+  await act(async() => {
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+  })
+  expect(build.calls).toBe(1)
+  visibility.mockReturnValue('visible')
+  await act(async() => {
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+  })
+  expect(build.calls).toBe(2)
+  vi.useRealTimers()
+  expect(await screen.findByText('A new version of STF is available')).toBeTruthy()
+})
+
 function renderPage(fail: () => never) {
   function Broken(): null {
     fail()
@@ -126,4 +148,39 @@ it('leaves other page errors to the outer boundary', () => {
   })
   expect(screen.getByText('root boundary')).toBeTruthy()
   expect(screen.queryByText('A new version of STF is available')).toBeNull()
+})
+
+function renderPane(fail: () => never) {
+  function Broken(): null {
+    fail()
+  }
+  const router = createMemoryRouter([{
+    path: '/'
+    , errorElement: <p>page boundary</p>
+    , element: (
+      <div>
+        <p>device screen</p>
+        <ChunkLoadBoundary><Broken /></ChunkLoadBoundary>
+      </div>
+    )
+  }])
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  render(<MantineProvider><RouterProvider router={router} /></MantineProvider>)
+}
+
+it('keeps the rest of the page when only a pane chunk is missing', () => {
+  renderPane(() => {
+    throw Object.assign(new Error('Loading chunk 15 failed.'), {name: 'ChunkLoadError'})
+  })
+  expect(screen.getByText('device screen')).toBeTruthy()
+  expect(screen.getByRole('button', {name: 'Reload'})).toBeTruthy()
+})
+
+it('passes other pane errors up unchanged', () => {
+  renderPane(() => {
+    throw new Error('boom')
+  })
+  expect(screen.getByText('page boundary')).toBeTruthy()
+  expect(screen.queryByText('device screen')).toBeNull()
 })
