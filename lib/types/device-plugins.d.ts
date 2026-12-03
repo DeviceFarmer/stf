@@ -190,7 +190,7 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
     handler: (rotation: number, requester?: string | null, reservationId?: string | null) => void
   ): void
   freezeRotation(rotation: number): void
-  thawRotation(): void
+  thawRotation(rotation?: number): void
   getRotationState(signal: AbortSignal): Promise<RotationState | null>
   version(): Bluebird<string | null>
   unlock(): Bluebird<void>

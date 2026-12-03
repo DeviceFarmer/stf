@@ -32,6 +32,14 @@ import channelsSyrup from '../support/channels.js'
 
 const rotationTimeoutMs = 2000
 
+// Settles with the promise, or rejects once the signal aborts.
+function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal) {
+  return new Promise<T>((resolve, reject) => {
+    const listener = events.addAbortListener(signal, () => reject(signal.reason))
+    Promise.resolve(promise).then(resolve, reject).finally(() => listener[Symbol.dispose]())
+  })
+}
+
 export default syrup.serial()
   .dependency(soloSyrup)
   .dependency(identitySyrup)
@@ -117,9 +125,12 @@ export default syrup.serial()
         return
       }
       try {
-        const display = await service.getDisplay(0).timeout(rotationTimeoutMs)
-        service.freezeRotation(display.rotation)
-        rotationLocked = true
+        const display = await untilAborted(service.getDisplay(0),
+          AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+        if (!shutdown.signal.aborted) {
+          service.freezeRotation(display.rotation)
+          rotationLocked = true
+        }
       }
       catch (error) {
         log.warn('Unable to lock the rotation: %s', error)
@@ -134,9 +145,18 @@ export default syrup.serial()
       if (saved && restore) {
         restoreRotationState(service, saved)
       }
-      else if (options.screenReset && thaw) {
+      else if ((options.screenReset || options.lockRotation) && thaw) {
         service.thawRotation()
       }
+    }
+
+    // Puts back what prepareRotation() changed when the join does not happen after all.
+    function undoPrepareRotation() {
+      if (savedRotation && rotationLocked) {
+        restoreRotationState(service, savedRotation)
+      }
+      savedRotation = null
+      rotationLocked = false
     }
 
     plugin.join = function(
@@ -162,30 +182,40 @@ export default syrup.serial()
             shutdown.signal.throwIfAborted()
           }
           await prepareRotation(identifier === '')
-          const group = new wire.OwnerMessage({
-            ...newGroup, reservationId: reservationId ?? randomUUID()
-          })
-          const automationLeaseId = usage === 'automation' ? leaseId || null : null
-          if (automationLeaseId) {
-            automationLease.start(group.email, automationLeaseId, timeout ?? options.groupTimeout)
+          try {
+            shutdown.signal.throwIfAborted()
+            const group = new wire.OwnerMessage({
+              ...newGroup, reservationId: reservationId ?? randomUUID()
+            })
+            const automationLeaseId = usage === 'automation' ? leaseId || null : null
+            if (automationLeaseId) {
+              automationLease.start(
+                group.email, automationLeaseId, timeout ?? options.groupTimeout
+              )
+            }
+            currentGroup = group
+            currentUsage = usage ?? null
+            currentLeaseId = automationLeaseId
+            log.important('Now owned by "%s"', currentGroup.email)
+            log.info('Subscribing to group channel "%s"', currentGroup.group)
+            channels.register(currentGroup.group, {
+              timeout: automationLeaseId ? Infinity : timeout || options.groupTimeout
+            , alias: solo.channel
+            })
+            sub.subscribe(currentGroup.group)
+            // The requested timeout, not the resolved one, so a restore after a reboot falls back
+            // to the provider default just like the original reservation did
+            push.send([wireutil.global, wireutil.envelope(new wire.JoinGroupMessage(
+              options.serial, currentGroup, usage, leaseId, timeout || null
+            ))])
+            plugin.emit('join', currentGroup, identifier)
+            return currentGroup
           }
-          currentGroup = group
-          currentUsage = usage ?? null
-          currentLeaseId = automationLeaseId
-          log.important('Now owned by "%s"', currentGroup.email)
-          log.info('Subscribing to group channel "%s"', currentGroup.group)
-          channels.register(currentGroup.group, {
-            timeout: automationLeaseId ? Infinity : timeout || options.groupTimeout
-          , alias: solo.channel
-          })
-          sub.subscribe(currentGroup.group)
-          // The requested timeout, not the resolved one, so a restore after a reboot falls back to
-          // the provider default just like the original reservation did
-          push.send([wireutil.global, wireutil.envelope(new wire.JoinGroupMessage(
-            options.serial, currentGroup, usage, leaseId, timeout || null
-          ))])
-          plugin.emit('join', currentGroup, identifier)
-          return currentGroup
+          catch (error) {
+            // A join that does not happen leaves the rotation as it found it
+            undoPrepareRotation()
+            throw error
+          }
         })
       joining = operation
       return operation.finally(function() {

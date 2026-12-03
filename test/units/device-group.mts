@@ -474,7 +474,7 @@ describe('Device group plugin', function() {
   describe('device rotation settings', function() {
     const owner = () => new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
     const autoOff = {auto: false, rotation: 90} as const
-    const autoOn = {auto: true, rotation: 0} as const
+    const autoOn = {auto: true, rotation: 180} as const
 
     async function session(context: ReturnType<typeof setup>, between?: () => void) {
       await context.plugin.join(owner())
@@ -489,10 +489,10 @@ describe('Device group plugin', function() {
       expect(context.service.freezeRotation.args).to.eql([[90]])
     })
 
-    it('turns auto-rotate back on if it was on', async function() {
+    it('turns auto-rotate back on, keeping the saved locked rotation', async function() {
       const context = setup(true, {rotation: autoOn})
       await session(context)
-      expect(context.service.thawRotation.callCount).to.equal(1)
+      expect(context.service.thawRotation.args).to.eql([[180]])
       expect(context.service.freezeRotation.callCount).to.equal(0)
     })
 
@@ -535,8 +535,56 @@ describe('Device group plugin', function() {
       await session(context)
       expect(context.service.getDisplay.callCount).to.equal(0)
       expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.args).to.eql([[]])
+    })
+
+    it('does not join if the worker stops while reading the settings', async function() {
+      const context = setup(true, {rotation: autoOff})
+      const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as
+        () => Promise<unknown>
+      context.service.getRotationState.callsFake(() => {
+        // The leave it starts waits for this join
+        stop().catch(() => null)
+        return globalThis.Promise.resolve(autoOff)
+      })
+      const joined = await context.plugin.join(owner()).then(() => true, () => false)
+      expect(joined).to.equal(false)
+      expect(messages(context.push, wire.JoinGroupMessage.$code)).to.have.length(0)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
       expect(context.service.thawRotation.callCount).to.equal(0)
     })
+
+    it('does not lock the rotation once the worker is stopping', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff})
+      const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as
+        () => Promise<unknown>
+      context.service.getDisplay.callsFake(() => new Bluebird(() => {
+        stop().catch(() => null)
+      }))
+      const joined = await context.plugin.join(owner()).then(() => true, () => false)
+      expect(joined).to.equal(false)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+    })
+
+    it('puts the rotation back if the join fails after locking it', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff, displayRotation: 180})
+      const joined = await context.plugin.join(owner(), 0, 'automation', 'id', 'lease-1')
+        .then(() => true, () => false)
+      expect(joined).to.equal(false)
+      expect(messages(context.push, wire.JoinGroupMessage.$code)).to.have.length(0)
+      expect(context.service.freezeRotation.args).to.eql([[180], [90]])
+      await session(context)
+      expect(context.service.freezeRotation.args).to.eql([[180], [90], [180], [90]])
+    })
+
+    it('unlocks a locked session restored after a reboot without a screen reset',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        await autoGroup(context.handlers, '')
+        await context.plugin.leave('ungroup_request')
+        expect(context.service.getRotationState.callCount).to.equal(0)
+        expect(context.service.thawRotation.args).to.eql([[]])
+      })
 
     it('leaves the rotation of a managed foldable to its own handling', async function() {
       const context = setup(true, {lockRotation: true, rotation: autoOff})
@@ -579,6 +627,9 @@ describe('Device group plugin', function() {
     , ['0\nnull\n', {auto: false, rotation: 0}]
     , ['null\n1\n', null]
     , ['0\n4\n', null]
+    , ['0\n', null]
+    , ['\n1\n', null]
+    , ['1\n0\n2\n', null]
     , ['', null]
     ] as const) {
       it(`parses rotation settings ${JSON.stringify(output)}`, function() {

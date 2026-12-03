@@ -519,10 +519,11 @@ export default syrup.serial()
       )
     }
 
-    plugin.thawRotation = function() {
+    // STFService freezes at the rotation before thawing, so it is also what user_rotation keeps
+    plugin.thawRotation = function(rotation = 0) {
       return runAgentCommand(
         apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(0, false)
+      , new apk.wire.SetRotationRequest(rotation, false)
       )
     }
 
