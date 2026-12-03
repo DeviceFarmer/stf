@@ -34,6 +34,7 @@ import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import sdkSyrup from '../support/sdk.js'
 import serviceSyrup from '../resources/service.js'
+import {parseRotationSettings, rotationSettingsCommand} from './util/rotation-state.js'
 
 interface PendingCommand {
   resolve: (value: Buffer) => void
@@ -518,11 +519,23 @@ export default syrup.serial()
       )
     }
 
-    plugin.thawRotation = function() {
+    // STFService freezes at the rotation before thawing, so it is also what user_rotation keeps
+    plugin.thawRotation = function(rotation = 0) {
       return runAgentCommand(
         apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(0, false)
+      , new apk.wire.SetRotationRequest(rotation, false)
       )
+    }
+
+    plugin.getRotationState = async function(signal) {
+      const stream = await adb.client.getDevice(options.serial)
+        .shell(rotationSettingsCommand, {signal})
+      try {
+        return parseRotationSettings((await streamutil.readAll(stream)).toString())
+      }
+      finally {
+        stream.destroy()
+      }
     }
 
     plugin.version = function() {
