@@ -147,10 +147,24 @@ test('standalone stc connects through the gateway and rolls back a failed startu
     }))
 
     let gateway: ReturnType<typeof createGateway> | undefined
+    const publicRoute = (request: http.IncomingMessage) => request.url?.startsWith('/adb-tunnel/')
+    const certificate = await readFile(join(directory, 'cert.pem'))
     const frontend = https.createServer({
-      key: await readFile(join(directory, 'key.pem')), cert: await readFile(join(directory, 'cert.pem'))
-    }, (request, response) => gateway!.server.emit('request', request, response))
-    frontend.on('upgrade', (request, socket, head) => gateway!.server.emit('upgrade', request, socket, head))
+      key: await readFile(join(directory, 'key.pem')), cert: certificate
+    }, (request, response) => {
+      if (!publicRoute(request)) {
+        response.writeHead(404).end()
+        return
+      }
+      gateway!.server.emit('request', request, response)
+    })
+    frontend.on('upgrade', (request, socket, head) => {
+      if (!publicRoute(request)) {
+        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+        return
+      }
+      gateway!.server.emit('upgrade', request, socket, head)
+    })
     frontend.on('connection', socket => {
       peers.add(socket)
       socket.once('close', () => peers.delete(socket))
@@ -265,6 +279,16 @@ esac
       return response.json()
     }
     assert.deepEqual(await active(), {devices: [{serial, ownerEmail: owner.email, reservationId: owner.reservationId}]})
+    const publicStatus = await new Promise<number | undefined>((resolve, reject) => {
+      https.get(new URL('/internal/v1/active', server), {
+        ca: certificate,
+        headers: {Authorization: `Bearer ${internalToken}`}
+      }, response => {
+        response.resume()
+        resolve(response.statusCode)
+      }).once('error', reject)
+    })
+    assert.equal(publicStatus, 404)
 
     state.reserved = false
     const result = await cli.result
