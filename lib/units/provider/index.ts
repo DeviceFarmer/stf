@@ -26,6 +26,8 @@ var require = createRequire(import.meta.url)
 
 interface WorkerPromise extends Promise<void> {
   stop(): Promise<Promise.Inspection<void> | void>
+  // Settles once the provider has forgotten the worker
+  released: Promise<void>
 }
 
 interface TrackedDevice extends Device {
@@ -36,6 +38,8 @@ export default function(options: ProviderOptions) {
   var log = logger.createLogger('provider')
   var client: ReturnType<typeof adbutil> = require('../../util/adbutil.js').default(options)
   var workers: {[serial: string]: WorkerPromise} = {}
+  // Set when the provider shuts down; no new workers are started after that
+  var ending = false
   var solo = wireutil.makePrivateChannel()
   var lists = {
     all: [] as string[]
@@ -336,10 +340,20 @@ export default function(options: ProviderOptions) {
         return promise
       }
 
+      // Whether the device should have a worker right now
+      function wanted() {
+        return !willStop && device.present &&
+          (device.type === 'device' || device.type === 'emulator')
+      }
+
       // Starts a device worker and keeps it alive. There is never more than
       // one worker per device: a running worker is kept, and a worker that
       // is still shutting down is replaced only once it has exited.
       function work(): Promise<void> {
+        if (ending) {
+          return Promise.resolve()
+        }
+
         if (worker) {
           if (stopping) {
             respawn = true
@@ -347,22 +361,43 @@ export default function(options: ProviderOptions) {
           return Promise.resolve()
         }
 
+        // The worker of an earlier connection of the device (unplugged and
+        // plugged back in) may still be shutting down
+        var previous = workers[device.id]
+        if (previous) {
+          log.info(
+            'Waiting for the previous device worker "%s" to exit'
+          , device.id
+          )
+          previous.released.then(function() {
+            if (wanted()) {
+              work()
+            }
+          })
+          return Promise.resolve()
+        }
+
         stopping = false
         respawn = false
+        var resolveReleased: () => void
         var current = worker = spawn()
+        current.released = new Promise<void>(function(resolve) {
+          resolveReleased = resolve
+        })
         workers[device.id] = current
 
-        // Settle handlers of a worker that has since been replaced must not
-        // touch the bookkeeping of the current one.
+        // Forget the worker once it is gone for good
         function release() {
-          delete workers[device.id]
+          if (workers[device.id] === current) {
+            delete workers[device.id]
+          }
           worker = null
+          resolveReleased()
         }
 
         // The device came back while the worker was shutting down
         function respawnIfWanted() {
-          if (respawn && !willStop && device.present &&
-            (device.type === 'device' || device.type === 'emulator')) {
+          if (respawn && wanted()) {
             log.info('Starting a new device worker for "%s"', device.id)
             return work()
           }
@@ -371,28 +406,28 @@ export default function(options: ProviderOptions) {
 
         return current
           .then(function() {
-            if (worker !== current) {
-              return Promise.resolve()
-            }
-
             log.info('Device worker "%s" has retired', device.id)
+
+            // Release first: a failing send must not leave the device unable
+            // to get a worker. Waiters run asynchronously, after the send.
             release()
 
-            // Tell others the device is gone
-            push.send([
-              wireutil.global
-              , wireutil.envelope(new wire.DeviceAbsentMessage(
-                device.id
-              ))
-            ])
+            // Tell others the device is gone, unless its removal already did
+            // (it may have been plugged back in by now) or the provider is
+            // shutting down and has closed its sockets
+            if (device.present && !ending) {
+              push.send([
+                wireutil.global
+                , wireutil.envelope(new wire.DeviceAbsentMessage(
+                  device.id
+                ))
+              ])
+            }
 
             return respawnIfWanted()
           })
           .catch(procutil.ExitError, function(err) {
-            if (worker !== current) {
-              return Promise.resolve()
-            }
-            if (!willStop) {
+            if (!willStop && !ending) {
               log.error(
                 'Device worker "%s" died with code %s'
                 , device.id
@@ -401,9 +436,6 @@ export default function(options: ProviderOptions) {
               log.info('Restarting device worker "%s"', device.id)
               return Promise.delay(500)
                 .then(function() {
-                  if (worker !== current) {
-                    return Promise.resolve()
-                  }
                   release()
                   if (willStop) {
                     return Promise.resolve()
@@ -418,7 +450,8 @@ export default function(options: ProviderOptions) {
 
       // No more work required
       function stop() {
-        if (worker) {
+        // A worker that is already being shut down is not killed twice
+        if (worker && !stopping) {
           log.info('Shutting down device worker "%s"', device.id)
           stopping = true
           worker.stop()
@@ -558,6 +591,9 @@ export default function(options: ProviderOptions) {
     })
 
     clearTimeout(totalsTimer)
+
+    // No new workers from now on
+    ending = true
 
     return Promise.all(Object.keys(workers).map(function(serial) {
       return workers[serial]!.stop()

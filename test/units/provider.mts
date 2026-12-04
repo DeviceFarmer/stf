@@ -314,4 +314,98 @@ describe('Provider', function() {
       expect(alive()).to.deep.equal([procs[1]])
     }
   )
+
+  it('should wait for the old worker to exit when a device is unplugged and plugged back in',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await wait(50)
+      expect(procs[0]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // Plugged back in while the old worker is still shutting down
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await wait(10)
+
+      // Exactly one live worker, the new one, and the removal was reported once
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+      await settle()
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // The new worker is the one the provider keeps track of
+      slowKill = false
+      await cleanup!()
+      cleanup = null
+      expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(procs[0]!.kill.callCount).to.equal(1)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not let a crashed worker of an unplugged device restart or clean up after a replug',
+    async function() {
+      await online('serial1')
+
+      procs[0]!.emit('exit', 1, null)
+      await wait(50)
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await wait(10)
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await wait(700)
+
+      // One new worker, started once the crashed one was released
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // The new worker is the one the provider keeps track of
+      await cleanup!()
+      cleanup = null
+      expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not kill a stopping worker twice when the device flaps offline again',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+
+      expect(procs[0]!.kill.callCount).to.equal(1)
+
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not restart a crashed worker after the provider shuts down', async function() {
+    await online('serial1')
+
+    procs[0]!.emit('exit', 1, null)
+    await wait(50)
+    await cleanup!()
+    cleanup = null
+    await wait(700)
+
+    expect(fork.calledOnce).to.equal(true)
+    expect(alive()).to.have.length(0)
+  })
 })
