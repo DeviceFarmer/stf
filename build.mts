@@ -380,8 +380,107 @@ function catalogFile(language: string) {
   return path.join(translationsDir, 'stf.' + language + '.json')
 }
 
+interface ExtractedMessage {
+  text: string | null
+  textPlural?: string | null | undefined
+  context?: string | null | undefined
+  references: string[]
+  comments: string[]
+}
+
+var poEscapes: Record<string, string> = {
+  '\x07': '\\a'
+, '\b': '\\b'
+, '\t': '\\t'
+, '\v': '\\v'
+, '\f': '\\f'
+, '\r': '\\r'
+, '"': '\\"'
+, '\\': '\\\\'
+}
+
+function compareCodeUnits(a: string, b: string) {
+  if (a < b) {
+    return -1
+  }
+  if (a > b) {
+    return 1
+  }
+  return 0
+}
+
+function escapePoString(value: string) {
+  var escaped = ''
+  for (var i = 0; i < value.length; i++) {
+    var ch = value[i]!
+    escaped += poEscapes[ch] || ch
+  }
+  return escaped
+}
+
+function formatPoKeyword(keyword: string, text: string) {
+  var parts = text.split('\n')
+  if (parts.length === 1) {
+    return [keyword + ' "' + escapePoString(text) + '"']
+  }
+  var lines = [keyword + ' ""']
+  parts.forEach(function(part, index) {
+    var suffix = index < parts.length - 1 ? '\\n' : ''
+    lines.push('"' + escapePoString(part) + suffix + '"')
+  })
+  return lines
+}
+
+function normalizeReferenceFile(reference: string) {
+  return reference.replace(/\\/g, '/').replace(/^\.\//, '').replace(/:\d+$/, '')
+}
+
+// Deterministic, locale-independent POT output with file-only #: references
+// so routine line edits and developer locales do not churn stf.pot.
+function formatPot(messages: ExtractedMessage[]) {
+  var lines = [
+    'msgid ""'
+  , 'msgstr ""'
+  , '"Content-Type: text/plain; charset=UTF-8\\n"'
+  , ''
+  ]
+  var sorted = messages.slice().sort(function(a, b) {
+    return compareCodeUnits(a.context || '', b.context || '') ||
+      compareCodeUnits(a.text || '', b.text || '')
+  })
+
+  sorted.forEach(function(message) {
+    Array.from(new Set(message.comments)).sort(compareCodeUnits).forEach(function(comment) {
+      lines.push('#. ' + comment)
+    })
+    Array.from(new Set(message.references.map(normalizeReferenceFile)))
+      .filter(Boolean)
+      .sort(compareCodeUnits)
+      .forEach(function(file) {
+        lines.push('#: ' + file)
+      })
+    if (message.context) {
+      lines.push(...formatPoKeyword('msgctxt', message.context))
+    }
+    lines.push(...formatPoKeyword('msgid', message.text || ''))
+    if (message.textPlural) {
+      lines.push(...formatPoKeyword('msgid_plural', message.textPlural))
+      lines.push('msgstr[0] ""')
+      lines.push('msgstr[1] ""')
+    }
+    else {
+      lines.push('msgstr ""')
+    }
+    lines.push('')
+  })
+
+  return lines.join('\n')
+}
+
 async function translateExtract() {
-  (await extractTranslations()).savePotFile(potFile)
+  var messages = (await extractTranslations()).getMessages()
+  fs.mkdirSync(path.dirname(potFile), {recursive: true})
+  fs.writeFileSync(potFile, formatPot(messages))
 }
 
 // The catalogs are build output, so a pull from Transifex only changes po files.
@@ -497,7 +596,6 @@ async function translateCheck() {
   var gettextParser = await import('gettext-parser')
   var problems: string[] = []
 
-  // Compare messages only, since the #: references move with every code edit
   function messageKey(
     context: string | null | undefined
   , text: string | null
@@ -505,30 +603,40 @@ async function translateCheck() {
   ) {
     return JSON.stringify([context || '', text, textPlural || ''])
   }
-  var extracted = new Set((await extractTranslations()).getMessages().map(function(message) {
-    return messageKey(message.context, message.text, message.textPlural)
-  }))
-  var pot = gettextParser.po.parse(fs.readFileSync(potFile)).translations
-  var committed = new Set<string>()
-  Object.keys(pot).forEach(function(context) {
-    Object.keys(pot[context]!).filter(Boolean).forEach(function(msgid) {
-      committed.add(messageKey(context, msgid, pot[context]![msgid]!.msgid_plural))
-    })
-  })
-  var missing = Array.from(extracted).filter(function(key) {
-    return !committed.has(key)
-  })
-  var stale = Array.from(committed).filter(function(key) {
-    return !extracted.has(key)
-  })
-  if (missing.length || stale.length) {
-    problems.push(potFile + ' is out of date, run `node build.mts translate-extract`' +
-      missing.map(function(key) {
+  var extractedMessages = (await extractTranslations()).getMessages()
+  var expectedPot = formatPot(extractedMessages)
+  if (!fs.existsSync(potFile)) {
+    problems.push(potFile + ' is missing, run `node build.mts translate-extract`')
+  }
+  else {
+    var committedPot = fs.readFileSync(potFile, 'utf8').replace(/\r\n/g, '\n')
+    if (committedPot !== expectedPot) {
+      var extracted = new Set(extractedMessages.map(function(message) {
+        return messageKey(message.context, message.text, message.textPlural)
+      }))
+      var pot = gettextParser.po.parse(committedPot).translations
+      var committed = new Set<string>()
+      Object.keys(pot).forEach(function(context) {
+        Object.keys(pot[context]!).filter(Boolean).forEach(function(msgid) {
+          committed.add(messageKey(context, msgid, pot[context]![msgid]!.msgid_plural))
+        })
+      })
+      var missing = Array.from(extracted).sort(compareCodeUnits).filter(function(key) {
+        return !committed.has(key)
+      })
+      var stale = Array.from(committed).sort(compareCodeUnits).filter(function(key) {
+        return !extracted.has(key)
+      })
+      var details = missing.map(function(key) {
         return '\n  missing: ' + JSON.parse(key)[1]
-      }).join('') +
-      stale.map(function(key) {
+      }).join('') + stale.map(function(key) {
         return '\n  no longer in the sources: ' + JSON.parse(key)[1]
-      }).join(''))
+      }).join('')
+      if (!details) {
+        details = '\n  entries, order or source file references do not match extracted output'
+      }
+      problems.push(potFile + ' is out of date, run `node build.mts translate-extract`' + details)
+    }
   }
 
   var languages: Record<string, string> = JSON.parse(fs.readFileSync(langsFile, 'utf8'))
