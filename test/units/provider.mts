@@ -18,7 +18,7 @@ type FakeSocket = EventEmitter & {
   close: sinon.SinonSpy
 }
 
-type FakeProc = EventEmitter & {kill: sinon.SinonSpy}
+type FakeProc = EventEmitter & {kill: sinon.SinonSpy, exited: boolean}
 
 function fakeSocket() {
   var socket = new EventEmitter() as FakeSocket
@@ -37,7 +37,7 @@ function wait(ms: number) {
 
 describe('Provider', function() {
   var push: FakeSocket, sub: FakeSocket, tracker: EventEmitter, procs: FakeProc[]
-    , fork: sinon.SinonSpy, cleanup: (() => unknown) | null
+    , fork: sinon.SinonSpy, cleanup: (() => unknown) | null, slowKill: boolean
 
   beforeEach(async function() {
     push = fakeSocket()
@@ -45,6 +45,7 @@ describe('Provider', function() {
     tracker = new EventEmitter()
     procs = []
     cleanup = null
+    slowKill = false
     sinon.stub(zmqutil, 'socket').callsFake(function(type: string) {
       return (type === 'push' ? push : sub) as unknown as ReturnType<typeof zmqutil.socket>
     })
@@ -59,7 +60,15 @@ describe('Provider', function() {
     } as unknown as ReturnType<typeof adbkit.Adb.createClient>)
     fork = sinon.spy(function() {
       var proc = new EventEmitter() as FakeProc
+      proc.exited = false
+      proc.on('exit', function() {
+        proc.exited = true
+      })
       proc.kill = sinon.spy(function(signal: NodeJS.Signals) {
+        // A slow worker takes its time to shut down; the test makes it exit
+        if (slowKill) {
+          return
+        }
         setImmediate(function() {
           proc.emit('exit', null, signal)
         })
@@ -84,6 +93,13 @@ describe('Provider', function() {
   })
 
   afterEach(async function() {
+    // Let workers that are still shutting down exit
+    slowKill = false
+    procs.forEach(function(proc) {
+      if (!proc.exited && proc.kill.called) {
+        proc.emit('exit', null, 'SIGTERM')
+      }
+    })
     if (cleanup) {
       await cleanup()
     }
@@ -110,6 +126,19 @@ describe('Provider', function() {
   // check() waits 100ms before it starts or stops a worker
   function settle() {
     return wait(200)
+  }
+
+  function alive() {
+    return procs.filter(function(proc) {
+      return !proc.exited
+    })
+  }
+
+  async function online(serial: string) {
+    tracker.emit('add', {id: serial, type: 'device'})
+    register(serial)
+    await settle()
+    expect(fork.calledOnce).to.equal(true)
   }
 
   it('should introduce a device first seen in an unsupported adb state', async function() {
@@ -170,4 +199,213 @@ describe('Provider', function() {
       expect(procs[1]!.kill.called).to.equal(false)
     }
   )
+
+  it('should keep the worker when a device flaps back online within the debounce window',
+    async function() {
+      await online('serial1')
+
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await wait(20)
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+
+      expect(fork.calledOnce).to.equal(true)
+      expect(procs[0]!.kill.called).to.equal(false)
+      expect(alive()).to.have.length(1)
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
+    }
+  )
+
+  it('should not start a second worker when the device switches between online types',
+    async function() {
+      await online('serial1')
+
+      tracker.emit('change', {id: 'serial1', type: 'emulator'})
+      await settle()
+
+      expect(fork.calledOnce).to.equal(true)
+      expect(alive()).to.have.length(1)
+    }
+  )
+
+  it('should wait for a stopping worker to exit before starting a new one',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      expect(procs[0]!.kill.calledWith('SIGTERM')).to.equal(true)
+
+      // Back online while the old worker is still shutting down
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+
+      var absencesBefore = sent(wire.DeviceAbsentMessage).length
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await wait(10)
+
+      // Exactly one live worker, the new one
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+
+      // The old worker's retirement is reported before the new one starts,
+      // never while the new one runs
+      var absences = sent(wire.DeviceAbsentMessage).length
+      expect(absences).to.equal(absencesBefore + 1)
+      await settle()
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(absences)
+
+      // The new worker is the one the provider keeps track of
+      slowKill = false
+      await cleanup!()
+      cleanup = null
+      expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(procs[0]!.kill.callCount).to.equal(1)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not start a new worker when a stopping worker exits and the device stays offline',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await wait(150)
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await settle()
+
+      expect(fork.calledOnce).to.equal(true)
+      expect(alive()).to.have.length(0)
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+    }
+  )
+
+  it('should restart a worker that crashed', async function() {
+    await online('serial1')
+
+    procs[0]!.emit('exit', 1, null)
+    await wait(700)
+
+    expect(fork.calledTwice).to.equal(true)
+    expect(alive()).to.deep.equal([procs[1]])
+    expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
+  })
+
+  it('should run one worker when the device flaps while a crashed worker restarts',
+    async function() {
+      await online('serial1')
+
+      procs[0]!.emit('exit', 1, null)
+      await wait(50)
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await wait(700)
+
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+    }
+  )
+
+  it('should wait for the old worker to exit when a device is unplugged and plugged back in',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await wait(50)
+      expect(procs[0]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // Plugged back in while the old worker is still shutting down
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await wait(10)
+
+      // Exactly one live worker, the new one, and the removal was reported once
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+      await settle()
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // The new worker is the one the provider keeps track of
+      slowKill = false
+      await cleanup!()
+      cleanup = null
+      expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(procs[0]!.kill.callCount).to.equal(1)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not let a crashed worker of an unplugged device restart or clean up after a replug',
+    async function() {
+      await online('serial1')
+
+      procs[0]!.emit('exit', 1, null)
+      await wait(50)
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await wait(10)
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await wait(700)
+
+      // One new worker, started once the crashed one was released
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+
+      // The new worker is the one the provider keeps track of
+      await cleanup!()
+      cleanup = null
+      expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not kill a stopping worker twice when the device flaps offline again',
+    async function() {
+      await online('serial1')
+      slowKill = true
+
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+
+      expect(procs[0]!.kill.callCount).to.equal(1)
+
+      procs[0]!.emit('exit', null, 'SIGTERM')
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+      expect(alive()).to.have.length(0)
+    }
+  )
+
+  it('should not restart a crashed worker after the provider shuts down', async function() {
+    await online('serial1')
+
+    procs[0]!.emit('exit', 1, null)
+    await wait(50)
+    await cleanup!()
+    cleanup = null
+    await wait(700)
+
+    expect(fork.calledOnce).to.equal(true)
+    expect(alive()).to.have.length(0)
+  })
 })
