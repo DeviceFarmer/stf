@@ -2,6 +2,7 @@
 // Copyright © 2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 //
 
+import {randomUUID} from 'node:crypto'
 import stream from 'stream'
 import url from 'url'
 import util from 'util'
@@ -61,6 +62,33 @@ export default syrup.serial()
 
       var reply = wireutil.reply(options.serial)
 
+      // Installs can run at the same time, so each one needs its own file.
+      var target = util.format('/data/local/tmp/_app-%s.apk', randomUUID())
+      // Whether a push may have left the APK on the device. installRemote()
+      // removes it after a successful install. It usually does after a failed
+      // one too, but not if it never reached the device, and rm -f is cheap.
+      var onDevice = false
+
+      function installRemote(apk: string) {
+        return adb.installRemote(options.serial, apk)
+          .then(function(result) {
+            onDevice = false
+            return result
+          })
+      }
+
+      function removeApp() {
+        if (!onDevice) {
+          return
+        }
+        return adb.shell(options.serial, ['rm', '-f', target])
+          .then(adb.util.readAll)
+          .timeout(10000)
+          .catch(function(err: Error) {
+            log.warn('Unable to remove "%s" from the device: %s', target, err.message)
+          })
+      }
+
       function sendProgress(data: string, progress: number) {
         push.send([
           channel
@@ -73,6 +101,7 @@ export default syrup.serial()
       function pushApp(reportProgress = true) {
         var resolve_!: (value: string) => void, reject_!: (err: Error) => void
           , source!: stream.Transform
+        onDevice = true
         var promise = new Promise<string>(function(resolve, reject) {
           resolve_ = resolve
           reject_ = reject
@@ -111,7 +140,6 @@ export default syrup.serial()
           })
         })
 
-        var target = '/data/local/tmp/_app.apk'
         var downloaded = 0
         var downloadDone = false
         var transferred = 0
@@ -170,6 +198,11 @@ export default syrup.serial()
 
         return adb.push(options.serial, source, target)
           .timeout(10000)
+          .catch(function(err: Error) {
+            // Stop the download, or a push that starts late still writes the file.
+            reject_(err)
+            throw err
+          })
           .then(function(transfer) {
             function endListener() {
               resolve_(target)
@@ -267,7 +300,7 @@ export default syrup.serial()
         return adb.uninstall(options.serial, pkg)
           .timeout(15000)
           .then(function() {
-            return adb.installRemote(options.serial, apk)
+            return installRemote(apk)
               .timeout(60000 * 5)
           })
       }
@@ -282,7 +315,7 @@ export default syrup.serial()
 
           sendProgress('installing_app', guesstimate)
           return promiseutil.periodicNotify(
-              adb.installRemote(options.serial, apk)
+              installRemote(apk)
                 .timeout(60000 * 5)
                 .catch(function(err) {
                   switch (err.code) {
@@ -378,6 +411,7 @@ export default syrup.serial()
           , reply.fail('INSTALL_ERROR_UNKNOWN')
           ])
         })
+        .finally(removeApp)
     })
 
     router.on(wire.UninstallMessage, function(channel, message) {
