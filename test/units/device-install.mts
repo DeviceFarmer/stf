@@ -13,7 +13,8 @@ import createRouter from '../../lib/wire/router.js'
 
 type TransactionDone = ReturnType<typeof wire.TransactionDoneMessage.decode>
 
-var APK = '/data/local/tmp/_app.apk'
+// Each install pushes to a path of its own.
+var APK = /^\/data\/local\/tmp\/_app-[0-9a-f-]+\.apk$/
 
 interface FakeDeviceOptions {
   // One entry per installRemote() call: an error code to fail with, or null to succeed.
@@ -42,6 +43,9 @@ function createFakeDevice(bytes: Buffer, options: FakeDeviceOptions) {
   var installs = 0
   var received = 0
   var state = {installed: Boolean(options.installed)}
+  // Paths the plugin removed with `rm -f` itself.
+  var removed: string[] = []
+  var removing: Array<() => void> = []
 
   var adb = {
     push: sinon.stub().callsFake(function(
@@ -112,12 +116,34 @@ function createFakeDevice(bytes: Buffer, options: FakeDeviceOptions) {
       state.installed = false
       return Promise.resolve(true)
     })
+  , shell: sinon.stub().callsFake(function(serial: string, command: string[]) {
+      expect(command.slice(0, 2)).to.deep.equal(['rm', '-f'])
+      removed.push(command[2]!)
+      files.delete(command[2]!)
+      removing.splice(0).forEach(function(resolve) {
+        resolve()
+      })
+      return Promise.resolve(null)
+    })
+  , util: {
+      readAll: function() {
+        return Promise.resolve(Buffer.alloc(0))
+      }
+    }
   }
 
   return {
-    adb, calls, files, state, transfers
+    adb, calls, files, state, transfers, removed
   , received: function() {
       return received
+    }
+    // Resolves once the plugin has removed a file from the device.
+  , removal: function() {
+      return removed.length ?
+        Promise.resolve() :
+        new Promise<void>(function(resolve) {
+          removing.push(resolve)
+        })
     }
   }
 }
@@ -220,10 +246,39 @@ describe('device APK transfer', function() {
     })
   }
 
+  // Sends several installs to one device at once, like two APKs dropped on the UI together.
+  function installConcurrently(adb: ReturnType<typeof createFakeDevice>['adb'], count: number) {
+    var router = createRouter()
+    var responses = new Map<string, TransactionDone>()
+    var result = new Promise<Map<string, TransactionDone>>(function(resolve) {
+      installSyrup.invoke({serial: 'test-device', storageUrl: origin}, adb, router, {
+        send: function(parts: Buffer[]) {
+          var envelope = wire.Envelope.decode(parts[1]!)
+          if (envelope.type === wire.TransactionDoneMessage.$code) {
+            responses.set(String(parts[0]), wire.TransactionDoneMessage.decode(envelope.message))
+            if (responses.size === count) {
+              resolve(responses)
+            }
+          }
+        }
+      })
+    })
+
+    for (var i = 0; i < count; ++i) {
+      router.emit(wire.InstallMessage.$code, 'test-channel-' + i, {
+        href: '/sample.apk'
+      , manifest: JSON.stringify({package: 'test.apk'})
+      , launch: false
+      })
+    }
+
+    return result.timeout(1500)
+  }
+
   // Drops the device path so call lists stay readable.
   function steps(calls: string[]) {
     return calls.map(function(call) {
-      return call.replace(' ' + APK, '')
+      return call.replace(/ \/data\/local\/tmp\/_app-[^ ]+\.apk$/, '')
     })
   }
 
@@ -232,8 +287,10 @@ describe('device APK transfer', function() {
       var device = createFakeDevice(bytes, {installErrors: [errorCode]})
 
       var {response} = await install(device.adb)
-      expect(device.calls).to.deep.equal(['push ' + APK, 'install ' + APK])
-      expect(device.adb.installRemote.calledOnceWithExactly('test-device', APK)).to.equal(true)
+      expect(steps(device.calls)).to.deep.equal(['push', 'install'])
+      var target = device.adb.push.firstCall.args[2]
+      expect(target).to.match(APK)
+      expect(device.adb.installRemote.calledOnceWithExactly('test-device', target)).to.equal(true)
       expect(device.files.size).to.equal(0)
       expect(response.success).to.equal(!errorCode)
       expect(response.data).to.equal(errorCode || 'INSTALL_SUCCEEDED')
@@ -251,16 +308,38 @@ describe('device APK transfer', function() {
       })
 
       var {response} = await install(device.adb)
-      expect(device.calls).to.deep.equal(['push ' + APK, 'install ' + APK])
+      expect(steps(device.calls)).to.deep.equal(['push', 'install'])
       expect(response.success).to.equal(true)
     })
+
+  it('should push concurrent installs to distinct paths', async function() {
+    var device = createFakeDevice(bytes, {installErrors: [null, null], readerDelay: 20})
+
+    var responses = await installConcurrently(device.adb, 2)
+    var pushed = device.adb.push.getCalls().map(function(call) {
+      return call.args[2]
+    })
+    var installed = device.adb.installRemote.getCalls().map(function(call) {
+      return call.args[1]
+    })
+    expect(pushed).to.have.length(2)
+    expect(pushed[0]).to.match(APK)
+    expect(pushed[1]).to.match(APK)
+    expect(pushed[0]).to.not.equal(pushed[1])
+    expect(installed).to.have.members(pushed)
+    expect(device.files.size).to.equal(0)
+    responses.forEach(function(response) {
+      expect(response.success).to.equal(true)
+      expect(response.data).to.equal('INSTALL_SUCCEEDED')
+    })
+  })
 
   it('should install when storage sends no Content-Length', async function() {
     omitContentLength = true
     var device = createFakeDevice(bytes, {installErrors: [null], emitEnd: false})
 
     var {response} = await install(device.adb)
-    expect(device.calls).to.deep.equal(['push ' + APK, 'install ' + APK])
+    expect(steps(device.calls)).to.deep.equal(['push', 'install'])
     expect(response.success).to.equal(true)
   })
 
@@ -297,12 +376,44 @@ describe('device APK transfer', function() {
       await clock.tickAsync(60000)
 
       var {response} = await result
-      expect(device.calls).to.deep.equal(['push ' + APK])
+      expect(steps(device.calls)).to.deep.equal(['push'])
       expect(device.transfers[0]!.cancel.called).to.equal(true)
       expect(response.success).to.equal(false)
       expect(response.data).to.equal('INSTALL_ERROR_TIMEOUT')
+      await device.removal()
+      expect(device.removed).to.deep.equal([device.adb.push.firstCall.args[2]])
       // The download is closed too, not left open to leak the socket.
       await aborted
+    })
+
+    it('should stop the download when adb never hands over the transfer', async function() {
+      hangAfterFirstByte = true
+      var device = createFakeDevice(bytes, {installErrors: [null]})
+      var source: Readable | null = null
+      device.adb.push.callsFake(function(serial: string, stream: Readable) {
+        source = stream
+        // adb never opens the sync session
+        return new Promise(function() {})
+      })
+
+      var result = install(device.adb, 0)
+      while (!hanging.length) {
+        await new Promise(setImmediate)
+      }
+      var aborted = new Promise<void>(function(resolve) {
+        hanging[0]!.on('close', function() {
+          resolve()
+        })
+      })
+      await clock.tickAsync(10000)
+
+      var {response} = await result
+      expect(response.success).to.equal(false)
+      // A push that starts late gets nothing to write.
+      expect(source!.destroyed).to.equal(true)
+      await aborted
+      await device.removal()
+      expect(device.removed).to.deep.equal([device.adb.push.firstCall.args[2]])
     })
   })
 
@@ -318,6 +429,21 @@ describe('device APK transfer', function() {
     })
   })
 
+  it('should remove the APK when installRemote fails before reaching the device',
+    async function() {
+      var device = createFakeDevice(bytes, {installErrors: [null]})
+      // adbkit only removes the file once it has a transport to the device.
+      device.adb.installRemote.callsFake(function() {
+        return Promise.reject(new Error('closed'))
+      })
+
+      var {response} = await install(device.adb)
+      expect(response.success).to.equal(false)
+      await device.removal()
+      expect(device.removed).to.deep.equal([device.adb.push.firstCall.args[2]])
+      expect(device.files.size).to.equal(0)
+    })
+
   it('should not push an error page from storage as the APK', async function() {
     statuses = [404]
     var device = createFakeDevice(bytes, {installErrors: [null]})
@@ -328,6 +454,9 @@ describe('device APK transfer', function() {
     expect(device.transfers[0]!.cancel.called).to.equal(true)
     expect(response.success).to.equal(false)
     expect(response.data).to.equal('INSTALL_ERROR_DOWNLOAD')
+    // Whatever the push left on the device is removed.
+    await device.removal()
+    expect(device.removed).to.deep.equal([device.adb.push.firstCall.args[2]])
   })
 
   ;[
@@ -343,6 +472,8 @@ describe('device APK transfer', function() {
         'push', 'install', 'push', 'uninstall test.apk', 'install'
       ])
       expect(device.files.size).to.equal(0)
+      // The retry pushes to the same path as the first attempt.
+      expect(device.adb.push.secondCall.args[2]).to.equal(device.adb.push.firstCall.args[2])
       expect(device.state.installed).to.equal(true)
       expect(response.success).to.equal(true)
       expect(response.data).to.equal('INSTALL_SUCCEEDED')
@@ -404,6 +535,11 @@ describe('device APK transfer', function() {
       expect(steps(device.calls)).to.deep.equal(scenario.calls)
       expect(response.success).to.equal(false)
       expect(response.data).to.equal(scenario.data)
+      if (scenario.uninstallError) {
+        // installRemote() never got the second copy, so the plugin removes it.
+        await device.removal()
+      }
+      expect(device.files.size).to.equal(0)
     })
   })
 })
