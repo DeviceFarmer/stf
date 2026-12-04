@@ -116,18 +116,27 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
     const states = discovery.value
     if (saved.status === 'rejected') {
-      if (states) {
+      // Without a trusted marker no override counts as STF's own, so an active
+      // one is treated as external and left untouched, as for the rotation marker.
+      if (states && !(saved.reason instanceof InvalidRecoveryMarkerError)) {
         throw saved.reason
       }
       this.report(saved.reason)
     }
-    const marker = saved.status === 'fulfilled' ? saved.value : null
+    let marker = saved.status === 'fulfilled' ? saved.value : null
     this.states = states
 
+    // Identifiers that are not this device's postures (corruption, a firmware
+    // update) cannot prove that an active override is STF's own either. Keep the
+    // file for inspection, report it and treat any active override as external.
+    if (marker &&
+      (!states || marker.some(id => id !== states.folded && id !== states.unfolded))) {
+      this.report(new InvalidRecoveryMarkerError(postureMarkerPath,
+        `unknown state identifiers ${marker.join(',')}`))
+      marker = null
+    }
+
     if (marker) {
-      if (!states || marker.some(id => id !== states.folded && id !== states.unfolded)) {
-        throw new Error('Cannot recover the STF foldable override with unknown state identifiers')
-      }
       this.markerMayExist = true
       this.owned = marker
       await this.restoreSensor()
@@ -568,10 +577,19 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     if (marker === null) {
       return null
     }
+    if (!marker) {
+      // Markers are written to a temporary file, renamed into place and read
+      // back, so an empty file means a kernel crash or power loss dropped the
+      // unflushed contents. Android keeps device state overrides only in memory,
+      // so none survived that reboot. Should one be active anyway, it is not
+      // ours to reset: it is treated as external and left untouched.
+      await this.removeMarkerFile(postureMarkerPath, signal).catch(error => this.report(error))
+      return null
+    }
     const ids = marker.split(',').map(Number)
     if (!/^\d{1,5}(?:,\d{1,5})?$/.test(marker) || new Set(ids).size !== ids.length ||
       !ids.every(isDeviceStateId)) {
-      throw new Error('Invalid STF foldable posture marker')
+      throw new InvalidRecoveryMarkerError(postureMarkerPath, 'invalid state identifiers')
     }
     return ids
   }

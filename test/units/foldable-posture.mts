@@ -12,6 +12,7 @@ import wire from '../../lib/wire/index.js'
 const manualOwner = 'operator@example.test'
 const reservation = 'current-reservation'
 const names = ['CLOSED', 'TENT', 'HALF_OPENED', 'OPENED', 'CONCURRENT_INNER', 'CONCURRENT_OUTER']
+const postureMarkerPath = '/data/local/tmp/stf-fold4-posture-v1'
 const rotationMarkerPath = '/data/local/tmp/stf-foldable-rotation-v1'
 
 function fakeDevice() {
@@ -539,6 +540,101 @@ describe('Android foldable provider posture', function() {
     assert.equal(f.posture.mode, null)
     assert.deepEqual(f.overrideCommands(), [])
     assert.equal(f.hardware.override, 0)
+  })
+
+  for (const contents of ['', '\n', ' \n ']) {
+    it(`treats an empty posture marker ${JSON.stringify(contents)} as absent`, async function() {
+      const f = fakeDevice()
+      f.hardware.marker = contents
+      await f.posture.initialize()
+      assert.equal(f.posture.mode, 'sensor')
+      assert.equal(f.hardware.marker, null)
+      assert.deepEqual(f.overrideCommands(), [])
+      assert.deepEqual(f.errors, [])
+
+      await f.set('folded')
+      assert.equal(f.hardware.marker, '0')
+    })
+  }
+
+  for (const [kind, contents] of [
+    ['garbage', 'not-a-state']
+    , ['a duplicate identifier', '0,0']
+    , ['an oversized value', '0'.repeat(513)]
+  ] as const) {
+    it(`reports ${kind} in the posture marker without crashing the worker`, async function() {
+      const f = fakeDevice()
+      f.hardware.marker = contents
+      await f.posture.initialize()
+      assert.equal(f.posture.supported, true)
+      assert.equal(f.posture.mode, 'sensor')
+      assert.deepEqual(f.overrideCommands(), [])
+      assert.equal(f.errors.length, 1)
+      assert.ok(f.errors[0] instanceof Error)
+      assert.equal(f.errors[0].message, 'Invalid STF foldable posture marker at ' +
+        `${postureMarkerPath}: ${contents.length > 512 ? 'file is too long' :
+          'invalid state identifiers'}`)
+
+      // A verified marker replaces the invalid one.
+      await f.set('folded')
+      assert.equal(f.hardware.marker, '0')
+      f.releaseOwner()
+      await f.posture.release()
+      assert.equal(f.hardware.marker, null)
+      assert.deepEqual(f.overrideCommands(), ['0', 'reset'])
+    })
+  }
+
+  it('leaves an override in place when the posture marker is empty', async function() {
+    const f = fakeDevice()
+    f.hardware.marker = ''
+    f.hardware.override = f.hardware.committed = 0
+    await f.posture.initialize()
+    await f.posture.prepare(new AbortController().signal)
+    assert.equal(f.posture.mode, null)
+    assert.deepEqual(f.overrideCommands(), [])
+    assert.equal(f.hardware.override, 0)
+    assert.equal(f.hardware.marker, null)
+  })
+
+  it('reports unknown state identifiers in the posture marker without crashing', async function() {
+    const f = fakeDevice()
+    f.hardware.marker = '99'
+    await f.posture.initialize()
+    assert.equal(f.posture.mode, 'sensor')
+    assert.deepEqual(f.overrideCommands(), [])
+    assert.equal(f.hardware.marker, '99')
+    assert.equal(f.errors.length, 1)
+    assert.ok(String(f.errors[0]).includes(postureMarkerPath))
+
+    await f.set('folded')
+    assert.equal(f.hardware.marker, '0')
+  })
+
+  it('leaves an override in place when the posture marker has unknown states', async function() {
+    const f = fakeDevice()
+    f.hardware.marker = '0,99'
+    f.hardware.override = f.hardware.committed = 0
+    await f.posture.initialize()
+    await f.posture.prepare(new AbortController().signal)
+    assert.equal(f.posture.mode, null)
+    assert.deepEqual(f.overrideCommands(), [])
+    assert.equal(f.hardware.override, 0)
+    assert.equal(f.hardware.marker, '0,99')
+    assert.ok(String(f.errors[0]).includes(postureMarkerPath))
+  })
+
+  it('leaves an override in place when the posture marker is invalid', async function() {
+    const f = fakeDevice()
+    f.hardware.marker = 'corrupt'
+    f.hardware.override = f.hardware.committed = 0
+    await f.posture.initialize()
+    await f.posture.prepare(new AbortController().signal)
+    assert.equal(f.posture.mode, null)
+    assert.deepEqual(f.overrideCommands(), [])
+    assert.equal(f.hardware.override, 0)
+    assert.equal(f.hardware.marker, 'corrupt')
+    assert.ok(String(f.errors[0]).includes(postureMarkerPath))
   })
 
   it('uses the platform state identifiers instead of a model-specific mapping', async function() {
