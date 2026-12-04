@@ -8,6 +8,7 @@ import {startUserSync} from '@/core/user'
 import {AppLayout, SectionContent} from '@/ui/AppLayout'
 import {Providers} from '@/ui/Providers'
 import {ControlRedirect} from '@/features/control/ControlRedirect'
+import {PageLoadError} from '@/ui/version-update'
 
 const DeviceListPage = lazy(() => import('@/features/device-list/DeviceListPage'))
 const GroupListPage = lazy(() => import('@/features/group-list/GroupListPage'))
@@ -37,17 +38,23 @@ const router = createHashRouter([
   {
     element: <AppLayout />
     , children: [
-      {index: true, element: <Navigate to='/devices' replace />}
-      , {path: 'devices', element: page(<DeviceListPage />, 'devices')}
-      , {path: 'groups', element: page(<GroupListPage />, 'groups')}
-      , {path: 'settings/*', element: page(<SettingsPage />, 'settings')}
-      , {path: 'control', element: <ControlRedirect />}
-      , {path: 'control/:serial', element: page(<ControlPage />, 'control')}
-      , {path: 'c/:serial', element: page(<ControlPage />, 'control')}
-      , {path: 'user/*', element: page(<UserPage />)}
-      , {path: 'docs/*', element: page(<DocsPage />)}
-      , {path: 'help', element: page(<DocsPage />)}
-      , {path: '*', element: <Fallback />}
+      {
+        // Keeps the layout and navigation when a page fails to load
+        errorElement: <PageLoadError />
+        , children: [
+          {index: true, element: <Navigate to='/devices' replace />}
+          , {path: 'devices', element: page(<DeviceListPage />, 'devices')}
+          , {path: 'groups', element: page(<GroupListPage />, 'groups')}
+          , {path: 'settings/*', element: page(<SettingsPage />, 'settings')}
+          , {path: 'control', element: <ControlRedirect />}
+          , {path: 'control/:serial', element: page(<ControlPage />, 'control')}
+          , {path: 'c/:serial', element: page(<ControlPage />, 'control')}
+          , {path: 'user/*', element: page(<UserPage />)}
+          , {path: 'docs/*', element: page(<DocsPage />)}
+          , {path: 'help', element: page(<DocsPage />)}
+          , {path: '*', element: <Fallback />}
+        ]
+      }
     ]
   }
 ])
