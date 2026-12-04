@@ -830,7 +830,12 @@ export default syrup.serial()
         })
     }
 
+    // Android 10 lets no app targeting it toggle Wi-Fi, and STFService targets it, so its
+    // answer is always a failure there. The shell still may.
     plugin.setWifiEnabled = function(enabled) {
+      if (sdk.level >= 29) {
+        return setWifiEnabledFromShell(enabled)
+      }
       return runServiceCommand(
           apk.wire.MessageType.SET_WIFI_ENABLED
         , new apk.wire.SetWifiEnabledRequest(enabled)
@@ -841,6 +846,54 @@ export default syrup.serial()
           if (!response.success) {
             throw new Error('Unable to set Wifi')
           }
+        })
+    }
+
+    // One toggle at a time: separate shells may run their commands in any order, and a
+    // toggle still waiting for the state an older one asked for would wait in vain
+    var wifiToggles: Promise<void> = Promise.resolve()
+
+    function setWifiEnabledFromShell(enabled: boolean) {
+      var toggle = wifiToggles
+        .catch(function() {
+          // A failed toggle does not stop the next one
+        })
+        .then(function() {
+          return toggleWifiFromShell(enabled)
+        })
+      wifiToggles = toggle
+      return toggle
+    }
+
+    // svc exits with 0 whatever happens, so the state it leaves is what tells
+    function toggleWifiFromShell(enabled: boolean) {
+      var deadline = 0
+
+      function waitForState(): Promise<void> {
+        return plugin.getWifiStatus()
+          .then(function(status) {
+            if (status === enabled) {
+              return Promise.resolve()
+            }
+            if (Date.now() >= deadline) {
+              throw new Error('Unable to set Wifi')
+            }
+            return Promise.delay(500).then(waitForState)
+          })
+      }
+
+      return adb.shell(options.serial, util.format('svc wifi %s', enabled ? 'enable' : 'disable'))
+        .timeout(10000)
+        .then(function(out) {
+          return Promise.resolve(streamutil.readAll(out))
+            .timeout(10000)
+            .finally(function() {
+              out.end()
+            })
+        })
+        .then(function() {
+          deadline = Date.now() + 10000
+          return waitForState()
         })
     }
 
