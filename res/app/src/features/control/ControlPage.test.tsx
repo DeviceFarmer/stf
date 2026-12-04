@@ -432,7 +432,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.invite).not.toHaveBeenCalled()
     expect(home().disabled).toBe(true)
   })
-  it('lets an administrator reconnect to another user\'s device without taking it', async() => {
+  it('rebinds an administrator\'s session when the device comes back on a new worker', async() => {
     state.user.privilege = 'admin'
     state.device = othersDevice()
     await render('/control/phone')
@@ -440,18 +440,99 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       , likelyLeaveReason: 'device_absent'})
     await render()
     expect(document.body.textContent).toContain('Device was disconnected')
+    const mounts = state.mountCount
     state.device = othersDevice({channel: 'new-device-channel'})
     await render()
-    const retry = Array.from(document.body.querySelectorAll('button'))
-      .find(button => button.textContent === 'Try to reconnect')!
-    expect(retry.disabled).toBe(false)
-    const mounts = state.mountCount
-    await act(async() => retry.click())
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(state.mountCount).toBeGreaterThan(mounts)
     expect(state.lastJoined?.channel).toBe('new-device-channel')
     expect(home().disabled).toBe(false)
     expect(state.invite).not.toHaveBeenCalled()
+  })
+  // A worker restart coalesced in a background tab shows no Disconnected state in between
+  it('rebinds an administrator\'s session to a new worker channel without a disconnect', async() => {
+    state.user.privilege = 'admin'
+    state.device = othersDevice()
+    await render('/control/phone')
+    const mounts = state.mountCount
+    state.device = othersDevice({channel: 'new-device-channel'})
+    await render()
+    expect(state.mountCount).toBeGreaterThan(mounts)
+    expect(state.lastJoined?.channel).toBe('new-device-channel')
+    expect(home().disabled).toBe(false)
+    expect(state.invite).not.toHaveBeenCalled()
+  })
+  async function holdOwnDevice() {
+    state.user.privilege = 'admin'
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null
+      , using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+    expect(home().disabled).toBe(false)
+    expect(state.invite).toHaveBeenCalledTimes(1)
+  }
+  // The administrator's own reservation ends while the websocket is down and Bob takes the device
+  it('treats an administrator\'s own device taken over during a reconnect as lost', async() => {
+    await holdOwnDevice()
+    // What the trackers load once the websocket is back
+    state.device = othersDevice({owner: {email: 'bob@example.test', reservationId: 'r-bob'}
+      , likelyLeaveReason: 'owner_change'})
+    await act(async() => {
+      state.reloadListeners.forEach((listener) => listener())
+    })
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(home().disabled).toBe(true)
+    const invites = state.invite.mock.calls.length
+    expect(invites).toBe(1)
+    // Bob lets go of it later: nobody asked for it back
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(invites)
+  })
+  it('lets an administrator who lost their own device control it as an administrator on request', async() => {
+    await holdOwnDevice()
+    state.device = othersDevice({owner: {email: 'bob@example.test', reservationId: 'r-bob'}
+      , likelyLeaveReason: 'owner_change'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(home().disabled).toBe(true)
+    const retry = Array.from(document.body.querySelectorAll('button'))
+      .find(button => button.textContent === 'Try to reconnect')!
+    expect(retry.disabled).toBe(false)
+    await act(async() => retry.click())
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(home().disabled).toBe(false)
+    expect(state.invite).toHaveBeenCalledTimes(1)
+  })
+  // Opened as admin control, then taken by the administrator from another tab or the API
+  it('recovers a device the administrator took themselves after opening it as admin control', async() => {
+    state.user.privilege = 'admin'
+    state.device = othersDevice()
+    await render('/control/phone')
+    state.device = phone({platform, owner: null, usage: null, likelyLeaveReason: 'ungroup_request'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    state.device = phone({platform, owner: {email: state.user.email, reservationId: 'r-mine'}
+      , usage: null, using: true})
+    await render()
+    const mounts = state.mountCount
+    await act(async() => {
+      state.reloadListeners.forEach((listener) => listener())
+    })
+    state.device = phone({platform, owner: {email: state.user.email, reservationId: 'r-mine'}
+      , usage: null, using: true})
+    await render()
+    // An invite of a device one already holds only confirms it
+    expect(state.invite).toHaveBeenCalledTimes(1)
+    expect(state.mountCount).toBeGreaterThan(mounts)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(home().disabled).toBe(false)
   })
   it('does not leave explicit watch when the automation owner also has manual-style using access', async() => {
     state.device = phone({platform, using: true})

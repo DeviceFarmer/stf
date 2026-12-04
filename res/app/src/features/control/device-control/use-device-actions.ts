@@ -147,7 +147,14 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
     releaseFromOwner(target)
       .then((released) => {
         if (released && target.serial === deviceRef.current.serial) {
-          navigate('/devices')
+          // As after stopping one's own device: on to another device this user holds, if any
+          const next = groupDevices.find((candidate) => candidate.serial !== target.serial)
+          if (next) {
+            controlDevice(next)
+          }
+          else {
+            navigate('/devices')
+          }
         }
       })
       .catch((error) => {

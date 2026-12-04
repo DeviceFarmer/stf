@@ -7,10 +7,10 @@ import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
 
 const mocks = vi.hoisted(() => ({kick: vi.fn(), release: vi.fn(), confirm: vi.fn(), notify: vi.fn()
-  , user: {email: 'admin@example.test', privilege: 'admin'}}))
+  , user: {email: 'admin@example.test', privilege: 'admin'}, groupDevices: [] as Device[]}))
 vi.mock('@/core/group', () => ({kickDevice: mocks.kick, releaseDevice: mocks.release}))
 vi.mock('@/core/user', () => ({currentUser: mocks.user}))
-vi.mock('@/core/devices/store', () => ({useUserDevices: () => ({devices: []})}))
+vi.mock('@/core/devices/store', () => ({useUserDevices: () => ({devices: mocks.groupDevices})}))
 vi.mock('@/core/devices/adb-tunnels', () => ({canStopAdbTunnel: () => false
   , matchesAdbReservation: () => false, useActiveAdbTunnels: () => new Map()}))
 vi.mock('@/ui/modals', () => ({openConfirm: mocks.confirm}))
@@ -37,6 +37,7 @@ beforeEach(() => {
   mocks.release.mockReset().mockResolvedValue(undefined)
   mocks.confirm.mockReset().mockResolvedValue(true)
   mocks.notify.mockReset()
+  mocks.groupDevices = []
 })
 afterEach(cleanup)
 
@@ -53,6 +54,15 @@ describe('Stop Using on the control page', () => {
     }))
     expect(mocks.kick).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
+  })
+
+  it('moves on to another device the administrator holds after releasing the owner', async() => {
+    mocks.groupDevices = [phone({serial: 'mine', owner: {email: mocks.user.email}, using: true
+      , adminAccess: false})]
+    const device = phone()
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(result.current.location.pathname).toBe('/control/mine'))
   })
 
   it('stays and says so when the device changed hands while confirming', async() => {
