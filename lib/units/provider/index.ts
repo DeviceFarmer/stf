@@ -188,6 +188,10 @@ export default function(options: ProviderOptions) {
       var privateTracker = new (EventEmitter as unknown as typeof EventEmitter.default)()
       var willStop = false
       var timer: NodeJS.Timeout | undefined, worker: WorkerPromise | null | undefined
+      // Whether the current worker is being shut down, and whether a new one
+      // should be started once it has exited
+      var stopping = false
+      var respawn = false
 
       // Wait for others to acknowledge the device
       var register = new Promise(function(resolve) {
@@ -332,15 +336,47 @@ export default function(options: ProviderOptions) {
         return promise
       }
 
-      // Starts a device worker and keeps it alive
+      // Starts a device worker and keeps it alive. There is never more than
+      // one worker per device: a running worker is kept, and a worker that
+      // is still shutting down is replaced only once it has exited.
       function work(): Promise<void> {
-        worker = spawn()
-        workers[device.id] = worker
-        return worker
+        if (worker) {
+          if (stopping) {
+            respawn = true
+          }
+          return Promise.resolve()
+        }
+
+        stopping = false
+        respawn = false
+        var current = worker = spawn()
+        workers[device.id] = current
+
+        // Settle handlers of a worker that has since been replaced must not
+        // touch the bookkeeping of the current one.
+        function release() {
+          delete workers[device.id]
+          worker = null
+        }
+
+        // The device came back while the worker was shutting down
+        function respawnIfWanted() {
+          if (respawn && !willStop && device.present &&
+            (device.type === 'device' || device.type === 'emulator')) {
+            log.info('Starting a new device worker for "%s"', device.id)
+            return work()
+          }
+          return Promise.resolve()
+        }
+
+        return current
           .then(function() {
+            if (worker !== current) {
+              return Promise.resolve()
+            }
+
             log.info('Device worker "%s" has retired', device.id)
-            delete workers[device.id]
-            worker = null
+            release()
 
             // Tell others the device is gone
             push.send([
@@ -349,8 +385,13 @@ export default function(options: ProviderOptions) {
                 device.id
               ))
             ])
+
+            return respawnIfWanted()
           })
           .catch(procutil.ExitError, function(err) {
+            if (worker !== current) {
+              return Promise.resolve()
+            }
             if (!willStop) {
               log.error(
                 'Device worker "%s" died with code %s'
@@ -360,10 +401,18 @@ export default function(options: ProviderOptions) {
               log.info('Restarting device worker "%s"', device.id)
               return Promise.delay(500)
                 .then(function() {
+                  if (worker !== current) {
+                    return Promise.resolve()
+                  }
+                  release()
+                  if (willStop) {
+                    return Promise.resolve()
+                  }
                   return work()
                 })
             }
-            return Promise.resolve()
+            release()
+            return respawnIfWanted()
           })
       }
 
@@ -371,6 +420,7 @@ export default function(options: ProviderOptions) {
       function stop() {
         if (worker) {
           log.info('Shutting down device worker "%s"', device.id)
+          stopping = true
           worker.stop()
         }
       }
