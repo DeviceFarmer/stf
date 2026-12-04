@@ -27,7 +27,7 @@ import {
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
 import {onTrackersReloaded, useDevice} from '@/core/devices/store'
-import {isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
+import {hasControlAccess, isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
@@ -268,7 +268,9 @@ function ControlSession() {
   const observedManual = useRef<string | null>(null)
   const previousState = useRef<string | null>(null)
   const loadedSerial = device?.serial
-  const deviceState = device?.state
+  // An administrator controlling someone else's Busy device has a session to lose just like a user
+  // who holds theirs
+  const deviceState = device?.adminAccess && device.state === 'busy' ? 'using' : device?.state
   const latestDevice = useEffectEvent(() => device)
   const leaveToDeviceList = useEffectEvent(() => navigate('/', {replace: true}))
   const watch = useEffectEvent(() => {
@@ -303,6 +305,11 @@ function ControlSession() {
     }
     if (watchMode || isAutomated(target)) {
       watch()
+      setJoined(target)
+      return
+    }
+    // An administrator controls someone else's device without taking it from them
+    if (target.adminAccess) {
       setJoined(target)
       return
     }
@@ -392,7 +399,7 @@ function ControlSession() {
         const current = currentDevice.current
         if (!current || current.serial !== target.serial || current.channel !== target.channel ||
             !current.present || current.status !== 3 || !current.ready ||
-            isAutomated(current) || (current.owner && !current.using)) {
+            isAutomated(current) || (current.owner && !hasControlAccess(current))) {
           return
         }
         const resolved = accepted?.owner ? {...current, owner: accepted.owner} : current
@@ -450,6 +457,7 @@ function ControlSession() {
     , device?.ready
     , device?.usable
     , device?.using
+    , device?.adminAccess
     , device?.owner?.email
     , recoveryEpoch
   ])
@@ -459,21 +467,26 @@ function ControlSession() {
   , reconnect: () => reconnectSession(true)
   })
 
-  const readOnly = watching || !device?.using
+  const readOnly = watching || !device || !hasControlAccess(device)
+  // Manual access already held, by the owner or by an administrator, or a free device to take
+  const canTakeControl = Boolean(device && !automated &&
+    (device.owner ? hasControlAccess(device) : device.usable))
   const control: Control | null = useMemo(
     () => (joined ? createControl(joined, joined.channel, () => readOnly) : null)
     , [joined, readOnly]
   )
 
   function takeControl() {
-    if (!device || takingControl || !device.usable || automated || (device.owner && !device.using)) {
+    if (!device || takingControl || !canTakeControl) {
       return
     }
     const target = device
     setTakingControl(true)
     // Existing manual access (including the established admin policy) needs
     // only an explicit mode transition, not another ownership request.
-    const acquire = target.owner && target.using ? Promise.resolve(target) : inviteDevice(target)
+    const acquire = target.owner && hasControlAccess(target) ?
+      Promise.resolve(target) :
+      inviteDevice(target)
     acquire
       .then((accepted) => {
         if (!sessionActive.current) {
@@ -481,7 +494,7 @@ function ControlSession() {
         }
         const current = currentDevice.current
         if (!current || current.serial !== target.serial || current.channel !== target.channel ||
-            isAutomated(current) || (current.owner && !current.using)) {
+            isAutomated(current) || (current.owner && !hasControlAccess(current))) {
           return
         }
         previousState.current = null
@@ -570,7 +583,7 @@ function ControlSession() {
             <Group justify='space-between'>
               <Text size='sm'>{watchDescription}</Text>
               <Button
-                disabled={!device.usable || Boolean(device.owner && !device.using)}
+                disabled={!canTakeControl}
                 loading={takingControl}
                 onClick={takeControl}
               >

@@ -1,0 +1,72 @@
+import {act, cleanup, renderHook, waitFor} from '@testing-library/react'
+import type {ReactNode} from 'react'
+import {MemoryRouter, useLocation} from 'react-router'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import type {Control} from '@/core/control'
+import type {Device} from '@/core/devices/types'
+
+const mocks = vi.hoisted(() => ({kick: vi.fn(), release: vi.fn(), confirm: vi.fn(), notify: vi.fn()
+  , user: {email: 'admin@example.test', privilege: 'admin'}}))
+vi.mock('@/core/group', () => ({kickDevice: mocks.kick, releaseDevice: mocks.release}))
+vi.mock('@/core/user', () => ({currentUser: mocks.user}))
+vi.mock('@/core/devices/store', () => ({useUserDevices: () => ({devices: []})}))
+vi.mock('@/core/devices/adb-tunnels', () => ({canStopAdbTunnel: () => false
+  , matchesAdbReservation: () => false, useActiveAdbTunnels: () => new Map()}))
+vi.mock('@/ui/modals', () => ({openConfirm: mocks.confirm}))
+vi.mock('@/ui/modes', () => ({useStandalone: () => false}))
+vi.mock('@/ui/notify', () => ({notifyFailure: mocks.notify}))
+import {useDeviceActions} from './use-device-actions'
+
+function phone(overrides: Partial<Device> = {}): Device {
+  return {serial: 'phone', channel: 'channel', present: true, status: 3, ready: true, usable: false
+    , state: 'busy', owner: {email: 'other@example.test', name: 'Other', reservationId: 'r'}
+    , using: false, adminAccess: true, ...overrides} as Device
+}
+
+const control = {readOnly: false} as unknown as Control
+
+function setup(device: Device) {
+  const wrapper = ({children}: {children: ReactNode}) =>
+    <MemoryRouter initialEntries={['/control/phone']}>{children}</MemoryRouter>
+  return renderHook(() => ({actions: useDeviceActions(device, control), location: useLocation()}), {wrapper})
+}
+
+beforeEach(() => {
+  mocks.kick.mockReset().mockResolvedValue(undefined)
+  mocks.release.mockReset().mockResolvedValue(undefined)
+  mocks.confirm.mockReset().mockResolvedValue(true)
+  mocks.notify.mockReset()
+})
+afterEach(cleanup)
+
+describe('Stop Using on the control page', () => {
+  it('asks an administrator before releasing another user\'s device from them', async() => {
+    const device = phone()
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.kick).toHaveBeenCalledWith(device, true))
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Other is using this device. Release it from them?'
+    }))
+    await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
+  })
+
+  it('leaves the owner alone when the administrator cancels', async() => {
+    mocks.confirm.mockResolvedValue(false)
+    const device = phone()
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
+    expect(mocks.kick).not.toHaveBeenCalled()
+    expect(result.current.location.pathname).toBe('/control/phone')
+  })
+
+  it('releases the user\'s own device without asking', async() => {
+    const device = phone({owner: {email: mocks.user.email, reservationId: 'r'}, using: true
+      , adminAccess: false, usable: true, state: 'using'})
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.kick).toHaveBeenCalledWith(device))
+    expect(mocks.confirm).not.toHaveBeenCalled()
+  })
+})

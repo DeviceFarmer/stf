@@ -8,6 +8,7 @@ import {currentUser} from '@/core/user'
 import {useTranslation} from '@/core/i18n'
 import {useAdminMode} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
+import {confirmKickOwner} from '@/ui/kick-owner'
 import {confirmReleaseReservation} from '@/ui/release-reservation'
 import {openStandalone} from './standalone'
 
@@ -46,6 +47,13 @@ export function useDeviceActions(): DeviceActions {
       return kickDevice(device, force)
         .then(() => undefined)
         .catch(() => fail(t('Device cannot get kicked from the group')))
+    }
+
+    // Someone else's device: only an administrator gets here, and the owner loses it
+    async function kickOwner(device: Device): Promise<void> {
+      if (await confirmKickOwner(device)) {
+        await kick(device, true)
+      }
     }
 
     async function stopAutomation(device: Device): Promise<void> {
@@ -141,7 +149,7 @@ export function useDeviceActions(): DeviceActions {
         }
         // A device kept for someone after a reboot is Busy with no owner: nothing to kick
         if (adminMode && device.state === 'busy' && device.owner) {
-          return kick(device, true)
+          return kickOwner(device)
         }
         if (device.using) {
           return kick(device)
@@ -155,7 +163,10 @@ export function useDeviceActions(): DeviceActions {
         if (canStopAdbTunnel(device, adbActive)) {
           return releaseDevice(device).catch(fail)
         }
-        return canStopAutomation(device) ? stopAutomation(device) : kick(device)
+        if (canStopAutomation(device)) {
+          return stopAutomation(device)
+        }
+        return device.adminAccess ? kickOwner(device) : kick(device)
       }
     }
   }, [navigate, t, adminMode])

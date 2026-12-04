@@ -3,7 +3,7 @@ import {Button, Loader} from '@mantine/core'
 import {IconEyeOff, IconRefresh} from '@tabler/icons-react'
 import debounce from 'lodash/debounce'
 import type {Control} from '@/core/control'
-import {canViewDevice, isAutomated} from '@/core/devices/enhance'
+import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {scalingCoordinator} from '@/core/scaling'
@@ -76,7 +76,8 @@ export function DeviceScreen({
     (androidDisplay ? androidInputRevision === androidDisplay.selected.revision : hasFrame)
   const iosInputReady = wdaScreen ? wdaInputReady : iosScreenSessionId !== null && device.ios?.locked !== true
   const touchEnabled = !readOnly && (iphone ?
-    showScreen && iosInputReady && device.using && canViewDevice(device) && !isAutomated(device) :
+    showScreen && iosInputReady && hasControlAccess(device) && canViewDevice(device) &&
+      !isAutomated(device) :
     showScreen && androidReady && !posturePending)
   const url = device.display?.url
   const displayWidth = device.display?.width || 0
@@ -163,7 +164,7 @@ export function DeviceScreen({
 
   useEffect(() => {
     streamRef.current?.checkEnabled()
-  }, [device.using, device.usage, device.owner?.email, device.owner?.reservationId
+  }, [device.using, device.adminAccess, device.usage, device.owner?.email, device.owner?.reservationId
     , device.present, device.ready, device.status
     , device.ios?.locked, readOnly, showScreen, url])
 

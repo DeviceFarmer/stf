@@ -6,6 +6,7 @@ import {useUserDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {kickDevice, releaseDevice} from '@/core/group'
 import {translate} from '@/core/i18n'
+import {confirmKickOwner} from '@/ui/kick-owner'
 import {useStandalone} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
 import {rotateBy, rotationOf} from './device-commands'
@@ -140,6 +141,24 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
     })
   }
 
+  // An administrator on someone else's device: the owner loses it, so ask first
+  function kickOwner(target: Device) {
+    confirmKickOwner(target)
+      .then((confirmed) => {
+        if (confirmed) {
+          return kickDevice(target, true).then(() => {
+            if (target.serial === deviceRef.current.serial) {
+              navigate('/devices')
+            }
+          })
+        }
+        return undefined
+      })
+      .catch((error) => {
+        notifyFailure(error, translate('Stop Using'))
+      })
+  }
+
   function controlDevice(target: Device) {
     navigate(`/control/${target.serial}`)
   }
@@ -147,6 +166,11 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   function stopUsing(target: Device) {
     if (control.readOnly && target.serial === device.serial &&
         !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
+      return
+    }
+    if (target.adminAccess &&
+        !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
+      kickOwner(target)
       return
     }
     if (target.serial !== device.serial) {

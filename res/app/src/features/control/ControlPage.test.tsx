@@ -356,7 +356,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
   it.each(['user', 'admin'])('leaves explicit watch mode for existing manual access without another invite (%s)', async(privilege) => {
     state.user.privilege = privilege
     state.device = phone({platform, owner: {email: privilege === 'admin' ? 'another@example.test' : state.user.email}
-      , usage: null, using: true})
+      , usage: null, using: privilege !== 'admin', adminAccess: privilege === 'admin'})
     await render('/control/phone?mode=watch')
     expect(host.textContent).toContain('View only')
     expect(home().disabled).toBe(true)
@@ -365,6 +365,31 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await act(async() => useButton().click())
     expect(location()).toBe('/control/phone')
     expect(home().disabled).toBe(false)
+    expect(state.invite).not.toHaveBeenCalled()
+  })
+  // Busy for an administrator, since someone else holds it, but still theirs to control
+  it('lets an administrator control another user\'s device without taking it', async() => {
+    state.user.privilege = 'admin'
+    state.device = phone({platform, owner: {email: 'another@example.test', reservationId: 'r-other'}
+      , usage: null, using: false, adminAccess: true})
+    expect(state.device.state).toBe('busy')
+    await render('/control/phone')
+    expect(location()).toBe('/control/phone')
+    expect(host.textContent).not.toContain('View only')
+    expect(home().disabled).toBe(false)
+    expect(state.invite).not.toHaveBeenCalled()
+    expect(state.kick).not.toHaveBeenCalled()
+  })
+  it('loses an administrator\'s session when the owner releases the device', async() => {
+    state.user.privilege = 'admin'
+    state.device = phone({platform, owner: {email: 'another@example.test', reservationId: 'r-other'}
+      , usage: null, using: false, adminAccess: true})
+    await render('/control/phone')
+    expect(home().disabled).toBe(false)
+    state.device = phone({platform, owner: null, usage: null, likelyLeaveReason: 'ungroup_request'})
+    await render()
+    expect(home().disabled).toBe(true)
+    expect(document.body.textContent).toContain('Device was disconnected')
     expect(state.invite).not.toHaveBeenCalled()
   })
   it('does not leave explicit watch when the automation owner also has manual-style using access', async() => {
@@ -544,7 +569,8 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       , channel: 'other-user-channel'
       , owner: {email: 'other@example.test', reservationId: 'r-other'}
       , usage: null
-      , using: true
+      , using: false
+      , adminAccess: true
     })
     await render()
     expect(state.invite).toHaveBeenCalledTimes(1)

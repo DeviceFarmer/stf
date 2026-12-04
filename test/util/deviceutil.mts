@@ -45,6 +45,36 @@ describe('deviceutil', function() {
 
   // What datautil reports to readers as `claimed`, and what the processor checks before it reads
   // the users table. Anything it lets through is still subject to the group check in isRestorable.
+  // The API's owned-device endpoints (release, remote connect) let an administrator act on
+  // someone else's device, which `using` no longer says is theirs
+  describe('isOwnedByUser', function() {
+    var admin = {email: 'admin@example.com', privilege: 'admin'}
+    var user = {email: 'user@example.com', privilege: 'user'}
+
+    function held(email: string, extra?: object): deviceutil.Holdable {
+      return Object.assign({present: true, ready: true, status: 3, owner: {email}}, extra)
+    }
+
+    it('should let the owner act on their device', function() {
+      expect(deviceutil.isOwnedByUser(held(user.email, {using: true}), user)).to.be.ok
+    })
+
+    it('should let an administrator act on someone else\'s device', function() {
+      expect(deviceutil.isOwnedByUser(
+        held(user.email, {using: false, adminAccess: true}), admin)).to.be.ok
+    })
+
+    it('should not let a regular user act on someone else\'s device', function() {
+      expect(deviceutil.isOwnedByUser(
+        held(admin.email, {using: false, adminAccess: false}), user)).to.not.be.ok
+    })
+
+    it('should not let anyone act on a device nobody holds', function() {
+      var free = {present: true, ready: true, status: 3, owner: null, using: false}
+      expect(deviceutil.isOwnedByUser(free, admin)).to.not.be.ok
+    })
+  })
+
   describe('isClaimLive', function() {
     var NOW = 1000
 

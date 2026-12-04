@@ -20,6 +20,10 @@ msgstr ""
 msgid "{{user.name}} groups number use"
 msgstr ""
 
+#: res/app/src/ui/kick-owner.ts:9
+msgid "{{user}} is using this device. Release it from them?"
+msgstr ""
+
 #: res/app/src/ui/modals.tsx:155
 msgid "A new version of STF is available"
 msgstr ""
@@ -145,6 +149,10 @@ msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx:52
 msgid "Annotated"
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:10
+msgid "Another user"
 msgstr ""
 
 #: res/app/src/core/install.ts:266
@@ -1643,6 +1651,10 @@ msgstr ""
 #: res/app/src/features/settings/groups/GroupDetail.tsx:86
 #: res/app/src/features/settings/users/CreateUserForm.tsx:61
 msgid "Regex syntax"
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:11
+msgid "Release device"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx:266

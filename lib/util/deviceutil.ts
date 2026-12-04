@@ -13,6 +13,7 @@ interface HoldableDevice extends ClaimableDevice {
   ready: boolean
   status: number
   using?: boolean
+  adminAccess?: boolean
   claimed?: boolean
   claimedByYou?: boolean
 }
@@ -46,7 +47,7 @@ deviceutil.isOwnedByUser = function(device: HoldableDevice, user: DeviceViewer) 
          device.ready &&
          device.owner &&
          (device.owner.email === user.email || user.privilege === 'admin') &&
-         device.using
+         (device.using || device.adminAccess)
 }
 
 deviceutil.isAddable = function(device: HoldableDevice) {
