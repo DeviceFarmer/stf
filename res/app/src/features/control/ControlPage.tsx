@@ -39,6 +39,7 @@ import {stateColor} from '@/ui/device-state'
 import {DeviceImage} from '@/ui/DeviceImage'
 import {notifyFailure} from '@/ui/notify'
 import {confirmReleaseReservation} from '@/ui/release-reservation'
+import {ChunkLoadBoundary} from '@/ui/version-update'
 import {reportStandaloneSession} from '../device-list/standalone-session'
 import {ControlRedirect} from './ControlRedirect'
 import {useRebootRestore} from './use-reboot-restore'
@@ -205,9 +206,11 @@ function ControlWorkspace({device, control}: PaneProps) {
         </Tabs.List>
         {visiblePanes.map(({id, component: Pane, fill}) => {
           const content = (
-            <Suspense fallback={<Center p='xl'><Loader /></Center>}>
-              <Pane device={device} control={control} />
-            </Suspense>
+            <ChunkLoadBoundary>
+              <Suspense fallback={<Center p='xl'><Loader /></Center>}>
+                <Pane device={device} control={control} />
+              </Suspense>
+            </ChunkLoadBoundary>
           )
           return (
             <Tabs.Panel key={id} value={id} className={classes.panel}>

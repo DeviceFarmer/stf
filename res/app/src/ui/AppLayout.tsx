@@ -35,11 +35,12 @@ import {acceptAdbKey} from '@/core/user'
 import {usersApi} from '@/core/users-api'
 import {ColorSchemeToggle} from './ColorSchemeToggle'
 import {basicMode, useAdminMode, usePlatform, useStandalone} from './modes'
-import {closeSocketDisconnected, openAddAdbKey, openSocketDisconnected, openVersionUpdate} from './modals'
+import {closeSocketDisconnected, openAddAdbKey, openSocketDisconnected} from './modals'
 import {notifyFailure} from './notify'
 import {queryClient} from './Providers'
 import {StfLogo} from './StfLogo'
 import {animateContentFade} from './use-content-fade'
+import {useVersionCheck} from './version-update'
 import classes from './AppLayout.module.css'
 
 const headerHeight = 56
@@ -136,7 +137,6 @@ function useSocketState() {
         lost(gettext('Error'))
       })
       , onSocket('error', () => lost(gettext('Error')))
-      , onSocket('outdated', () => openVersionUpdate())
     ]
     function unbind() {
       unsubscribers.forEach((unsubscribe) => unsubscribe())
@@ -228,6 +228,7 @@ export function AppLayout() {
   useLanguageSync()
   useKonamiAdminToggle()
   useSocketState()
+  useVersionCheck()
 
   useSocketEvent('user.keys.adb.confirm', (data: {serial?: string, fingerprint: string, title: string}) => {
     // The whole payload goes back, so the server can fail this device's pending connection on conflict

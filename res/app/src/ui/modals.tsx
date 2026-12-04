@@ -154,30 +154,6 @@ export function closeSocketDisconnected(): void {
   }
 }
 
-export function openVersionUpdate(): void {
-  modals.open({
-    title: <ModalTitle {...typeIcons.Information} title={translate('Version Update')} />
-    , centered: true
-    , children: (
-      <Stack>
-        <Text>{translate('A new version of STF is available')}</Text>
-        <Group justify='flex-end'>
-          <Button
-            variant='filled'
-            leftSection={<IconRefresh size={16} />}
-            onClick={() => {
-              window.location.hash = '#/'
-              window.location.reload()
-            }}
-          >
-            {translate('Reload')}
-          </Button>
-        </Group>
-      </Stack>
-    )
-  })
-}
-
 export function openAddAdbKey(data: {fingerprint: string, title: string}): Promise<boolean> {
   return new Promise((resolve) => {
     const id = modals.open({
