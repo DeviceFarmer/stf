@@ -8,7 +8,7 @@ import {currentUser} from '@/core/user'
 import {useTranslation} from '@/core/i18n'
 import {useAdminMode} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
-import {confirmKickOwner} from '@/ui/kick-owner'
+import {releaseFromOwner} from '@/ui/kick-owner'
 import {confirmReleaseReservation} from '@/ui/release-reservation'
 import {openStandalone} from './standalone'
 
@@ -50,10 +50,10 @@ export function useDeviceActions(): DeviceActions {
     }
 
     // Someone else's device: only an administrator gets here, and the owner loses it
-    async function kickOwner(device: Device): Promise<void> {
-      if (await confirmKickOwner(device)) {
-        await kick(device, true)
-      }
+    function kickOwner(device: Device): Promise<void> {
+      return releaseFromOwner(device)
+        .then(() => undefined)
+        .catch(fail)
     }
 
     async function stopAutomation(device: Device): Promise<void> {
@@ -166,7 +166,7 @@ export function useDeviceActions(): DeviceActions {
         if (canStopAutomation(device)) {
           return stopAutomation(device)
         }
-        return device.adminAccess ? kickOwner(device) : kick(device)
+        return device.adminAccess && !isAutomated(device) ? kickOwner(device) : kick(device)
       }
     }
   }, [navigate, t, adminMode])

@@ -125,7 +125,7 @@ function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}
           <Button
             leftSection={<IconRefresh size={16} />}
             loading={Boolean(reconnecting)}
-            disabled={!device.usable || isAutomated(device)}
+            disabled={!(device.usable || device.adminAccess) || isAutomated(device)}
             onClick={onReconnect}
           >
             {t('Try to reconnect')}
@@ -259,6 +259,9 @@ function ControlSession() {
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [recoveryEpoch, setRecoveryEpoch] = useState(0)
   const needsSocketRecovery = useRef(false)
+  // Controlling someone else's device as an administrator, without holding it: such a session is
+  // only ever rebound, never turned into an invite that would claim the device
+  const adminSession = useRef(false)
   const automated = Boolean(device && isAutomated(device))
   const watching = watchMode || automated
   const [observedAutomation, setObservedAutomation] = useState(false)
@@ -310,6 +313,7 @@ function ControlSession() {
     }
     // An administrator controls someone else's device without taking it from them
     if (target.adminAccess) {
+      adminSession.current = true
       setJoined(target)
       return
     }
@@ -317,6 +321,7 @@ function ControlSession() {
     inviteDevice(target)
       .then((accepted) => {
         if (active) {
+          adminSession.current = false
           setJoined(target)
           setAcceptedManual(manualSession(accepted))
           setSetting('lastUsedDevice', target.serial)
@@ -385,9 +390,27 @@ function ControlSession() {
     }
   }, [deviceState, joined, watching])
 
+  function rebindAdminSession(target: Device) {
+    adminSession.current = true
+    needsSocketRecovery.current = false
+    // previousState is kept: the device was Busy all along, and the owner letting go of it later
+    // must still end this session
+    setJoined(target)
+    setSessionEpoch((epoch) => epoch + 1)
+    setLost(false)
+  }
+
   function reconnectSession(silent = false) {
     const target = currentDevice.current
-    if (!target || reconnecting || watching || !target.usable || isAutomated(target)) {
+    if (!target || reconnecting || watching || isAutomated(target)) {
+      return
+    }
+    if (target.adminAccess && target.present && target.status === 3 && target.ready) {
+      rebindAdminSession(target)
+      return
+    }
+    // Only an explicit request may take a device that an administrator was merely controlling
+    if (!target.usable || (silent && adminSession.current)) {
       return
     }
     setReconnecting(true)
@@ -403,6 +426,7 @@ function ControlSession() {
           return
         }
         const resolved = accepted?.owner ? {...current, owner: accepted.owner} : current
+        adminSession.current = false
         needsSocketRecovery.current = false
         previousState.current = null
         setAcceptedManual(manualSession(resolved))
@@ -445,6 +469,19 @@ function ControlSession() {
       }
       return
     }
+    if (adminSession.current) {
+      if (device.present && device.status === 3 && device.ready) {
+        if (device.adminAccess) {
+          rebindAdminSession(device)
+        }
+        else {
+          // The owner let go meanwhile: there is no session left to recover, and the device was
+          // never this administrator's to claim
+          needsSocketRecovery.current = false
+        }
+      }
+      return
+    }
     if (device.usable && !isAutomated(device)) {
       autoReconnect()
     }
@@ -484,9 +521,8 @@ function ControlSession() {
     setTakingControl(true)
     // Existing manual access (including the established admin policy) needs
     // only an explicit mode transition, not another ownership request.
-    const acquire = target.owner && hasControlAccess(target) ?
-      Promise.resolve(target) :
-      inviteDevice(target)
+    const held = Boolean(target.owner && hasControlAccess(target))
+    const acquire = held ? Promise.resolve(target) : inviteDevice(target)
     acquire
       .then((accepted) => {
         if (!sessionActive.current) {
@@ -498,6 +534,7 @@ function ControlSession() {
           return
         }
         previousState.current = null
+        adminSession.current = held && Boolean(target.adminAccess)
         setAcceptedManual(manualSession(accepted))
         setJoined(target)
         setSetting('lastUsedDevice', target.serial)

@@ -2,6 +2,7 @@ import {act, cleanup, renderHook, waitFor} from '@testing-library/react'
 import type {ReactNode} from 'react'
 import {MemoryRouter, useLocation} from 'react-router'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {ApiError} from '@/core/api'
 import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
 
@@ -44,11 +45,26 @@ describe('Stop Using on the control page', () => {
     const device = phone()
     const {result} = setup(device)
     act(() => result.current.actions.stopUsing(device))
-    await waitFor(() => expect(mocks.kick).toHaveBeenCalledWith(device, true))
+    await waitFor(() => expect(mocks.release).toHaveBeenCalledWith(expect.objectContaining({
+      serial: 'phone', channel: 'channel', owner: expect.objectContaining({reservationId: 'r'})
+    })))
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
       message: 'Other is using this device. Release it from them?'
     }))
+    expect(mocks.kick).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
+  })
+
+  it('stays and says so when the device changed hands while confirming', async() => {
+    mocks.release.mockRejectedValue(
+      new ApiError(409, 'Conflict', {description: 'Device reservation changed'}))
+    const device = phone()
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled())
+    expect(String(mocks.notify.mock.calls[0]![0])).toContain('changed hands')
+    expect(mocks.kick).not.toHaveBeenCalled()
+    expect(result.current.location.pathname).toBe('/control/phone')
   })
 
   it('leaves the owner alone when the administrator cancels', async() => {
@@ -58,6 +74,7 @@ describe('Stop Using on the control page', () => {
     act(() => result.current.actions.stopUsing(device))
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
     expect(mocks.kick).not.toHaveBeenCalled()
+    expect(mocks.release).not.toHaveBeenCalled()
     expect(result.current.location.pathname).toBe('/control/phone')
   })
 

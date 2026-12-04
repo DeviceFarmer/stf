@@ -2,11 +2,12 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import type {Control} from '@/core/control'
 import {canStopAdbTunnel, matchesAdbReservation, useActiveAdbTunnels} from '@/core/devices/adb-tunnels'
+import {isAutomated} from '@/core/devices/enhance'
 import {useUserDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {kickDevice, releaseDevice} from '@/core/group'
 import {translate} from '@/core/i18n'
-import {confirmKickOwner} from '@/ui/kick-owner'
+import {releaseFromOwner} from '@/ui/kick-owner'
 import {useStandalone} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
 import {rotateBy, rotationOf} from './device-commands'
@@ -143,16 +144,11 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
 
   // An administrator on someone else's device: the owner loses it, so ask first
   function kickOwner(target: Device) {
-    confirmKickOwner(target)
-      .then((confirmed) => {
-        if (confirmed) {
-          return kickDevice(target, true).then(() => {
-            if (target.serial === deviceRef.current.serial) {
-              navigate('/devices')
-            }
-          })
+    releaseFromOwner(target)
+      .then((released) => {
+        if (released && target.serial === deviceRef.current.serial) {
+          navigate('/devices')
         }
-        return undefined
       })
       .catch((error) => {
         notifyFailure(error, translate('Stop Using'))
@@ -168,7 +164,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
         !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
       return
     }
-    if (target.adminAccess &&
+    if (target.adminAccess && !isAutomated(target) &&
         !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
       kickOwner(target)
       return

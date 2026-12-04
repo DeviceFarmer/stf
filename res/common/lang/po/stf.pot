@@ -20,7 +20,7 @@ msgstr ""
 msgid "{{user.name}} groups number use"
 msgstr ""
 
-#: res/app/src/ui/kick-owner.ts:9
+#: res/app/src/ui/kick-owner.ts:11
 msgid "{{user}} is using this device. Release it from them?"
 msgstr ""
 
@@ -151,7 +151,7 @@ msgstr ""
 msgid "Annotated"
 msgstr ""
 
-#: res/app/src/ui/kick-owner.ts:10
+#: res/app/src/ui/kick-owner.ts:12
 msgid "Another user"
 msgstr ""
 
@@ -1653,7 +1653,7 @@ msgstr ""
 msgid "Regex syntax"
 msgstr ""
 
-#: res/app/src/ui/kick-owner.ts:11
+#: res/app/src/ui/kick-owner.ts:13
 msgid "Release device"
 msgstr ""
 
@@ -2068,6 +2068,10 @@ msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx:163
 msgid "The current view is marked secure and cannot be viewed remotely."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:43
+msgid "The device changed hands while you were confirming. Nothing was released."
 msgstr ""
 
 #: res/app/src/core/install.ts:280

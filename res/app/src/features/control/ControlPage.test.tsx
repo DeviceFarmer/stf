@@ -392,6 +392,67 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).toContain('Device was disconnected')
     expect(state.invite).not.toHaveBeenCalled()
   })
+  function othersDevice(overrides: Partial<Device> = {}) {
+    return phone({platform, owner: {email: 'another@example.test', reservationId: 'r-other'}
+      , usage: null, using: false, adminAccess: true, ...overrides})
+  }
+  // The administrator never held the device, so recovering the session must not claim it
+  it('rebinds an administrator\'s session after a websocket reconnect without an invite', async() => {
+    state.user.privilege = 'admin'
+    state.device = othersDevice()
+    await render('/control/phone')
+    const mounts = state.mountCount
+    await act(async() => {
+      state.reloadListeners.forEach((listener) => listener())
+    })
+    state.device = othersDevice()
+    await render()
+    expect(state.mountCount).toBeGreaterThan(mounts)
+    expect(home().disabled).toBe(false)
+    expect(state.invite).not.toHaveBeenCalled()
+
+    // The owner releases it afterwards: the session ends, and the free device is not claimed
+    state.device = phone({platform, owner: null, usage: null, likelyLeaveReason: 'ungroup_request'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    expect(state.invite).not.toHaveBeenCalled()
+  })
+  it('does not claim a device its owner released while the administrator was reconnecting', async() => {
+    state.user.privilege = 'admin'
+    state.device = othersDevice()
+    await render('/control/phone')
+    await act(async() => {
+      state.reloadListeners.forEach((listener) => listener())
+    })
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    // Any later update of the free device, such as telemetry
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    expect(state.invite).not.toHaveBeenCalled()
+    expect(home().disabled).toBe(true)
+  })
+  it('lets an administrator reconnect to another user\'s device without taking it', async() => {
+    state.user.privilege = 'admin'
+    state.device = othersDevice()
+    await render('/control/phone')
+    state.device = othersDevice({present: false, ready: false, owner: null
+      , likelyLeaveReason: 'device_absent'})
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+    state.device = othersDevice({channel: 'new-device-channel'})
+    await render()
+    const retry = Array.from(document.body.querySelectorAll('button'))
+      .find(button => button.textContent === 'Try to reconnect')!
+    expect(retry.disabled).toBe(false)
+    const mounts = state.mountCount
+    await act(async() => retry.click())
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+    expect(state.mountCount).toBeGreaterThan(mounts)
+    expect(state.lastJoined?.channel).toBe('new-device-channel')
+    expect(home().disabled).toBe(false)
+    expect(state.invite).not.toHaveBeenCalled()
+  })
   it('does not leave explicit watch when the automation owner also has manual-style using access', async() => {
     state.device = phone({platform, using: true})
     await render('/control/phone?mode=watch')
