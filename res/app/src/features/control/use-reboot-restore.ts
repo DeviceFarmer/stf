@@ -12,8 +12,9 @@ interface RebootRestoreOptions {
   watching: boolean
   reconnecting: boolean
   automated: boolean
-  // Rejoins the device without reporting a failure
-  reconnect: () => void
+  // Rejoins the device without reporting a failure; false when it did not even try, which then
+  // does not count as this restore's attempt
+  reconnect: () => boolean
 }
 
 // Rejoins the device after "Restart and Keep Device": once the reboot is over and the processor
@@ -64,9 +65,8 @@ export function useRebootRestore({
       )
       if (channelReplaced || reservationReplacedAfterAbsence) {
         const key = `${deviceChannel}:${ownerReservationId || 'owner'}`
-        if (attemptedRestore.current !== key) {
+        if (attemptedRestore.current !== key && autoReconnect()) {
           attemptedRestore.current = key
-          autoReconnect()
         }
       }
       else {
@@ -92,9 +92,8 @@ export function useRebootRestore({
     // or fall back to claiming it directly if a reboot claim for this user stays unfulfilled.
     if (deviceUsing && ownerEmail === currentUser.email) {
       const key = `${deviceChannel}:${ownerReservationId || 'owner'}`
-      if (attemptedRestore.current !== key) {
+      if (attemptedRestore.current !== key && autoReconnect()) {
         attemptedRestore.current = key
-        autoReconnect()
       }
       return undefined
     }
@@ -102,8 +101,9 @@ export function useRebootRestore({
       const key = `${deviceChannel}:claim`
       if (attemptedRestore.current !== key) {
         const timer = setTimeout(() => {
-          attemptedRestore.current = key
-          autoReconnect()
+          if (autoReconnect()) {
+            attemptedRestore.current = key
+          }
         }, 1500)
         return () => clearTimeout(timer)
       }

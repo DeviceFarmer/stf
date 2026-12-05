@@ -7,6 +7,7 @@ import {useUserDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {kickDevice, releaseDevice} from '@/core/group'
 import {translate} from '@/core/i18n'
+import {currentUser} from '@/core/user'
 import {releaseFromOwner} from '@/ui/kick-owner'
 import {useStandalone} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
@@ -53,6 +54,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   const {devices: groupDevices} = useUserDevices()
   const activeAdbReservations = useActiveAdbTunnels()
   const deviceRef = useRef(device)
+  const groupDevicesRef = useRef(groupDevices)
   const [currentRotation, setCurrentRotation] = useState<Orientation>('portrait')
   const [rotationRequest, setRotationRequest] = useState<RotationRequest | null>(null)
   const activeRotation = useRef<RotationRequest | null>(null)
@@ -64,6 +66,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
 
   useLayoutEffect(() => {
     deviceRef.current = device
+    groupDevicesRef.current = groupDevices
   })
 
   useEffect(() => {
@@ -148,7 +151,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
       .then((released) => {
         if (released && target.serial === deviceRef.current.serial) {
           // As after stopping one's own device: on to another device this user holds, if any
-          const next = groupDevices.find((candidate) => candidate.serial !== target.serial)
+          const next = nextHeldDevice(target.serial)
           if (next) {
             controlDevice(next)
           }
@@ -160,6 +163,13 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
       .catch((error) => {
         notifyFailure(error, translate('Stop Using'))
       })
+  }
+
+  // Read when it is needed, after a dialog and a request: only a device this user still holds,
+  // since opening any other one would ask for it
+  function nextHeldDevice(serial: string): Device | undefined {
+    return groupDevicesRef.current.find((candidate) => candidate.serial !== serial &&
+      candidate.owner?.email === currentUser.email)
   }
 
   function controlDevice(target: Device) {
@@ -180,9 +190,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
       kick(target)
       return
     }
-    const next = groupDevices.length > 1 ?
-      groupDevices.find((candidate) => candidate.serial !== device.serial) :
-      undefined
+    const next = nextHeldDevice(device.serial)
     if (next) {
       controlDevice(next)
       kick(target)

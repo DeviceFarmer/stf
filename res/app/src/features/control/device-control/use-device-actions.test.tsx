@@ -65,6 +65,25 @@ describe('Stop Using on the control page', () => {
     await waitFor(() => expect(result.current.location.pathname).toBe('/control/mine'))
   })
 
+  // The list is read after the dialog and the request; a device someone else holds by then would
+  // be asked for by opening it
+  it('goes to the device list when the other listed device is no longer held by the administrator', async() => {
+    let answer!: (value: boolean) => void
+    mocks.confirm.mockReturnValue(new Promise<boolean>((resolve) => {
+      answer = resolve
+    }))
+    mocks.groupDevices = [phone({serial: 'mine', owner: {email: mocks.user.email}, using: true
+      , adminAccess: false})]
+    const device = phone()
+    const {result, rerender} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalled())
+    mocks.groupDevices = [phone({serial: 'mine', owner: {email: 'bob@example.test'}, using: false})]
+    rerender()
+    await act(async() => answer(true))
+    await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
+  })
+
   it('stays and says so when the device changed hands while confirming', async() => {
     mocks.release.mockRejectedValue(
       new ApiError(409, 'Conflict', {description: 'Device reservation changed'}))
