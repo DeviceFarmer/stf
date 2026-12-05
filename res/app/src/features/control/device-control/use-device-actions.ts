@@ -94,6 +94,16 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
     clearTimeout(activeRotation.current?.timer)
   }, [])
 
+  // A release can finish after the control page is gone: navigating then would yank the user away
+  // from wherever they went
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   function beginRotation(changesAngle: boolean) {
     if (!streamRotation) {
       return true
@@ -149,7 +159,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   function kickOwner(target: Device) {
     releaseFromOwner(target)
       .then((released) => {
-        if (released && target.serial === deviceRef.current.serial) {
+        if (released && mounted.current && target.serial === deviceRef.current.serial) {
           // As after stopping one's own device: on to another device this user holds, if any
           const next = nextHeldDevice(target.serial)
           if (next) {

@@ -286,6 +286,14 @@ function ControlSession() {
   // session is only ever rebound, never turned into an invite that would claim the device, and it
   // ends for good when it is lost.
   const [adminHeld, setAdminHeld] = useState(false)
+  // The same as last committed, for effects that must know it at the moment a session is lost
+  const adminHeldRef = useRef(false)
+  useLayoutEffect(() => {
+    adminHeldRef.current = adminHeld
+  }, [adminHeld])
+  // This tab lost its session and nobody clicked to recover it since; stays set when the lost
+  // dialog is dismissed
+  const sessionLost = useRef(false)
   // Whether recovery without a click is still allowed. A session lost while the device stayed
   // (kicked, released, taken by someone else) turns it off until the user clicks Use or Try to
   // reconnect. One lost because the device went away (a reboot, a provider restart) keeps it, so
@@ -420,22 +428,27 @@ function ControlSession() {
     if (!watching && deviceState !== 'automation' && previous && previous !== deviceState &&
         previous === 'using') {
       setLost(true)
-      setAdminHeld(false)
-      if (!wentAway(latestDevice(), joined)) {
+      sessionLost.current = true
+      // An ended admin session continues only on a click, whatever ended it: the device was never
+      // this administrator's to take back
+      if (adminHeldRef.current || !wentAway(latestDevice(), joined)) {
         silentRecovery.current = false
       }
+      setAdminHeld(false)
     }
   }, [deviceState, joined, watching])
 
   useEffect(() => {
-    // Someone else holds the device after this tab lost it: never take it back unasked
-    if (lost && isOnline(device) && device?.owner && !isMine(device)) {
+    // Someone else holds the device after this tab lost it, dialog dismissed or not: never take
+    // it back unasked
+    if (sessionLost.current && isOnline(device) && device.owner && !isMine(device)) {
       silentRecovery.current = false
     }
-  }, [lost, device])
+  }, [device])
 
   function rebindAdminSession(target: Device) {
     setAdminHeld(true)
+    sessionLost.current = false
     silentRecovery.current = true
     needsSocketRecovery.current = false
     // previousState is kept: the device was Busy all along, and the owner letting go of it later
@@ -454,13 +467,13 @@ function ControlSession() {
     }
     // Admin control goes on without an invite: silently only while the same owner holds it
     if (target.adminAccess && isOnline(target) &&
-        (!silent || (adminHeld && sameOwner(target, joined)))) {
+        (!silent || (adminHeldRef.current && sameOwner(target, joined)))) {
       rebindAdminSession(target)
       return true
     }
     // Only an explicit request may take a device that an administrator was merely controlling.
     // Whose device it is comes from its owner: `using` is false while it is not ready.
-    if (!target.usable || (silent && adminHeld && !isMine(target))) {
+    if (!target.usable || (silent && adminHeldRef.current && !isMine(target))) {
       return false
     }
     setReconnecting(true)
@@ -472,11 +485,12 @@ function ControlSession() {
         const current = currentDevice.current
         if (!current || current.serial !== target.serial || current.channel !== target.channel ||
             !current.present || current.status !== 3 || !current.ready ||
-            isAutomated(current) || (current.owner && !hasControlAccess(current))) {
+            isAutomated(current) || (current.owner && !isMine(current))) {
           return
         }
         const resolved = accepted?.owner ? {...current, owner: accepted.owner} : current
         setAdminHeld(false)
+        sessionLost.current = false
         silentRecovery.current = true
         needsSocketRecovery.current = false
         previousState.current = null
@@ -590,7 +604,8 @@ function ControlSession() {
 
   // Someone else's device is controlled only in a session opened for that; losing one's own device
   // to someone else does not quietly carry on as admin control
-  const readOnly = watching || !device || !(device.using || (device.adminAccess && adminHeld))
+  const readOnly = watching || !device ||
+    !(device.using || (device.adminAccess && adminHeld && sameOwner(device, joined)))
   // Manual access already held, by the owner or by an administrator, or a free device to take
   const canTakeControl = Boolean(device && !automated &&
     (device.owner ? hasControlAccess(device) : device.usable))
@@ -615,13 +630,20 @@ function ControlSession() {
           return
         }
         const current = currentDevice.current
+        // Checked against the device as it is now: an invite must have made it this user's, and
+        // admin control goes on only while the same owner holds it
+        const adminControl = held && !isMine(current ?? target)
         if (!current || current.serial !== target.serial || current.channel !== target.channel ||
-            isAutomated(current) || (current.owner && !hasControlAccess(current))) {
+            isAutomated(current) ||
+            (adminControl ?
+              !(current.adminAccess && sameOwner(current, target)) :
+              Boolean(current.owner && !isMine(current)))) {
           return
         }
         previousState.current = null
+        sessionLost.current = false
         silentRecovery.current = true
-        setAdminHeld(held && !target.using && Boolean(target.adminAccess))
+        setAdminHeld(adminControl)
         setAcceptedManual(manualSession(accepted))
         setJoined(target)
         setSetting('lastUsedDevice', target.serial)

@@ -27,20 +27,30 @@ export async function releaseFromOwner(device: Device): Promise<boolean> {
   if (!target.owner || !await confirmKickOwner(target)) {
     return false
   }
-  if (!target.owner.reservationId || !target.channel) {
+  if (!target.owner.reservationId) {
     // Only an owner recorded before reservations existed lacks one: nothing to fence with
     await kickDevice(target, true)
     return true
+  }
+  if (!target.channel) {
+    // The API fences on the reservation and the channel together, and refuses one without the
+    // other: without a worker channel there is nothing that could be released safely
+    throw new Error(translate('The device can\'t be released right now.'))
   }
   try {
     await releaseDevice(target)
     return true
   }
   catch (error) {
-    // 409: another reservation holds it now; 403: nobody, or a user the admin cannot release from
-    if (error instanceof ApiError && (error.status === 403 ||
-        (error.status === 409 && error.data?.description === 'Device reservation changed'))) {
-      throw new Error(translate('The device changed hands while you were confirming. Nothing was released.'))
+    if (error instanceof ApiError) {
+      // Another reservation holds it now
+      if (error.status === 409 && error.data?.description === 'Device reservation changed') {
+        throw new Error(translate('The device changed hands while you were confirming. Nothing was released.'))
+      }
+      // Nobody holds it any more, or it is offline or not ready
+      if (error.status === 403) {
+        throw new Error(translate('The device can\'t be released right now.'))
+      }
     }
     throw error
   }

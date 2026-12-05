@@ -2070,7 +2070,12 @@ msgstr ""
 msgid "The current view is marked secure and cannot be viewed remotely."
 msgstr ""
 
-#: res/app/src/ui/kick-owner.ts:43
+#: res/app/src/ui/kick-owner.ts:38
+#: res/app/src/ui/kick-owner.ts:52
+msgid "The device can't be released right now."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:48
 msgid "The device changed hands while you were confirming. Nothing was released."
 msgstr ""
 

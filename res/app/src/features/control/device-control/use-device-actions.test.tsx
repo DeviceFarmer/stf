@@ -84,6 +84,26 @@ describe('Stop Using on the control page', () => {
     await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
   })
 
+  it('says the device cannot be released when the API refuses it as not held or not ready', async() => {
+    mocks.release.mockRejectedValue(new ApiError(403, 'Forbidden', {description: 'not in use'}))
+    const device = phone()
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled())
+    expect(String(mocks.notify.mock.calls[0]![0])).toContain('can\'t be released right now')
+    expect(mocks.kick).not.toHaveBeenCalled()
+  })
+
+  it('refuses rather than kicks unfenced when a reservation has no worker channel', async() => {
+    const device = phone({channel: ''})
+    const {result} = setup(device)
+    act(() => result.current.actions.stopUsing(device))
+    await waitFor(() => expect(mocks.notify).toHaveBeenCalled())
+    expect(String(mocks.notify.mock.calls[0]![0])).toContain('can\'t be released right now')
+    expect(mocks.kick).not.toHaveBeenCalled()
+    expect(mocks.release).not.toHaveBeenCalled()
+  })
+
   it('stays and says so when the device changed hands while confirming', async() => {
     mocks.release.mockRejectedValue(
       new ApiError(409, 'Conflict', {description: 'Device reservation changed'}))
