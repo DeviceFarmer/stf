@@ -9,37 +9,19 @@ msgstr ""
 "Language: uk\n"
 "Plural-Forms: nplurals=4; plural=(n % 1 == 0 && n % 10 == 1 && n % 100 != 11 ? 0 : n % 1 == 0 && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : n % 1 == 0 && (n % 10 ==0 || (n % 10 >=5 && n % 10 <=9) || (n % 100 >=11 && n % 100 <=14 )) ? 2: 3);\n"
 
-#: res/app/src/features/settings/groups/rules.ts:101
+#: res/app/src/features/settings/groups/rules.ts
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(Дата завершення - дата початку) має бути <= тривалості класу"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:153
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:231
-msgid "{{count}} selected"
-msgstr "Вибрано: {{count}}"
-
-#: res/app/src/features/group-list/GroupStats.tsx:102
-msgid "{{user.name}} groups duration use"
-msgstr "{{user.name}}: використання квоти тривалості груп"
-
-#: res/app/src/features/group-list/GroupStats.tsx:97
-msgid "{{user.name}} groups number use"
-msgstr "{{user.name}}: використання квоти кількості груп"
-
-#: res/app/src/ui/kick-owner.ts:11
-msgid "{{user}} is using this device. Release it from them?"
-msgstr ""
-
-#: res/app/src/ui/modals.tsx:155
+#: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "Доступна нова версія STF"
 
-#: res/app/src/core/install.ts:164
+#: res/app/src/core/install.ts
 msgid "A package is already installed with the same name."
 msgstr "Пакет з такою назвою вже установлено."
 
-#: res/app/src/core/install.ts:166
+#: res/app/src/core/install.ts
 msgid ""
 "A previously installed package of the same name has a different signature "
 "than the new package (and the old package's data was not removed)."
@@ -47,2164 +29,2164 @@ msgstr ""
 "Раніше установлений пакет з таким іменем має інший цифровий підпис (дані "
 "старого пакету також не видалені)."
 
-#: res/app/src/core/install.ts:176
+#: res/app/src/core/install.ts
 msgid "A secure container mount point couldn't be accessed on external media."
 msgstr ""
 "Точка монтування захищеного контейнера не може бути доступна на зовнішніх "
 "носіях."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:278
-#: res/app/src/features/device-list/columns.tsx:302
-#: res/app/src/features/settings/groups/GroupDevices.tsx:27
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "ABI"
 msgstr "ABI"
 
-#: res/app/src/core/devices/enhance.ts:49
+#: res/app/src/core/devices/enhance.ts
 msgid "AC"
 msgstr "AC"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:144
-msgid "Access Tokens"
-msgstr "Токени доступу"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:167
-msgid "Account"
-msgstr "Обліковий запис"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:108
-msgid "Action"
-msgstr "Дія"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:168
-msgid "Actions"
-msgstr "Дії"
-
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:74
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:82
-msgid "Activation"
-msgstr "Активація"
-
-#: res/app/src/features/group-list/columns.tsx:34
-#: res/app/src/features/settings/groups/rules.ts:155
-msgid "Active"
-msgstr "Активна"
-
-#: res/app/src/features/group-list/GroupStats.tsx:39
-msgid "Active groups"
-msgstr "Активні групи"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:107
-msgid "Activity"
-msgstr "Activity"
-
-#: res/app/src/ui/AppLayout.tsx:243
-msgid "ADB key {{key}} is already registered to another account."
-msgstr ""
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "ADB Keys"
 msgstr "Ключі ADB"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:182
-#: res/app/src/features/settings/groups/GroupDevices.tsx:209
-#: res/app/src/features/settings/groups/GroupUsers.tsx:139
-#: res/app/src/features/settings/groups/GroupUsers.tsx:160
+#: res/app/src/ui/AppLayout.tsx
+msgid "ADB key {{key}} is already registered to another account."
+msgstr "ADB-ключ {{key}} уже зареєстровано в іншому обліковому записі."
+
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "Access Tokens"
+msgstr "Токени доступу"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Account"
+msgstr "Обліковий запис"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Action"
+msgstr "Дія"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Actions"
+msgstr "Дії"
+
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Activation"
+msgstr "Активація"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Active"
+msgstr "Активна"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Active groups"
+msgstr "Активні групи"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Activity"
+msgstr "Activity"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Add"
 msgstr "Додати"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:155
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:160
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:82
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Add ADB Key"
 msgstr "Додати ADB ключ"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:124
-#: res/app/src/ui/modals.tsx:201
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Add Key"
 msgstr "Додати ключ"
 
-#: res/app/src/ui/modals.tsx:176
+#: res/app/src/ui/modals.tsx
 msgid "Add the following ADB Key to STF?"
 msgstr "Додати наступний ADB ключ до STF"
 
-#: res/app/src/ui/AppLayout.tsx:83
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been disabled."
 msgstr "Режим адміністратора деактивовано."
 
-#: res/app/src/ui/AppLayout.tsx:82
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been enabled."
 msgstr "Режим адміністратора активовано"
 
-#: res/app/src/features/control/ControlPage.tsx:79
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Advanced"
 msgstr "Просунутий"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:64
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Advanced Input"
 msgstr "Просунуте введення"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:235
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Airplane Mode"
 msgstr "Режим літака"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:56
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:67
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert Message"
 msgstr "Сповіщення"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:75
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message activation"
 msgstr "Активація сповіщення"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:88
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message level"
 msgstr "Рівень сповіщення"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "З нотатками"
 
-#: res/app/src/ui/kick-owner.ts:12
-msgid "Another user"
-msgstr ""
-
-#: res/app/src/core/install.ts:266
+#: res/app/src/core/install.ts
 msgid "Another installation is in progress. Wait for it to finish."
-msgstr ""
+msgstr "Уже виконується інша установка. Дочекайтеся її завершення."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:46
+#: res/app/src/ui/kick-owner.ts
+msgid "Another user"
+msgstr "Інший користувач"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Any"
 msgstr "Будь-яке"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:87
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:40
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "App Store"
 msgstr "Магазин додатків"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:88
-msgid "App switch"
-msgstr "Перемикання додатків"
-
-#: res/app/src/features/control/device-control/install-file.ts:14
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:151
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "App Upload"
 msgstr "Загрузити додаток"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:69
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "App switch"
+msgstr "Перемикання додатків"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "Додатки"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:43
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
 "Are you sure you want to reboot this device and keep using it afterwards?"
 msgstr ""
 "Ви впевнені, що хочете перезавантажити цей пристрій і продовжити ним "
 "користуватися?"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:31
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device?"
 msgstr "Ви впевнені що хочете перезавантажити пристрій?"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:117
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "Автопрокручування"
 
-#: res/app/src/core/devices/enhance.ts:16
-#: res/app/src/core/devices/enhance.ts:29
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
-msgstr ""
+msgstr "Автоматизовано"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:22
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
-msgstr ""
+msgstr "Не вдалося автоматично заблокувати екран після трьох спроб."
 
-#: res/app/src/features/control/ControlPage.tsx:73
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation"
 msgstr "Автоматизація"
 
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation finished"
-msgstr ""
+msgstr "Автоматизацію завершено"
 
-#: res/app/src/core/devices/enhance.ts:27
+#: res/app/src/core/devices/enhance.ts
 msgid "Available"
 msgstr "Наявний"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:172
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available device selection"
 msgstr "Вибір доступних пристроїв"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:120
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available devices"
 msgstr "Доступні пристрої"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:133
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available user selection"
 msgstr "Вибір доступних користувачів"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:80
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available users"
 msgstr "Доступні користувачі"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:82
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:28
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Back"
 msgstr "Назад"
 
-#: res/app/src/features/settings/groups/rules.ts:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:20
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Bad syntax"
 msgstr "Неправильний синтаксис"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:198
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Battery"
 msgstr "Батарея"
 
-#: res/app/src/features/device-list/columns.tsx:309
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Health"
 msgstr "Стан батареї"
 
-#: res/app/src/features/device-list/columns.tsx:316
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Battery Level"
 msgstr "Рівень батареї"
 
-#: res/app/src/features/device-list/columns.tsx:311
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Source"
 msgstr "Джерело живлення"
 
-#: res/app/src/features/device-list/columns.tsx:313
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Status"
 msgstr "Стан батареї"
 
-#: res/app/src/features/device-list/columns.tsx:321
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Temp"
 msgstr "Температура батареї"
 
-#: res/app/src/core/devices/enhance.ts:71
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:140
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:162
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: res/app/src/core/common.ts:29
+#: res/app/src/core/common.ts
 msgid "Bookable"
 msgstr "Для бронювання"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Booked"
 msgstr "Заброньовані"
 
-#: res/app/src/features/device-list/columns.tsx:287
+#: res/app/src/features/device-list/columns.tsx
 msgid "Browser"
 msgstr "Браузер"
 
-#: res/app/src/core/devices/enhance.ts:13
-#: res/app/src/core/devices/enhance.ts:26
+#: res/app/src/core/devices/enhance.ts
 msgid "Busy"
 msgstr "Зайнятий"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:41
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Busy Devices"
 msgstr "Зайняті пристрої"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:35
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "CPU"
+msgstr "CPU"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "CPU Platform"
+msgstr "Платформа CPU"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Camera"
 msgstr "Камера"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:78
-#: res/app/src/features/device-list/cells.tsx:146
-#: res/app/src/features/settings/groups/GroupDetail.tsx:107
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:69
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:123
-#: res/app/src/ui/modals.tsx:192 res/app/src/ui/modals.tsx:57
-#: res/app/src/ui/modals.tsx:89
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "Скасувати"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:248
-#: res/app/src/features/device-list/columns.tsx:273
-#: res/app/src/features/settings/groups/GroupDevices.tsx:17
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Carrier"
 msgstr "Оператор"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:111
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
 msgstr "Категорія"
 
-#: res/app/src/core/devices/enhance.ts:55
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Charging"
 msgstr "Заряджається"
 
-#: res/app/src/features/auth/SignInForm.tsx:85
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Check errors below"
 msgstr "Перевірте повідомлення про помилки нижче"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:241
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Check installation status"
-msgstr ""
+msgstr "Перевірити стан установки"
 
-#: res/app/src/core/install.ts:63
+#: res/app/src/core/install.ts
 msgid "Checking IPA..."
-msgstr ""
+msgstr "Перевірка IPA..."
 
-#: res/app/src/features/group-list/columns.tsx:85
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:62
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Class"
 msgstr "Клас"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:141
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:146
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Clean Bluetooth bonded devices"
 msgstr "Видалити сполучені пристрої Bluetooth"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:161
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:57
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:124
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:129
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:84
-#: res/app/src/features/device-list/DeviceListPage.tsx:139
-#: res/app/src/ui/Pager.tsx:46
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "Очистити"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:41
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
 msgstr "Буфер обміну"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:46
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Close"
 msgstr "Закрити"
 
-#: res/app/src/core/devices/enhance.ts:40
+#: res/app/src/core/devices/enhance.ts
 msgid "Cold"
 msgstr "Холодно"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:111
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Confirm"
-msgstr ""
+msgstr "Підтвердити"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:194
-#: res/app/src/features/settings/groups/GroupList.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:268
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Confirm Remove"
 msgstr "Підтвердження видалення"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:35
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:36
-#: res/app/src/features/settings/groups/GroupDetail.tsx:200
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Conflicts"
 msgstr "Конфлікти"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:8
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connect the iPhone by USB."
-msgstr ""
+msgstr "Підключіть iPhone через USB."
 
-#: res/app/src/core/devices/enhance.ts:20
-#: res/app/src/core/devices/enhance.ts:7
-#: res/app/src/features/control/panes/info/InfoPane.tsx:234
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Connected"
 msgstr "Підключений"
 
-#: res/app/src/ui/AppLayout.tsx:104
+#: res/app/src/ui/AppLayout.tsx
 msgid "Connected successfully."
 msgstr "Підключено успішно."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:50
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connected to power"
-msgstr ""
+msgstr "Підключено до живлення"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:128
-#: res/app/src/features/settings/groups/GroupList.tsx:165
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Contact Owners"
 msgstr "Зв'язатися з власниками"
 
-#: res/app/src/features/auth/SignInForm.tsx:165
-#: res/app/src/features/auth/SignInForm.tsx:168
-#: res/app/src/ui/AppLayout.tsx:276 res/app/src/ui/AppLayout.tsx:283
+#: res/app/src/features/auth/SignInForm.tsx res/app/src/ui/AppLayout.tsx
 msgid "Contact Support"
 msgstr "Зв'язатися з підтримкою"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:197
-#: res/app/src/features/settings/groups/GroupUsers.tsx:45
-#: res/app/src/features/settings/users/UsersSettings.tsx:248
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Contact Users"
 msgstr "Зв'язатися з користувачами"
 
-#: res/app/src/ui/AppLayout.tsx:211
+#: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Контроль"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Controlled"
 msgstr "Керовані"
 
-#: res/app/src/ui/CopyButton.tsx:30
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copied"
 msgstr "Скопійовано"
 
-#: res/app/src/ui/CopyButton.tsx:30 res/app/src/ui/CopyButton.tsx:38
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copy to clipboard"
 msgstr "Копіювати в буфер обміну"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:288
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "Ядер"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:34
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not change the screen lock. Check the iPhone connection and try again."
 msgstr ""
+"Не вдалося змінити блокування екрана. Перевірте підключення iPhone і "
+"спробуйте ще раз."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:48
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not shake the iPhone. Keep it unlocked and use the standard "
 "AssistiveTouch menu in English or Russian. Release and reconnect the device "
 "if the session ended."
 msgstr ""
+"Не вдалося струснути iPhone. Тримайте його розблокованим і використовуйте "
+"стандартне меню AssistiveTouch англійською або російською мовою. Якщо сеанс "
+"завершився, звільніть пристрій і підключіться до нього знову."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:283
-msgid "CPU"
-msgstr "CPU"
-
-#: res/app/src/features/device-list/columns.tsx:303
-#: res/app/src/features/settings/groups/GroupDevices.tsx:29
-msgid "CPU Platform"
-msgstr "Платформа CPU"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:134
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Create"
 msgstr "Створити"
 
-#: res/app/src/features/settings/users/CreateUserForm.tsx:42
-#: res/app/src/features/settings/users/UsersSettings.tsx:192
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Create new user"
 msgstr "Створити нового користувача"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:25
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Critical"
 msgstr "Критичний"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:75
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "Поточна орієнтація:"
 
-#: res/app/src/ui/ColumnChoice.tsx:47 res/app/src/ui/ColumnChoice.tsx:48
-#: res/app/src/ui/ColumnChoice.tsx:54
+#: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "Налаштувати"
 
-#: res/app/src/core/common.ts:22
+#: res/app/src/core/common.ts
 msgid "Daily"
 msgstr "Щодня"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Dark"
 msgstr "Темна"
 
-#: res/app/src/features/control/ControlPage.tsx:54
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Dashboard"
 msgstr "Панель приладів"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:116
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Data"
 msgstr "Дані"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:230
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Date"
 msgstr "Дата"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:44
-#: res/app/src/features/settings/general/GeneralSettings.tsx:49
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Date format"
 msgstr "Формат дати"
 
-#: res/app/src/core/devices/enhance.ts:42
+#: res/app/src/core/devices/enhance.ts
 msgid "Dead"
 msgstr "Несправність"
 
-#: res/app/src/core/common.ts:28
+#: res/app/src/core/common.ts
 msgid "Debug"
 msgstr "Налагодження"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:203
-msgid "Default groups quotas"
-msgstr "Квоти груп за замовчуванням"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:259
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Default Groups Quotas"
 msgstr "Квоти груп за замовчуванням"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:62
-msgid "Define your own alert message"
-msgstr "Задайте власне сповіщення"
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Default groups quotas"
+msgstr "Квоти груп за замовчуванням"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:45
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Date format"
 msgstr "Задайте власний формат дати"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:68
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Email address separator"
 msgstr "Задайте власний роздільник адрес електронної пошти"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:217
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Define your own alert message"
+msgstr "Задайте власне сповіщення"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "Щільність"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:177
+#: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Details"
 msgstr "Деталі"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:58
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Developer"
 msgstr "Розробник"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:109
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:97
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:220
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:114
-#: res/app/src/ui/modals.tsx:187
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "Пристрій"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
-msgid "Device booking state"
-msgstr "Стан бронювання пристрою"
-
-#: res/app/src/features/device-list/device-actions.ts:38
-msgid "Device cannot get kicked from the group"
-msgstr "Пристрій не може бути виключено з групи"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
-msgid "Device controlling state"
-msgstr "Стан керування пристроєм"
-
-#: res/app/src/core/devices/enhance.ts:35
-msgid "Device is not present anymore for some reason."
-msgstr "Підключення до пристрою відсутнє з невідомих причин."
-
-#: res/app/src/core/devices/enhance.ts:36
-msgid "Device is present but offline."
-msgstr "Пристрій підключений, але не активний."
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:275
-msgid "Device list"
-msgstr "Список пристроїв"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Device Name"
-msgstr ""
+msgstr "Назва пристрою"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
-msgid "Device notes state"
-msgstr "Стан нотаток пристрою"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:31
-msgid "Device offline"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:175
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Device Photo"
 msgstr "Фото пристрою"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
-msgid "Device presence state"
-msgstr "Стан присутності пристрою"
-
-#: res/app/src/features/group-list/GroupMembers.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:153
-msgid "Device selection"
-msgstr "Вибір пристроїв"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:101
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:45
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Device Settings"
 msgstr "Налаштування пристрою"
 
-#: res/app/src/features/control/ControlPage.tsx:109
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device booking state"
+msgstr "Стан бронювання пристрою"
+
+#: res/app/src/features/device-list/device-actions.ts
+msgid "Device cannot get kicked from the group"
+msgstr "Пристрій не може бути виключено з групи"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device controlling state"
+msgstr "Стан керування пристроєм"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is not present anymore for some reason."
+msgstr "Підключення до пристрою відсутнє з невідомих причин."
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is present but offline."
+msgstr "Пристрій підключений, але не активний."
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device list"
+msgstr "Список пристроїв"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device notes state"
+msgstr "Стан нотаток пристрою"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Device offline"
+msgstr "Пристрій не в мережі"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device presence state"
+msgstr "Стан присутності пристрою"
+
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device selection"
+msgstr "Вибір пристроїв"
+
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "Пристрій було відключено"
 
-#: res/app/src/core/devices/enhance.ts:34
+#: res/app/src/core/devices/enhance.ts
 msgid "Device was kicked by automatic timeout."
 msgstr "Пристрій було відключено через закінчення часу."
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:168
-#: res/app/src/features/device-list/DeviceListPage.tsx:49
-#: res/app/src/features/group-list/columns.tsx:76
-#: res/app/src/features/settings/groups/GroupDetail.tsx:186
-#: res/app/src/features/settings/SettingsPage.tsx:39
-#: res/app/src/ui/AppLayout.tsx:213
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "Пристрої"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Bluetooth"
 msgstr "Вимкнути Bluetooth"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable WiFi"
 msgstr "Виключити WiFi"
 
-#: res/app/src/core/devices/enhance.ts:56
+#: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
 msgstr "Розряджається"
 
-#: res/app/src/core/devices/enhance.ts:19
-#: res/app/src/core/devices/enhance.ts:6 res/app/src/ui/modals.tsx:127
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/modals.tsx
 msgid "Disconnected"
 msgstr "Відключено"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:212
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Display"
 msgstr "Дисплей"
 
-#: res/app/src/core/install.ts:53
+#: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "Завантаження..."
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:184
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Drop file to upload"
 msgstr "Перетягніть файл для загрузки"
 
-#: res/app/src/core/devices/enhance.ts:72
+#: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "Макет"
 
-#: res/app/src/features/group-list/columns.tsx:88
-#: res/app/src/features/settings/groups/GroupList.tsx:51
-#: res/app/src/features/settings/users/UsersSettings.tsx:300
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "Тривалість"
 
-#: res/app/src/features/auth/SignInForm.tsx:128
-#: res/app/src/features/auth/SignInForm.tsx:129
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "E-mail"
 msgstr "Електронна пошта"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:214
-#: res/app/src/features/settings/groups/GroupUsers.tsx:19
-#: res/app/src/features/settings/users/CreateUserForm.tsx:68
-#: res/app/src/features/settings/users/UsersSettings.tsx:297
-#: res/app/src/features/user/UserPage.tsx:80
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Email"
 msgstr "Електронна пошта"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:67
-#: res/app/src/features/settings/general/GeneralSettings.tsx:72
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "Роздільник адрес електронної пошти"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "Увімкнути Bluetooth"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:11
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr ""
+"Увімкніть «Режим розробника» в розділі «Параметри» > «Приватність і безпека»"
+" на iPhone."
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable WiFi"
 msgstr "Включити WiFi"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:184
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
 msgstr "Увімкнути/вимкнути підтвердження видалення пристроїв"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:173
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Enable/Disable confirmation for group removing"
 msgstr "Увімкнути/вимкнути підтвердження видалення груп"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:263
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Enable/Disable confirmation for user removing"
 msgstr "Увімкнути/вимкнути підтвердження видалення користувачів"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:223
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Encrypted"
 msgstr "Зашифровано"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:218
-#: res/app/src/features/device-list/device-actions.ts:32
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:64
-#: res/app/src/ui/AppLayout.tsx:110 res/app/src/ui/AppLayout.tsx:111
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/device-list/device-actions.ts
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Error"
 msgstr "Помилка"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:28
-#: res/app/src/features/control/screen/screen-keyboard.ts:41
-#: res/app/src/features/control/screen/screen-keyboard.ts:45
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
 msgid "Error while getting data"
 msgstr "Помилка під час отримання даних"
 
-#: res/app/src/core/devices/enhance.ts:73
+#: res/app/src/core/devices/enhance.ts
 msgid "Ethernet"
 msgstr "Ethernet"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:47
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:92
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Executes remote shell commands"
 msgstr "Виконання віддалених команд shell"
 
-#: res/app/src/features/group-list/columns.tsx:98
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:14
-#: res/app/src/features/settings/groups/GroupDetail.tsx:147
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:102
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Expiration Date"
 msgstr "Дата завершення"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:160
-msgid "Failed to download file"
-msgstr "Не вдалося завантажити файл"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:45
-msgid "False"
-msgstr "Ні"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:56
-msgid "Fast Forward"
-msgstr "Перемотка вперед"
-
-#: res/app/src/features/control/ControlPage.tsx:85
-msgid "File Explorer"
-msgstr "Файловий менеджер"
-
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:50
-msgid "File Name"
-msgstr "Ім'я файлу"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:119
-msgid "Filter on user group ownership"
-msgstr "Фільтр за володінням групами"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:181
-#: res/app/src/features/settings/users/UsersSettings.tsx:109
-msgid "Filters"
-msgstr "Фільтри"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:188
-msgid "Find Device"
-msgstr "Знайти пристрій"
-
-#: res/app/src/ui/modals.tsx:183
-msgid "Fingerprint"
-msgstr "Відбиток пальця"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:92
-msgid "Fold"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:80
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:97
-msgid "Foldable posture"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:94
-msgid "Follow hinge"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:218
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "FPS"
 msgstr "FPS"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:70
-msgid "Free storage"
-msgstr ""
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to download file"
+msgstr "Не вдалося завантажити файл"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:289
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "False"
+msgstr "Ні"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Fast Forward"
+msgstr "Перемотка вперед"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "File Explorer"
+msgstr "Файловий менеджер"
+
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "File Name"
+msgstr "Ім'я файлу"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filter on user group ownership"
+msgstr "Фільтр за володінням групами"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filters"
+msgstr "Фільтри"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Find Device"
+msgstr "Знайти пристрій"
+
+#: res/app/src/ui/modals.tsx
+msgid "Fingerprint"
+msgstr "Відбиток пальця"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Fold"
+msgstr "Скласти"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Foldable posture"
+msgstr "Положення складаного пристрою"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Follow hinge"
+msgstr "За шарніром"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Free storage"
+msgstr "Вільне місце"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "Частота"
 
-#: res/app/src/core/devices/enhance.ts:57
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
 msgstr "Повний"
 
-#: res/app/src/features/settings/SettingsPage.tsx:36
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "General"
 msgstr "Загальні"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:159
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:164
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:57
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate Access Token"
 msgstr "Генерування токена доступу"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:70
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate New Token"
 msgstr "Генерування нового токену"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Get"
 msgstr "Отримати"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:61
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Get clipboard contents"
 msgstr "Отримати вміст буфера обміну"
 
-#: res/app/src/features/settings/groups/GroupDetail.tsx:159
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Get ready"
 msgstr "Зробити готовою"
 
-#: res/app/src/features/docs/DocsPage.tsx:83
-#: res/app/src/features/docs/DocsPage.tsx:88
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Go Back"
 msgstr "Назад"
 
-#: res/app/src/features/control/ControlPage.tsx:121
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Go to Device List"
 msgstr "Відкрити список пристроїв"
 
-#: res/app/src/core/devices/enhance.ts:41
+#: res/app/src/core/devices/enhance.ts
 msgid "Good"
 msgstr "Добрий"
 
-#: res/app/src/features/device-list/columns.tsx:245
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Class"
 msgstr "Клас групи"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:131
-msgid "Group device selection"
-msgstr "Вибір пристроїв групи"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:113
-msgid "Group devices"
-msgstr "Пристрої групи"
-
-#: res/app/src/features/settings/groups/rules.ts:108
-msgid "Group duration quotas is reached"
-msgstr "Досягнуто квоти тривалості груп"
-
-#: res/app/src/features/device-list/columns.tsx:252
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Expiration Date"
 msgstr "Дата завершення групи"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:121
-msgid "Group list"
-msgstr "Список груп"
-
-#: res/app/src/features/device-list/columns.tsx:244
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:15
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Group Name"
 msgstr "Назва групи"
 
-#: res/app/src/features/device-list/columns.tsx:256
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:226
-#: res/app/src/features/settings/groups/GroupDevices.tsx:42
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Group Origin"
 msgstr "Вихідна група"
 
-#: res/app/src/features/device-list/columns.tsx:248
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:17
-#: res/app/src/features/settings/users/UsersSettings.tsx:120
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Group Owner"
 msgstr "Власник групи"
 
-#: res/app/src/features/device-list/columns.tsx:254
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Repetitions"
 msgstr "Повторення групи"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:94
-#: res/app/src/features/settings/groups/GroupList.tsx:147
-msgid "Group selection"
-msgstr "Вибір груп"
-
-#: res/app/src/features/device-list/columns.tsx:253
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Starting Date"
 msgstr "Дата початку групи"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:90
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group device selection"
+msgstr "Вибір пристроїв групи"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group devices"
+msgstr "Пристрої групи"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Group duration quotas is reached"
+msgstr "Досягнуто квоти тривалості груп"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group list"
+msgstr "Список груп"
+
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group selection"
+msgstr "Вибір груп"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group user selection"
 msgstr "Вибір користувачів групи"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:73
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group users"
 msgstr "Користувачі групи"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:51
-#: res/app/src/features/settings/groups/GroupList.tsx:48
-#: res/app/src/features/settings/SettingsPage.tsx:38
-#: res/app/src/features/settings/users/UsersSettings.tsx:299
-#: res/app/src/ui/AppLayout.tsx:214
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Groups"
 msgstr "Групи"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:103
-msgid "Groups duration quota is reached"
-msgstr "Досягнуто квоти тривалості груп"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:124
-msgid "Groups number quota is reached"
-msgstr "Досягнуто квоти кількості груп"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:343
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Groups Quotas"
 msgstr "Квоти груп"
 
-#: res/app/src/core/common.ts:26
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Groups duration quota is reached"
+msgstr "Досягнуто квоти тривалості груп"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Groups number quota is reached"
+msgstr "Досягнуто квоти кількості груп"
+
+#: res/app/src/core/common.ts
 msgid "Halfyearly"
 msgstr "Щопівроку"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:258
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Hardware"
 msgstr "Залізо"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:202
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Health"
 msgstr "Стан"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:220
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr "Висота"
 
-#: res/app/src/features/docs/DocsPage.tsx:108
-#: res/app/src/features/docs/DocsPage.tsx:28 res/app/src/ui/AppLayout.tsx:289
-#: res/app/src/ui/AppLayout.tsx:295
+#: res/app/src/features/docs/DocsPage.tsx res/app/src/ui/AppLayout.tsx
 msgid "Help"
 msgstr "Допомога"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Hide Manifest"
 msgstr "Приховати маніфест"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Hide Screen"
 msgstr "Заховати екран"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:85
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:31
-#: res/app/src/features/docs/DocsPage.tsx:100
-#: res/app/src/features/docs/DocsPage.tsx:64
-#: res/app/src/features/docs/DocsPage.tsx:95
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Home"
 msgstr "Дім"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:101
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:110
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Host"
 msgstr "Хост"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:118
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Hostname"
 msgstr "Ім'я хоста"
 
-#: res/app/src/core/common.ts:21
+#: res/app/src/core/common.ts
 msgid "Hourly"
 msgstr "Щогодини"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:253
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ICCID"
 msgstr "ICCID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:221
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ID"
 msgstr "ID"
 
-#: res/app/src/features/group-list/columns.tsx:66
-#: res/app/src/features/settings/groups/GroupDetail.tsx:144
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "IMEI"
+msgstr "IMEI"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "IMSI"
+msgstr "IMSI"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Identifier"
 msgstr "Ідентифікатор"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:84
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "If a passcode is required, unlock the iPhone on the device."
-msgstr ""
+msgstr "Якщо потрібен код допуску, розблокуйте iPhone на самому пристрої."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:15
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
 "before UI automation can start."
 msgstr ""
+"Якщо iPhone запитає код допуску, введіть його. Після перезавантаження iOS "
+"потребує його, перш ніж зможе розпочатися автоматизація інтерфейсу."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:251
-msgid "IMEI"
-msgstr "IMEI"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:252
-msgid "IMSI"
-msgstr "IMSI"
-
-#: res/app/src/features/settings/groups/rules.ts:157
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "Неактивна"
 
-#: res/app/src/features/auth/SignInForm.tsx:86
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Incorrect login details"
 msgstr "Невірні дані для входу"
 
-#: res/app/src/features/control/ControlPage.tsx:91
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Info"
 msgstr "Інформація"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:23
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "Інформація"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:12
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
-msgstr ""
+msgstr "Установіть підписаний ранер WebDriverAgent."
 
-#: res/app/src/core/install.ts:159
+#: res/app/src/core/install.ts
 msgid "Installation canceled by user."
 msgstr "Установка скасована користувачем."
 
-#: res/app/src/core/install.ts:157
+#: res/app/src/core/install.ts
 msgid "Installation failed due to an unknown error."
 msgstr "Установка не вдалася через невідому помилку."
 
-#: res/app/src/core/install.ts:270
+#: res/app/src/core/install.ts
 msgid ""
 "Installation status is unavailable. Check the status again before retrying."
 msgstr ""
+"Стан установки недоступний. Перевірте стан ще раз, перш ніж повторювати "
+"спробу."
 
-#: res/app/src/core/install.ts:156
-#: res/app/src/features/control/device-control/install-file.ts:32
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
 msgid "Installation succeeded."
 msgstr "Установка пройшла успішно."
 
-#: res/app/src/core/install.ts:158
+#: res/app/src/core/install.ts
 msgid "Installation timed out."
 msgstr "Час установки вийшов."
 
-#: res/app/src/core/install.ts:271
+#: res/app/src/core/install.ts
 msgid "Installation was interrupted by a device or session disconnect."
-msgstr ""
+msgstr "Установку перервано через відключення пристрою або сеансу."
 
-#: res/app/src/core/install.ts:57
+#: res/app/src/core/install.ts
 msgid "Installing app..."
 msgstr "Установка додатку..."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:71
-msgid "iPhone controls"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:58
-msgid "iPhone status"
-msgstr ""
-
-#: res/app/src/ui/Pager.tsx:61
+#: res/app/src/ui/Pager.tsx
 msgid "Items per page"
 msgstr "Елементів на сторінці"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:97
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr "Ключ"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:181
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Keyboard"
 msgstr "Клавіатура"
 
-#: res/app/src/features/settings/SettingsPage.tsx:37
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "Keys"
 msgstr "Ключі"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:93
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:97
-msgid "Landscape"
-msgstr "Альбомний"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:22
-#: res/app/src/features/settings/general/GeneralSettings.tsx:25
-msgid "Language"
-msgstr "Мова"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:120
-msgid "Launch Activity"
-msgstr "Запустити додаток"
-
-#: res/app/src/core/install.ts:62
-msgid "Launching app..."
-msgstr ""
-
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "LDAP Username"
 msgstr "Ім'я користувача LDAP"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:205
-#: res/app/src/features/control/panes/logs/LogTable.tsx:133
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:87
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Landscape"
+msgstr "Альбомний"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Language"
+msgstr "Мова"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Launch Activity"
+msgstr "Запустити додаток"
+
+#: res/app/src/core/install.ts
+msgid "Launching app..."
+msgstr "Запуск додатку..."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Level"
 msgstr "Рівень"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Light"
 msgstr "Світла"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:90
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Local Settings"
 msgstr "Локальні налаштування"
 
-#: res/app/src/features/device-list/columns.tsx:325
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:225
-#: res/app/src/features/settings/groups/GroupDevices.tsx:40
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "Місцезнаходження"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:76
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
-msgstr ""
+msgstr "Заблокувати екран"
 
-#: res/app/src/features/auth/SignInForm.tsx:156
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Log In"
 msgstr "Увійти"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:102
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:103
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Logcat Level"
 msgstr "Рівень logcat"
 
-#: res/app/src/ui/AppLayout.tsx:313 res/app/src/ui/AppLayout.tsx:319
+#: res/app/src/ui/AppLayout.tsx
 msgid "Logout"
 msgstr "Вийти"
 
-#: res/app/src/features/control/ControlPage.tsx:60
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Logs"
 msgstr "Лог"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:23
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "Підтримка"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:90
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
 "Make sure to copy your access token now. You won't be able to see it again."
 msgstr "Збережіть токен доступу зараз. Ви не зможете побачити його знову."
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:52
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Manage Apps"
 msgstr "Управління додатками"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:103
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "Режим дзвінка"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:262
-#: res/app/src/features/device-list/columns.tsx:294
-#: res/app/src/features/settings/groups/GroupDevices.tsx:22
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Manufacturer"
 msgstr "Виробник"
 
-#: res/app/src/features/device-list/columns.tsx:295
-#: res/app/src/features/settings/groups/GroupDevices.tsx:38
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Market name"
 msgstr "Комерційна назва"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:49
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Media"
 msgstr "Медіа"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:294
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Memory"
 msgstr "Пам'ять"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:79
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Menu"
 msgstr "Меню"
 
-#: res/app/src/core/devices/enhance.ts:74
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile"
 msgstr "Мобільний"
 
-#: res/app/src/core/devices/enhance.ts:75
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile DUN"
 msgstr "Мобільний DUN"
 
-#: res/app/src/core/devices/enhance.ts:76
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile High Priority"
 msgstr "Високий пріоритет мобільного"
 
-#: res/app/src/core/devices/enhance.ts:77
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile MMS"
 msgstr "Мобільні MMS"
 
-#: res/app/src/core/devices/enhance.ts:78
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile SUPL"
 msgstr "Мобільний SUPL"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:264
-#: res/app/src/features/device-list/columns.tsx:258
-#: res/app/src/features/settings/groups/GroupDevices.tsx:15
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Model"
 msgstr "Модель"
 
-#: res/app/src/core/common.ts:24
+#: res/app/src/core/common.ts
 msgid "Monthly"
 msgstr "Щомісяця"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:147
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:154
-msgid "More about Access Tokens"
-msgstr "Більше про токени доступу"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:143
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:150
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "More about ADB Keys"
 msgstr "Більше про ADB ключі"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:43
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "More about Access Tokens"
+msgstr "Більше про токени доступу"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "Вимкнути звук"
 
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:228
-#: res/app/src/features/control/panes/info/InfoPane.tsx:287
-#: res/app/src/features/group-list/columns.tsx:56
-#: res/app/src/features/settings/groups/GroupDetail.tsx:58
-#: res/app/src/features/settings/groups/GroupDetail.tsx:61
-#: res/app/src/features/settings/groups/GroupDetail.tsx:83
-#: res/app/src/features/settings/groups/GroupDetail.tsx:84
-#: res/app/src/features/settings/groups/GroupUsers.tsx:17
-#: res/app/src/features/settings/users/CreateUserForm.tsx:57
-#: res/app/src/features/settings/users/UsersSettings.tsx:296
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
 msgstr "Ім'я"
 
-#: res/app/src/ui/AppLayout.tsx:270
+#: res/app/src/ui/AppLayout.tsx
 msgid "Native"
 msgstr "Нативний"
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:54
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Navigation"
 msgstr "Навігація"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:230
-#: res/app/src/features/control/panes/info/InfoPane.tsx:249
-#: res/app/src/features/device-list/columns.tsx:280
-#: res/app/src/features/settings/groups/GroupDevices.tsx:19
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Network"
 msgstr "Мережа"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:55
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Next"
 msgstr "Наступний"
 
-#: res/app/src/core/devices/enhance.ts:100
+#: res/app/src/core/devices/enhance.ts
 msgid "No"
 msgstr "Ні"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:191
-msgid "No access tokens"
-msgstr "Відсутні токени доступу"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:174
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "No ADB keys"
 msgstr "Відсутні ADB ключі"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:173
-msgid "No available devices"
-msgstr "Немає доступних пристроїв"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:134
-msgid "No available users"
-msgstr "Немає доступних користувачів"
-
-#: res/app/src/features/settings/groups/rules.ts:91
-#: res/app/src/features/settings/users/QuotasForm.tsx:24
-msgid "No change"
-msgstr "Без змін"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:25
-#: res/app/src/features/control/screen/screen-keyboard.ts:38
-msgid "No clipboard data"
-msgstr "В буфері обміну відсутні дані"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:160
-msgid "No device screen"
-msgstr "Відсутній екран пристрою"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:140
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:265
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "No Devices"
 msgstr "Немає пристроїв"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:103
-msgid "No devices connected"
-msgstr "Немає підключених пристроїв"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:132
-msgid "No group devices"
-msgstr "У групі немає пристроїв"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:91
-msgid "No group users"
-msgstr "У групі немає користувачів"
-
-#: res/app/src/features/group-list/GroupListPage.tsx:87
-#: res/app/src/features/settings/groups/GroupList.tsx:200
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "No Groups"
 msgstr "Немає груп"
 
-#: res/app/src/core/install.ts:269
-msgid "No installation was found in the current device session."
-msgstr ""
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:28
-msgid "No log entries match the filters"
-msgstr "Жоден запис логу не відповідає фільтрам"
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:98
-msgid "No output"
-msgstr "Немає виводу"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:94
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "No Ports Forwarded"
 msgstr "Відсутні перенаправлені порти"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:117
-#: res/app/src/features/group-list/GroupListPage.tsx:161
-#: res/app/src/features/group-list/GroupMembers.tsx:90
-msgid "No results"
-msgstr "Немає результатів"
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:118
-msgid "No screenshots taken"
-msgstr "Відсутні знімки екрану"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:289
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "Немає користувачів"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:34
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "No access tokens"
+msgstr "Відсутні токени доступу"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No available devices"
+msgstr "Немає доступних пристроїв"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No available users"
+msgstr "Немає доступних користувачів"
+
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "No change"
+msgstr "Без змін"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
+msgid "No clipboard data"
+msgstr "В буфері обміну відсутні дані"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "No device screen"
+msgstr "Відсутній екран пристрою"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "No devices connected"
+msgstr "Немає підключених пристроїв"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No group devices"
+msgstr "У групі немає пристроїв"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No group users"
+msgstr "У групі немає користувачів"
+
+#: res/app/src/core/install.ts
+msgid "No installation was found in the current device session."
+msgstr "У поточному сеансі пристрою установку не знайдено."
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "No log entries match the filters"
+msgstr "Жоден запис логу не відповідає фільтрам"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "No output"
+msgstr "Немає виводу"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+msgid "No results"
+msgstr "Немає результатів"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "No screenshots taken"
+msgstr "Відсутні знімки екрану"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
 msgstr "Нормальний режим"
 
-#: res/app/src/core/devices/enhance.ts:58
+#: res/app/src/core/devices/enhance.ts
 msgid "Not Charging"
 msgstr "Не заряджається"
 
-#: res/app/src/features/docs/DocsPage.tsx:62
-#: res/app/src/features/user/UserPage.tsx:54
+#: res/app/src/features/docs/DocsPage.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Not Found"
 msgstr "Не знайдено"
 
-#: res/app/src/features/device-list/cells.tsx:132
-#: res/app/src/features/device-list/cells.tsx:162
-#: res/app/src/features/device-list/columns.tsx:326
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "Записки"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:250
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
 msgstr "Номер"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:54
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of groups"
 msgstr "Кількість груп"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:80
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of repetitions per group"
 msgstr "Кількість повторень на групу"
 
-#: res/app/src/core/devices/enhance.ts:21
-#: res/app/src/core/devices/enhance.ts:8
-msgid "Offline"
-msgstr "Offline"
-
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:111
-#: res/app/src/ui/modals.tsx:67 res/app/src/ui/modals.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "OK"
 msgstr "OK"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:48
-msgid "On battery"
-msgstr ""
-
-#: res/app/src/core/common.ts:20
-msgid "Once"
-msgstr "Одноразово"
-
-#: res/app/src/features/control/device-control/install-file.ts:38
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:108
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:105
-#: res/app/src/ui/notify.ts:8
-msgid "Oops!"
-msgstr "Упс!"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:98
-msgid "Open"
-msgstr "Відкрити"
-
-#: res/app/src/features/device-list/columns.tsx:304
-#: res/app/src/features/settings/groups/GroupDevices.tsx:34
-msgid "OpenGL ES version"
-msgstr "Версія OpenGL ES"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:222
-msgid "Orientation"
-msgstr "Орієнтація"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:275
-#: res/app/src/features/device-list/columns.tsx:276
-#: res/app/src/features/group-list/GroupMembers.tsx:152
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:222
-#: res/app/src/features/settings/groups/GroupDevices.tsx:18
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "OS"
 msgstr "OS"
 
-#: res/app/src/core/devices/enhance.ts:43
+#: res/app/src/core/devices/enhance.ts
+msgid "Offline"
+msgstr "Offline"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "On battery"
+msgstr "Від батареї"
+
+#: res/app/src/core/common.ts
+msgid "Once"
+msgstr "Одноразово"
+
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/ui/notify.ts
+msgid "Oops!"
+msgstr "Упс!"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Open"
+msgstr "Відкрити"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "OpenGL ES version"
+msgstr "Версія OpenGL ES"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Orientation"
+msgstr "Орієнтація"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
 msgstr "Перенапруження"
 
-#: res/app/src/core/devices/enhance.ts:44
+#: res/app/src/core/devices/enhance.ts
 msgid "Overheat"
 msgstr "Перегрів"
 
-#: res/app/src/features/group-list/columns.tsx:71
-#: res/app/src/features/settings/groups/GroupDetail.tsx:145
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Owner"
 msgstr "Власник"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:102
-msgid "Package"
-msgstr "Пакет"
-
-#: res/app/src/features/auth/SignInForm.tsx:144
-#: res/app/src/features/auth/SignInForm.tsx:145
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:117
-msgid "Password"
-msgstr "Пароль"
-
-#: res/app/src/ui/mail.ts:18
-msgid "Paste the email addresses from the clipboard!"
-msgstr "Вставте адреси електронної пошти з буфера обміну!"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:71
-msgid "Paste to device"
-msgstr "Вставити на пристрій"
-
-#: res/app/src/features/group-list/columns.tsx:35
-#: res/app/src/features/settings/groups/rules.ts:152
-msgid "Pending"
-msgstr "У підготовці"
-
-#: res/app/src/features/group-list/GroupStats.tsx:46
-msgid "Pending groups"
-msgstr "Групи в підготовці"
-
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:231
-msgid "Permissions"
-msgstr "Дозволи"
-
-#: res/app/src/features/device-list/columns.tsx:305
-msgid "Phone"
-msgstr "Телефон"
-
-#: res/app/src/features/device-list/columns.tsx:308
-msgid "Phone ICCID"
-msgstr "ICCID телефону"
-
-#: res/app/src/features/device-list/columns.tsx:306
-#: res/app/src/features/settings/groups/GroupDevices.tsx:39
-msgid "Phone IMEI"
-msgstr "IMEI телефону"
-
-#: res/app/src/features/device-list/columns.tsx:307
-msgid "Phone IMSI"
-msgstr "IMSI телефону"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:183
-msgid "Physical Device"
-msgstr "Фізичний пристрій"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:110
-#: res/app/src/features/control/panes/logs/LogTable.tsx:137
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "PID"
 msgstr "PID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:192
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Package"
+msgstr "Пакет"
+
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Password"
+msgstr "Пароль"
+
+#: res/app/src/ui/mail.ts
+msgid "Paste the email addresses from the clipboard!"
+msgstr "Вставте адреси електронної пошти з буфера обміну!"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+msgid "Paste to device"
+msgstr "Вставити на пристрій"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Pending"
+msgstr "У підготовці"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Pending groups"
+msgstr "Групи в підготовці"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Permissions"
+msgstr "Дозволи"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone"
+msgstr "Телефон"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone ICCID"
+msgstr "ICCID телефону"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Phone IMEI"
+msgstr "IMEI телефону"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone IMSI"
+msgstr "IMSI телефону"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Physical Device"
+msgstr "Фізичний пристрій"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Place"
 msgstr "Місце"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:271
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "Платформа"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:53
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
 msgstr "Відтворення/Пауза"
 
-#: res/app/src/features/auth/SignInForm.tsx:49
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Please enter a valid email"
 msgstr "Будь ласка, введіть коректну адресу електронної пошти"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:124
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store password"
 msgstr "Будь ласка, введіть пароль від магазину"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:108
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store username"
 msgstr "Будь ласка, введіть ім'я користувача від магазину"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:117
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:120
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port"
 msgstr "Порт"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:27
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:75
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:83
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port Forwarding"
 msgstr "Перенаправлення портів"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:82
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:86
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Portrait"
 msgstr "Портретний"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:34
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Power"
 msgstr "Живлення"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:101
-msgid "Power off iPhone"
-msgstr ""
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Power Source"
+msgstr "Джерело живлення"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:107
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Power off iPhone"
+msgstr "Вимкнути iPhone"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Power off this iPhone? Control will end. Turning it on again requires "
 "physical access."
 msgstr ""
+"Вимкнути цей iPhone? Керування буде завершено. Щоб знову ввімкнути його, "
+"потрібен фізичний доступ."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:203
-msgid "Power Source"
-msgstr "Джерело живлення"
-
-#: res/app/src/core/devices/enhance.ts:10
-#: res/app/src/core/devices/enhance.ts:23
-#: res/app/src/features/control/ControlPage.tsx:288
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Preparing"
 msgstr "Підготовка"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:19
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Preparing the iPhone..."
-msgstr ""
+msgstr "Підготовка iPhone..."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Present"
 msgstr "Присутні"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:33
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Press Get to start logging"
 msgstr "Натисніть «Отримати», щоб почати логування"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:52
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Previous"
 msgstr "Попередній"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:215
-#: res/app/src/features/settings/groups/GroupUsers.tsx:24
-#: res/app/src/features/settings/users/UsersSettings.tsx:298
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Privilege"
 msgstr "Привілеї"
 
-#: res/app/src/core/install.ts:55
+#: res/app/src/core/install.ts
 msgid "Processing..."
 msgstr "Обробка..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:263
-#: res/app/src/features/device-list/columns.tsx:263
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Product"
 msgstr "Продукт"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:82
-#: res/app/src/ui/IosDeviceHealth.tsx:73
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Profile expires"
-msgstr ""
+msgstr "Термін дії профілю"
 
-#: res/app/src/core/install.ts:56
+#: res/app/src/core/install.ts
 msgid "Pushing app..."
 msgstr "Загрузка додатку на пристрій..."
 
-#: res/app/src/core/common.ts:25
+#: res/app/src/core/common.ts
 msgid "Quaterly"
 msgstr "Щокварталу"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:298
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "RAM"
 msgstr "RAM"
 
-#: res/app/src/core/devices/enhance.ts:11
-#: res/app/src/core/devices/enhance.ts:24
-#: res/app/src/features/group-list/columns.tsx:37
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "ROM"
+msgstr "ROM"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
 msgstr "Готово"
 
-#: res/app/src/features/group-list/GroupStats.tsx:44
+#: res/app/src/features/group-list/GroupStats.tsx
 msgid "Ready groups"
 msgstr "Готові групи"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:112
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Really delete this device?"
 msgstr "Дійсно видалити цей пристрій?"
 
-#: res/app/src/features/settings/groups/actions.ts:62
+#: res/app/src/features/settings/groups/actions.ts
 msgid "Really delete this group?"
 msgstr "Дійсно видалити цю групу?"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:123
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Really delete this selection of devices?"
 msgstr "Дійсно видалити вибрані пристрої?"
 
-#: res/app/src/features/settings/groups/actions.ts:70
+#: res/app/src/features/settings/groups/actions.ts
 msgid "Really delete this selection of groups?"
 msgstr "Дійсно видалити вибрані групи?"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this selection of users?"
 msgstr "Дійсно видалити вибраних користувачів?"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this user?"
 msgstr "Дійсно видалити цього користувача?"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:34
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
 msgstr "Недавні"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:30
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
-msgstr ""
+msgstr "Повторне підключення..."
 
-#: res/app/src/features/settings/groups/GroupDetail.tsx:86
-#: res/app/src/features/settings/users/CreateUserForm.tsx:61
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
 msgid "Regex syntax"
 msgstr "Синтаксис регулярного виразу"
 
-#: res/app/src/ui/kick-owner.ts:13
+#: res/app/src/ui/kick-owner.ts
 msgid "Release device"
-msgstr ""
+msgstr "Звільнити пристрій"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:266
-#: res/app/src/features/device-list/columns.tsx:274
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/ui/release-reservation.ts
+msgid "Release reservation"
+msgstr "Зняти бронювання"
+
+#: res/app/src/ui/release-reservation.ts
+msgid ""
+"Release this STF reservation? The external automation session must be "
+"stopped separately."
+msgstr ""
+"Зняти бронювання STF? Зовнішній сеанс автоматизації потрібно зупинити "
+"окремо."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Released"
 msgstr "Дата випуску"
 
-#: res/app/src/ui/modals.tsx:165
+#: res/app/src/ui/version-update.tsx
 msgid "Reload"
 msgstr "Перезавантажити"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:67
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Remote debug"
 msgstr "Дистанційне налагодження"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:207
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:256
-#: res/app/src/features/settings/groups/GroupDetail.tsx:170
-#: res/app/src/features/settings/groups/GroupDevices.tsx:139
-#: res/app/src/features/settings/groups/GroupDevices.tsx:159
-#: res/app/src/features/settings/groups/GroupList.tsx:192
-#: res/app/src/features/settings/groups/GroupUsers.tsx:120
-#: res/app/src/features/settings/groups/GroupUsers.tsx:98
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:211
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:283
-#: res/app/src/features/settings/users/UsersSettings.tsx:348
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Remove"
 msgstr "Видалити"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:197
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Remove the device selection"
 msgstr "Видалити вибрані пристрої"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:184
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Remove the group selection"
 msgstr "Видалити вибрані групи"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:275
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Remove the user selection"
 msgstr "Видалити вибраних користувачів"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:71
-#: res/app/src/features/settings/users/UsersSettings.tsx:115
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Removing filters"
 msgstr "Фільтри видалення"
 
-#: res/app/src/features/group-list/columns.tsx:86
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:71
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:81
-#: res/app/src/features/settings/users/UsersSettings.tsx:301
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Repetitions"
 msgstr "Повторення"
 
-#: res/app/src/features/settings/groups/rules.ts:94
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Repetitions must be > 0 for this Class"
 msgstr "Кількість повторень має бути > 0 для цього класу"
 
-#: res/app/src/core/install.ts:265
+#: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
-msgstr ""
+msgstr "Заміна WebDriverAgent з цієї панелі заборонена."
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:65
-#: res/app/src/features/settings/general/GeneralSettings.tsx:104
-#: res/app/src/ui/ColumnChoice.tsx:87
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+#: res/app/src/ui/ColumnChoice.tsx
 msgid "Reset"
 msgstr "Скинути"
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:56
-msgid "Reset all browser settings"
-msgstr "Скинути всі налаштування браузера"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:93
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Reset Settings"
 msgstr "Скинути налаштування"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:47
-msgid "Restart and Keep Device"
-msgstr "Перезавантажити й залишити пристрій"
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Reset all browser settings"
+msgstr "Скинути всі налаштування браузера"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:35
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Restart Device"
 msgstr "Перезавантажити пристрій"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:97
-msgid "Restart iPhone"
-msgstr ""
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart and Keep Device"
+msgstr "Перезавантажити й залишити пристрій"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:108
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Restart iPhone"
+msgstr "Перезавантажити iPhone"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
 "first unlock on the phone."
 msgstr ""
+"Перезавантажити цей iPhone? Керування буде завершено. Після запуску iOS може"
+" вимагати першого розблокування на самому телефоні."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:167
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
 msgstr "Повторити"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:51
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Rewind"
 msgstr "Перемотка назад"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:237
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Roaming"
 msgstr "Роумінг"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:299
-msgid "ROM"
-msgstr "ROM"
-
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:38
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:106
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:110
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr "Повернути ліворуч"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:44
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:116
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:120
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Right"
 msgstr "Повернути праворуч"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:77
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Run"
 msgstr "Виконати"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:33
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your Browser"
 msgstr "Виконайте цю команду, щоб налагодити пристрій з вашого браузера"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:32
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your IDE"
 msgstr "Виконайте цю команду, щоб налагодити пристрій з вашої IDE"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Run this command to copy the key to your clipboard"
 msgstr "Виконайте цю команду, щоб скопіювати ключ в буфер обміну"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:68
-msgid "Sample of log format"
-msgstr "Приклад формату логу"
-
-#: res/app/src/features/device-list/cells.tsx:143
-#: res/app/src/features/settings/groups/GroupDetail.tsx:100
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:111
-#: res/app/src/features/settings/users/CreateUserForm.tsx:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:95
-msgid "Save"
-msgstr "Зберегти"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:134
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:139
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:80
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:90
-msgid "Save Logs"
-msgstr "Зберегти лог"
-
-#: res/app/src/features/control/device-control/device-commands.ts:23
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:48
-msgid "Save ScreenShot"
-msgstr "Зберегти знімок екрану"
-
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:115
-msgid "Saving will also get ready the group!"
-msgstr "Збереження також зробить групу готовою!"
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:196
-msgid "Schedule"
-msgstr "Розклад"
-
-#: res/app/src/features/device-list/columns.tsx:281
-#: res/app/src/features/group-list/GroupMembers.tsx:153
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:223
-#: res/app/src/features/settings/groups/GroupDevices.tsx:20
-msgid "Screen"
-msgstr "Екран"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:32
-msgid "Screen disconnected"
-msgstr ""
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:58
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:75
-msgid "Screenshot"
-msgstr "Знімок екрану"
-
-#: res/app/src/features/control/ControlPage.tsx:67
-msgid "Screenshots"
-msgstr "Знімки екрану"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:300
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SD Card Mounted"
 msgstr "SD карта підключена"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:277
-#: res/app/src/features/device-list/columns.tsx:297
-#: res/app/src/features/group-list/GroupMembers.tsx:154
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:224
-#: res/app/src/features/settings/groups/GroupDevices.tsx:26
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "SDK"
 msgstr "SDK"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:37
-#: res/app/src/features/device-list/DeviceListPage.tsx:134
-#: res/app/src/ui/Pager.tsx:38
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "SIM"
+msgstr "SIM"
+
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Sample of log format"
+msgstr "Приклад формату логу"
+
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "Save"
+msgstr "Зберегти"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Save Logs"
+msgstr "Зберегти лог"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/device-commands.ts
+msgid "Save ScreenShot"
+msgstr "Зберегти знімок екрану"
+
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+msgid "Saving will also get ready the group!"
+msgstr "Збереження також зробить групу готовою!"
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Schedule"
+msgstr "Розклад"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Screen"
+msgstr "Екран"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Screen disconnected"
+msgstr "Екран відключено"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "Screenshot"
+msgstr "Знімок екрану"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Screenshots"
+msgstr "Знімки екрану"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
 msgid "Search"
 msgstr "Пошук"
 
-#: res/app/src/core/install.ts:258
+#: res/app/src/core/install.ts
 msgid "Select a valid IPA for a physical iPhone."
-msgstr ""
+msgstr "Виберіть коректний IPA для фізичного iPhone."
 
-#: res/app/src/features/settings/groups/GroupList.tsx:154
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:137
-#: res/app/src/features/settings/users/UsersSettings.tsx:232
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Select all"
 msgstr "Вибрати всі"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:265
-#: res/app/src/features/device-list/columns.tsx:293
-#: res/app/src/features/group-list/GroupMembers.tsx:151
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:221
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:12
-#: res/app/src/features/settings/groups/GroupDevices.tsx:16
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Serial"
 msgstr "Серійний номер"
 
-#: res/app/src/features/auth/SignInForm.tsx:87
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "Помилка сервера. Перевірте лог."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:171
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
 msgstr "Встановити фільтри видалення пристроїв"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:101
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Set filters for user removing"
 msgstr "Встановити фільтри видалення користувачів"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:251
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Set groups quotas for new users"
 msgstr "Встановити квоти груп для нових користувачів"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:34
-#: res/app/src/features/settings/SettingsPage.tsx:56
-#: res/app/src/features/settings/SettingsPage.tsx:79
-#: res/app/src/ui/AppLayout.tsx:215
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/settings/SettingsPage.tsx res/app/src/ui/AppLayout.tsx
 msgid "Settings"
 msgstr "Налаштування"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:101
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Settings cleared"
 msgstr "Налаштування очищено"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:79
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "Several WDA profiles match this device. The earliest expiry is shown; verify"
 " the installed build."
 msgstr ""
+"Цьому пристрою відповідають кілька профілів WDA. Показано найближчу дату "
+"закінчення терміну дії; перевірте встановлену збірку."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:91
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
-msgstr ""
+msgstr "Струснути телефон"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:46
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
 msgstr "Командний рядок"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Show Manifest"
 msgstr "Показати маніфест"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Show Screen"
 msgstr "Показати екран"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:157
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Sign In"
 msgstr "Увійти"
 
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in to continue"
-msgstr "Увійдіть, щоб продовжити"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in with your LDAP account"
-msgstr "Увійдіть за допомогою облікового запису LDAP"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:188
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Sign Out"
 msgstr "Вийти"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:32
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in to continue"
+msgstr "Увійдіть, щоб продовжити"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in with your LDAP account"
+msgstr "Увійдіть за допомогою облікового запису LDAP"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Silent Mode"
 msgstr "Тихий режим"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:244
-msgid "SIM"
-msgstr "SIM"
-
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:229
-#: res/app/src/features/control/panes/info/InfoPane.tsx:216
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Size"
 msgstr "Розмір"
 
-#: res/app/src/features/auth/SignInForm.tsx:95
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Smartphone Test Farm"
 msgstr "Smartphone Test Farm"
 
-#: res/app/src/ui/AppLayout.tsx:109
+#: res/app/src/ui/AppLayout.tsx
 msgid "Socket connection was lost"
 msgstr "Socket підключення втрачене"
 
-#: res/app/src/core/devices/enhance.ts:33
+#: res/app/src/core/devices/enhance.ts
 msgid "Someone stole your device."
 msgstr "Хтось вкрав ваш пристрій"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:32
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "Спеціальні кнопки"
 
-#: res/app/src/core/common.ts:30
+#: res/app/src/core/common.ts
 msgid "Standard"
 msgstr "Стандартний"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:90
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "Запустити"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:86
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
 msgstr "Почати/Зупинити логування"
 
-#: res/app/src/features/group-list/columns.tsx:93
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:13
-#: res/app/src/features/settings/groups/GroupDetail.tsx:146
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:92
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Starting Date"
 msgstr "Дата початку"
 
-#: res/app/src/features/settings/groups/rules.ts:97
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Starting date >= Expiration date"
 msgstr "Дата початку >= дата завершення"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:204
-#: res/app/src/features/device-list/columns.tsx:238
-#: res/app/src/features/group-list/columns.tsx:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "Статус"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:54
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:79
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Stop"
 msgstr "Стоп"
 
-#: res/app/src/core/devices/enhance.ts:12
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:56
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:140
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:146
-#: res/app/src/features/control/device-control/use-device-actions.ts:67
+#: res/app/src/features/device-list/cells.tsx
+msgid "Stop Automation"
+msgstr "Зупинити автоматизацію"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+#: res/app/src/features/control/device-control/use-device-actions.ts
+#: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "Звільнити"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:63
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:76
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:82
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Stop this automation from its test runner."
+msgstr "Зупиніть цю автоматизацію в засобі запуску тестів."
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Store Account"
 msgstr "Обліковий запис магазину додатків"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:239
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Sub Type"
 msgstr "Підтип"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:36
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Switch Charset"
 msgstr "Переключити кодування"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:112
-#: res/app/src/features/control/panes/logs/LogTable.tsx:139
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "TID"
+msgstr "TID"
+
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Tag"
 msgstr "Тег"
 
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:68
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "Take Screenshot"
 msgstr "Зробити знімок екрану"
 
-#: res/app/src/features/control/ControlPage.tsx:385
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Take control to view and interact with the device."
-msgstr ""
+msgstr "Візьміть керування, щоб бачити пристрій і взаємодіяти з ним."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:206
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Temperature"
 msgstr "Температура"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:113
-#: res/app/src/features/control/panes/logs/LogTable.tsx:142
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:61
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "Текст"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:124
+#: res/app/src/core/install.ts
+msgid "The IPA exceeds the 1 GiB limit."
+msgstr "Розмір IPA перевищує обмеження в 1 ГіБ."
+
+#: res/app/src/core/install.ts
+msgid ""
+"The IPA signature or provisioning profile is invalid. Upload a signed "
+"development, ad hoc, or enterprise IPA."
+msgstr ""
+"Підпис IPA або профіль забезпечення недійсні. Завантажте підписаний IPA для "
+"розробки, ad hoc або enterprise."
+
+#: res/app/src/core/install.ts
+msgid "The URI passed in is invalid."
+msgstr "Невалідний URI."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
+msgstr ""
+"Термін дії профілю WebDriverAgent незабаром мине. Підготуйте знову "
+"підписаний WDA."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
+msgstr ""
+"Термін дії профілю WebDriverAgent минув. Перезберіть і перевстановіть WDA."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent signing profile could not be identified."
+msgstr "Не вдалося визначити профіль підпису WebDriverAgent."
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "The app may already be installed. Check the iPhone before retrying."
 msgstr ""
+"Можливо, додаток уже встановлено. Перевірте iPhone, перш ніж повторювати "
+"спробу."
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:84
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid ""
 "The app was installed but could not be opened. Open it on the iPhone and "
 "check developer trust."
 msgstr ""
+"Додаток установлено, але його не вдалося відкрити. Відкрийте його на iPhone "
+"і перевірте довіру до розробника."
 
-#: res/app/src/core/install.ts:274
+#: res/app/src/core/install.ts
 msgid "The app was not found on the iPhone after installation."
-msgstr ""
+msgstr "Після установки додаток не знайдено на iPhone."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:163
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The current view is marked secure and cannot be viewed remotely."
 msgstr ""
 "Поточний перегляд відмічений як безпечний і до нього не можна отримати "
 "доступ віддалено."
 
-#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
+#: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
-msgstr ""
+msgstr "Зараз неможливо звільнити пристрій."
 
-#: res/app/src/ui/kick-owner.ts:48
+#: res/app/src/ui/kick-owner.ts
 msgid ""
 "The device changed hands while you were confirming. Nothing was released."
 msgstr ""
+"Поки ви підтверджували, пристрій перейшов до іншого користувача. Нічого не "
+"звільнено."
 
-#: res/app/src/core/install.ts:280
+#: res/app/src/core/install.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
+"Пристрою не вдалося завантажити надісланий файл. Надішліть його знову."
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:11
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
 msgstr "Пристрій буде тимчасово недоступний."
 
-#: res/app/src/core/install.ts:168
+#: res/app/src/core/install.ts
 msgid "The existing package could not be deleted."
 msgstr "Існуючий пакет не може бути видалений."
 
-#: res/app/src/core/install.ts:267
-msgid "The installation request is invalid."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:17
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
-msgstr ""
+msgstr "Не вдалося підключити образ розробника iOS."
 
-#: res/app/src/core/install.ts:259
-msgid "The IPA exceeds the 1 GiB limit."
-msgstr ""
-
-#: res/app/src/core/install.ts:262
-msgid ""
-"The IPA signature or provisioning profile is invalid. Upload a signed "
-"development, ad hoc, or enterprise IPA."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the power-off command."
-msgstr ""
+msgstr "iPhone прийняв команду вимкнення."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the restart command."
-msgstr ""
+msgstr "iPhone прийняв команду перезавантаження."
 
-#: res/app/src/core/install.ts:275
+#: res/app/src/core/install.ts
 msgid "The iPhone could not install this IPA."
-msgstr ""
+msgstr "iPhone не зміг установити цей IPA."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:64
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "The iPhone did not confirm the power command. Check its connection before "
 "trying again."
 msgstr ""
+"iPhone не підтвердив команду керування живленням. Перевірте його "
+"підключення, перш ніж пробувати знову."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is locked."
-msgstr ""
+msgstr "iPhone заблоковано."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:10
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone is locked. Open control and use Unlock screen."
 msgstr ""
+"iPhone заблоковано. Відкрийте керування й скористайтеся кнопкою "
+"«Розблокувати екран»."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:27
-#: res/app/src/features/control/screen/DeviceScreen.tsx:41
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone is still locked. Unlock it on the device."
-msgstr ""
+msgstr "iPhone досі заблоковано. Розблокуйте його на самому пристрої."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is unlocked."
-msgstr ""
+msgstr "iPhone розблоковано."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:20
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone provider is unavailable."
-msgstr ""
+msgstr "Провайдер iPhone недоступний."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:40
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen could not be opened."
-msgstr ""
+msgstr "Не вдалося відкрити екран iPhone."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:42
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen is unavailable during automation."
-msgstr ""
+msgstr "Екран iPhone недоступний під час автоматизації."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:38
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen requires HTTPS or localhost."
-msgstr ""
+msgstr "Для екрана iPhone потрібен HTTPS або localhost."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:39
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid ""
 "The iPhone screen requires iOS 27 or later and a compatible connection."
-msgstr ""
+msgstr "Для екрана iPhone потрібні iOS 27 або новіша та сумісне підключення."
 
-#: res/app/src/core/install.ts:180
+#: res/app/src/core/install.ts
+msgid "The installation request is invalid."
+msgstr "Недійсний запит на установку."
+
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification did not "
 "succeed."
 msgstr ""
 "Новий пакет не може бути встановлений, тому що перевірка не пройшла успішно."
 
-#: res/app/src/core/install.ts:179
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification timed out."
 msgstr "Новий пакет не може бути встановлений, тому що вийшов час перевірки."
 
-#: res/app/src/core/install.ts:178
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location "
 "because the media is not available."
@@ -2212,12 +2194,12 @@ msgstr ""
 "Новий пакет не може бути встановлений в вказане місце оскільки воно "
 "недоступне."
 
-#: res/app/src/core/install.ts:177
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location."
 msgstr "Новий пакет не може бути встановлений в вказане місце."
 
-#: res/app/src/core/install.ts:171
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it contains a content provider with thesame "
 "authority as a provider already installed in the system."
@@ -2225,7 +2207,7 @@ msgstr ""
 "Не вдалося встановити новий пакет, оскільки він містить постачальника вмісту"
 " з таким самим authority, як у вже встановленого в системі постачальника."
 
-#: res/app/src/core/install.ts:173
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it has specified that it is a test-only "
 "package and the caller has not supplied the INSTALL_ALLOW_TEST flag."
@@ -2234,7 +2216,7 @@ msgstr ""
 " тестування, а програма, що викликає, не передала прапорець "
 "INSTALL_ALLOW_TEST."
 
-#: res/app/src/core/install.ts:172
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is newer than that "
 "required by the package."
@@ -2242,7 +2224,7 @@ msgstr ""
 "Не вдалося встановити новий пакет, оскільки поточна версія SDK новіша, ніж "
 "вимагає пакет."
 
-#: res/app/src/core/install.ts:170
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is older than that "
 "required by the package."
@@ -2250,7 +2232,7 @@ msgstr ""
 "Не вдалося встановити новий пакет, оскільки поточна версія SDK старіша, ніж "
 "вимагає пакет."
 
-#: res/app/src/core/install.ts:169
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed while optimizing and validating its dex files, either"
 " because there was not enough storage or the validation failed."
@@ -2258,29 +2240,29 @@ msgstr ""
 "Не вдалося встановити новий пакет під час оптимізації та перевірки його DEX-"
 "файлів: недостатньо місця для зберігання або перевірка не вдалася."
 
-#: res/app/src/core/install.ts:183
+#: res/app/src/core/install.ts
 msgid ""
 "The new package has an older version code than the currently installed "
 "package."
 msgstr "Новий пакет має старішу версію, ніж вже встановлений."
 
-#: res/app/src/core/install.ts:182
+#: res/app/src/core/install.ts
 msgid "The new package is assigned a different UID than it previously held."
 msgstr "Новому пакету присвоюється інший UID."
 
-#: res/app/src/core/install.ts:175
+#: res/app/src/core/install.ts
 msgid "The new package uses a feature that is not available."
 msgstr "Новий пакет використовує функцію, яка недоступна."
 
-#: res/app/src/core/install.ts:167
+#: res/app/src/core/install.ts
 msgid "The new package uses a shared library that is not available."
 msgstr "Новий пакет використовує бібліотеку, яка недоступна."
 
-#: res/app/src/core/install.ts:161
+#: res/app/src/core/install.ts
 msgid "The package archive file is invalid."
 msgstr "Файл архіву програми пошкоджений."
 
-#: res/app/src/core/install.ts:174
+#: res/app/src/core/install.ts
 msgid ""
 "The package being installed contains native code, but none that is "
 "compatible with the device's CPU_ABI."
@@ -2288,16 +2270,16 @@ msgstr ""
 "Пакет який встановлюється містить нативний код, але він не сумісний з "
 "CPU_ABI пристрою."
 
-#: res/app/src/core/install.ts:181
+#: res/app/src/core/install.ts
 msgid "The package changed from what the calling program expected."
 msgstr ""
 "Пакет відрізняється від того, що очікувала програма, яка його викликала."
 
-#: res/app/src/core/install.ts:160
+#: res/app/src/core/install.ts
 msgid "The package is already installed."
 msgstr "Пакет вже встановлено."
 
-#: res/app/src/core/install.ts:163
+#: res/app/src/core/install.ts
 msgid ""
 "The package manager service found that the device didn't have enough storage"
 " space to install the app."
@@ -2305,48 +2287,48 @@ msgstr ""
 "Менеджер пакетів виявив, що на пристрії не достатньо місця, щоб встановити "
 "додаток."
 
-#: res/app/src/core/install.ts:193
+#: res/app/src/core/install.ts
 msgid ""
 "The parser did not find any actionable tags (instrumentation or application)"
 " in the manifest."
 msgstr "Парсер не знайшов діючих тегів (інструмента або додатку) в маніфесті."
 
-#: res/app/src/core/install.ts:187
+#: res/app/src/core/install.ts
 msgid "The parser did not find any certificates in the .apk."
 msgstr "Аналізатор не знайшов сертифікатів в .apk."
 
-#: res/app/src/core/install.ts:190
-msgid "The parser encountered a bad or missing package name in the manifest."
-msgstr "Аналізатор виявив невірне або відсутнє ім'я пакета в маніфесті."
-
-#: res/app/src/core/install.ts:191
-msgid "The parser encountered a bad shared user id name in the manifest."
-msgstr ""
-"Аналізатор виявив неправильне ім'я спільного ідентифікатора користувача "
-"(shared user id) в маніфесті."
-
-#: res/app/src/core/install.ts:189
+#: res/app/src/core/install.ts
 msgid ""
 "The parser encountered a CertificateEncodingException in one of the files in"
 " the .apk."
 msgstr ""
 "Аналізатор виявив CertificateEncodingException в одному з файлів в .apk."
 
-#: res/app/src/core/install.ts:186
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad or missing package name in the manifest."
+msgstr "Аналізатор виявив невірне або відсутнє ім'я пакета в маніфесті."
+
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad shared user id name in the manifest."
+msgstr ""
+"Аналізатор виявив неправильне ім'я спільного ідентифікатора користувача "
+"(shared user id) в маніфесті."
+
+#: res/app/src/core/install.ts
 msgid "The parser encountered an unexpected exception."
 msgstr ""
 "Виникла непередбачена виняткова ситуація під час роботи синтаксичного "
 "аналізатора."
 
-#: res/app/src/core/install.ts:192
+#: res/app/src/core/install.ts
 msgid "The parser encountered some structural problem in the manifest."
 msgstr "Синтаксичний аналізатор виявив структурні проблеми в маніфесті."
 
-#: res/app/src/core/install.ts:188
+#: res/app/src/core/install.ts
 msgid "The parser found inconsistent certificates on the files in the .apk."
 msgstr "Синтаксичний аналізатор виявив несумісний сертифікат в .apk файлі"
 
-#: res/app/src/core/install.ts:184
+#: res/app/src/core/install.ts
 msgid ""
 "The parser was given a path that is not a file, or does not end with the "
 "expected '.apk' extension."
@@ -2354,23 +2336,23 @@ msgstr ""
 "Синтаксичному аналізатору був переданий не шлях до файлу, або ім'я файлу не "
 "закінчується на '.apk'."
 
-#: res/app/src/core/install.ts:185
+#: res/app/src/core/install.ts
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "Синтаксичний аналізатор не зміг отримати файл AndroidManifest.xml"
 
-#: res/app/src/core/install.ts:263
+#: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
-msgstr ""
+msgstr "Термін дії профілю забезпечення минув. Підпишіть IPA знову."
 
-#: res/app/src/core/install.ts:165
+#: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "Запитаного спільного користувача не існує."
 
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:56
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "Розклад можна змінити, лише поки група в підготовці"
 
-#: res/app/src/core/install.ts:196
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because its packaged native code "
 "did not match any of the ABIs supported by the system."
@@ -2378,11 +2360,11 @@ msgstr ""
 "Системі не вдалося встановити пакет, оскільки його нативний код не "
 "відповідає жодній ABI підтримуваній системі."
 
-#: res/app/src/core/install.ts:194
+#: res/app/src/core/install.ts
 msgid "The system failed to install the package because of system issues."
 msgstr "Не вдалося встановити пакет через системні помилки"
 
-#: res/app/src/core/install.ts:195
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because the user is restricted from"
 " installing apps."
@@ -2390,382 +2372,370 @@ msgstr ""
 "Не вдалося встановити пакет, оскільки цьому користувачеві заборонена "
 "установка додатків."
 
-#: res/app/src/features/control/ControlPage.tsx:318
+#: res/app/src/features/control/ControlPage.tsx
 msgid "The test has finished. Take control to interact with the device."
-msgstr ""
+msgstr "Тест завершено. Візьміть керування, щоб взаємодіяти з пристроєм."
 
-#: res/app/src/core/install.ts:268
+#: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
-msgstr ""
+msgstr "Завантажений файл більше недоступний. Завантажте його знову."
 
-#: res/app/src/core/install.ts:162
-msgid "The URI passed in is invalid."
-msgstr "Невалідний URI."
-
-#: res/app/src/ui/IosDeviceHealth.tsx:14
-msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:13
-msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid "The WebDriverAgent signing profile could not be identified."
-msgstr ""
-
-#: res/app/src/core/install.ts:273
+#: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
-msgstr ""
+msgstr "На iPhone недостатньо вільного місця."
 
-#: res/app/src/core/install.ts:260
+#: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
-msgstr ""
+msgstr "Цей додаток несумісний із фізичним iPhone."
 
-#: res/app/src/core/install.ts:261
+#: res/app/src/core/install.ts
 msgid "This app requires a newer iOS version."
-msgstr ""
+msgstr "Цей додаток потребує новішої версії iOS."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:37
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "This browser cannot decode the iPhone screen."
-msgstr ""
+msgstr "Цей браузер не може декодувати екран iPhone."
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:265
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "This folder is empty"
 msgstr "Ця папка порожня"
 
-#: res/app/src/core/install.ts:264
+#: res/app/src/core/install.ts
 msgid "This iPhone is not included in the provisioning profile."
-msgstr ""
+msgstr "Цей iPhone не включено до профілю забезпечення."
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:111
-#: res/app/src/features/control/panes/logs/LogTable.tsx:138
-msgid "TID"
-msgstr "TID"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:109
-#: res/app/src/features/control/panes/logs/LogTable.tsx:134
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Time"
 msgstr "Час"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "Підказка:"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:61
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "Заголовок"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:82
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "To renew WDA, rebuild the runner with your Apple Team, reinstall it on this "
 "iPhone and confirm developer trust. The Linux provider reconnects "
 "automatically."
 msgstr ""
+"Щоб оновити WDA, перезберіть ранер зі своєю Apple Team, перевстановіть його "
+"на цей iPhone і підтвердьте довіру до розробника. Linux-провайдер "
+"перепідключиться автоматично."
 
-#: res/app/src/features/device-list/DeviceStats.tsx:39
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Total Devices"
 msgstr "Всього пристроїв"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:66
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Total duration of groups (ms)"
 msgstr "Загальна тривалість груп (мс)"
 
-#: res/app/src/features/group-list/GroupStats.tsx:38
+#: res/app/src/features/group-list/GroupStats.tsx
 msgid "Total groups"
 msgstr "Всього груп"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:93
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Triggers the shake gesture used by application debug menus."
 msgstr ""
+"Викликає жест струшування, який використовують меню налагодження додатків."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:44
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "True"
 msgstr "Так"
 
-#: res/app/src/features/control/ControlPage.tsx:118
-#: res/app/src/ui/modals.tsx:141
+#: res/app/src/features/control/ControlPage.tsx res/app/src/ui/modals.tsx
 msgid "Try to reconnect"
 msgstr "Спробуйте підключитися"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:238
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "Тип"
 
-#: res/app/src/core/devices/enhance.ts:22
-#: res/app/src/core/devices/enhance.ts:9
-msgid "Unauthorized"
-msgstr "Не авторизований"
-
-#: res/app/src/features/settings/groups/rules.ts:105
-msgid "Unauthorized class while device list is not empty"
-msgstr "Недозволений клас, поки список пристроїв не порожній"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:93
-msgid "Unfold"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:73
-msgid "Uninstall"
-msgstr "Видалити"
-
-#: res/app/src/core/devices/enhance.ts:84
-#: res/app/src/core/devices/enhance.ts:88
-msgid "Unknown"
-msgstr "Невідомий"
-
-#: res/app/src/core/devices/enhance.ts:92
-msgid "Unknown reason."
-msgstr "Невідома причина."
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:80
-msgid "Unlock screen"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:9
-msgid "Unlock the iPhone and confirm Trust This Computer."
-msgstr ""
-
-#: res/app/src/core/devices/enhance.ts:45
-msgid "Unspecified Failure"
-msgstr "Невизначена несправність"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:71
-msgid "Updated"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:188
-msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:205
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:206
-msgid "Upload From Link"
-msgstr "Завантажити за посиланням"
-
-#: res/app/src/core/install.ts:54
-#: res/app/src/features/control/device-control/install-file.ts:17
-msgid "Uploading..."
-msgstr "Завантаження..."
-
-#: res/app/src/features/device-list/DeviceStats.tsx:40
-msgid "Usable Devices"
-msgstr "Доступні пристрої"
-
-#: res/app/src/core/devices/enhance.ts:50
+#: res/app/src/core/devices/enhance.ts
 msgid "USB"
 msgstr "USB"
 
-#: res/app/src/core/devices/enhance.ts:14
+#: res/app/src/core/devices/enhance.ts
+msgid "Unauthorized"
+msgstr "Не авторизований"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Unauthorized class while device list is not empty"
+msgstr "Недозволений клас, поки список пристроїв не порожній"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Unfold"
+msgstr "Розкласти"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Uninstall"
+msgstr "Видалити"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown"
+msgstr "Невідомий"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown reason."
+msgstr "Невідома причина."
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Unlock screen"
+msgstr "Розблокувати екран"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Unlock the iPhone and confirm Trust This Computer."
+msgstr "Розблокуйте iPhone і підтвердьте «Довіряти цьому компʼютеру»."
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unspecified Failure"
+msgstr "Невизначена несправність"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Updated"
+msgstr "Оновлено"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload From Link"
+msgstr "Завантажити за посиланням"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
+msgstr "Завантажте IPA, підписаний для цього iPhone. STF не підписує додатки."
+
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
+msgid "Uploading..."
+msgstr "Завантаження..."
+
+#: res/app/src/features/device-list/DeviceStats.tsx
+msgid "Usable Devices"
+msgstr "Доступні пристрої"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "Використовувати"
 
-#: res/app/src/features/device-list/columns.tsx:330
-#: res/app/src/features/user/UserPage.tsx:46
-#: res/app/src/features/user/UserPage.tsx:88
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "Користувач"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:182
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User list"
 msgstr "Список користувачів"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:226
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "Вибір користувачів"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:101
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Username"
 msgstr "Ім'я користувача"
 
-#: res/app/src/features/group-list/columns.tsx:81
-#: res/app/src/features/settings/groups/GroupDetail.tsx:193
-#: res/app/src/features/settings/SettingsPage.tsx:40
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Users"
 msgstr "Користувачі"
 
-#: res/app/src/core/devices/enhance.ts:25
+#: res/app/src/core/devices/enhance.ts
 msgid "Using"
 msgstr "Використовується"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:236
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Using Fallback"
 msgstr "Резервне з'єднання"
 
-#: res/app/src/core/install.ts:64
+#: res/app/src/core/install.ts
 msgid "Verifying installation..."
-msgstr ""
+msgstr "Перевірка установки..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:276
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Version"
 msgstr "Версія"
 
-#: res/app/src/ui/modals.tsx:151
+#: res/app/src/ui/version-update.tsx
 msgid "Version Update"
 msgstr "Оновлення версії"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:33
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Vibrate Mode"
 msgstr "Режим вібрації"
 
-#: res/app/src/features/control/ControlPage.tsx:382
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only"
-msgstr ""
+msgstr "Лише перегляд"
 
-#: res/app/src/features/control/ControlPage.tsx:316
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only. Controls are disabled while the test is running."
-msgstr ""
+msgstr "Лише перегляд. Керування вимкнено, поки виконується тест."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:207
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Voltage"
 msgstr "Вольтаж"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:41
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume"
 msgstr "Гучність"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:44
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Down"
 msgstr "Зменшення гучності"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:45
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Up"
 msgstr "Збільшення гучності"
 
-#: res/app/src/features/group-list/columns.tsx:36
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expired"
+msgstr "Термін WDA минув"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expiring"
+msgstr "Термін WDA спливає"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · <1h left"
+msgstr "WDA · залишилось <1 год"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · {{hours}}h left"
+msgstr "WDA · ще {{hours}} год"
+
+#: res/app/src/features/group-list/columns.tsx
 msgid "Waiting"
 msgstr "Очікує"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:31
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Waiting for log entries"
 msgstr "Очікування записів логу"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:16
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Waiting for the iPhone USB tunnel."
-msgstr ""
+msgstr "Очікування USB-тунелю iPhone."
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:24
-#: res/app/src/features/settings/groups/actions.ts:33
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+#: res/app/src/features/settings/groups/actions.ts
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Warning"
 msgstr "Попередження"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Warning:"
 msgstr "Увага:"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:66
-msgid "WDA · {{hours}}h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:69
-msgid "WDA · <1h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
-msgid "WDA expired"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:61
-msgid "WDA expiring"
-msgstr ""
-
-#: res/app/src/ui/AppLayout.tsx:269
+#: res/app/src/ui/AppLayout.tsx
 msgid "Web"
 msgstr "Web"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:18
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "WebDriverAgent is restarting. Check device unlock and developer trust."
 msgstr ""
+"WebDriverAgent перезапускається. Перевірте розблокування пристрою та довіру "
+"до розробника."
 
-#: res/app/src/core/common.ts:23
+#: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "Щотижня"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:219
-msgid "Width"
-msgstr "Ширина"
-
-#: res/app/src/core/devices/enhance.ts:79
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:124
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:134
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:46
-#: res/app/src/features/control/panes/info/InfoPane.tsx:41
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "WiFi"
 msgstr "WiFi"
 
-#: res/app/src/core/devices/enhance.ts:80
+#: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
 msgstr "WiMAX"
 
-#: res/app/src/core/devices/enhance.ts:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Width"
+msgstr "Ширина"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Wireless"
 msgstr "Бездротове"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:148
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the available user selection"
 msgstr "Написати листа вибраним доступним користувачам"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:108
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the group user selection"
 msgstr "Написати листа вибраним користувачам групи"
 
-#: res/app/src/features/auth/SignInForm.tsx:163
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Write a mail to the support team"
 msgstr "Написати листа команді підтримки"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:120
-#: res/app/src/features/settings/groups/GroupList.tsx:162
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Write an email to the group owner selection"
 msgstr "Написати електронного листа вибраним власникам груп"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:189
+#: res/app/src/features/group-list/GroupMembers.tsx
 msgid "Write an email to the group user selection"
 msgstr "Написати електронного листа вибраним користувачам групи"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:240
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Write an email to the user selection"
 msgstr "Написати електронного листа вибраним користувачам"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:224
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "X DPI"
 msgstr "X DPI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:225
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Y DPI"
 msgstr "Y DPI"
 
-#: res/app/src/core/common.ts:27
+#: res/app/src/core/common.ts
 msgid "Yearly"
 msgstr "Щороку"
 
-#: res/app/src/core/devices/enhance.ts:97
+#: res/app/src/core/devices/enhance.ts
 msgid "Yes"
 msgstr "Так"
 
-#: res/app/src/features/user/UserPage.tsx:72
+#: res/app/src/features/user/UserPage.tsx
 msgid "You"
 msgstr "Ви"
 
-#: res/app/src/core/devices/enhance.ts:32
+#: res/app/src/core/devices/enhance.ts
 msgid "You (or someone else) kicked the device."
 msgstr "Ви (або ще хтось) відключили пристрій."
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Release reservation"
-msgstr ""
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "iPhone controls"
+msgstr "Керування iPhone"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid ""
-"Release this STF reservation? The external automation session must be "
-"stopped separately."
-msgstr ""
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "iPhone status"
+msgstr "Стан iPhone"
 
-msgid "Stop Automation"
-msgstr "Зупинити автоматизацію"
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "{{count}} selected"
+msgstr "Вибрано: {{count}}"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Stop this automation from its test runner."
-msgstr ""
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups duration use"
+msgstr "{{user.name}}: використання квоти тривалості груп"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups number use"
+msgstr "{{user.name}}: використання квоти кількості груп"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "{{user}} is using this device. Release it from them?"
+msgstr "{{user}} використовує цей пристрій. Звільнити його?"

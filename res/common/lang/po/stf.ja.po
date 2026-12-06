@@ -9,2727 +9,2661 @@ msgstr ""
 "Language: ja\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: res/app/src/features/settings/groups/rules.ts:101
+#: res/app/src/features/settings/groups/rules.ts
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(有効期限 - 開始日) はクラスの期間以下である必要があります"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:153
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:231
-msgid "{{count}} selected"
-msgstr "{{count}}件選択中"
-
-#: res/app/src/features/group-list/GroupStats.tsx:102
-msgid "{{user.name}} groups duration use"
-msgstr "{{user.name}} のグループ期間の使用量"
-
-#: res/app/src/features/group-list/GroupStats.tsx:97
-msgid "{{user.name}} groups number use"
-msgstr "{{user.name}} のグループ数の使用量"
-
-#: res/app/src/ui/kick-owner.ts:11
-msgid "{{user}} is using this device. Release it from them?"
-msgstr ""
-
-#: res/app/src/ui/modals.tsx:155
+#: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "STFの新しいバージョンがリリースされました"
 
-#: res/app/src/core/install.ts:164
+#: res/app/src/core/install.ts
 msgid "A package is already installed with the same name."
 msgstr "同じ名前のパッケージが既にインストールされています。"
 
-#: res/app/src/core/install.ts:166
+#: res/app/src/core/install.ts
 msgid ""
 "A previously installed package of the same name has a different signature "
 "than the new package (and the old package's data was not removed)."
 msgstr "以前にインストールされた同じ名前のパッケージの署名が、新しいパッケージと異なります（古いパッケージのデータは削除されていません）。"
 
-#: res/app/src/core/install.ts:176
+#: res/app/src/core/install.ts
 msgid "A secure container mount point couldn't be accessed on external media."
 msgstr "外部メディア上のセキュアコンテナのマウントポイントにアクセスできませんでした。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:278
-#: res/app/src/features/device-list/columns.tsx:302
-#: res/app/src/features/settings/groups/GroupDevices.tsx:27
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "ABI"
 msgstr "ABI"
 
-#: res/app/src/core/devices/enhance.ts:49
+#: res/app/src/core/devices/enhance.ts
 msgid "AC"
 msgstr "AC"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:144
-msgid "Access Tokens"
-msgstr "アクセストークン"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:167
-msgid "Account"
-msgstr "アカウント"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:108
-msgid "Action"
-msgstr "アクション"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:168
-msgid "Actions"
-msgstr "アクション"
-
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:74
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:82
-msgid "Activation"
-msgstr "有効化"
-
-#: res/app/src/features/group-list/columns.tsx:34
-#: res/app/src/features/settings/groups/rules.ts:155
-msgid "Active"
-msgstr "アクティブ"
-
-#: res/app/src/features/group-list/GroupStats.tsx:39
-msgid "Active groups"
-msgstr "アクティブなグループ"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:107
-msgid "Activity"
-msgstr "アクティビティ"
-
-#: res/app/src/ui/AppLayout.tsx:243
-msgid "ADB key {{key}} is already registered to another account."
-msgstr ""
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "ADB Keys"
 msgstr "ADBキー"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:182
-#: res/app/src/features/settings/groups/GroupDevices.tsx:209
-#: res/app/src/features/settings/groups/GroupUsers.tsx:139
-#: res/app/src/features/settings/groups/GroupUsers.tsx:160
+#: res/app/src/ui/AppLayout.tsx
+msgid "ADB key {{key}} is already registered to another account."
+msgstr "ADBキー {{key}} は既に別のアカウントに登録されています。"
+
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "Access Tokens"
+msgstr "アクセストークン"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Account"
+msgstr "アカウント"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Action"
+msgstr "アクション"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Actions"
+msgstr "アクション"
+
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Activation"
+msgstr "有効化"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Active"
+msgstr "アクティブ"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Active groups"
+msgstr "アクティブなグループ"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Activity"
+msgstr "アクティビティ"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Add"
 msgstr "追加"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:155
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:160
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:82
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Add ADB Key"
 msgstr "ADBキーを追加"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:124
-#: res/app/src/ui/modals.tsx:201
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Add Key"
 msgstr "キー追加"
 
-#: res/app/src/ui/modals.tsx:176
+#: res/app/src/ui/modals.tsx
 msgid "Add the following ADB Key to STF?"
 msgstr "STFに下記のADBキーを追加しますか？"
 
-#: res/app/src/ui/AppLayout.tsx:83
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been disabled."
 msgstr "管理モードは無効になりました。"
 
-#: res/app/src/ui/AppLayout.tsx:82
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been enabled."
 msgstr "管理モードは有効になりました。"
 
-#: res/app/src/features/control/ControlPage.tsx:79
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Advanced"
 msgstr "高度機能"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:64
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Advanced Input"
 msgstr "高度な入力"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:235
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Airplane Mode"
 msgstr "機内モード"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:56
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:67
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert Message"
 msgstr "アラートメッセージ"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:75
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message activation"
 msgstr "アラートメッセージの有効化"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:88
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message level"
 msgstr "アラートメッセージのレベル"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "注釈あり"
 
-#: res/app/src/ui/kick-owner.ts:12
-msgid "Another user"
-msgstr ""
-
-#: res/app/src/core/install.ts:266
+#: res/app/src/core/install.ts
 msgid "Another installation is in progress. Wait for it to finish."
-msgstr ""
+msgstr "別のインストールが進行中です。完了するまでお待ちください。"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:46
+#: res/app/src/ui/kick-owner.ts
+msgid "Another user"
+msgstr "別のユーザー"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Any"
 msgstr "すべて"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:87
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:40
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "App Store"
 msgstr "アプリストア"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:88
-msgid "App switch"
-msgstr "アプリ切り替え"
-
-#: res/app/src/features/control/device-control/install-file.ts:14
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:151
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "App Upload"
 msgstr "アプリアップロード"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:69
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "App switch"
+msgstr "アプリ切り替え"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "アプリ"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:43
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
 "Are you sure you want to reboot this device and keep using it afterwards?"
 msgstr "この端末を再起動して、その後も引き続き利用しますか？"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:31
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device?"
 msgstr "この端末を再起動しますか？"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:117
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "自動スクロール"
 
-#: res/app/src/core/devices/enhance.ts:16
-#: res/app/src/core/devices/enhance.ts:29
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
-msgstr ""
+msgstr "自動化中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:22
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
-msgstr ""
+msgstr "3回試行しましたが、画面の自動ロックに失敗しました。"
 
-#: res/app/src/features/control/ControlPage.tsx:73
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation"
 msgstr "自動化"
 
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation finished"
-msgstr ""
+msgstr "自動化が終了しました"
 
-#: res/app/src/core/devices/enhance.ts:27
+#: res/app/src/core/devices/enhance.ts
 msgid "Available"
 msgstr "利用可能"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:172
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available device selection"
 msgstr "利用可能なデバイスの選択"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:120
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available devices"
 msgstr "利用可能なデバイス"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:133
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available user selection"
 msgstr "利用可能なユーザの選択"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:80
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available users"
 msgstr "利用可能なユーザ"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:82
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:28
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Back"
 msgstr "戻る"
 
-#: res/app/src/features/settings/groups/rules.ts:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:20
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Bad syntax"
 msgstr "構文が正しくありません"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:198
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Battery"
 msgstr "バッテリー"
 
-#: res/app/src/features/device-list/columns.tsx:309
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Health"
 msgstr "バッテリー健康状態"
 
-#: res/app/src/features/device-list/columns.tsx:316
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Battery Level"
 msgstr "バッテリーレベル"
 
-#: res/app/src/features/device-list/columns.tsx:311
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Source"
 msgstr "バッテリー電力源"
 
-#: res/app/src/features/device-list/columns.tsx:313
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Status"
 msgstr "バッテリー状態"
 
-#: res/app/src/features/device-list/columns.tsx:321
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Temp"
 msgstr "バッテリー温度"
 
-#: res/app/src/core/devices/enhance.ts:71
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:140
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:162
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Bluetooth"
 msgstr "Bluetooth"
 
-#: res/app/src/core/common.ts:29
+#: res/app/src/core/common.ts
 msgid "Bookable"
 msgstr "予約可能"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Booked"
 msgstr "予約済み"
 
-#: res/app/src/features/device-list/columns.tsx:287
+#: res/app/src/features/device-list/columns.tsx
 msgid "Browser"
 msgstr "ブラウザ"
 
-#: res/app/src/core/devices/enhance.ts:13
-#: res/app/src/core/devices/enhance.ts:26
+#: res/app/src/core/devices/enhance.ts
 msgid "Busy"
 msgstr "貸し出し中"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:41
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Busy Devices"
 msgstr "貸出し中"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:35
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "CPU"
+msgstr "CPU"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "CPU Platform"
+msgstr "CPUプラットホーム"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Camera"
 msgstr "カメラ"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:78
-#: res/app/src/features/device-list/cells.tsx:146
-#: res/app/src/features/settings/groups/GroupDetail.tsx:107
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:69
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:123
-#: res/app/src/ui/modals.tsx:192 res/app/src/ui/modals.tsx:57
-#: res/app/src/ui/modals.tsx:89
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:248
-#: res/app/src/features/device-list/columns.tsx:273
-#: res/app/src/features/settings/groups/GroupDevices.tsx:17
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Carrier"
 msgstr "キャリア"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:111
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
 msgstr "カテゴリー"
 
-#: res/app/src/core/devices/enhance.ts:55
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Charging"
 msgstr "充電中"
 
-#: res/app/src/features/auth/SignInForm.tsx:85
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Check errors below"
 msgstr "下記エラーがありました"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:241
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Check installation status"
-msgstr ""
+msgstr "インストール状況を確認"
 
-#: res/app/src/core/install.ts:63
+#: res/app/src/core/install.ts
 msgid "Checking IPA..."
-msgstr ""
+msgstr "IPAを確認中..."
 
-#: res/app/src/features/group-list/columns.tsx:85
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:62
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Class"
 msgstr "クラス"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:141
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:146
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Clean Bluetooth bonded devices"
 msgstr "Bluetoothのペアリング済みデバイスを削除"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:161
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:57
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:124
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:129
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:84
-#: res/app/src/features/device-list/DeviceListPage.tsx:139
-#: res/app/src/ui/Pager.tsx:46
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "クリア"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:41
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
 msgstr "クリップボード"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:46
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Close"
 msgstr "閉じる"
 
-#: res/app/src/core/devices/enhance.ts:40
+#: res/app/src/core/devices/enhance.ts
 msgid "Cold"
 msgstr "コールド"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:111
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Confirm"
-msgstr ""
+msgstr "実行"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:194
-#: res/app/src/features/settings/groups/GroupList.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:268
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Confirm Remove"
 msgstr "削除の確認"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:35
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:36
-#: res/app/src/features/settings/groups/GroupDetail.tsx:200
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Conflicts"
 msgstr "競合"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:8
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connect the iPhone by USB."
-msgstr ""
+msgstr "iPhoneをUSBで接続してください。"
 
-#: res/app/src/core/devices/enhance.ts:20
-#: res/app/src/core/devices/enhance.ts:7
-#: res/app/src/features/control/panes/info/InfoPane.tsx:234
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Connected"
 msgstr "接続中"
 
-#: res/app/src/ui/AppLayout.tsx:104
+#: res/app/src/ui/AppLayout.tsx
 msgid "Connected successfully."
 msgstr "接続できました。"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:50
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connected to power"
-msgstr ""
+msgstr "電源に接続中"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:128
-#: res/app/src/features/settings/groups/GroupList.tsx:165
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Contact Owners"
 msgstr "オーナーに連絡"
 
-#: res/app/src/features/auth/SignInForm.tsx:165
-#: res/app/src/features/auth/SignInForm.tsx:168
-#: res/app/src/ui/AppLayout.tsx:276 res/app/src/ui/AppLayout.tsx:283
+#: res/app/src/features/auth/SignInForm.tsx res/app/src/ui/AppLayout.tsx
 msgid "Contact Support"
 msgstr "サポートに連絡"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:197
-#: res/app/src/features/settings/groups/GroupUsers.tsx:45
-#: res/app/src/features/settings/users/UsersSettings.tsx:248
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Contact Users"
 msgstr "ユーザに連絡"
 
-#: res/app/src/ui/AppLayout.tsx:211
+#: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "リモート操作"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Controlled"
 msgstr "操作中"
 
-#: res/app/src/ui/CopyButton.tsx:30
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copied"
 msgstr "コピーしました"
 
-#: res/app/src/ui/CopyButton.tsx:30 res/app/src/ui/CopyButton.tsx:38
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copy to clipboard"
 msgstr "クリップボードにコピー"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:288
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "コア数"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:34
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not change the screen lock. Check the iPhone connection and try again."
-msgstr ""
+msgstr "画面ロックを変更できませんでした。iPhoneの接続を確認して、もう一度お試しください。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:48
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not shake the iPhone. Keep it unlocked and use the standard "
 "AssistiveTouch menu in English or Russian. Release and reconnect the device "
 "if the session ended."
 msgstr ""
+"iPhoneをシェイクできませんでした。iPhoneのロックを解除したままにし、英語またはロシア語の標準のAssistiveTouchメニューを使用してください。セッションが終了した場合は、デバイスを解放して再接続してください。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:283
-msgid "CPU"
-msgstr "CPU"
-
-#: res/app/src/features/device-list/columns.tsx:303
-#: res/app/src/features/settings/groups/GroupDevices.tsx:29
-msgid "CPU Platform"
-msgstr "CPUプラットホーム"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:134
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Create"
 msgstr "作成"
 
-#: res/app/src/features/settings/users/CreateUserForm.tsx:42
-#: res/app/src/features/settings/users/UsersSettings.tsx:192
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Create new user"
 msgstr "新規ユーザを作成"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:25
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Critical"
 msgstr "重大"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:75
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "現在の回転:"
 
-#: res/app/src/ui/ColumnChoice.tsx:47 res/app/src/ui/ColumnChoice.tsx:48
-#: res/app/src/ui/ColumnChoice.tsx:54
+#: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "カスタマイズ"
 
-#: res/app/src/core/common.ts:22
+#: res/app/src/core/common.ts
 msgid "Daily"
 msgstr "毎日"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Dark"
 msgstr "ダーク"
 
-#: res/app/src/features/control/ControlPage.tsx:54
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Dashboard"
 msgstr "ダッシュボード"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:116
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Data"
 msgstr "データ"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:230
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Date"
 msgstr "日付"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:44
-#: res/app/src/features/settings/general/GeneralSettings.tsx:49
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Date format"
 msgstr "日付の形式"
 
-#: res/app/src/core/devices/enhance.ts:42
+#: res/app/src/core/devices/enhance.ts
 msgid "Dead"
 msgstr "故障"
 
-#: res/app/src/core/common.ts:28
+#: res/app/src/core/common.ts
 msgid "Debug"
 msgstr "デバッグ"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:203
-msgid "Default groups quotas"
-msgstr "グループのデフォルトクォータ"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:259
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Default Groups Quotas"
 msgstr "グループのデフォルトクォータ"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:62
-msgid "Define your own alert message"
-msgstr "独自のアラートメッセージを定義する"
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Default groups quotas"
+msgstr "グループのデフォルトクォータ"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:45
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Date format"
 msgstr "独自の日付の形式を定義する"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:68
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Email address separator"
 msgstr "独自のメールアドレスの区切り文字を定義する"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:217
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Define your own alert message"
+msgstr "独自のアラートメッセージを定義する"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "表示密度"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:177
+#: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Details"
 msgstr "詳細"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:58
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Developer"
 msgstr "開発者"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:109
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:97
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:220
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:114
-#: res/app/src/ui/modals.tsx:187
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "デバイス"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
-msgid "Device booking state"
-msgstr "デバイスの予約状態"
-
-#: res/app/src/features/device-list/device-actions.ts:38
-msgid "Device cannot get kicked from the group"
-msgstr "このデバイスはグループからキックできません。"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
-msgid "Device controlling state"
-msgstr "デバイスの操作状態"
-
-#: res/app/src/core/devices/enhance.ts:35
-msgid "Device is not present anymore for some reason."
-msgstr "実機が見えなくなりました。"
-
-#: res/app/src/core/devices/enhance.ts:36
-msgid "Device is present but offline."
-msgstr "デバイスは接続されているが、オフラインになっています。"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:275
-msgid "Device list"
-msgstr "端末リスト"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Device Name"
-msgstr ""
+msgstr "デバイス名"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
-msgid "Device notes state"
-msgstr "デバイスの注釈状態"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:31
-msgid "Device offline"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:175
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Device Photo"
 msgstr "実機写真"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
-msgid "Device presence state"
-msgstr "デバイスの接続状態"
-
-#: res/app/src/features/group-list/GroupMembers.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:153
-msgid "Device selection"
-msgstr "デバイスの選択"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:101
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:45
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Device Settings"
 msgstr "実機設定"
 
-#: res/app/src/features/control/ControlPage.tsx:109
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device booking state"
+msgstr "デバイスの予約状態"
+
+#: res/app/src/features/device-list/device-actions.ts
+msgid "Device cannot get kicked from the group"
+msgstr "このデバイスはグループからキックできません。"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device controlling state"
+msgstr "デバイスの操作状態"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is not present anymore for some reason."
+msgstr "実機が見えなくなりました。"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is present but offline."
+msgstr "デバイスは接続されているが、オフラインになっています。"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device list"
+msgstr "端末リスト"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device notes state"
+msgstr "デバイスの注釈状態"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Device offline"
+msgstr "デバイスがオフラインです"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device presence state"
+msgstr "デバイスの接続状態"
+
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device selection"
+msgstr "デバイスの選択"
+
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "デバイスへの接続が切れました"
 
-#: res/app/src/core/devices/enhance.ts:34
+#: res/app/src/core/devices/enhance.ts
 msgid "Device was kicked by automatic timeout."
 msgstr "デバイスは自動タイムアウトにより切断されました。"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:168
-#: res/app/src/features/device-list/DeviceListPage.tsx:49
-#: res/app/src/features/group-list/columns.tsx:76
-#: res/app/src/features/settings/groups/GroupDetail.tsx:186
-#: res/app/src/features/settings/SettingsPage.tsx:39
-#: res/app/src/ui/AppLayout.tsx:213
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "端末リスト"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Bluetooth"
 msgstr "Bluetoothを無効にする"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable WiFi"
 msgstr "無線LANを無効にする"
 
-#: res/app/src/core/devices/enhance.ts:56
+#: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
 msgstr "放電中"
 
-#: res/app/src/core/devices/enhance.ts:19
-#: res/app/src/core/devices/enhance.ts:6 res/app/src/ui/modals.tsx:127
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/modals.tsx
 msgid "Disconnected"
 msgstr "切断中"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:212
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Display"
 msgstr "ディスプレー"
 
-#: res/app/src/core/install.ts:53
+#: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "ダウンロード中..."
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:184
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Drop file to upload"
 msgstr "ここにファイルをドロップ"
 
-#: res/app/src/core/devices/enhance.ts:72
+#: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "ダミー"
 
-#: res/app/src/features/group-list/columns.tsx:88
-#: res/app/src/features/settings/groups/GroupList.tsx:51
-#: res/app/src/features/settings/users/UsersSettings.tsx:300
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "期間"
 
-#: res/app/src/features/auth/SignInForm.tsx:128
-#: res/app/src/features/auth/SignInForm.tsx:129
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "E-mail"
 msgstr "メールアドレス"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:214
-#: res/app/src/features/settings/groups/GroupUsers.tsx:19
-#: res/app/src/features/settings/users/CreateUserForm.tsx:68
-#: res/app/src/features/settings/users/UsersSettings.tsx:297
-#: res/app/src/features/user/UserPage.tsx:80
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Email"
 msgstr "メール"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:67
-#: res/app/src/features/settings/general/GeneralSettings.tsx:72
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "メールアドレスの区切り文字"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "Bluetoothを有効にする"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:11
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
-msgstr ""
+msgstr "iPhoneの「設定」>「プライバシーとセキュリティ」で「デベロッパモード」をオンにしてください。"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable WiFi"
 msgstr "無線LANを有効にする"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:184
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
 msgstr "デバイス削除時の確認を有効/無効にする"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:173
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Enable/Disable confirmation for group removing"
 msgstr "グループ削除時の確認を有効/無効にする"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:263
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Enable/Disable confirmation for user removing"
 msgstr "ユーザ削除時の確認を有効/無効にする"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:223
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Encrypted"
 msgstr "暗号化"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:218
-#: res/app/src/features/device-list/device-actions.ts:32
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:64
-#: res/app/src/ui/AppLayout.tsx:110 res/app/src/ui/AppLayout.tsx:111
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/device-list/device-actions.ts
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Error"
 msgstr "エラー"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:28
-#: res/app/src/features/control/screen/screen-keyboard.ts:41
-#: res/app/src/features/control/screen/screen-keyboard.ts:45
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
 msgid "Error while getting data"
 msgstr "データ取得中にエラーが発生しました。"
 
-#: res/app/src/core/devices/enhance.ts:73
+#: res/app/src/core/devices/enhance.ts
 msgid "Ethernet"
 msgstr "イーサーネット"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:47
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:92
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Executes remote shell commands"
 msgstr "リモートシェルコマンドを実行する"
 
-#: res/app/src/features/group-list/columns.tsx:98
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:14
-#: res/app/src/features/settings/groups/GroupDetail.tsx:147
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:102
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Expiration Date"
 msgstr "有効期限"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:160
-msgid "Failed to download file"
-msgstr "ファイルのダウンロードに失敗しました。"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:45
-msgid "False"
-msgstr "いいえ"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:56
-msgid "Fast Forward"
-msgstr "早送り"
-
-#: res/app/src/features/control/ControlPage.tsx:85
-msgid "File Explorer"
-msgstr "エクスプローラー"
-
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:50
-msgid "File Name"
-msgstr "ファイル名"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:119
-msgid "Filter on user group ownership"
-msgstr "ユーザのグループ所有状況でフィルター"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:181
-#: res/app/src/features/settings/users/UsersSettings.tsx:109
-msgid "Filters"
-msgstr "フィルター"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:188
-msgid "Find Device"
-msgstr "実機を探す"
-
-#: res/app/src/ui/modals.tsx:183
-msgid "Fingerprint"
-msgstr "指紋"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:92
-msgid "Fold"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:80
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:97
-msgid "Foldable posture"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:94
-msgid "Follow hinge"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:218
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "FPS"
 msgstr "FPS"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:70
-msgid "Free storage"
-msgstr ""
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to download file"
+msgstr "ファイルのダウンロードに失敗しました。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:289
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "False"
+msgstr "いいえ"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Fast Forward"
+msgstr "早送り"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "File Explorer"
+msgstr "エクスプローラー"
+
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "File Name"
+msgstr "ファイル名"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filter on user group ownership"
+msgstr "ユーザのグループ所有状況でフィルター"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filters"
+msgstr "フィルター"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Find Device"
+msgstr "実機を探す"
+
+#: res/app/src/ui/modals.tsx
+msgid "Fingerprint"
+msgstr "指紋"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Fold"
+msgstr "折りたたむ"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Foldable posture"
+msgstr "折りたたみの状態"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Follow hinge"
+msgstr "ヒンジに従う"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Free storage"
+msgstr "空き容量"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "クロック"
 
-#: res/app/src/core/devices/enhance.ts:57
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
 msgstr "フル"
 
-#: res/app/src/features/settings/SettingsPage.tsx:36
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "General"
 msgstr "一般"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:159
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:164
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:57
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate Access Token"
 msgstr "アクセストークン生成"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:70
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate New Token"
 msgstr "新規トークン生成"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Get"
 msgstr "取得"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:61
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Get clipboard contents"
 msgstr "クリップボードの中身を取得する"
 
-#: res/app/src/features/settings/groups/GroupDetail.tsx:159
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Get ready"
 msgstr "準備完了にする"
 
-#: res/app/src/features/docs/DocsPage.tsx:83
-#: res/app/src/features/docs/DocsPage.tsx:88
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Go Back"
 msgstr "戻る"
 
-#: res/app/src/features/control/ControlPage.tsx:121
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Go to Device List"
 msgstr "端末リストへ"
 
-#: res/app/src/core/devices/enhance.ts:41
+#: res/app/src/core/devices/enhance.ts
 msgid "Good"
 msgstr "良い"
 
-#: res/app/src/features/device-list/columns.tsx:245
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Class"
 msgstr "グループのクラス"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:131
-msgid "Group device selection"
-msgstr "グループのデバイスの選択"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:113
-msgid "Group devices"
-msgstr "グループのデバイス"
-
-#: res/app/src/features/settings/groups/rules.ts:108
-msgid "Group duration quotas is reached"
-msgstr "グループの期間クォータに達しました"
-
-#: res/app/src/features/device-list/columns.tsx:252
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Expiration Date"
 msgstr "グループの有効期限"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:121
-msgid "Group list"
-msgstr "グループリスト"
-
-#: res/app/src/features/device-list/columns.tsx:244
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:15
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Group Name"
 msgstr "グループ名"
 
-#: res/app/src/features/device-list/columns.tsx:256
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:226
-#: res/app/src/features/settings/groups/GroupDevices.tsx:42
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Group Origin"
 msgstr "元グループ"
 
-#: res/app/src/features/device-list/columns.tsx:248
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:17
-#: res/app/src/features/settings/users/UsersSettings.tsx:120
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Group Owner"
 msgstr "グループオーナー"
 
-#: res/app/src/features/device-list/columns.tsx:254
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Repetitions"
 msgstr "グループの繰り返し回数"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:94
-#: res/app/src/features/settings/groups/GroupList.tsx:147
-msgid "Group selection"
-msgstr "グループの選択"
-
-#: res/app/src/features/device-list/columns.tsx:253
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Starting Date"
 msgstr "グループの開始日"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:90
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group device selection"
+msgstr "グループのデバイスの選択"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group devices"
+msgstr "グループのデバイス"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Group duration quotas is reached"
+msgstr "グループの期間クォータに達しました"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group list"
+msgstr "グループリスト"
+
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group selection"
+msgstr "グループの選択"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group user selection"
 msgstr "グループのユーザの選択"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:73
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group users"
 msgstr "グループのユーザ"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:51
-#: res/app/src/features/settings/groups/GroupList.tsx:48
-#: res/app/src/features/settings/SettingsPage.tsx:38
-#: res/app/src/features/settings/users/UsersSettings.tsx:299
-#: res/app/src/ui/AppLayout.tsx:214
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Groups"
 msgstr "グループ"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:103
-msgid "Groups duration quota is reached"
-msgstr "グループの期間クォータに達しました"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:124
-msgid "Groups number quota is reached"
-msgstr "グループ数のクォータに達しました"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:343
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Groups Quotas"
 msgstr "グループのクォータ"
 
-#: res/app/src/core/common.ts:26
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Groups duration quota is reached"
+msgstr "グループの期間クォータに達しました"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Groups number quota is reached"
+msgstr "グループ数のクォータに達しました"
+
+#: res/app/src/core/common.ts
 msgid "Halfyearly"
 msgstr "半年ごと"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:258
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Hardware"
 msgstr "ハードウェア"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:202
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Health"
 msgstr "健康状態"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:220
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr "高さ"
 
-#: res/app/src/features/docs/DocsPage.tsx:108
-#: res/app/src/features/docs/DocsPage.tsx:28 res/app/src/ui/AppLayout.tsx:289
-#: res/app/src/ui/AppLayout.tsx:295
+#: res/app/src/features/docs/DocsPage.tsx res/app/src/ui/AppLayout.tsx
 msgid "Help"
 msgstr "ヘルプ"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Hide Manifest"
 msgstr "マニフェストを非表示"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Hide Screen"
 msgstr "画面を非表示にする"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:85
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:31
-#: res/app/src/features/docs/DocsPage.tsx:100
-#: res/app/src/features/docs/DocsPage.tsx:64
-#: res/app/src/features/docs/DocsPage.tsx:95
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Home"
 msgstr "ホーム"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:101
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:110
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Host"
 msgstr "ホスト"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:118
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Hostname"
 msgstr "ホスト名"
 
-#: res/app/src/core/common.ts:21
+#: res/app/src/core/common.ts
 msgid "Hourly"
 msgstr "毎時"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:253
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ICCID"
 msgstr "ICCID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:221
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ID"
 msgstr "ID"
 
-#: res/app/src/features/group-list/columns.tsx:66
-#: res/app/src/features/settings/groups/GroupDetail.tsx:144
-msgid "Identifier"
-msgstr "識別子"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:84
-msgid "If a passcode is required, unlock the iPhone on the device."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid ""
-"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
-"before UI automation can start."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:251
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMEI"
 msgstr "IMEI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:252
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMSI"
 msgstr "IMSI"
 
-#: res/app/src/features/settings/groups/rules.ts:157
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Identifier"
+msgstr "識別子"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "If a passcode is required, unlock the iPhone on the device."
+msgstr "パスコードが必要な場合は、デバイス本体でiPhoneのロックを解除してください。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
+"before UI automation can start."
+msgstr "iPhoneでパスコードを求められた場合は入力してください。再起動後、UIの自動化を開始するにはiOSでパスコードの入力が必要です。"
+
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "非アクティブ"
 
-#: res/app/src/features/auth/SignInForm.tsx:86
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Incorrect login details"
 msgstr "ログイン情報が正しくありません"
 
-#: res/app/src/features/control/ControlPage.tsx:91
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Info"
 msgstr "情報"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:23
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "情報"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:12
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
-msgstr ""
+msgstr "署名済みのWebDriverAgentランナーをインストールしてください。"
 
-#: res/app/src/core/install.ts:159
+#: res/app/src/core/install.ts
 msgid "Installation canceled by user."
 msgstr "インストールはユーザーによってキャンセルされました。"
 
-#: res/app/src/core/install.ts:157
+#: res/app/src/core/install.ts
 msgid "Installation failed due to an unknown error."
 msgstr "インストールが未知のエラーで失敗しました。"
 
-#: res/app/src/core/install.ts:270
+#: res/app/src/core/install.ts
 msgid ""
 "Installation status is unavailable. Check the status again before retrying."
-msgstr ""
+msgstr "インストール状況を取得できません。再試行する前に、もう一度状況を確認してください。"
 
-#: res/app/src/core/install.ts:156
-#: res/app/src/features/control/device-control/install-file.ts:32
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
 msgid "Installation succeeded."
 msgstr "インストールが完了しました。"
 
-#: res/app/src/core/install.ts:158
+#: res/app/src/core/install.ts
 msgid "Installation timed out."
 msgstr "インストールがタイムアウトしました。"
 
-#: res/app/src/core/install.ts:271
+#: res/app/src/core/install.ts
 msgid "Installation was interrupted by a device or session disconnect."
-msgstr ""
+msgstr "デバイスまたはセッションの切断により、インストールが中断されました。"
 
-#: res/app/src/core/install.ts:57
+#: res/app/src/core/install.ts
 msgid "Installing app..."
 msgstr "アプリをインストール中..."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:71
-msgid "iPhone controls"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:58
-msgid "iPhone status"
-msgstr ""
-
-#: res/app/src/ui/Pager.tsx:61
+#: res/app/src/ui/Pager.tsx
 msgid "Items per page"
 msgstr "1ページあたりの件数"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:97
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr "キー"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:181
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Keyboard"
 msgstr "キーボード"
 
-#: res/app/src/features/settings/SettingsPage.tsx:37
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "Keys"
 msgstr "認証キー"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:93
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:97
-msgid "Landscape"
-msgstr "横"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:22
-#: res/app/src/features/settings/general/GeneralSettings.tsx:25
-msgid "Language"
-msgstr "言語"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:120
-msgid "Launch Activity"
-msgstr "アクティビティを起動する"
-
-#: res/app/src/core/install.ts:62
-msgid "Launching app..."
-msgstr ""
-
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "LDAP Username"
 msgstr "LDAPユーザ名"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:205
-#: res/app/src/features/control/panes/logs/LogTable.tsx:133
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:87
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Landscape"
+msgstr "横"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Language"
+msgstr "言語"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Launch Activity"
+msgstr "アクティビティを起動する"
+
+#: res/app/src/core/install.ts
+msgid "Launching app..."
+msgstr "アプリを起動中..."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Level"
 msgstr "レベル"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Light"
 msgstr "ライト"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:90
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Local Settings"
 msgstr "ローカル設定"
 
-#: res/app/src/features/device-list/columns.tsx:325
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:225
-#: res/app/src/features/settings/groups/GroupDevices.tsx:40
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "場所"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:76
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
-msgstr ""
+msgstr "画面をロック"
 
-#: res/app/src/features/auth/SignInForm.tsx:156
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Log In"
 msgstr "ログイン"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:102
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:103
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Logcat Level"
 msgstr "Logcatレベル"
 
-#: res/app/src/ui/AppLayout.tsx:313 res/app/src/ui/AppLayout.tsx:319
+#: res/app/src/ui/AppLayout.tsx
 msgid "Logout"
 msgstr "ログアウト"
 
-#: res/app/src/features/control/ControlPage.tsx:60
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Logs"
 msgstr "ログ"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:23
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "メンテナンス"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:90
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
 "Make sure to copy your access token now. You won't be able to see it again."
 msgstr "今すぐアクセストークンをコピーしてください。後で再表示することはできません。"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:52
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Manage Apps"
 msgstr "アプリ管理"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:103
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "マナーモード"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:262
-#: res/app/src/features/device-list/columns.tsx:294
-#: res/app/src/features/settings/groups/GroupDevices.tsx:22
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Manufacturer"
 msgstr "メーカー"
 
-#: res/app/src/features/device-list/columns.tsx:295
-#: res/app/src/features/settings/groups/GroupDevices.tsx:38
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Market name"
 msgstr "販売名"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:49
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Media"
 msgstr "メディア"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:294
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Memory"
 msgstr "メモリー"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:79
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Menu"
 msgstr "メニュー"
 
-#: res/app/src/core/devices/enhance.ts:74
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile"
 msgstr "モバイル"
 
-#: res/app/src/core/devices/enhance.ts:75
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile DUN"
 msgstr "モバイルDUN"
 
-#: res/app/src/core/devices/enhance.ts:76
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile High Priority"
 msgstr "モバイル最優先"
 
-#: res/app/src/core/devices/enhance.ts:77
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile MMS"
 msgstr "モバイルMMS"
 
-#: res/app/src/core/devices/enhance.ts:78
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile SUPL"
 msgstr "モバイルSUPL"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:264
-#: res/app/src/features/device-list/columns.tsx:258
-#: res/app/src/features/settings/groups/GroupDevices.tsx:15
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Model"
 msgstr "機種名"
 
-#: res/app/src/core/common.ts:24
+#: res/app/src/core/common.ts
 msgid "Monthly"
 msgstr "毎月"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:147
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:154
-msgid "More about Access Tokens"
-msgstr "アクセストークンについて"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:143
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:150
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "More about ADB Keys"
 msgstr "ADBキーについて"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:43
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "More about Access Tokens"
+msgstr "アクセストークンについて"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "音を消す"
 
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:228
-#: res/app/src/features/control/panes/info/InfoPane.tsx:287
-#: res/app/src/features/group-list/columns.tsx:56
-#: res/app/src/features/settings/groups/GroupDetail.tsx:58
-#: res/app/src/features/settings/groups/GroupDetail.tsx:61
-#: res/app/src/features/settings/groups/GroupDetail.tsx:83
-#: res/app/src/features/settings/groups/GroupDetail.tsx:84
-#: res/app/src/features/settings/groups/GroupUsers.tsx:17
-#: res/app/src/features/settings/users/CreateUserForm.tsx:57
-#: res/app/src/features/settings/users/UsersSettings.tsx:296
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
 msgstr "名称"
 
-#: res/app/src/ui/AppLayout.tsx:270
+#: res/app/src/ui/AppLayout.tsx
 msgid "Native"
 msgstr "Native"
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:54
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Navigation"
 msgstr "ブラウジング"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:230
-#: res/app/src/features/control/panes/info/InfoPane.tsx:249
-#: res/app/src/features/device-list/columns.tsx:280
-#: res/app/src/features/settings/groups/GroupDevices.tsx:19
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Network"
 msgstr "ネットワーク"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:55
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Next"
 msgstr "次"
 
-#: res/app/src/core/devices/enhance.ts:100
+#: res/app/src/core/devices/enhance.ts
 msgid "No"
 msgstr "いいえ"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:191
-msgid "No access tokens"
-msgstr "アクセストークンはありません"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:174
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "No ADB keys"
 msgstr "ADBキーはありません"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:173
-msgid "No available devices"
-msgstr "利用可能なデバイスはありません"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:134
-msgid "No available users"
-msgstr "利用可能なユーザはいません"
-
-#: res/app/src/features/settings/groups/rules.ts:91
-#: res/app/src/features/settings/users/QuotasForm.tsx:24
-msgid "No change"
-msgstr "変更はありません"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:25
-#: res/app/src/features/control/screen/screen-keyboard.ts:38
-msgid "No clipboard data"
-msgstr "クリップボードデータはありません"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:160
-msgid "No device screen"
-msgstr "画面が表示できません"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:140
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:265
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "No Devices"
 msgstr "デバイスはありません"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:103
-msgid "No devices connected"
-msgstr "端末が接続されていません"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:132
-msgid "No group devices"
-msgstr "グループのデバイスはありません"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:91
-msgid "No group users"
-msgstr "グループのユーザはいません"
-
-#: res/app/src/features/group-list/GroupListPage.tsx:87
-#: res/app/src/features/settings/groups/GroupList.tsx:200
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "No Groups"
 msgstr "グループはありません"
 
-#: res/app/src/core/install.ts:269
-msgid "No installation was found in the current device session."
-msgstr ""
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:28
-msgid "No log entries match the filters"
-msgstr "フィルターに一致するログはありません"
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:98
-msgid "No output"
-msgstr "出力はありません"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:94
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "No Ports Forwarded"
 msgstr "フォワードされたポートはありません"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:117
-#: res/app/src/features/group-list/GroupListPage.tsx:161
-#: res/app/src/features/group-list/GroupMembers.tsx:90
-msgid "No results"
-msgstr "結果はありません"
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:118
-msgid "No screenshots taken"
-msgstr "キャプチャはありません"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:289
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "ユーザはいません"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:34
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "No access tokens"
+msgstr "アクセストークンはありません"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No available devices"
+msgstr "利用可能なデバイスはありません"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No available users"
+msgstr "利用可能なユーザはいません"
+
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "No change"
+msgstr "変更はありません"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
+msgid "No clipboard data"
+msgstr "クリップボードデータはありません"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "No device screen"
+msgstr "画面が表示できません"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "No devices connected"
+msgstr "端末が接続されていません"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No group devices"
+msgstr "グループのデバイスはありません"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No group users"
+msgstr "グループのユーザはいません"
+
+#: res/app/src/core/install.ts
+msgid "No installation was found in the current device session."
+msgstr "現在のデバイスセッションでインストールが見つかりませんでした。"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "No log entries match the filters"
+msgstr "フィルターに一致するログはありません"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "No output"
+msgstr "出力はありません"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+msgid "No results"
+msgstr "結果はありません"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "No screenshots taken"
+msgstr "キャプチャはありません"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
 msgstr "通常モード"
 
-#: res/app/src/core/devices/enhance.ts:58
+#: res/app/src/core/devices/enhance.ts
 msgid "Not Charging"
 msgstr "充電されていない"
 
-#: res/app/src/features/docs/DocsPage.tsx:62
-#: res/app/src/features/user/UserPage.tsx:54
+#: res/app/src/features/docs/DocsPage.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Not Found"
 msgstr "見つかりません"
 
-#: res/app/src/features/device-list/cells.tsx:132
-#: res/app/src/features/device-list/cells.tsx:162
-#: res/app/src/features/device-list/columns.tsx:326
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "注釈"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:250
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
 msgstr "番号"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:54
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of groups"
 msgstr "グループ数"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:80
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of repetitions per group"
 msgstr "グループあたりの繰り返し回数"
 
-#: res/app/src/core/devices/enhance.ts:21
-#: res/app/src/core/devices/enhance.ts:8
-msgid "Offline"
-msgstr "オフライン"
-
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:111
-#: res/app/src/ui/modals.tsx:67 res/app/src/ui/modals.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "OK"
 msgstr "OK"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:48
-msgid "On battery"
-msgstr ""
-
-#: res/app/src/core/common.ts:20
-msgid "Once"
-msgstr "1回"
-
-#: res/app/src/features/control/device-control/install-file.ts:38
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:108
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:105
-#: res/app/src/ui/notify.ts:8
-msgid "Oops!"
-msgstr "おっと！"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:98
-msgid "Open"
-msgstr "開く"
-
-#: res/app/src/features/device-list/columns.tsx:304
-#: res/app/src/features/settings/groups/GroupDevices.tsx:34
-msgid "OpenGL ES version"
-msgstr "OpenGL ESバージョン"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:222
-msgid "Orientation"
-msgstr "方向"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:275
-#: res/app/src/features/device-list/columns.tsx:276
-#: res/app/src/features/group-list/GroupMembers.tsx:152
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:222
-#: res/app/src/features/settings/groups/GroupDevices.tsx:18
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "OS"
 msgstr "OS"
 
-#: res/app/src/core/devices/enhance.ts:43
+#: res/app/src/core/devices/enhance.ts
+msgid "Offline"
+msgstr "オフライン"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "On battery"
+msgstr "バッテリー駆動"
+
+#: res/app/src/core/common.ts
+msgid "Once"
+msgstr "1回"
+
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/ui/notify.ts
+msgid "Oops!"
+msgstr "おっと！"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Open"
+msgstr "開く"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "OpenGL ES version"
+msgstr "OpenGL ESバージョン"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Orientation"
+msgstr "方向"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
 msgstr "過電圧"
 
-#: res/app/src/core/devices/enhance.ts:44
+#: res/app/src/core/devices/enhance.ts
 msgid "Overheat"
 msgstr "過熱"
 
-#: res/app/src/features/group-list/columns.tsx:71
-#: res/app/src/features/settings/groups/GroupDetail.tsx:145
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Owner"
 msgstr "オーナー"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:102
-msgid "Package"
-msgstr "パッケージ"
-
-#: res/app/src/features/auth/SignInForm.tsx:144
-#: res/app/src/features/auth/SignInForm.tsx:145
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:117
-msgid "Password"
-msgstr "パスワード"
-
-#: res/app/src/ui/mail.ts:18
-msgid "Paste the email addresses from the clipboard!"
-msgstr "クリップボードからメールアドレスを貼り付けてください！"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:71
-msgid "Paste to device"
-msgstr "デバイスに貼り付け"
-
-#: res/app/src/features/group-list/columns.tsx:35
-#: res/app/src/features/settings/groups/rules.ts:152
-msgid "Pending"
-msgstr "保留中"
-
-#: res/app/src/features/group-list/GroupStats.tsx:46
-msgid "Pending groups"
-msgstr "保留中のグループ"
-
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:231
-msgid "Permissions"
-msgstr "権限"
-
-#: res/app/src/features/device-list/columns.tsx:305
-msgid "Phone"
-msgstr "電話番号"
-
-#: res/app/src/features/device-list/columns.tsx:308
-msgid "Phone ICCID"
-msgstr "携帯ICCID"
-
-#: res/app/src/features/device-list/columns.tsx:306
-#: res/app/src/features/settings/groups/GroupDevices.tsx:39
-msgid "Phone IMEI"
-msgstr "携帯IMEI"
-
-#: res/app/src/features/device-list/columns.tsx:307
-msgid "Phone IMSI"
-msgstr "携帯IMSI"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:183
-msgid "Physical Device"
-msgstr "物理デバイス"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:110
-#: res/app/src/features/control/panes/logs/LogTable.tsx:137
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "PID"
 msgstr "PID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:192
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Package"
+msgstr "パッケージ"
+
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Password"
+msgstr "パスワード"
+
+#: res/app/src/ui/mail.ts
+msgid "Paste the email addresses from the clipboard!"
+msgstr "クリップボードからメールアドレスを貼り付けてください！"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+msgid "Paste to device"
+msgstr "デバイスに貼り付け"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Pending"
+msgstr "保留中"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Pending groups"
+msgstr "保留中のグループ"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Permissions"
+msgstr "権限"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone"
+msgstr "電話番号"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone ICCID"
+msgstr "携帯ICCID"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Phone IMEI"
+msgstr "携帯IMEI"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone IMSI"
+msgstr "携帯IMSI"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Physical Device"
+msgstr "物理デバイス"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Place"
 msgstr "場所"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:271
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "プラットホーム"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:53
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
 msgstr "再生/停止"
 
-#: res/app/src/features/auth/SignInForm.tsx:49
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Please enter a valid email"
 msgstr "有効なメールアドレスを入力してください"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:124
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store password"
 msgstr "ストアのパスワードを入力してください"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:108
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store username"
 msgstr "ストアのユーザ名を入力してください"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:117
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:120
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port"
 msgstr "ポート"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:27
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:75
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:83
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port Forwarding"
 msgstr "ポートフォワーディング"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:82
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:86
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Portrait"
 msgstr "縦"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:34
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Power"
 msgstr "電源"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:101
-msgid "Power off iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:107
-msgid ""
-"Power off this iPhone? Control will end. Turning it on again requires "
-"physical access."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:203
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Power Source"
 msgstr "電力源"
 
-#: res/app/src/core/devices/enhance.ts:10
-#: res/app/src/core/devices/enhance.ts:23
-#: res/app/src/features/control/ControlPage.tsx:288
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Power off iPhone"
+msgstr "iPhoneの電源を切る"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Power off this iPhone? Control will end. Turning it on again requires "
+"physical access."
+msgstr "このiPhoneの電源を切りますか？リモート操作は終了します。再び電源を入れるには、実機に直接触れる必要があります。"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Preparing"
 msgstr "準備中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:19
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Preparing the iPhone..."
-msgstr ""
+msgstr "iPhoneを準備中..."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Present"
 msgstr "接続中"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:33
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Press Get to start logging"
 msgstr "「取得」を押すとログの取得を開始します"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:52
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Previous"
 msgstr "前"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:215
-#: res/app/src/features/settings/groups/GroupUsers.tsx:24
-#: res/app/src/features/settings/users/UsersSettings.tsx:298
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Privilege"
 msgstr "権限"
 
-#: res/app/src/core/install.ts:55
+#: res/app/src/core/install.ts
 msgid "Processing..."
 msgstr "処理中..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:263
-#: res/app/src/features/device-list/columns.tsx:263
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Product"
 msgstr "型番"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:82
-#: res/app/src/ui/IosDeviceHealth.tsx:73
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Profile expires"
-msgstr ""
+msgstr "プロファイルの有効期限"
 
-#: res/app/src/core/install.ts:56
+#: res/app/src/core/install.ts
 msgid "Pushing app..."
 msgstr "アプリをプッシュ中..."
 
-#: res/app/src/core/common.ts:25
+#: res/app/src/core/common.ts
 msgid "Quaterly"
 msgstr "四半期ごと"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:298
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "RAM"
 msgstr "RAM"
 
-#: res/app/src/core/devices/enhance.ts:11
-#: res/app/src/core/devices/enhance.ts:24
-#: res/app/src/features/group-list/columns.tsx:37
-msgid "Ready"
-msgstr "利用可能"
-
-#: res/app/src/features/group-list/GroupStats.tsx:44
-msgid "Ready groups"
-msgstr "利用可能なグループ"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:112
-msgid "Really delete this device?"
-msgstr "このデバイスを削除してもよろしいですか？"
-
-#: res/app/src/features/settings/groups/actions.ts:62
-msgid "Really delete this group?"
-msgstr "このグループを削除してもよろしいですか？"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:123
-msgid "Really delete this selection of devices?"
-msgstr "選択したデバイスを削除してもよろしいですか？"
-
-#: res/app/src/features/settings/groups/actions.ts:70
-msgid "Really delete this selection of groups?"
-msgstr "選択したグループを削除してもよろしいですか？"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
-msgid "Really delete this selection of users?"
-msgstr "選択したユーザを削除してもよろしいですか？"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-msgid "Really delete this user?"
-msgstr "このユーザを削除してもよろしいですか？"
-
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:34
-msgid "Recents"
-msgstr "最近のアプリ"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:30
-msgid "Reconnecting…"
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:86
-#: res/app/src/features/settings/users/CreateUserForm.tsx:61
-msgid "Regex syntax"
-msgstr "正規表現の構文"
-
-#: res/app/src/ui/kick-owner.ts:13
-msgid "Release device"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:266
-#: res/app/src/features/device-list/columns.tsx:274
-msgid "Released"
-msgstr "発売日"
-
-#: res/app/src/ui/modals.tsx:165
-msgid "Reload"
-msgstr "再読込"
-
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:67
-msgid "Remote debug"
-msgstr "リモートデバッグ"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:207
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:256
-#: res/app/src/features/settings/groups/GroupDetail.tsx:170
-#: res/app/src/features/settings/groups/GroupDevices.tsx:139
-#: res/app/src/features/settings/groups/GroupDevices.tsx:159
-#: res/app/src/features/settings/groups/GroupList.tsx:192
-#: res/app/src/features/settings/groups/GroupUsers.tsx:120
-#: res/app/src/features/settings/groups/GroupUsers.tsx:98
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:211
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:283
-#: res/app/src/features/settings/users/UsersSettings.tsx:348
-msgid "Remove"
-msgstr "削除"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:197
-msgid "Remove the device selection"
-msgstr "選択したデバイスを削除"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:184
-msgid "Remove the group selection"
-msgstr "選択したグループを削除"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:275
-msgid "Remove the user selection"
-msgstr "選択したユーザを削除"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:71
-#: res/app/src/features/settings/users/UsersSettings.tsx:115
-msgid "Removing filters"
-msgstr "削除用フィルター"
-
-#: res/app/src/features/group-list/columns.tsx:86
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:71
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:81
-#: res/app/src/features/settings/users/UsersSettings.tsx:301
-msgid "Repetitions"
-msgstr "繰り返し回数"
-
-#: res/app/src/features/settings/groups/rules.ts:94
-msgid "Repetitions must be > 0 for this Class"
-msgstr "このクラスでは繰り返し回数を0より大きくする必要があります"
-
-#: res/app/src/core/install.ts:265
-msgid "Replacing WebDriverAgent from this panel is not allowed."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:65
-#: res/app/src/features/settings/general/GeneralSettings.tsx:104
-#: res/app/src/ui/ColumnChoice.tsx:87
-msgid "Reset"
-msgstr "初期化"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:56
-msgid "Reset all browser settings"
-msgstr "ブラウザの設定をリセットする"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:93
-msgid "Reset Settings"
-msgstr "すべての設定をリセット"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:47
-msgid "Restart and Keep Device"
-msgstr "端末を再起動して利用を継続"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:35
-msgid "Restart Device"
-msgstr "端末を再起動"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:97
-msgid "Restart iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:108
-msgid ""
-"Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:167
-msgid "Retry"
-msgstr "再試行"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:51
-msgid "Rewind"
-msgstr "巻き戻す"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:237
-msgid "Roaming"
-msgstr "ローミング"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:299
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ROM"
 msgstr "ROM"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:38
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:106
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:110
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Ready"
+msgstr "利用可能"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Ready groups"
+msgstr "利用可能なグループ"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this device?"
+msgstr "このデバイスを削除してもよろしいですか？"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this group?"
+msgstr "このグループを削除してもよろしいですか？"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this selection of devices?"
+msgstr "選択したデバイスを削除してもよろしいですか？"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this selection of groups?"
+msgstr "選択したグループを削除してもよろしいですか？"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this selection of users?"
+msgstr "選択したユーザを削除してもよろしいですか？"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this user?"
+msgstr "このユーザを削除してもよろしいですか？"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Recents"
+msgstr "最近のアプリ"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Reconnecting…"
+msgstr "再接続中..."
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+msgid "Regex syntax"
+msgstr "正規表現の構文"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "Release device"
+msgstr "デバイスを解放"
+
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/ui/release-reservation.ts
+msgid "Release reservation"
+msgstr "予約を解除"
+
+#: res/app/src/ui/release-reservation.ts
+msgid ""
+"Release this STF reservation? The external automation session must be "
+"stopped separately."
+msgstr "このSTFの予約を解除しますか？外部の自動化セッションは別途停止する必要があります。"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+msgid "Released"
+msgstr "発売日"
+
+#: res/app/src/ui/version-update.tsx
+msgid "Reload"
+msgstr "再読込"
+
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+msgid "Remote debug"
+msgstr "リモートデバッグ"
+
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove"
+msgstr "削除"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Remove the device selection"
+msgstr "選択したデバイスを削除"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Remove the group selection"
+msgstr "選択したグループを削除"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove the user selection"
+msgstr "選択したユーザを削除"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Removing filters"
+msgstr "削除用フィルター"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Repetitions"
+msgstr "繰り返し回数"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Repetitions must be > 0 for this Class"
+msgstr "このクラスでは繰り返し回数を0より大きくする必要があります"
+
+#: res/app/src/core/install.ts
+msgid "Replacing WebDriverAgent from this panel is not allowed."
+msgstr "このパネルからWebDriverAgentを置き換えることはできません。"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+#: res/app/src/ui/ColumnChoice.tsx
+msgid "Reset"
+msgstr "初期化"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Reset Settings"
+msgstr "すべての設定をリセット"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Reset all browser settings"
+msgstr "ブラウザの設定をリセットする"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart Device"
+msgstr "端末を再起動"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart and Keep Device"
+msgstr "端末を再起動して利用を継続"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Restart iPhone"
+msgstr "iPhoneを再起動"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Restart this iPhone? Control will end. After startup, iOS may require the "
+"first unlock on the phone."
+msgstr "このiPhoneを再起動しますか？リモート操作は終了します。起動後、iOSで最初のロック解除を本体で行う必要がある場合があります。"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Retry"
+msgstr "再試行"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Rewind"
+msgstr "巻き戻す"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Roaming"
+msgstr "ローミング"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr "左回りに回転"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:44
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:116
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:120
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Right"
 msgstr "右回りに回転"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:77
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Run"
 msgstr "実行"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:33
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your Browser"
 msgstr "次のコマンドをコマンドラインで実行しますと、お使いのブラウザより端末のデバッグができます。"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:32
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your IDE"
 msgstr "次のコマンドをコマンドラインで実行しますと、お使いのIDEより端末のデバッグができます。"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Run this command to copy the key to your clipboard"
 msgstr "次のコマンドを実行しますと、キーがコピーされます"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:68
-msgid "Sample of log format"
-msgstr "ログ形式のサンプル"
-
-#: res/app/src/features/device-list/cells.tsx:143
-#: res/app/src/features/settings/groups/GroupDetail.tsx:100
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:111
-#: res/app/src/features/settings/users/CreateUserForm.tsx:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:95
-msgid "Save"
-msgstr "保存"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:134
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:139
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:80
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:90
-msgid "Save Logs"
-msgstr "ログを保存"
-
-#: res/app/src/features/control/device-control/device-commands.ts:23
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:48
-msgid "Save ScreenShot"
-msgstr "スクリーンショットを保存する"
-
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:115
-msgid "Saving will also get ready the group!"
-msgstr "保存するとグループも準備完了になります！"
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:196
-msgid "Schedule"
-msgstr "スケジュール"
-
-#: res/app/src/features/device-list/columns.tsx:281
-#: res/app/src/features/group-list/GroupMembers.tsx:153
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:223
-#: res/app/src/features/settings/groups/GroupDevices.tsx:20
-msgid "Screen"
-msgstr "解像度"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:32
-msgid "Screen disconnected"
-msgstr ""
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:58
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:75
-msgid "Screenshot"
-msgstr "キャプチャ"
-
-#: res/app/src/features/control/ControlPage.tsx:67
-msgid "Screenshots"
-msgstr "キャプチャ"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:300
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SD Card Mounted"
 msgstr "SDカード"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:277
-#: res/app/src/features/device-list/columns.tsx:297
-#: res/app/src/features/group-list/GroupMembers.tsx:154
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:224
-#: res/app/src/features/settings/groups/GroupDevices.tsx:26
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "SDK"
 msgstr "SDK"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:37
-#: res/app/src/features/device-list/DeviceListPage.tsx:134
-#: res/app/src/ui/Pager.tsx:38
-msgid "Search"
-msgstr "検索"
-
-#: res/app/src/core/install.ts:258
-msgid "Select a valid IPA for a physical iPhone."
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupList.tsx:154
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:137
-#: res/app/src/features/settings/users/UsersSettings.tsx:232
-msgid "Select all"
-msgstr "すべて選択"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:265
-#: res/app/src/features/device-list/columns.tsx:293
-#: res/app/src/features/group-list/GroupMembers.tsx:151
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:221
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:12
-#: res/app/src/features/settings/groups/GroupDevices.tsx:16
-msgid "Serial"
-msgstr "シリアル"
-
-#: res/app/src/features/auth/SignInForm.tsx:87
-msgid "Server error. Check log output."
-msgstr "サーバーエラー。ログを確認してください。"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:171
-msgid "Set filters for device removing"
-msgstr "デバイス削除用のフィルターを設定"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:101
-msgid "Set filters for user removing"
-msgstr "ユーザ削除用のフィルターを設定"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:251
-msgid "Set groups quotas for new users"
-msgstr "新規ユーザのグループクォータを設定"
-
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:34
-#: res/app/src/features/settings/SettingsPage.tsx:56
-#: res/app/src/features/settings/SettingsPage.tsx:79
-#: res/app/src/ui/AppLayout.tsx:215
-msgid "Settings"
-msgstr "設定"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:101
-msgid "Settings cleared"
-msgstr "設定をクリアしました"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:79
-msgid ""
-"Several WDA profiles match this device. The earliest expiry is shown; verify"
-" the installed build."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:91
-msgid "Shake phone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:46
-msgid "Shell"
-msgstr "シェル"
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
-msgid "Show Manifest"
-msgstr "マニフェストを表示"
-
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
-msgid "Show Screen"
-msgstr "画面を表示する"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:157
-msgid "Sign In"
-msgstr "サインイン"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in to continue"
-msgstr "続行するにはサインインしてください"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in with your LDAP account"
-msgstr "LDAPアカウントでサインインしてください"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:188
-msgid "Sign Out"
-msgstr "サインアウト"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:32
-msgid "Silent Mode"
-msgstr "マナーモード"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:244
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SIM"
 msgstr "SIM"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:229
-#: res/app/src/features/control/panes/info/InfoPane.tsx:216
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Sample of log format"
+msgstr "ログ形式のサンプル"
+
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "Save"
+msgstr "保存"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Save Logs"
+msgstr "ログを保存"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/device-commands.ts
+msgid "Save ScreenShot"
+msgstr "スクリーンショットを保存する"
+
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+msgid "Saving will also get ready the group!"
+msgstr "保存するとグループも準備完了になります！"
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Schedule"
+msgstr "スケジュール"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Screen"
+msgstr "解像度"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Screen disconnected"
+msgstr "画面が切断されました"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "Screenshot"
+msgstr "キャプチャ"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Screenshots"
+msgstr "キャプチャ"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
+msgid "Search"
+msgstr "検索"
+
+#: res/app/src/core/install.ts
+msgid "Select a valid IPA for a physical iPhone."
+msgstr "実機のiPhone用の有効なIPAを選択してください。"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Select all"
+msgstr "すべて選択"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Serial"
+msgstr "シリアル"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Server error. Check log output."
+msgstr "サーバーエラー。ログを確認してください。"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Set filters for device removing"
+msgstr "デバイス削除用のフィルターを設定"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set filters for user removing"
+msgstr "ユーザ削除用のフィルターを設定"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set groups quotas for new users"
+msgstr "新規ユーザのグループクォータを設定"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/settings/SettingsPage.tsx res/app/src/ui/AppLayout.tsx
+msgid "Settings"
+msgstr "設定"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Settings cleared"
+msgstr "設定をクリアしました"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"Several WDA profiles match this device. The earliest expiry is shown; verify"
+" the installed build."
+msgstr "このデバイスに一致するWDAプロファイルが複数あります。最も早い有効期限を表示しています。インストールされているビルドを確認してください。"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Shake phone"
+msgstr "端末をシェイク"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "Shell"
+msgstr "シェル"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Show Manifest"
+msgstr "マニフェストを表示"
+
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Show Screen"
+msgstr "画面を表示する"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign In"
+msgstr "サインイン"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign Out"
+msgstr "サインアウト"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in to continue"
+msgstr "続行するにはサインインしてください"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in with your LDAP account"
+msgstr "LDAPアカウントでサインインしてください"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Silent Mode"
+msgstr "マナーモード"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Size"
 msgstr "サイズ"
 
-#: res/app/src/features/auth/SignInForm.tsx:95
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Smartphone Test Farm"
 msgstr "Smartphone Test Farm"
 
-#: res/app/src/ui/AppLayout.tsx:109
+#: res/app/src/ui/AppLayout.tsx
 msgid "Socket connection was lost"
 msgstr "ソケットへの接続が切れました"
 
-#: res/app/src/core/devices/enhance.ts:33
+#: res/app/src/core/devices/enhance.ts
 msgid "Someone stole your device."
 msgstr "誰かがデバイスを盗みました。"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:32
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特別なキー"
 
-#: res/app/src/core/common.ts:30
+#: res/app/src/core/common.ts
 msgid "Standard"
 msgstr "標準"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:90
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "開始"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:86
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
 msgstr "ログ取得の開始／停止"
 
-#: res/app/src/features/group-list/columns.tsx:93
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:13
-#: res/app/src/features/settings/groups/GroupDetail.tsx:146
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:92
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Starting Date"
 msgstr "開始日"
 
-#: res/app/src/features/settings/groups/rules.ts:97
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Starting date >= Expiration date"
 msgstr "開始日が有効期限以降になっています"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:204
-#: res/app/src/features/device-list/columns.tsx:238
-#: res/app/src/features/group-list/columns.tsx:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "ステータス"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:54
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:79
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Stop"
 msgstr "停止"
 
-#: res/app/src/core/devices/enhance.ts:12
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:56
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:140
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:146
-#: res/app/src/features/control/device-control/use-device-actions.ts:67
+#: res/app/src/features/device-list/cells.tsx
+msgid "Stop Automation"
+msgstr "自動化を停止"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+#: res/app/src/features/control/device-control/use-device-actions.ts
+#: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "停止する"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:63
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:76
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:82
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Stop this automation from its test runner."
+msgstr "この自動化はテストランナーから停止してください。"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Store Account"
 msgstr "ストアアカウント"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:239
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Sub Type"
 msgstr "サブタイプ"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:36
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Switch Charset"
 msgstr "文字入力の切り替え"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:112
-#: res/app/src/features/control/panes/logs/LogTable.tsx:139
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "TID"
+msgstr "TID"
+
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Tag"
 msgstr "タグ"
 
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:68
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "Take Screenshot"
 msgstr "スクリーンショットを撮る"
 
-#: res/app/src/features/control/ControlPage.tsx:385
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Take control to view and interact with the device."
-msgstr ""
+msgstr "デバイスを表示して操作するには、リモート操作を開始してください。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:206
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Temperature"
 msgstr "温度"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:113
-#: res/app/src/features/control/panes/logs/LogTable.tsx:142
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:61
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "テキスト"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:124
-msgid "The app may already be installed. Check the iPhone before retrying."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:84
-msgid ""
-"The app was installed but could not be opened. Open it on the iPhone and "
-"check developer trust."
-msgstr ""
-
-#: res/app/src/core/install.ts:274
-msgid "The app was not found on the iPhone after installation."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:163
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "現在の画面はセキュアに設定されているため、リモートで表示できません。"
-
-#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
-msgid "The device can't be released right now."
-msgstr ""
-
-#: res/app/src/ui/kick-owner.ts:48
-msgid ""
-"The device changed hands while you were confirming. Nothing was released."
-msgstr ""
-
-#: res/app/src/core/install.ts:280
-msgid "The device could not download the uploaded file. Upload it again."
-msgstr ""
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:11
-msgid "The device will be unavailable for a moment."
-msgstr "しばらく端末が利用できなくなります。"
-
-#: res/app/src/core/install.ts:168
-msgid "The existing package could not be deleted."
-msgstr "既存のパッケージは削除できませんでした。"
-
-#: res/app/src/core/install.ts:267
-msgid "The installation request is invalid."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:17
-msgid "The iOS developer image could not be mounted."
-msgstr ""
-
-#: res/app/src/core/install.ts:259
+#: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
-msgstr ""
+msgstr "IPAが1 GiBの上限を超えています。"
 
-#: res/app/src/core/install.ts:262
+#: res/app/src/core/install.ts
 msgid ""
 "The IPA signature or provisioning profile is invalid. Upload a signed "
 "development, ad hoc, or enterprise IPA."
 msgstr ""
+"IPAの署名またはプロビジョニングプロファイルが無効です。署名済みのdevelopment、ad "
+"hoc、またはenterprise用IPAをアップロードしてください。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/core/install.ts
+msgid "The URI passed in is invalid."
+msgstr "渡されたURIは無効です。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
+msgstr "WebDriverAgentのプロファイルの有効期限が近づいています。新しく署名したWDAを準備してください。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
+msgstr "WebDriverAgentのプロファイルの有効期限が切れています。WDAをリビルドして再インストールしてください。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent signing profile could not be identified."
+msgstr "WebDriverAgentの署名プロファイルを特定できませんでした。"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "The app may already be installed. Check the iPhone before retrying."
+msgstr "アプリは既にインストールされている可能性があります。再試行する前にiPhoneを確認してください。"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid ""
+"The app was installed but could not be opened. Open it on the iPhone and "
+"check developer trust."
+msgstr "アプリはインストールされましたが、開けませんでした。iPhoneでアプリを開き、デベロッパの信頼を確認してください。"
+
+#: res/app/src/core/install.ts
+msgid "The app was not found on the iPhone after installation."
+msgstr "インストール後、iPhone上でアプリが見つかりませんでした。"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "The current view is marked secure and cannot be viewed remotely."
+msgstr "現在の画面はセキュアに設定されているため、リモートで表示できません。"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "The device can't be released right now."
+msgstr "現在このデバイスを解放できません。"
+
+#: res/app/src/ui/kick-owner.ts
+msgid ""
+"The device changed hands while you were confirming. Nothing was released."
+msgstr "確認中にデバイスの使用者が変わりました。何も解放されていません。"
+
+#: res/app/src/core/install.ts
+msgid "The device could not download the uploaded file. Upload it again."
+msgstr "デバイスがアップロードされたファイルをダウンロードできませんでした。もう一度アップロードしてください。"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "The device will be unavailable for a moment."
+msgstr "しばらく端末が利用できなくなります。"
+
+#: res/app/src/core/install.ts
+msgid "The existing package could not be deleted."
+msgstr "既存のパッケージは削除できませんでした。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The iOS developer image could not be mounted."
+msgstr "iOSのデベロッパイメージをマウントできませんでした。"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the power-off command."
-msgstr ""
+msgstr "iPhoneが電源オフのコマンドを受け付けました。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the restart command."
-msgstr ""
+msgstr "iPhoneが再起動のコマンドを受け付けました。"
 
-#: res/app/src/core/install.ts:275
+#: res/app/src/core/install.ts
 msgid "The iPhone could not install this IPA."
-msgstr ""
+msgstr "iPhoneにこのIPAをインストールできませんでした。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:64
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "The iPhone did not confirm the power command. Check its connection before "
 "trying again."
-msgstr ""
+msgstr "iPhoneから電源コマンドの応答がありませんでした。再試行する前に接続を確認してください。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is locked."
-msgstr ""
+msgstr "iPhoneはロックされています。"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:10
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone is locked. Open control and use Unlock screen."
-msgstr ""
+msgstr "iPhoneはロックされています。リモート操作を開いて「画面のロックを解除」を使用してください。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:27
-#: res/app/src/features/control/screen/DeviceScreen.tsx:41
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone is still locked. Unlock it on the device."
-msgstr ""
+msgstr "iPhoneはまだロックされています。デバイス本体でロックを解除してください。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is unlocked."
-msgstr ""
+msgstr "iPhoneのロックは解除されています。"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:20
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone provider is unavailable."
-msgstr ""
+msgstr "iPhoneのプロバイダーを利用できません。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:40
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen could not be opened."
-msgstr ""
+msgstr "iPhoneの画面を開けませんでした。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:42
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen is unavailable during automation."
-msgstr ""
+msgstr "自動化の実行中はiPhoneの画面を利用できません。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:38
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen requires HTTPS or localhost."
-msgstr ""
+msgstr "iPhoneの画面にはHTTPSまたはlocalhostが必要です。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:39
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid ""
 "The iPhone screen requires iOS 27 or later and a compatible connection."
-msgstr ""
+msgstr "iPhoneの画面にはiOS 27以降と互換性のある接続が必要です。"
 
-#: res/app/src/core/install.ts:180
+#: res/app/src/core/install.ts
+msgid "The installation request is invalid."
+msgstr "インストールリクエストが無効です。"
+
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification did not "
 "succeed."
 msgstr "検証に成功しなかったため、新しいパッケージをインストールできませんでした。"
 
-#: res/app/src/core/install.ts:179
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification timed out."
 msgstr "検証がタイムアウトしたため、新しいパッケージをインストールできませんでした。"
 
-#: res/app/src/core/install.ts:178
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location "
 "because the media is not available."
 msgstr "メディアが利用できないため、指定されたインストール先に新しいパッケージをインストールできませんでした。"
 
-#: res/app/src/core/install.ts:177
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location."
 msgstr "指定されたインストール先に新しいパッケージをインストールできませんでした。"
 
-#: res/app/src/core/install.ts:171
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it contains a content provider with thesame "
 "authority as a provider already installed in the system."
 msgstr ""
 "システムに既にインストールされているプロバイダーと同じオーソリティを持つコンテンツプロバイダーが含まれているため、新しいパッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:173
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it has specified that it is a test-only "
 "package and the caller has not supplied the INSTALL_ALLOW_TEST flag."
 msgstr ""
 "新しいパッケージはテスト専用として指定されていますが、呼び出し元がINSTALL_ALLOW_TESTフラグを指定していないため、インストールに失敗しました。"
 
-#: res/app/src/core/install.ts:172
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is newer than that "
 "required by the package."
 msgstr "現在のSDKバージョンがパッケージの要求するバージョンより新しいため、新しいパッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:170
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is older than that "
 "required by the package."
 msgstr "現在のSDKバージョンがパッケージの要求するバージョンより古いため、新しいパッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:169
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed while optimizing and validating its dex files, either"
 " because there was not enough storage or the validation failed."
 msgstr "ストレージ不足または検証の失敗により、dexファイルの最適化と検証中に新しいパッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:183
+#: res/app/src/core/install.ts
 msgid ""
 "The new package has an older version code than the currently installed "
 "package."
 msgstr "新しいパッケージのバージョンコードが、現在インストールされているパッケージより古いです。"
 
-#: res/app/src/core/install.ts:182
+#: res/app/src/core/install.ts
 msgid "The new package is assigned a different UID than it previously held."
 msgstr "新しいパッケージに以前とは異なるUIDが割り当てられています。"
 
-#: res/app/src/core/install.ts:175
+#: res/app/src/core/install.ts
 msgid "The new package uses a feature that is not available."
 msgstr "新しいパッケージは利用できない機能を使用しています。"
 
-#: res/app/src/core/install.ts:167
+#: res/app/src/core/install.ts
 msgid "The new package uses a shared library that is not available."
 msgstr "新しいパッケージは利用できない共有ライブラリを使用しています。"
 
-#: res/app/src/core/install.ts:161
+#: res/app/src/core/install.ts
 msgid "The package archive file is invalid."
 msgstr "パッケージのアーカイブファイルが無効です。"
 
-#: res/app/src/core/install.ts:174
+#: res/app/src/core/install.ts
 msgid ""
 "The package being installed contains native code, but none that is "
 "compatible with the device's CPU_ABI."
 msgstr "インストールするパッケージにはネイティブコードが含まれていますが、デバイスのCPU_ABIと互換性のあるものがありません。"
 
-#: res/app/src/core/install.ts:181
+#: res/app/src/core/install.ts
 msgid "The package changed from what the calling program expected."
 msgstr "パッケージが、呼び出し元のプログラムが想定していたものから変更されています。"
 
-#: res/app/src/core/install.ts:160
+#: res/app/src/core/install.ts
 msgid "The package is already installed."
 msgstr "パッケージは既にインストールされています。"
 
-#: res/app/src/core/install.ts:163
+#: res/app/src/core/install.ts
 msgid ""
 "The package manager service found that the device didn't have enough storage"
 " space to install the app."
 msgstr "デバイスにアプリをインストールするための十分なストレージ容量がないことを、パッケージマネージャーサービスが検出しました。"
 
-#: res/app/src/core/install.ts:193
+#: res/app/src/core/install.ts
 msgid ""
 "The parser did not find any actionable tags (instrumentation or application)"
 " in the manifest."
 msgstr "パーサーがマニフェスト内に有効なタグ（instrumentationまたはapplication）を見つけられませんでした。"
 
-#: res/app/src/core/install.ts:187
+#: res/app/src/core/install.ts
 msgid "The parser did not find any certificates in the .apk."
 msgstr "パーサーが.apk内に証明書を見つけられませんでした。"
 
-#: res/app/src/core/install.ts:190
-msgid "The parser encountered a bad or missing package name in the manifest."
-msgstr "パーサーがマニフェスト内で不正なパッケージ名、またはパッケージ名の欠落を検出しました。"
-
-#: res/app/src/core/install.ts:191
-msgid "The parser encountered a bad shared user id name in the manifest."
-msgstr "パーサーがマニフェスト内で不正な共有ユーザID名を検出しました。"
-
-#: res/app/src/core/install.ts:189
+#: res/app/src/core/install.ts
 msgid ""
 "The parser encountered a CertificateEncodingException in one of the files in"
 " the .apk."
 msgstr "パーサーが.apk内のファイルの1つでCertificateEncodingExceptionを検出しました。"
 
-#: res/app/src/core/install.ts:186
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad or missing package name in the manifest."
+msgstr "パーサーがマニフェスト内で不正なパッケージ名、またはパッケージ名の欠落を検出しました。"
+
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad shared user id name in the manifest."
+msgstr "パーサーがマニフェスト内で不正な共有ユーザID名を検出しました。"
+
+#: res/app/src/core/install.ts
 msgid "The parser encountered an unexpected exception."
 msgstr "パーサーで予期しない例外が発生しました。"
 
-#: res/app/src/core/install.ts:192
+#: res/app/src/core/install.ts
 msgid "The parser encountered some structural problem in the manifest."
 msgstr "パーサーがマニフェスト内で構造上の問題を検出しました。"
 
-#: res/app/src/core/install.ts:188
+#: res/app/src/core/install.ts
 msgid "The parser found inconsistent certificates on the files in the .apk."
 msgstr "パーサーが.apk内のファイルで一貫性のない証明書を検出しました。"
 
-#: res/app/src/core/install.ts:184
+#: res/app/src/core/install.ts
 msgid ""
 "The parser was given a path that is not a file, or does not end with the "
 "expected '.apk' extension."
 msgstr "パーサーに渡されたパスがファイルではないか、想定される拡張子「.apk」で終わっていません。"
 
-#: res/app/src/core/install.ts:185
+#: res/app/src/core/install.ts
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "パーサーがAndroidManifest.xmlファイルを取得できませんでした。"
 
-#: res/app/src/core/install.ts:263
+#: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
-msgstr ""
+msgstr "プロビジョニングプロファイルの有効期限が切れています。IPAに再署名してください。"
 
-#: res/app/src/core/install.ts:165
+#: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "要求された共有ユーザが存在しません。"
 
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:56
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "スケジュールはグループが保留中の間のみ変更できます"
 
-#: res/app/src/core/install.ts:196
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because its packaged native code "
 "did not match any of the ABIs supported by the system."
 msgstr "パッケージ内のネイティブコードがシステムでサポートされているどのABIとも一致しないため、パッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:194
+#: res/app/src/core/install.ts
 msgid "The system failed to install the package because of system issues."
 msgstr "システムの問題により、パッケージのインストールに失敗しました。"
 
-#: res/app/src/core/install.ts:195
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because the user is restricted from"
 " installing apps."
 msgstr "ユーザがアプリのインストールを制限されているため、パッケージのインストールに失敗しました。"
 
-#: res/app/src/features/control/ControlPage.tsx:318
+#: res/app/src/features/control/ControlPage.tsx
 msgid "The test has finished. Take control to interact with the device."
-msgstr ""
+msgstr "テストが終了しました。デバイスを操作するには、リモート操作を開始してください。"
 
-#: res/app/src/core/install.ts:268
+#: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
-msgstr ""
+msgstr "アップロードされたファイルは利用できなくなりました。もう一度アップロードしてください。"
 
-#: res/app/src/core/install.ts:162
-msgid "The URI passed in is invalid."
-msgstr "渡されたURIは無効です。"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:14
-msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:13
-msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid "The WebDriverAgent signing profile could not be identified."
-msgstr ""
-
-#: res/app/src/core/install.ts:273
+#: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
-msgstr ""
+msgstr "iPhoneの空き容量が不足しています。"
 
-#: res/app/src/core/install.ts:260
+#: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
-msgstr ""
+msgstr "このアプリは実機のiPhoneに対応していません。"
 
-#: res/app/src/core/install.ts:261
+#: res/app/src/core/install.ts
 msgid "This app requires a newer iOS version."
-msgstr ""
+msgstr "このアプリには新しいバージョンのiOSが必要です。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:37
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "This browser cannot decode the iPhone screen."
-msgstr ""
+msgstr "このブラウザではiPhoneの画面をデコードできません。"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:265
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "This folder is empty"
 msgstr "このフォルダーは空です"
 
-#: res/app/src/core/install.ts:264
+#: res/app/src/core/install.ts
 msgid "This iPhone is not included in the provisioning profile."
-msgstr ""
+msgstr "このiPhoneはプロビジョニングプロファイルに含まれていません。"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:111
-#: res/app/src/features/control/panes/logs/LogTable.tsx:138
-msgid "TID"
-msgstr "TID"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:109
-#: res/app/src/features/control/panes/logs/LogTable.tsx:134
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Time"
 msgstr "時刻"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "ヒント："
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:61
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "タイトル"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:82
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "To renew WDA, rebuild the runner with your Apple Team, reinstall it on this "
 "iPhone and confirm developer trust. The Linux provider reconnects "
 "automatically."
 msgstr ""
+"WDAを更新するには、Apple "
+"Teamでランナーをリビルドし、このiPhoneに再インストールして、デベロッパの信頼を確認してください。Linuxプロバイダーは自動的に再接続します。"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:39
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Total Devices"
 msgstr "全機種"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:66
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Total duration of groups (ms)"
 msgstr "グループの合計期間 (ms)"
 
-#: res/app/src/features/group-list/GroupStats.tsx:38
+#: res/app/src/features/group-list/GroupStats.tsx
 msgid "Total groups"
 msgstr "全グループ"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:93
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Triggers the shake gesture used by application debug menus."
-msgstr ""
+msgstr "アプリのデバッグメニューで使われるシェイクジェスチャーを実行します。"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:44
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "True"
 msgstr "はい"
 
-#: res/app/src/features/control/ControlPage.tsx:118
-#: res/app/src/ui/modals.tsx:141
+#: res/app/src/features/control/ControlPage.tsx res/app/src/ui/modals.tsx
 msgid "Try to reconnect"
 msgstr "再接続する"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:238
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "タイプ"
 
-#: res/app/src/core/devices/enhance.ts:22
-#: res/app/src/core/devices/enhance.ts:9
-msgid "Unauthorized"
-msgstr "権限外"
-
-#: res/app/src/features/settings/groups/rules.ts:105
-msgid "Unauthorized class while device list is not empty"
-msgstr "デバイスリストが空でないため、このクラスは許可されていません"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:93
-msgid "Unfold"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:73
-msgid "Uninstall"
-msgstr "削除"
-
-#: res/app/src/core/devices/enhance.ts:84
-#: res/app/src/core/devices/enhance.ts:88
-msgid "Unknown"
-msgstr "未知"
-
-#: res/app/src/core/devices/enhance.ts:92
-msgid "Unknown reason."
-msgstr "未知。"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:80
-msgid "Unlock screen"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:9
-msgid "Unlock the iPhone and confirm Trust This Computer."
-msgstr ""
-
-#: res/app/src/core/devices/enhance.ts:45
-msgid "Unspecified Failure"
-msgstr "未定義の失敗"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:71
-msgid "Updated"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:188
-msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:205
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:206
-msgid "Upload From Link"
-msgstr "リンク先よりアップロードする"
-
-#: res/app/src/core/install.ts:54
-#: res/app/src/features/control/device-control/install-file.ts:17
-msgid "Uploading..."
-msgstr "アップロード中..."
-
-#: res/app/src/features/device-list/DeviceStats.tsx:40
-msgid "Usable Devices"
-msgstr "利用可能"
-
-#: res/app/src/core/devices/enhance.ts:50
+#: res/app/src/core/devices/enhance.ts
 msgid "USB"
 msgstr "USB"
 
-#: res/app/src/core/devices/enhance.ts:14
+#: res/app/src/core/devices/enhance.ts
+msgid "Unauthorized"
+msgstr "権限外"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Unauthorized class while device list is not empty"
+msgstr "デバイスリストが空でないため、このクラスは許可されていません"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Unfold"
+msgstr "開く"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Uninstall"
+msgstr "削除"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown"
+msgstr "未知"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown reason."
+msgstr "未知。"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Unlock screen"
+msgstr "画面のロックを解除"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Unlock the iPhone and confirm Trust This Computer."
+msgstr "iPhoneのロックを解除し、「このコンピュータを信頼しますか？」で「信頼」をタップしてください。"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unspecified Failure"
+msgstr "未定義の失敗"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Updated"
+msgstr "更新日時"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload From Link"
+msgstr "リンク先よりアップロードする"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
+msgstr "このiPhone用に署名されたIPAをアップロードしてください。STFはアプリに署名しません。"
+
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
+msgid "Uploading..."
+msgstr "アップロード中..."
+
+#: res/app/src/features/device-list/DeviceStats.tsx
+msgid "Usable Devices"
+msgstr "利用可能"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "利用する"
 
-#: res/app/src/features/device-list/columns.tsx:330
-#: res/app/src/features/user/UserPage.tsx:46
-#: res/app/src/features/user/UserPage.tsx:88
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "ユーザ"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:182
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User list"
 msgstr "ユーザリスト"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:226
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "ユーザの選択"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:101
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Username"
 msgstr "ユーザ名"
 
-#: res/app/src/features/group-list/columns.tsx:81
-#: res/app/src/features/settings/groups/GroupDetail.tsx:193
-#: res/app/src/features/settings/SettingsPage.tsx:40
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Users"
 msgstr "ユーザ"
 
-#: res/app/src/core/devices/enhance.ts:25
+#: res/app/src/core/devices/enhance.ts
 msgid "Using"
 msgstr "利用中"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:236
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Using Fallback"
 msgstr "フォールバックを使用中"
 
-#: res/app/src/core/install.ts:64
+#: res/app/src/core/install.ts
 msgid "Verifying installation..."
-msgstr ""
+msgstr "インストールを確認中..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:276
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Version"
 msgstr "バージョン"
 
-#: res/app/src/ui/modals.tsx:151
+#: res/app/src/ui/version-update.tsx
 msgid "Version Update"
 msgstr "バージョンアップ"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:33
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Vibrate Mode"
 msgstr "マナーモード（バイブON）"
 
-#: res/app/src/features/control/ControlPage.tsx:382
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only"
-msgstr ""
+msgstr "表示のみ"
 
-#: res/app/src/features/control/ControlPage.tsx:316
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only. Controls are disabled while the test is running."
-msgstr ""
+msgstr "表示のみ。テストの実行中は操作できません。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:207
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Voltage"
 msgstr "電圧"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:41
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume"
 msgstr "音量"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:44
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Down"
 msgstr "音量↓"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:45
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Up"
 msgstr "音量↑"
 
-#: res/app/src/features/group-list/columns.tsx:36
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expired"
+msgstr "WDA期限切れ"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expiring"
+msgstr "WDA期限間近"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · <1h left"
+msgstr "WDA · 残り<1時間"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · {{hours}}h left"
+msgstr "WDA · 残り{{hours}}時間"
+
+#: res/app/src/features/group-list/columns.tsx
 msgid "Waiting"
 msgstr "待機中"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:31
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Waiting for log entries"
 msgstr "ログを待機中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:16
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Waiting for the iPhone USB tunnel."
-msgstr ""
+msgstr "iPhoneのUSBトンネルを待機中です。"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:24
-#: res/app/src/features/settings/groups/actions.ts:33
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+#: res/app/src/features/settings/groups/actions.ts
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Warning"
 msgstr "警告"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Warning:"
 msgstr "注意:"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:66
-msgid "WDA · {{hours}}h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:69
-msgid "WDA · <1h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
-msgid "WDA expired"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:61
-msgid "WDA expiring"
-msgstr ""
-
-#: res/app/src/ui/AppLayout.tsx:269
+#: res/app/src/ui/AppLayout.tsx
 msgid "Web"
 msgstr "Web"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:18
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "WebDriverAgent is restarting. Check device unlock and developer trust."
-msgstr ""
+msgstr "WebDriverAgentを再起動中です。デバイスのロック解除とデベロッパの信頼を確認してください。"
 
-#: res/app/src/core/common.ts:23
+#: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "毎週"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:219
-msgid "Width"
-msgstr "幅"
-
-#: res/app/src/core/devices/enhance.ts:79
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:124
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:134
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:46
-#: res/app/src/features/control/panes/info/InfoPane.tsx:41
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "WiFi"
 msgstr "無線LAN"
 
-#: res/app/src/core/devices/enhance.ts:80
+#: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
 msgstr "WiMAX"
 
-#: res/app/src/core/devices/enhance.ts:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Width"
+msgstr "幅"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Wireless"
 msgstr "無線"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:148
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the available user selection"
 msgstr "選択した利用可能なユーザにメールを送信"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:108
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the group user selection"
 msgstr "グループ内の選択したユーザにメールを送信"
 
-#: res/app/src/features/auth/SignInForm.tsx:163
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Write a mail to the support team"
 msgstr "サポートチームにメールを送信"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:120
-#: res/app/src/features/settings/groups/GroupList.tsx:162
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Write an email to the group owner selection"
 msgstr "選択したグループオーナーにメールを送信"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:189
+#: res/app/src/features/group-list/GroupMembers.tsx
 msgid "Write an email to the group user selection"
 msgstr "グループ内の選択したユーザにメールを送信"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:240
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Write an email to the user selection"
 msgstr "選択したユーザにメールを送信"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:224
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "X DPI"
 msgstr "X DPI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:225
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Y DPI"
 msgstr "Y DPI"
 
-#: res/app/src/core/common.ts:27
+#: res/app/src/core/common.ts
 msgid "Yearly"
 msgstr "毎年"
 
-#: res/app/src/core/devices/enhance.ts:97
+#: res/app/src/core/devices/enhance.ts
 msgid "Yes"
 msgstr "はい"
 
-#: res/app/src/features/user/UserPage.tsx:72
+#: res/app/src/features/user/UserPage.tsx
 msgid "You"
 msgstr "あなた"
 
-#: res/app/src/core/devices/enhance.ts:32
+#: res/app/src/core/devices/enhance.ts
 msgid "You (or someone else) kicked the device."
 msgstr "この実機はキックされました。"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Release reservation"
-msgstr ""
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "iPhone controls"
+msgstr "iPhoneの操作"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid ""
-"Release this STF reservation? The external automation session must be "
-"stopped separately."
-msgstr ""
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "iPhone status"
+msgstr "iPhoneの状態"
 
-msgid "Stop Automation"
-msgstr "自動化を停止"
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "{{count}} selected"
+msgstr "{{count}}件選択中"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Stop this automation from its test runner."
-msgstr ""
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups duration use"
+msgstr "{{user.name}} のグループ期間の使用量"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups number use"
+msgstr "{{user.name}} のグループ数の使用量"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "{{user}} is using this device. Release it from them?"
+msgstr "{{user}} がこのデバイスを使用中です。このユーザーのデバイス使用を解除しますか？"
