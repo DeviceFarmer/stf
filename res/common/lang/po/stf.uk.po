@@ -27,6 +27,10 @@ msgstr "{{user.name}}: використання квоти тривалості 
 msgid "{{user.name}} groups number use"
 msgstr "{{user.name}}: використання квоти кількості груп"
 
+#: res/app/src/ui/kick-owner.ts:11
+msgid "{{user}} is using this device. Release it from them?"
+msgstr ""
+
 #: res/app/src/ui/modals.tsx:155
 msgid "A new version of STF is available"
 msgstr "Доступна нова версія STF"
@@ -159,6 +163,10 @@ msgstr "Рівень сповіщення"
 #: res/app/src/features/settings/devices/DevicesSettings.tsx:52
 msgid "Annotated"
 msgstr "З нотатками"
+
+#: res/app/src/ui/kick-owner.ts:12
+msgid "Another user"
+msgstr ""
 
 #: res/app/src/core/install.ts:266
 msgid "Another installation is in progress. Wait for it to finish."
@@ -1662,6 +1670,10 @@ msgstr ""
 msgid "Regex syntax"
 msgstr "Синтаксис регулярного виразу"
 
+#: res/app/src/ui/kick-owner.ts:13
+msgid "Release device"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx:266
 #: res/app/src/features/device-list/columns.tsx:274
 msgid "Released"
@@ -2084,6 +2096,15 @@ msgid "The current view is marked secure and cannot be viewed remotely."
 msgstr ""
 "Поточний перегляд відмічений як безпечний і до нього не можна отримати "
 "доступ віддалено."
+
+#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
+msgid "The device can't be released right now."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:48
+msgid ""
+"The device changed hands while you were confirming. Nothing was released."
+msgstr ""
 
 #: res/app/src/core/install.ts:280
 msgid "The device could not download the uploaded file. Upload it again."
