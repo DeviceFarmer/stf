@@ -27,6 +27,10 @@ msgstr "{{user.name}}의 그룹 기간 사용량"
 msgid "{{user.name}} groups number use"
 msgstr "{{user.name}}의 그룹 수 사용량"
 
+#: res/app/src/ui/kick-owner.ts:11
+msgid "{{user}} is using this device. Release it from them?"
+msgstr ""
+
 #: res/app/src/ui/modals.tsx:155
 msgid "A new version of STF is available"
 msgstr "새 버전의 STF를 사용 가능 합니다"
@@ -155,6 +159,10 @@ msgstr "알림 메시지 수준"
 #: res/app/src/features/settings/devices/DevicesSettings.tsx:52
 msgid "Annotated"
 msgstr "메모 있음"
+
+#: res/app/src/ui/kick-owner.ts:12
+msgid "Another user"
+msgstr ""
 
 #: res/app/src/core/install.ts:266
 msgid "Another installation is in progress. Wait for it to finish."
@@ -1656,6 +1664,10 @@ msgstr ""
 msgid "Regex syntax"
 msgstr "정규식 구문"
 
+#: res/app/src/ui/kick-owner.ts:13
+msgid "Release device"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx:266
 #: res/app/src/features/device-list/columns.tsx:274
 msgid "Released"
@@ -2076,6 +2088,15 @@ msgstr ""
 #: res/app/src/features/control/screen/DeviceScreen.tsx:163
 msgid "The current view is marked secure and cannot be viewed remotely."
 msgstr "현재 화면은 보안 화면으로 설정되어 있어 원격으로 볼 수 없습니다."
+
+#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
+msgid "The device can't be released right now."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts:48
+msgid ""
+"The device changed hands while you were confirming. Nothing was released."
+msgstr ""
 
 #: res/app/src/core/install.ts:280
 msgid "The device could not download the uploaded file. Upload it again."
