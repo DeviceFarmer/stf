@@ -93,6 +93,42 @@ describe('datautil', function() {
       expect(gone.using).to.be.false
     })
 
+    // `using` drives the web UI's Using and Stop Using; an administrator holding none of the
+    // devices must see someone else's device as busy, not as theirs to stop
+    it('should not report someone else\'s device as used to an administrator', function() {
+      const admin: deviceutil.Viewer = {email: 'admin@example.com', privilege: 'admin'}
+      const held = {...device(null), owner: {email: 'someone@example.com'}}
+      datautil.normalize(held, admin)
+      expect(held.owner).to.deep.equal({email: 'someone@example.com'})
+      expect(held.using).to.be.false
+      expect(held.adminAccess).to.be.true
+    })
+
+    it('should report a device held by an administrator as used, not as admin access', function() {
+      const admin: deviceutil.Viewer = {email: 'admin@example.com', privilege: 'admin'}
+      const held = {...device(null), owner: {email: admin.email}}
+      datautil.normalize(held, admin)
+      expect(held.using).to.be.true
+      expect(held.adminAccess).to.be.false
+    })
+
+    it('should give a regular user no access to someone else\'s device', function() {
+      const held = {...device(null), owner: {email: 'someone@example.com'}}
+      datautil.normalize(held, user)
+      expect(held.using).to.be.false
+      expect(held.adminAccess).to.be.false
+    })
+
+    it('should give an administrator no access to a free or absent device', function() {
+      const admin: deviceutil.Viewer = {email: 'admin@example.com', privilege: 'admin'}
+      const free = device(null)
+      datautil.normalize(free, admin)
+      expect(free.adminAccess).to.be.false
+      const gone = {...device(null), present: false, owner: {email: 'someone@example.com'}}
+      datautil.normalize(gone, admin)
+      expect(gone.adminAccess).to.be.false
+    })
+
     it('should keep a managed release receipt internal', function() {
       const released = device(null)
       released.automationRelease = {email: 'runner@example.test', leaseId: 'lease-a'}

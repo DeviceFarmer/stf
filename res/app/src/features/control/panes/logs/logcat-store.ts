@@ -76,9 +76,11 @@ onSocket('logcat.entry', (message: LogcatMessage) => {
   }
 })
 
-onSocket('device.change', (event: {data?: {serial?: string, using?: boolean}}) => {
+onSocket('device.change', (event: {data?: {serial?: string, using?: boolean, adminAccess?: boolean}}) => {
   const serial = event.data?.serial
-  if (serial && event.data?.using === false && useLogcatStore.getState().devices[serial]?.started) {
+  // An administrator keeps the logs of someone else's device they still have access to
+  if (serial && event.data?.using === false && event.data.adminAccess !== true &&
+      useLogcatStore.getState().devices[serial]?.started) {
     runningControls.delete(serial)
     updateDevice(serial, () => ({started: false}))
   }

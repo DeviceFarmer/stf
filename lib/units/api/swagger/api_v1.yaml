@@ -2715,7 +2715,7 @@ definitions:
       A device as the API returns it. Which fields are present depends on the platform, on
       what the provider reported so far and on the fields query parameter, so no field is
       required. Fields that can be null have x-nullable set. See doc/device-states.md for how
-      present, status, ready, owner, usage, using, claimed and ios relate to each other.
+      present, status, ready, owner, usage, using, adminAccess, claimed and ios relate to each other.
     type: object
     properties:
       serial:
@@ -2777,6 +2777,11 @@ definitions:
         x-nullable: true
       using:
         description: The device is held by you. Computed for each request
+        type: boolean
+      adminAccess:
+        description: >
+          You are an administrator and another user holds the device, so you may still control or
+          release it. Computed for each request
         type: boolean
       claimed:
         description: The device is kept for its last owner while it reboots. Computed for each request

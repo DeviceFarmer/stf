@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {canViewDevice, computeState, enhanceDevice, setDeviceImage, userProfileUrl} from './enhance'
+import {canViewDevice, computeState, enhanceDevice, hasControlAccess, setDeviceImage, userProfileUrl} from './enhance'
 import type {Device} from './types'
 
 function device(overrides: Partial<Device>): Device {
@@ -57,6 +57,38 @@ describe('enhanceDevice', () => {
     expect(named.enhancedImage24).toBe('/static/app/devices/icon/x24/x.jpg?m=Galaxy')
     expect(named.enhancedStateAction).toBe('Use')
     expect(named.enhancedGroupOwnerProfileUrl).toBe('mailto:owner@example.com')
+  })
+
+  // The API's `using` is the viewer's own lease; an administrator's access to someone else's
+  // device arrives separately so that it reads as Busy without losing the control page
+  it('shows someone else\'s device as busy to an administrator who can still view it', () => {
+    const held = enhanceDevice(device({owner: {email: 'other@example.com'}, using: false
+      , adminAccess: true}))
+    expect(held.state).toBe('busy')
+    expect(held.using).toBe(false)
+    expect(held.usable).toBe(false)
+    expect(held.adminAccess).toBe(true)
+    expect(hasControlAccess(held)).toBe(true)
+    expect(canViewDevice(held)).toBe(true)
+
+    const other = enhanceDevice(device({owner: {email: 'other@example.com'}, using: false
+      , adminAccess: false}))
+    expect(other.state).toBe('busy')
+    expect(hasControlAccess(other)).toBe(false)
+    expect(canViewDevice(other)).toBe(false)
+
+    const own = enhanceDevice(device({owner: {email: 'me@example.com'}, using: true}))
+    expect(own.state).toBe('using')
+    expect(hasControlAccess(own)).toBe(true)
+    expect(canViewDevice(own)).toBe(true)
+  })
+
+  it('drops admin access once nobody holds the device or it goes offline', () => {
+    expect(enhanceDevice(device({owner: null, adminAccess: true})).adminAccess).toBe(false)
+    expect(enhanceDevice(device({owner: {email: 'x'}, status: 1, adminAccess: true})).adminAccess)
+      .toBe(false)
+    expect(enhanceDevice(device({owner: {email: 'x'}, ready: false, adminAccess: true})).adminAccess)
+      .toBe(false)
   })
 
   it('shows automation for other owners without granting control or hiding the screen', () => {

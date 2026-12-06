@@ -1,5 +1,5 @@
 import type {Device} from '@/core/devices/types'
-import {canViewDevice, isAutomated} from '@/core/devices/enhance'
+import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhance'
 import {scalingCoordinator, type ScalingCoordinator} from '@/core/scaling'
 import {rotator} from './rotator'
 import {startHevcScreen, supportsHevcScreen} from './screen-hevc'
@@ -178,7 +178,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     const device = getDevice()
     let next: ScreenStreamStatus = null
     if (!stopped && options.isShown() && !document.hidden && !displayError &&
-      (device.using || isAutomated(device))) {
+      (hasControlAccess(device) || isAutomated(device))) {
       if (!device.present || device.status !== 3 || !device.ready) {
         transportLost = true
         next = 'offline'
@@ -277,7 +277,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
 
   function canControlIPhone(): boolean {
     const device = getDevice()
-    return isIPhone() && device.using === true && !isAutomated(device) && options.canControl()
+    return isIPhone() && hasControlAccess(device) && !isAutomated(device) && options.canControl()
   }
 
   function requestHevcInput() {

@@ -80,7 +80,11 @@ export interface Device {
   ready: boolean
   status: number
   statusTimeStamp?: string
+  // Held by the current user, administrators included
   using?: boolean
+  // The current user is an administrator and someone else holds the device: they may still
+  // view, control and release it
+  adminAccess?: boolean
   // Kept for its previous user after a reboot, until claimExpiresAt (ms since the epoch)
   claimed?: boolean
   claimExpiresAt?: number | null

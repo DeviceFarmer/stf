@@ -14,6 +14,7 @@ This page explains both: what each value means, what causes it and what to do ab
 | `owner` | object or `null` | The user who holds the device: `email`, `name` and `group`. |
 | `usage` | string or `null` | `"automation"` when the device was reserved through the API. `null` otherwise, for example when it was reserved in the web UI or through the API with `"usage": "manual"`. |
 | `using` | boolean | The device is held by you. It is computed for each request and not stored. |
+| `adminAccess` | boolean | You are an administrator and another user holds the device, so you may still control or release it. It is computed for each request and not stored. |
 | `claimed` | boolean | The device is kept for its last owner while it reboots. It is computed for each request. |
 | `claimExpiresAt` | number or `null` | When the claim ends, in milliseconds since the epoch. `null` when `claimed` is `false`. |
 | `claimedByYou` | boolean | The device is kept for you. Only the user it is kept for sees `true`. |
@@ -27,10 +28,11 @@ Notes:
   heartbeat arrives within the reaper `--heartbeat-timeout` (30 seconds by default).
 * `ready` becomes `false` when a provider finds the device and `true` when the device worker
   finishes its setup. It is not reset when the device goes away. Always check `present` first.
-* The API returns `owner` as `null` and `using` as `false` when `present` is `false`, even if
-  the device still has an owner in the database.
+* The API returns `owner` as `null` and `using` and `adminAccess` as `false` when `present` is
+  `false`, even if the device still has an owner in the database.
 * `using` does not tell whether someone else holds the device. Use `owner` for that.
-  For an administrator, `using` is `true` for every device that has an owner.
+  `using` is `true` only for the owner, administrators included. For an administrator,
+  `adminAccess` is `true` for every device that another user holds.
 * `claimed` is `true` for up to 2 minutes after the owner reboots the device with
   `keepOwnership`, or after a device in use disappears when the processor runs with
   `--auto-restore-owner`. The 2 minutes start when the reboot is requested, or when the device
@@ -144,8 +146,7 @@ and `automation`.
 
 ### Using (`using`)
 
-* **Cause:** you hold the device. For an administrator, every device with an owner shows as
-  Using, except a device reserved through the API. That one shows as Automated.
+* **Cause:** you hold the device.
 * **What to do:** select **Stop Using** when you are done, so other users can take the device.
 
 ### Busy (`busy`)
@@ -154,6 +155,8 @@ and `automation`.
 * **What to do:** wait, or contact the owner. Their name in the list links to their profile.
   A device is released when its owner stops using it, or when it is inactive for longer than its
   timeout. The default timeout is the provider `--group-timeout`, 900 seconds.
+  An administrator can still open and control the device, and in admin mode can release it
+  from the owner with the **Busy** button, after confirming.
 
 A `claimed` device kept for another user also shows as Busy, with no owner, for up to 2 minutes
 after it restarts. It stays Busy once its owner gets it back, and turns Available if the claim
