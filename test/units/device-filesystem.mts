@@ -76,7 +76,7 @@ function createFakeDevice(options: FakeDeviceOptions = {}) {
         return Promise.resolve(Buffer.from('STF_IS_DIR\n'))
       }
       if (options.mvError) {
-        return Promise.resolve(Buffer.from(options.mvError + '\n'))
+        return Promise.resolve(Buffer.from(options.mvError.replace('TEMP', source) + '\n'))
       }
       files.set(destination, files.get(source)!)
       files.delete(source)
@@ -197,12 +197,12 @@ describe('device file upload', function() {
   })
 
   it('should report a failed move and remove the temporary file', async function() {
-    var device = createFakeDevice({mvError: 'mv: bad: Permission denied'})
+    var device = createFakeDevice({mvError: 'mv: bad \'TEMP\': Permission denied'})
     device.files.set('/sdcard/a.txt', Buffer.from('old'))
 
     var {response} = await upload(device.adb, '/sdcard/a.txt')
     expect(response.success).to.equal(false)
-    expect(response.data).to.equal('mv: bad: Permission denied')
+    expect(response.data).to.equal('mv: bad \'/sdcard/a.txt\': Permission denied')
     expect([...device.files.keys()]).to.deep.equal(['/sdcard/a.txt'])
     expect(device.files.get('/sdcard/a.txt')).to.deep.equal(Buffer.from('old'))
   })

@@ -135,7 +135,8 @@ export default syrup.serial()
               new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
           }
           if (!/(^|\n)STF_OK$/.test(result)) {
-            throw new Error(result || 'Unable to move the file in place')
+            // Name the file the user chose, not the hidden one it was pushed to.
+            throw new Error(result.split(temp).join(file) || 'Unable to move the file in place')
           }
           return file
         })
