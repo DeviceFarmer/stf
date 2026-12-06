@@ -9,2211 +9,2162 @@ msgstr ""
 "Language: ko\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: res/app/src/features/settings/groups/rules.ts:101
+#: res/app/src/features/settings/groups/rules.ts
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(만료일 - 시작일)은 클래스 기간 이하여야 합니다"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:153
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:231
-msgid "{{count}} selected"
-msgstr "{{count}}개 선택됨"
-
-#: res/app/src/features/group-list/GroupStats.tsx:102
-msgid "{{user.name}} groups duration use"
-msgstr "{{user.name}}의 그룹 기간 사용량"
-
-#: res/app/src/features/group-list/GroupStats.tsx:97
-msgid "{{user.name}} groups number use"
-msgstr "{{user.name}}의 그룹 수 사용량"
-
-#: res/app/src/ui/kick-owner.ts:11
-msgid "{{user}} is using this device. Release it from them?"
-msgstr ""
-
-#: res/app/src/ui/modals.tsx:155
+#: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "새 버전의 STF를 사용 가능 합니다"
 
-#: res/app/src/core/install.ts:164
+#: res/app/src/core/install.ts
 msgid "A package is already installed with the same name."
 msgstr "동일한 패키지가 설치되어 있습니다."
 
-#: res/app/src/core/install.ts:166
+#: res/app/src/core/install.ts
 msgid ""
 "A previously installed package of the same name has a different signature "
 "than the new package (and the old package's data was not removed)."
 msgstr "이전에 설치된 패키지와 새로운 패키지의 서명이 다릅니다(또한 이전에 설치된 패키지 데이터가 삭제되지 않았습니다)."
 
-#: res/app/src/core/install.ts:176
+#: res/app/src/core/install.ts
 msgid "A secure container mount point couldn't be accessed on external media."
 msgstr "외부 미디어의 보안 컨테이너 마운트 지점에 접근할 수 없습니다."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:278
-#: res/app/src/features/device-list/columns.tsx:302
-#: res/app/src/features/settings/groups/GroupDevices.tsx:27
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "ABI"
 msgstr "ABI"
 
-#: res/app/src/core/devices/enhance.ts:49
+#: res/app/src/core/devices/enhance.ts
 msgid "AC"
 msgstr "AC"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:144
-msgid "Access Tokens"
-msgstr "액세스 토큰"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:167
-msgid "Account"
-msgstr "계정"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:108
-msgid "Action"
-msgstr "동작"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:168
-msgid "Actions"
-msgstr "동작"
-
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:74
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:82
-msgid "Activation"
-msgstr "활성화"
-
-#: res/app/src/features/group-list/columns.tsx:34
-#: res/app/src/features/settings/groups/rules.ts:155
-msgid "Active"
-msgstr "활성"
-
-#: res/app/src/features/group-list/GroupStats.tsx:39
-msgid "Active groups"
-msgstr "활성 그룹"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:107
-msgid "Activity"
-msgstr "액티비티"
-
-#: res/app/src/ui/AppLayout.tsx:243
-msgid "ADB key {{key}} is already registered to another account."
-msgstr ""
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "ADB Keys"
 msgstr "ADB 키"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:182
-#: res/app/src/features/settings/groups/GroupDevices.tsx:209
-#: res/app/src/features/settings/groups/GroupUsers.tsx:139
-#: res/app/src/features/settings/groups/GroupUsers.tsx:160
+#: res/app/src/ui/AppLayout.tsx
+msgid "ADB key {{key}} is already registered to another account."
+msgstr "ADB 키 {{key}}은(는) 이미 다른 계정에 등록되어 있습니다."
+
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "Access Tokens"
+msgstr "액세스 토큰"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Account"
+msgstr "계정"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Action"
+msgstr "동작"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Actions"
+msgstr "동작"
+
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Activation"
+msgstr "활성화"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Active"
+msgstr "활성"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Active groups"
+msgstr "활성 그룹"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Activity"
+msgstr "액티비티"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Add"
 msgstr "추가"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:155
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:160
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:82
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Add ADB Key"
 msgstr "ADB 키 추가"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:124
-#: res/app/src/ui/modals.tsx:201
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Add Key"
 msgstr "키 추가"
 
-#: res/app/src/ui/modals.tsx:176
+#: res/app/src/ui/modals.tsx
 msgid "Add the following ADB Key to STF?"
 msgstr "다음 ADB 키를 STF에 추가 하시겠습니까?"
 
-#: res/app/src/ui/AppLayout.tsx:83
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been disabled."
 msgstr "관리자 모드가 비활성화 되었습니다."
 
-#: res/app/src/ui/AppLayout.tsx:82
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been enabled."
 msgstr "관리자 모드가 활성화 되었습니다."
 
-#: res/app/src/features/control/ControlPage.tsx:79
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Advanced"
 msgstr "고급"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:64
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Advanced Input"
 msgstr "고급 입력"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:235
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Airplane Mode"
 msgstr "비행기 모드"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:56
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:67
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert Message"
 msgstr "알림 메시지"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:75
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message activation"
 msgstr "알림 메시지 활성화"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:88
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message level"
 msgstr "알림 메시지 수준"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "메모 있음"
 
-#: res/app/src/ui/kick-owner.ts:12
-msgid "Another user"
-msgstr ""
-
-#: res/app/src/core/install.ts:266
+#: res/app/src/core/install.ts
 msgid "Another installation is in progress. Wait for it to finish."
-msgstr ""
+msgstr "다른 설치가 진행 중입니다. 완료될 때까지 기다리세요."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:46
+#: res/app/src/ui/kick-owner.ts
+msgid "Another user"
+msgstr "다른 사용자"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Any"
 msgstr "전체"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:87
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:40
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "App Store"
 msgstr "앱 스토어"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:88
-msgid "App switch"
-msgstr "앱 전환"
-
-#: res/app/src/features/control/device-control/install-file.ts:14
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:151
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "App Upload"
 msgstr "앱 업로드"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:69
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "App switch"
+msgstr "앱 전환"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "앱스"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:43
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
 "Are you sure you want to reboot this device and keep using it afterwards?"
 msgstr "단말기를 재부팅한 후 계속 사용하시겠습니까?"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:31
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device?"
 msgstr "단말기를 재부팅 하시겠습니까?"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:117
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "자동 스크롤"
 
-#: res/app/src/core/devices/enhance.ts:16
-#: res/app/src/core/devices/enhance.ts:29
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
-msgstr ""
+msgstr "자동화 중"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:22
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
-msgstr ""
+msgstr "자동 화면 잠금이 세 번 시도 후 실패했습니다."
 
-#: res/app/src/features/control/ControlPage.tsx:73
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation"
 msgstr "자동화"
 
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation finished"
-msgstr ""
+msgstr "자동화 완료"
 
-#: res/app/src/core/devices/enhance.ts:27
+#: res/app/src/core/devices/enhance.ts
 msgid "Available"
 msgstr "사용 가능"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:172
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available device selection"
 msgstr "사용 가능한 단말기 선택"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:120
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available devices"
 msgstr "사용 가능한 단말기"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:133
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available user selection"
 msgstr "사용 가능한 사용자 선택"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:80
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available users"
 msgstr "사용 가능한 사용자"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:82
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:28
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Back"
 msgstr "뒤로 가기"
 
-#: res/app/src/features/settings/groups/rules.ts:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:20
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Bad syntax"
 msgstr "잘못된 구문"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:198
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Battery"
 msgstr "배터리"
 
-#: res/app/src/features/device-list/columns.tsx:309
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Health"
 msgstr "배터리 상태"
 
-#: res/app/src/features/device-list/columns.tsx:316
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Battery Level"
 msgstr "배터리 수준"
 
-#: res/app/src/features/device-list/columns.tsx:311
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Source"
 msgstr "배터리 종류"
 
-#: res/app/src/features/device-list/columns.tsx:313
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Status"
 msgstr "배터리 충전 상태"
 
-#: res/app/src/features/device-list/columns.tsx:321
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Temp"
 msgstr "배터리 온도"
 
-#: res/app/src/core/devices/enhance.ts:71
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:140
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:162
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Bluetooth"
 msgstr "블루투스"
 
-#: res/app/src/core/common.ts:29
+#: res/app/src/core/common.ts
 msgid "Bookable"
 msgstr "예약 가능"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Booked"
 msgstr "예약됨"
 
-#: res/app/src/features/device-list/columns.tsx:287
+#: res/app/src/features/device-list/columns.tsx
 msgid "Browser"
 msgstr "브라우저"
 
-#: res/app/src/core/devices/enhance.ts:13
-#: res/app/src/core/devices/enhance.ts:26
+#: res/app/src/core/devices/enhance.ts
 msgid "Busy"
 msgstr "점유중"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:41
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Busy Devices"
 msgstr "사용 중인 단말기"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:35
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "CPU"
+msgstr "CPU"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "CPU Platform"
+msgstr "CPU 플랫폼"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Camera"
 msgstr "카메라"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:78
-#: res/app/src/features/device-list/cells.tsx:146
-#: res/app/src/features/settings/groups/GroupDetail.tsx:107
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:69
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:123
-#: res/app/src/ui/modals.tsx:192 res/app/src/ui/modals.tsx:57
-#: res/app/src/ui/modals.tsx:89
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "취소"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:248
-#: res/app/src/features/device-list/columns.tsx:273
-#: res/app/src/features/settings/groups/GroupDevices.tsx:17
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Carrier"
 msgstr "통신사"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:111
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
 msgstr "범주"
 
-#: res/app/src/core/devices/enhance.ts:55
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Charging"
 msgstr "충전중"
 
-#: res/app/src/features/auth/SignInForm.tsx:85
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Check errors below"
 msgstr "아래 오류를 확인 하세요"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:241
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Check installation status"
-msgstr ""
+msgstr "설치 상태 확인"
 
-#: res/app/src/core/install.ts:63
+#: res/app/src/core/install.ts
 msgid "Checking IPA..."
-msgstr ""
+msgstr "IPA 확인중..."
 
-#: res/app/src/features/group-list/columns.tsx:85
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:62
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Class"
 msgstr "클래스"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:141
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:146
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Clean Bluetooth bonded devices"
 msgstr "페어링된 블루투스 기기 삭제"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:161
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:57
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:124
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:129
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:84
-#: res/app/src/features/device-list/DeviceListPage.tsx:139
-#: res/app/src/ui/Pager.tsx:46
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "지우기"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:41
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
 msgstr "클립보드"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:46
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Close"
 msgstr "닫기"
 
-#: res/app/src/core/devices/enhance.ts:40
+#: res/app/src/core/devices/enhance.ts
 msgid "Cold"
 msgstr "저온"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:111
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Confirm"
-msgstr ""
+msgstr "확인"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:194
-#: res/app/src/features/settings/groups/GroupList.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:268
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Confirm Remove"
 msgstr "제거 확인"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:35
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:36
-#: res/app/src/features/settings/groups/GroupDetail.tsx:200
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Conflicts"
 msgstr "충돌"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:8
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connect the iPhone by USB."
-msgstr ""
+msgstr "iPhone을 USB로 연결하세요."
 
-#: res/app/src/core/devices/enhance.ts:20
-#: res/app/src/core/devices/enhance.ts:7
-#: res/app/src/features/control/panes/info/InfoPane.tsx:234
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Connected"
 msgstr "연결"
 
-#: res/app/src/ui/AppLayout.tsx:104
+#: res/app/src/ui/AppLayout.tsx
 msgid "Connected successfully."
 msgstr "연결했습니다"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:50
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connected to power"
-msgstr ""
+msgstr "전원 연결됨"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:128
-#: res/app/src/features/settings/groups/GroupList.tsx:165
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Contact Owners"
 msgstr "소유자에게 연락"
 
-#: res/app/src/features/auth/SignInForm.tsx:165
-#: res/app/src/features/auth/SignInForm.tsx:168
-#: res/app/src/ui/AppLayout.tsx:276 res/app/src/ui/AppLayout.tsx:283
+#: res/app/src/features/auth/SignInForm.tsx res/app/src/ui/AppLayout.tsx
 msgid "Contact Support"
 msgstr "지원팀에 문의"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:197
-#: res/app/src/features/settings/groups/GroupUsers.tsx:45
-#: res/app/src/features/settings/users/UsersSettings.tsx:248
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Contact Users"
 msgstr "사용자에게 연락"
 
-#: res/app/src/ui/AppLayout.tsx:211
+#: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "컨트롤 화면"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Controlled"
 msgstr "제어 중"
 
-#: res/app/src/ui/CopyButton.tsx:30
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copied"
 msgstr "복사됨"
 
-#: res/app/src/ui/CopyButton.tsx:30 res/app/src/ui/CopyButton.tsx:38
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copy to clipboard"
 msgstr "클립보드에 복사"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:288
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "코어 수"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:34
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not change the screen lock. Check the iPhone connection and try again."
-msgstr ""
+msgstr "화면 잠금을 변경할 수 없습니다. iPhone 연결을 확인하고 다시 시도하세요."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:48
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not shake the iPhone. Keep it unlocked and use the standard "
 "AssistiveTouch menu in English or Russian. Release and reconnect the device "
 "if the session ended."
 msgstr ""
+"iPhone을 흔들 수 없습니다. 잠금 해제 상태를 유지하고 영어 또는 러시아어로 된 기본 AssistiveTouch 메뉴를 사용하세요."
+" 세션이 종료된 경우 단말기 사용을 종료한 후 다시 연결하세요."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:283
-msgid "CPU"
-msgstr "CPU"
-
-#: res/app/src/features/device-list/columns.tsx:303
-#: res/app/src/features/settings/groups/GroupDevices.tsx:29
-msgid "CPU Platform"
-msgstr "CPU 플랫폼"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:134
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Create"
 msgstr "생성"
 
-#: res/app/src/features/settings/users/CreateUserForm.tsx:42
-#: res/app/src/features/settings/users/UsersSettings.tsx:192
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Create new user"
 msgstr "새 사용자 생성"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:25
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Critical"
 msgstr "심각"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:75
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "현재 회전:"
 
-#: res/app/src/ui/ColumnChoice.tsx:47 res/app/src/ui/ColumnChoice.tsx:48
-#: res/app/src/ui/ColumnChoice.tsx:54
+#: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "사용자 지정"
 
-#: res/app/src/core/common.ts:22
+#: res/app/src/core/common.ts
 msgid "Daily"
 msgstr "매일"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Dark"
 msgstr "다크"
 
-#: res/app/src/features/control/ControlPage.tsx:54
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Dashboard"
 msgstr "대시보드"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:116
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Data"
 msgstr "데이터"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:230
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Date"
 msgstr "날짜"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:44
-#: res/app/src/features/settings/general/GeneralSettings.tsx:49
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Date format"
 msgstr "날짜 형식"
 
-#: res/app/src/core/devices/enhance.ts:42
+#: res/app/src/core/devices/enhance.ts
 msgid "Dead"
 msgstr "고장"
 
-#: res/app/src/core/common.ts:28
+#: res/app/src/core/common.ts
 msgid "Debug"
 msgstr "디버그"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:203
-msgid "Default groups quotas"
-msgstr "기본 그룹 할당량"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:259
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Default Groups Quotas"
 msgstr "기본 그룹 할당량"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:62
-msgid "Define your own alert message"
-msgstr "사용자 지정 알림 메시지를 정의합니다"
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Default groups quotas"
+msgstr "기본 그룹 할당량"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:45
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Date format"
 msgstr "사용자 지정 날짜 형식을 정의합니다"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:68
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Email address separator"
 msgstr "사용자 지정 이메일 주소 구분자를 정의합니다"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:217
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Define your own alert message"
+msgstr "사용자 지정 알림 메시지를 정의합니다"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "밀도"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:177
+#: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Details"
 msgstr "세부 정보"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:58
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Developer"
 msgstr "개발자 옵션"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:109
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:97
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:220
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:114
-#: res/app/src/ui/modals.tsx:187
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "단말기"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
-msgid "Device booking state"
-msgstr "단말기 예약 상태"
-
-#: res/app/src/features/device-list/device-actions.ts:38
-msgid "Device cannot get kicked from the group"
-msgstr "디바이스는 그룹으로부터 배제될 수 없다"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
-msgid "Device controlling state"
-msgstr "단말기 제어 상태"
-
-#: res/app/src/core/devices/enhance.ts:35
-msgid "Device is not present anymore for some reason."
-msgstr "더이상 단말기가 존재하지 않습니다."
-
-#: res/app/src/core/devices/enhance.ts:36
-msgid "Device is present but offline."
-msgstr "장치가 연결되어 있지만 오프라인 상태입니다."
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:275
-msgid "Device list"
-msgstr "단말기 목록"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Device Name"
-msgstr ""
+msgstr "단말기 이름"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
-msgid "Device notes state"
-msgstr "단말기 메모 상태"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:31
-msgid "Device offline"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:175
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Device Photo"
 msgstr "단말기 사진"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
-msgid "Device presence state"
-msgstr "단말기 연결 상태"
-
-#: res/app/src/features/group-list/GroupMembers.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:153
-msgid "Device selection"
-msgstr "단말기 선택"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:101
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:45
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Device Settings"
 msgstr "단말기 설정"
 
-#: res/app/src/features/control/ControlPage.tsx:109
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device booking state"
+msgstr "단말기 예약 상태"
+
+#: res/app/src/features/device-list/device-actions.ts
+msgid "Device cannot get kicked from the group"
+msgstr "디바이스는 그룹으로부터 배제될 수 없다"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device controlling state"
+msgstr "단말기 제어 상태"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is not present anymore for some reason."
+msgstr "더이상 단말기가 존재하지 않습니다."
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is present but offline."
+msgstr "장치가 연결되어 있지만 오프라인 상태입니다."
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device list"
+msgstr "단말기 목록"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device notes state"
+msgstr "단말기 메모 상태"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Device offline"
+msgstr "단말기 오프라인"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device presence state"
+msgstr "단말기 연결 상태"
+
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device selection"
+msgstr "단말기 선택"
+
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "연결이 끊어졌습니다"
 
-#: res/app/src/core/devices/enhance.ts:34
+#: res/app/src/core/devices/enhance.ts
 msgid "Device was kicked by automatic timeout."
 msgstr "시간초과로 인해 단말기 사용이 종료되었습니다."
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:168
-#: res/app/src/features/device-list/DeviceListPage.tsx:49
-#: res/app/src/features/group-list/columns.tsx:76
-#: res/app/src/features/settings/groups/GroupDetail.tsx:186
-#: res/app/src/features/settings/SettingsPage.tsx:39
-#: res/app/src/ui/AppLayout.tsx:213
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "단말기 리스트"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Bluetooth"
 msgstr "블루투스 비활성화"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable WiFi"
 msgstr "WiFi 비활성화"
 
-#: res/app/src/core/devices/enhance.ts:56
+#: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
 msgstr "방전중"
 
-#: res/app/src/core/devices/enhance.ts:19
-#: res/app/src/core/devices/enhance.ts:6 res/app/src/ui/modals.tsx:127
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/modals.tsx
 msgid "Disconnected"
 msgstr "연결 끊김"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:212
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Display"
 msgstr "화면"
 
-#: res/app/src/core/install.ts:53
+#: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "다운로드중..."
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:184
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Drop file to upload"
 msgstr "업로드 할 파일을 올려놓으세요"
 
-#: res/app/src/core/devices/enhance.ts:72
+#: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "더미"
 
-#: res/app/src/features/group-list/columns.tsx:88
-#: res/app/src/features/settings/groups/GroupList.tsx:51
-#: res/app/src/features/settings/users/UsersSettings.tsx:300
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "기간"
 
-#: res/app/src/features/auth/SignInForm.tsx:128
-#: res/app/src/features/auth/SignInForm.tsx:129
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "E-mail"
 msgstr "이메일"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:214
-#: res/app/src/features/settings/groups/GroupUsers.tsx:19
-#: res/app/src/features/settings/users/CreateUserForm.tsx:68
-#: res/app/src/features/settings/users/UsersSettings.tsx:297
-#: res/app/src/features/user/UserPage.tsx:80
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Email"
 msgstr "이메일"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:67
-#: res/app/src/features/settings/general/GeneralSettings.tsx:72
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "이메일 주소 구분자"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "블루투스 활성화"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:11
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
-msgstr ""
+msgstr "iPhone의 설정 > 개인정보 보호 및 보안에서 개발자 모드를 켜세요."
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable WiFi"
 msgstr "WiFi 활성화"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:184
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
 msgstr "단말기 제거 시 확인 활성화/비활성화"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:173
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Enable/Disable confirmation for group removing"
 msgstr "그룹 제거 시 확인 활성화/비활성화"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:263
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Enable/Disable confirmation for user removing"
 msgstr "사용자 제거 시 확인 활성화/비활성화"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:223
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Encrypted"
 msgstr "암호화"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:218
-#: res/app/src/features/device-list/device-actions.ts:32
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:64
-#: res/app/src/ui/AppLayout.tsx:110 res/app/src/ui/AppLayout.tsx:111
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/device-list/device-actions.ts
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Error"
 msgstr "오류"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:28
-#: res/app/src/features/control/screen/screen-keyboard.ts:41
-#: res/app/src/features/control/screen/screen-keyboard.ts:45
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
 msgid "Error while getting data"
 msgstr "데이터를 얻어오는데 실패했습니다"
 
-#: res/app/src/core/devices/enhance.ts:73
+#: res/app/src/core/devices/enhance.ts
 msgid "Ethernet"
 msgstr "이더넷"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:47
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:92
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Executes remote shell commands"
 msgstr "원격 쉘 명령을 실행합니다"
 
-#: res/app/src/features/group-list/columns.tsx:98
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:14
-#: res/app/src/features/settings/groups/GroupDetail.tsx:147
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:102
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Expiration Date"
 msgstr "만료일"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:160
-msgid "Failed to download file"
-msgstr "파일을 다운로드 할 수 없습니다"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:45
-msgid "False"
-msgstr "아니오"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:56
-msgid "Fast Forward"
-msgstr "빨리 감기"
-
-#: res/app/src/features/control/ControlPage.tsx:85
-msgid "File Explorer"
-msgstr "파일 탐색기"
-
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:50
-msgid "File Name"
-msgstr "파일 이름"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:119
-msgid "Filter on user group ownership"
-msgstr "사용자의 그룹 소유 여부로 필터링"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:181
-#: res/app/src/features/settings/users/UsersSettings.tsx:109
-msgid "Filters"
-msgstr "필터"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:188
-msgid "Find Device"
-msgstr "장치 찾기"
-
-#: res/app/src/ui/modals.tsx:183
-msgid "Fingerprint"
-msgstr "지문"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:92
-msgid "Fold"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:80
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:97
-msgid "Foldable posture"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:94
-msgid "Follow hinge"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:218
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "FPS"
 msgstr "FPS"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:70
-msgid "Free storage"
-msgstr ""
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to download file"
+msgstr "파일을 다운로드 할 수 없습니다"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:289
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "False"
+msgstr "아니오"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Fast Forward"
+msgstr "빨리 감기"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "File Explorer"
+msgstr "파일 탐색기"
+
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "File Name"
+msgstr "파일 이름"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filter on user group ownership"
+msgstr "사용자의 그룹 소유 여부로 필터링"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filters"
+msgstr "필터"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Find Device"
+msgstr "장치 찾기"
+
+#: res/app/src/ui/modals.tsx
+msgid "Fingerprint"
+msgstr "지문"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Fold"
+msgstr "접기"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Foldable posture"
+msgstr "폴더블 상태"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Follow hinge"
+msgstr "힌지 따르기"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Free storage"
+msgstr "사용 가능한 저장 공간"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "속도"
 
-#: res/app/src/core/devices/enhance.ts:57
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
 msgstr "전체"
 
-#: res/app/src/features/settings/SettingsPage.tsx:36
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "General"
 msgstr "일반"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:159
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:164
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:57
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate Access Token"
 msgstr "액세스 토큰 생성"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:70
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate New Token"
 msgstr "새로운 토큰 생성"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Get"
 msgstr "시작"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:61
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Get clipboard contents"
 msgstr "클립보드 내용을 가져옵니다"
 
-#: res/app/src/features/settings/groups/GroupDetail.tsx:159
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Get ready"
 msgstr "준비 완료로 전환"
 
-#: res/app/src/features/docs/DocsPage.tsx:83
-#: res/app/src/features/docs/DocsPage.tsx:88
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Go Back"
 msgstr "뒤로 이동"
 
-#: res/app/src/features/control/ControlPage.tsx:121
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Go to Device List"
 msgstr "단말기 목록으로 이동"
 
-#: res/app/src/core/devices/enhance.ts:41
+#: res/app/src/core/devices/enhance.ts
 msgid "Good"
 msgstr "양호"
 
-#: res/app/src/features/device-list/columns.tsx:245
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Class"
 msgstr "그룹 클래스"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:131
-msgid "Group device selection"
-msgstr "그룹 단말기 선택"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:113
-msgid "Group devices"
-msgstr "그룹 단말기"
-
-#: res/app/src/features/settings/groups/rules.ts:108
-msgid "Group duration quotas is reached"
-msgstr "그룹 기간 할당량에 도달했습니다"
-
-#: res/app/src/features/device-list/columns.tsx:252
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Expiration Date"
 msgstr "그룹 만료일"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:121
-msgid "Group list"
-msgstr "그룹 목록"
-
-#: res/app/src/features/device-list/columns.tsx:244
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:15
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Group Name"
 msgstr "그룹 이름"
 
-#: res/app/src/features/device-list/columns.tsx:256
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:226
-#: res/app/src/features/settings/groups/GroupDevices.tsx:42
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Group Origin"
 msgstr "원본 그룹"
 
-#: res/app/src/features/device-list/columns.tsx:248
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:17
-#: res/app/src/features/settings/users/UsersSettings.tsx:120
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Group Owner"
 msgstr "그룹 소유자"
 
-#: res/app/src/features/device-list/columns.tsx:254
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Repetitions"
 msgstr "그룹 반복 횟수"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:94
-#: res/app/src/features/settings/groups/GroupList.tsx:147
-msgid "Group selection"
-msgstr "그룹 선택"
-
-#: res/app/src/features/device-list/columns.tsx:253
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Starting Date"
 msgstr "그룹 시작일"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:90
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group device selection"
+msgstr "그룹 단말기 선택"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group devices"
+msgstr "그룹 단말기"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Group duration quotas is reached"
+msgstr "그룹 기간 할당량에 도달했습니다"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group list"
+msgstr "그룹 목록"
+
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group selection"
+msgstr "그룹 선택"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group user selection"
 msgstr "그룹 사용자 선택"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:73
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group users"
 msgstr "그룹 사용자"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:51
-#: res/app/src/features/settings/groups/GroupList.tsx:48
-#: res/app/src/features/settings/SettingsPage.tsx:38
-#: res/app/src/features/settings/users/UsersSettings.tsx:299
-#: res/app/src/ui/AppLayout.tsx:214
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Groups"
 msgstr "그룹"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:103
-msgid "Groups duration quota is reached"
-msgstr "그룹 기간 할당량에 도달했습니다"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:124
-msgid "Groups number quota is reached"
-msgstr "그룹 수 할당량에 도달했습니다"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:343
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Groups Quotas"
 msgstr "그룹 할당량"
 
-#: res/app/src/core/common.ts:26
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Groups duration quota is reached"
+msgstr "그룹 기간 할당량에 도달했습니다"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Groups number quota is reached"
+msgstr "그룹 수 할당량에 도달했습니다"
+
+#: res/app/src/core/common.ts
 msgid "Halfyearly"
 msgstr "반기별"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:258
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Hardware"
 msgstr "하드웨어"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:202
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Health"
 msgstr "상태"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:220
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr "높이"
 
-#: res/app/src/features/docs/DocsPage.tsx:108
-#: res/app/src/features/docs/DocsPage.tsx:28 res/app/src/ui/AppLayout.tsx:289
-#: res/app/src/ui/AppLayout.tsx:295
+#: res/app/src/features/docs/DocsPage.tsx res/app/src/ui/AppLayout.tsx
 msgid "Help"
 msgstr "도움말"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Hide Manifest"
 msgstr "매니페스트 숨기기"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Hide Screen"
 msgstr "화면 숨김"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:85
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:31
-#: res/app/src/features/docs/DocsPage.tsx:100
-#: res/app/src/features/docs/DocsPage.tsx:64
-#: res/app/src/features/docs/DocsPage.tsx:95
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Home"
 msgstr "홈"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:101
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:110
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Host"
 msgstr "호스트"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:118
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Hostname"
 msgstr "호스트이름"
 
-#: res/app/src/core/common.ts:21
+#: res/app/src/core/common.ts
 msgid "Hourly"
 msgstr "매시간"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:253
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ICCID"
 msgstr "ICCID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:221
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ID"
 msgstr "ID"
 
-#: res/app/src/features/group-list/columns.tsx:66
-#: res/app/src/features/settings/groups/GroupDetail.tsx:144
-msgid "Identifier"
-msgstr "식별자"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:84
-msgid "If a passcode is required, unlock the iPhone on the device."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid ""
-"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
-"before UI automation can start."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:251
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMEI"
 msgstr "IMEI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:252
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMSI"
 msgstr "IMSI"
 
-#: res/app/src/features/settings/groups/rules.ts:157
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Identifier"
+msgstr "식별자"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "If a passcode is required, unlock the iPhone on the device."
+msgstr "암호가 필요한 경우 단말기에서 직접 iPhone 잠금을 해제하세요."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
+"before UI automation can start."
+msgstr "iPhone에서 암호를 요구하면 입력하세요. 재시작 후에는 UI 자동화를 시작하기 전에 iOS에서 암호가 필요합니다."
+
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "비활성"
 
-#: res/app/src/features/auth/SignInForm.tsx:86
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Incorrect login details"
 msgstr "잘못된 로그인 정보"
 
-#: res/app/src/features/control/ControlPage.tsx:91
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Info"
 msgstr "단말기 정보"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:23
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "정보"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:12
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
-msgstr ""
+msgstr "서명된 WebDriverAgent 러너를 설치하세요."
 
-#: res/app/src/core/install.ts:159
+#: res/app/src/core/install.ts
 msgid "Installation canceled by user."
 msgstr "사용자가 설치를 취소했습니다"
 
-#: res/app/src/core/install.ts:157
+#: res/app/src/core/install.ts
 msgid "Installation failed due to an unknown error."
 msgstr "알 수 없는 오류로 설치가 실패했습니다"
 
-#: res/app/src/core/install.ts:270
+#: res/app/src/core/install.ts
 msgid ""
 "Installation status is unavailable. Check the status again before retrying."
-msgstr ""
+msgstr "설치 상태를 확인할 수 없습니다. 다시 시도하기 전에 상태를 다시 확인하세요."
 
-#: res/app/src/core/install.ts:156
-#: res/app/src/features/control/device-control/install-file.ts:32
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
 msgid "Installation succeeded."
 msgstr "설치가 성공했습니다"
 
-#: res/app/src/core/install.ts:158
+#: res/app/src/core/install.ts
 msgid "Installation timed out."
 msgstr "설치 시간 초과"
 
-#: res/app/src/core/install.ts:271
+#: res/app/src/core/install.ts
 msgid "Installation was interrupted by a device or session disconnect."
-msgstr ""
+msgstr "단말기 또는 세션 연결이 끊어져 설치가 중단되었습니다."
 
-#: res/app/src/core/install.ts:57
+#: res/app/src/core/install.ts
 msgid "Installing app..."
 msgstr "앱 설치중..."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:71
-msgid "iPhone controls"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:58
-msgid "iPhone status"
-msgstr ""
-
-#: res/app/src/ui/Pager.tsx:61
+#: res/app/src/ui/Pager.tsx
 msgid "Items per page"
 msgstr "페이지당 항목 수"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:97
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr "키"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:181
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Keyboard"
 msgstr "키보드"
 
-#: res/app/src/features/settings/SettingsPage.tsx:37
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "Keys"
 msgstr "키"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:93
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:97
-msgid "Landscape"
-msgstr "가로"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:22
-#: res/app/src/features/settings/general/GeneralSettings.tsx:25
-msgid "Language"
-msgstr "언어"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:120
-msgid "Launch Activity"
-msgstr "액티비티 실행"
-
-#: res/app/src/core/install.ts:62
-msgid "Launching app..."
-msgstr ""
-
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "LDAP Username"
 msgstr "LDAP 사용자 이름"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:205
-#: res/app/src/features/control/panes/logs/LogTable.tsx:133
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:87
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Landscape"
+msgstr "가로"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Language"
+msgstr "언어"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Launch Activity"
+msgstr "액티비티 실행"
+
+#: res/app/src/core/install.ts
+msgid "Launching app..."
+msgstr "앱 실행중..."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Level"
 msgstr "수준"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Light"
 msgstr "라이트"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:90
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Local Settings"
 msgstr "로컬 설정"
 
-#: res/app/src/features/device-list/columns.tsx:325
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:225
-#: res/app/src/features/settings/groups/GroupDevices.tsx:40
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "위치"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:76
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
-msgstr ""
+msgstr "화면 잠금"
 
-#: res/app/src/features/auth/SignInForm.tsx:156
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Log In"
 msgstr "로그인"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:102
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:103
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Logcat Level"
 msgstr "Logcat 수준"
 
-#: res/app/src/ui/AppLayout.tsx:313 res/app/src/ui/AppLayout.tsx:319
+#: res/app/src/ui/AppLayout.tsx
 msgid "Logout"
 msgstr "로그아웃"
 
-#: res/app/src/features/control/ControlPage.tsx:60
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Logs"
 msgstr "로그"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:23
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "유지 관리"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:90
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
 "Make sure to copy your access token now. You won't be able to see it again."
 msgstr "지금 액세스 토큰을 복사해 두세요. 다시 확인할 수 없습니다."
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:52
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Manage Apps"
 msgstr "앱 관리"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:103
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "매너 모드"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:262
-#: res/app/src/features/device-list/columns.tsx:294
-#: res/app/src/features/settings/groups/GroupDevices.tsx:22
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Manufacturer"
 msgstr "제조사"
 
-#: res/app/src/features/device-list/columns.tsx:295
-#: res/app/src/features/settings/groups/GroupDevices.tsx:38
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Market name"
 msgstr "판매명"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:49
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Media"
 msgstr "미디어"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:294
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Memory"
 msgstr "메모리"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:79
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Menu"
 msgstr "메뉴"
 
-#: res/app/src/core/devices/enhance.ts:74
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile"
 msgstr "모바일"
 
-#: res/app/src/core/devices/enhance.ts:75
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile DUN"
 msgstr "모바일 DUN"
 
-#: res/app/src/core/devices/enhance.ts:76
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile High Priority"
 msgstr "모바일 높은 우선순위"
 
-#: res/app/src/core/devices/enhance.ts:77
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile MMS"
 msgstr "모바일 MMS"
 
-#: res/app/src/core/devices/enhance.ts:78
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile SUPL"
 msgstr "모바일 SUPL"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:264
-#: res/app/src/features/device-list/columns.tsx:258
-#: res/app/src/features/settings/groups/GroupDevices.tsx:15
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Model"
 msgstr "모델"
 
-#: res/app/src/core/common.ts:24
+#: res/app/src/core/common.ts
 msgid "Monthly"
 msgstr "매월"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:147
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:154
-msgid "More about Access Tokens"
-msgstr "액세스 토큰에 대해 자세히 알아보기"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:143
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:150
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "More about ADB Keys"
 msgstr "좀 더 자세하게 ADB 키에 대해서 확인하기"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:43
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "More about Access Tokens"
+msgstr "액세스 토큰에 대해 자세히 알아보기"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "음소거"
 
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:228
-#: res/app/src/features/control/panes/info/InfoPane.tsx:287
-#: res/app/src/features/group-list/columns.tsx:56
-#: res/app/src/features/settings/groups/GroupDetail.tsx:58
-#: res/app/src/features/settings/groups/GroupDetail.tsx:61
-#: res/app/src/features/settings/groups/GroupDetail.tsx:83
-#: res/app/src/features/settings/groups/GroupDetail.tsx:84
-#: res/app/src/features/settings/groups/GroupUsers.tsx:17
-#: res/app/src/features/settings/users/CreateUserForm.tsx:57
-#: res/app/src/features/settings/users/UsersSettings.tsx:296
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
 msgstr "이름"
 
-#: res/app/src/ui/AppLayout.tsx:270
+#: res/app/src/ui/AppLayout.tsx
 msgid "Native"
 msgstr "네이티브"
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:54
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Navigation"
 msgstr "탐색"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:230
-#: res/app/src/features/control/panes/info/InfoPane.tsx:249
-#: res/app/src/features/device-list/columns.tsx:280
-#: res/app/src/features/settings/groups/GroupDevices.tsx:19
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Network"
 msgstr "네트워크"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:55
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Next"
 msgstr "다음"
 
-#: res/app/src/core/devices/enhance.ts:100
+#: res/app/src/core/devices/enhance.ts
 msgid "No"
 msgstr "아니오"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:191
-msgid "No access tokens"
-msgstr "등록된 액세스 토큰이 없습니다"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:174
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "No ADB keys"
 msgstr "등록된 ADB 키가 없습니다"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:173
-msgid "No available devices"
-msgstr "사용 가능한 단말기가 없습니다"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:134
-msgid "No available users"
-msgstr "사용 가능한 사용자가 없습니다"
-
-#: res/app/src/features/settings/groups/rules.ts:91
-#: res/app/src/features/settings/users/QuotasForm.tsx:24
-msgid "No change"
-msgstr "변경 사항 없음"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:25
-#: res/app/src/features/control/screen/screen-keyboard.ts:38
-msgid "No clipboard data"
-msgstr "클립보드 데이터가 없습니다"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:160
-msgid "No device screen"
-msgstr "단말기 화면이 없습니다"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:140
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:265
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "No Devices"
 msgstr "단말기가 없습니다"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:103
-msgid "No devices connected"
-msgstr "연결된 단말기가 없습니다"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:132
-msgid "No group devices"
-msgstr "그룹 단말기가 없습니다"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:91
-msgid "No group users"
-msgstr "그룹 사용자가 없습니다"
-
-#: res/app/src/features/group-list/GroupListPage.tsx:87
-#: res/app/src/features/settings/groups/GroupList.tsx:200
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "No Groups"
 msgstr "그룹이 없습니다"
 
-#: res/app/src/core/install.ts:269
-msgid "No installation was found in the current device session."
-msgstr ""
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:28
-msgid "No log entries match the filters"
-msgstr "필터와 일치하는 로그 항목이 없습니다"
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:98
-msgid "No output"
-msgstr "출력 없음"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:94
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "No Ports Forwarded"
 msgstr "포트 포워딩 설정이 없습니다"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:117
-#: res/app/src/features/group-list/GroupListPage.tsx:161
-#: res/app/src/features/group-list/GroupMembers.tsx:90
-msgid "No results"
-msgstr "결과 없음"
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:118
-msgid "No screenshots taken"
-msgstr "저장된 스크린샷이 없습니다"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:289
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "사용자가 없습니다"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:34
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "No access tokens"
+msgstr "등록된 액세스 토큰이 없습니다"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No available devices"
+msgstr "사용 가능한 단말기가 없습니다"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No available users"
+msgstr "사용 가능한 사용자가 없습니다"
+
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "No change"
+msgstr "변경 사항 없음"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
+msgid "No clipboard data"
+msgstr "클립보드 데이터가 없습니다"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "No device screen"
+msgstr "단말기 화면이 없습니다"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "No devices connected"
+msgstr "연결된 단말기가 없습니다"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No group devices"
+msgstr "그룹 단말기가 없습니다"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No group users"
+msgstr "그룹 사용자가 없습니다"
+
+#: res/app/src/core/install.ts
+msgid "No installation was found in the current device session."
+msgstr "현재 단말기 세션에서 설치를 찾을 수 없습니다."
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "No log entries match the filters"
+msgstr "필터와 일치하는 로그 항목이 없습니다"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "No output"
+msgstr "출력 없음"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+msgid "No results"
+msgstr "결과 없음"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "No screenshots taken"
+msgstr "저장된 스크린샷이 없습니다"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
 msgstr "표준 모드"
 
-#: res/app/src/core/devices/enhance.ts:58
+#: res/app/src/core/devices/enhance.ts
 msgid "Not Charging"
 msgstr "충전 안함"
 
-#: res/app/src/features/docs/DocsPage.tsx:62
-#: res/app/src/features/user/UserPage.tsx:54
+#: res/app/src/features/docs/DocsPage.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Not Found"
 msgstr "찾을 수 없음"
 
-#: res/app/src/features/device-list/cells.tsx:132
-#: res/app/src/features/device-list/cells.tsx:162
-#: res/app/src/features/device-list/columns.tsx:326
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "메모"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:250
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
 msgstr "전화번호"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:54
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of groups"
 msgstr "그룹 수"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:80
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of repetitions per group"
 msgstr "그룹당 반복 횟수"
 
-#: res/app/src/core/devices/enhance.ts:21
-#: res/app/src/core/devices/enhance.ts:8
-msgid "Offline"
-msgstr "오프라인"
-
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:111
-#: res/app/src/ui/modals.tsx:67 res/app/src/ui/modals.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "OK"
 msgstr "확인"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:48
-msgid "On battery"
-msgstr ""
-
-#: res/app/src/core/common.ts:20
-msgid "Once"
-msgstr "1회"
-
-#: res/app/src/features/control/device-control/install-file.ts:38
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:108
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:105
-#: res/app/src/ui/notify.ts:8
-msgid "Oops!"
-msgstr "웁스!"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:98
-msgid "Open"
-msgstr "열기"
-
-#: res/app/src/features/device-list/columns.tsx:304
-#: res/app/src/features/settings/groups/GroupDevices.tsx:34
-msgid "OpenGL ES version"
-msgstr "OpenGL ES 버전"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:222
-msgid "Orientation"
-msgstr "화면 방향"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:275
-#: res/app/src/features/device-list/columns.tsx:276
-#: res/app/src/features/group-list/GroupMembers.tsx:152
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:222
-#: res/app/src/features/settings/groups/GroupDevices.tsx:18
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "OS"
 msgstr "운영체제"
 
-#: res/app/src/core/devices/enhance.ts:43
+#: res/app/src/core/devices/enhance.ts
+msgid "Offline"
+msgstr "오프라인"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "On battery"
+msgstr "배터리 사용 중"
+
+#: res/app/src/core/common.ts
+msgid "Once"
+msgstr "1회"
+
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/ui/notify.ts
+msgid "Oops!"
+msgstr "웁스!"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Open"
+msgstr "열기"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "OpenGL ES version"
+msgstr "OpenGL ES 버전"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Orientation"
+msgstr "화면 방향"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
 msgstr "과전압"
 
-#: res/app/src/core/devices/enhance.ts:44
+#: res/app/src/core/devices/enhance.ts
 msgid "Overheat"
 msgstr "과열"
 
-#: res/app/src/features/group-list/columns.tsx:71
-#: res/app/src/features/settings/groups/GroupDetail.tsx:145
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Owner"
 msgstr "소유자"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:102
-msgid "Package"
-msgstr "패키지"
-
-#: res/app/src/features/auth/SignInForm.tsx:144
-#: res/app/src/features/auth/SignInForm.tsx:145
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:117
-msgid "Password"
-msgstr "비밀번호"
-
-#: res/app/src/ui/mail.ts:18
-msgid "Paste the email addresses from the clipboard!"
-msgstr "클립보드에서 이메일 주소를 붙여넣으세요!"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:71
-msgid "Paste to device"
-msgstr "단말기에 붙여넣기"
-
-#: res/app/src/features/group-list/columns.tsx:35
-#: res/app/src/features/settings/groups/rules.ts:152
-msgid "Pending"
-msgstr "보류 중"
-
-#: res/app/src/features/group-list/GroupStats.tsx:46
-msgid "Pending groups"
-msgstr "보류 중인 그룹"
-
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:231
-msgid "Permissions"
-msgstr "권한"
-
-#: res/app/src/features/device-list/columns.tsx:305
-msgid "Phone"
-msgstr "휴대폰"
-
-#: res/app/src/features/device-list/columns.tsx:308
-msgid "Phone ICCID"
-msgstr "휴대폰 ICCID"
-
-#: res/app/src/features/device-list/columns.tsx:306
-#: res/app/src/features/settings/groups/GroupDevices.tsx:39
-msgid "Phone IMEI"
-msgstr "휴대폰 IMEI"
-
-#: res/app/src/features/device-list/columns.tsx:307
-msgid "Phone IMSI"
-msgstr "휴대폰 IMSI"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:183
-msgid "Physical Device"
-msgstr "물리 단말기"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:110
-#: res/app/src/features/control/panes/logs/LogTable.tsx:137
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "PID"
 msgstr "PID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:192
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Package"
+msgstr "패키지"
+
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Password"
+msgstr "비밀번호"
+
+#: res/app/src/ui/mail.ts
+msgid "Paste the email addresses from the clipboard!"
+msgstr "클립보드에서 이메일 주소를 붙여넣으세요!"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+msgid "Paste to device"
+msgstr "단말기에 붙여넣기"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Pending"
+msgstr "보류 중"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Pending groups"
+msgstr "보류 중인 그룹"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Permissions"
+msgstr "권한"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone"
+msgstr "휴대폰"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone ICCID"
+msgstr "휴대폰 ICCID"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Phone IMEI"
+msgstr "휴대폰 IMEI"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone IMSI"
+msgstr "휴대폰 IMSI"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Physical Device"
+msgstr "물리 단말기"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Place"
 msgstr "위치"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:271
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "플랫폼"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:53
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
 msgstr "재생/일시 중지"
 
-#: res/app/src/features/auth/SignInForm.tsx:49
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Please enter a valid email"
 msgstr "유효한 이메일 주소를 입력하세요"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:124
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store password"
 msgstr "앱 스토어 비밀번호를 입력하세요"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:108
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store username"
 msgstr "앱 스토어 아이디를 입력하세요"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:117
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:120
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port"
 msgstr "포트"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:27
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:75
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:83
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port Forwarding"
 msgstr "포트 포워딩"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:82
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:86
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Portrait"
 msgstr "세로"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:34
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Power"
 msgstr "전력"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:101
-msgid "Power off iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:107
-msgid ""
-"Power off this iPhone? Control will end. Turning it on again requires "
-"physical access."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:203
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Power Source"
 msgstr "전력원"
 
-#: res/app/src/core/devices/enhance.ts:10
-#: res/app/src/core/devices/enhance.ts:23
-#: res/app/src/features/control/ControlPage.tsx:288
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Power off iPhone"
+msgstr "iPhone 전원 끄기"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Power off this iPhone? Control will end. Turning it on again requires "
+"physical access."
+msgstr "이 iPhone의 전원을 끄시겠습니까? 제어가 종료됩니다. 다시 켜려면 단말기에 물리적으로 접근해야 합니다."
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Preparing"
 msgstr "준비중"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:19
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Preparing the iPhone..."
-msgstr ""
+msgstr "iPhone 준비중..."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Present"
 msgstr "연결됨"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:33
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Press Get to start logging"
 msgstr "'시작'을 눌러 로깅을 시작하세요"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:52
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Previous"
 msgstr "이전"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:215
-#: res/app/src/features/settings/groups/GroupUsers.tsx:24
-#: res/app/src/features/settings/users/UsersSettings.tsx:298
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Privilege"
 msgstr "권한"
 
-#: res/app/src/core/install.ts:55
+#: res/app/src/core/install.ts
 msgid "Processing..."
 msgstr "처리중..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:263
-#: res/app/src/features/device-list/columns.tsx:263
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Product"
 msgstr "제품명"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:82
-#: res/app/src/ui/IosDeviceHealth.tsx:73
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Profile expires"
-msgstr ""
+msgstr "프로파일 만료"
 
-#: res/app/src/core/install.ts:56
+#: res/app/src/core/install.ts
 msgid "Pushing app..."
 msgstr "앱 전송중..."
 
-#: res/app/src/core/common.ts:25
+#: res/app/src/core/common.ts
 msgid "Quaterly"
 msgstr "분기별"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:298
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "RAM"
 msgstr "RAM"
 
-#: res/app/src/core/devices/enhance.ts:11
-#: res/app/src/core/devices/enhance.ts:24
-#: res/app/src/features/group-list/columns.tsx:37
-msgid "Ready"
-msgstr "준비 완료"
-
-#: res/app/src/features/group-list/GroupStats.tsx:44
-msgid "Ready groups"
-msgstr "준비 완료 그룹"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:112
-msgid "Really delete this device?"
-msgstr "이 단말기를 삭제하시겠습니까?"
-
-#: res/app/src/features/settings/groups/actions.ts:62
-msgid "Really delete this group?"
-msgstr "이 그룹을 삭제하시겠습니까?"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:123
-msgid "Really delete this selection of devices?"
-msgstr "선택한 단말기를 삭제하시겠습니까?"
-
-#: res/app/src/features/settings/groups/actions.ts:70
-msgid "Really delete this selection of groups?"
-msgstr "선택한 그룹을 삭제하시겠습니까?"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
-msgid "Really delete this selection of users?"
-msgstr "선택한 사용자를 삭제하시겠습니까?"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-msgid "Really delete this user?"
-msgstr "이 사용자를 삭제하시겠습니까?"
-
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:34
-msgid "Recents"
-msgstr "최근 앱"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:30
-msgid "Reconnecting…"
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:86
-#: res/app/src/features/settings/users/CreateUserForm.tsx:61
-msgid "Regex syntax"
-msgstr "정규식 구문"
-
-#: res/app/src/ui/kick-owner.ts:13
-msgid "Release device"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:266
-#: res/app/src/features/device-list/columns.tsx:274
-msgid "Released"
-msgstr "릴리즈"
-
-#: res/app/src/ui/modals.tsx:165
-msgid "Reload"
-msgstr "다시 로드"
-
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:67
-msgid "Remote debug"
-msgstr "원격 디버그"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:207
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:256
-#: res/app/src/features/settings/groups/GroupDetail.tsx:170
-#: res/app/src/features/settings/groups/GroupDevices.tsx:139
-#: res/app/src/features/settings/groups/GroupDevices.tsx:159
-#: res/app/src/features/settings/groups/GroupList.tsx:192
-#: res/app/src/features/settings/groups/GroupUsers.tsx:120
-#: res/app/src/features/settings/groups/GroupUsers.tsx:98
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:211
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:283
-#: res/app/src/features/settings/users/UsersSettings.tsx:348
-msgid "Remove"
-msgstr "제거"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:197
-msgid "Remove the device selection"
-msgstr "선택한 단말기 제거"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:184
-msgid "Remove the group selection"
-msgstr "선택한 그룹 제거"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:275
-msgid "Remove the user selection"
-msgstr "선택한 사용자 제거"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:71
-#: res/app/src/features/settings/users/UsersSettings.tsx:115
-msgid "Removing filters"
-msgstr "제거 필터"
-
-#: res/app/src/features/group-list/columns.tsx:86
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:71
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:81
-#: res/app/src/features/settings/users/UsersSettings.tsx:301
-msgid "Repetitions"
-msgstr "반복 횟수"
-
-#: res/app/src/features/settings/groups/rules.ts:94
-msgid "Repetitions must be > 0 for this Class"
-msgstr "이 클래스에서는 반복 횟수가 0보다 커야 합니다"
-
-#: res/app/src/core/install.ts:265
-msgid "Replacing WebDriverAgent from this panel is not allowed."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:65
-#: res/app/src/features/settings/general/GeneralSettings.tsx:104
-#: res/app/src/ui/ColumnChoice.tsx:87
-msgid "Reset"
-msgstr "초기화"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:56
-msgid "Reset all browser settings"
-msgstr "모든 브라우저 설정 초기화"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:93
-msgid "Reset Settings"
-msgstr "설정 초기화"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:47
-msgid "Restart and Keep Device"
-msgstr "재시작 후 단말기 계속 사용"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:35
-msgid "Restart Device"
-msgstr "단말기 재시작"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:97
-msgid "Restart iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:108
-msgid ""
-"Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:167
-msgid "Retry"
-msgstr "재시도"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:51
-msgid "Rewind"
-msgstr "되감기"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:237
-msgid "Roaming"
-msgstr "로밍"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:299
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ROM"
 msgstr "ROM"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:38
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:106
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:110
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Ready"
+msgstr "준비 완료"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Ready groups"
+msgstr "준비 완료 그룹"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this device?"
+msgstr "이 단말기를 삭제하시겠습니까?"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this group?"
+msgstr "이 그룹을 삭제하시겠습니까?"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this selection of devices?"
+msgstr "선택한 단말기를 삭제하시겠습니까?"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this selection of groups?"
+msgstr "선택한 그룹을 삭제하시겠습니까?"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this selection of users?"
+msgstr "선택한 사용자를 삭제하시겠습니까?"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this user?"
+msgstr "이 사용자를 삭제하시겠습니까?"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Recents"
+msgstr "최근 앱"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Reconnecting…"
+msgstr "재연결 중..."
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+msgid "Regex syntax"
+msgstr "정규식 구문"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "Release device"
+msgstr "단말기 사용 종료"
+
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/ui/release-reservation.ts
+msgid "Release reservation"
+msgstr "예약 해제"
+
+#: res/app/src/ui/release-reservation.ts
+msgid ""
+"Release this STF reservation? The external automation session must be "
+"stopped separately."
+msgstr "이 STF 예약을 해제하시겠습니까? 외부 자동화 세션은 별도로 중지해야 합니다."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+msgid "Released"
+msgstr "릴리즈"
+
+#: res/app/src/ui/version-update.tsx
+msgid "Reload"
+msgstr "다시 로드"
+
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+msgid "Remote debug"
+msgstr "원격 디버그"
+
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove"
+msgstr "제거"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Remove the device selection"
+msgstr "선택한 단말기 제거"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Remove the group selection"
+msgstr "선택한 그룹 제거"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove the user selection"
+msgstr "선택한 사용자 제거"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Removing filters"
+msgstr "제거 필터"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Repetitions"
+msgstr "반복 횟수"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Repetitions must be > 0 for this Class"
+msgstr "이 클래스에서는 반복 횟수가 0보다 커야 합니다"
+
+#: res/app/src/core/install.ts
+msgid "Replacing WebDriverAgent from this panel is not allowed."
+msgstr "이 패널에서 WebDriverAgent를 교체할 수 없습니다."
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+#: res/app/src/ui/ColumnChoice.tsx
+msgid "Reset"
+msgstr "초기화"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Reset Settings"
+msgstr "설정 초기화"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Reset all browser settings"
+msgstr "모든 브라우저 설정 초기화"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart Device"
+msgstr "단말기 재시작"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart and Keep Device"
+msgstr "재시작 후 단말기 계속 사용"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Restart iPhone"
+msgstr "iPhone 재시작"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Restart this iPhone? Control will end. After startup, iOS may require the "
+"first unlock on the phone."
+msgstr "이 iPhone을 재시작하시겠습니까? 제어가 종료됩니다. 부팅 후 iOS에서 휴대폰의 첫 잠금 해제를 요구할 수 있습니다."
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Retry"
+msgstr "재시도"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Rewind"
+msgstr "되감기"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Roaming"
+msgstr "로밍"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr "왼쪽으로 회전"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:44
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:116
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:120
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Right"
 msgstr "오른쪽으로 회전"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:77
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Run"
 msgstr "실행"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:33
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your Browser"
 msgstr "아래의 명령줄을 실행하여 브라우저에서 디버그를 실행하세요"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:32
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your IDE"
 msgstr "아래의 명령줄을 실행하여 IDE에서 디버그를 실행하세요"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Run this command to copy the key to your clipboard"
 msgstr "이 명령을 실행하여 키를 클립보드에 복사하세요"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:68
-msgid "Sample of log format"
-msgstr "로그 형식 예시"
-
-#: res/app/src/features/device-list/cells.tsx:143
-#: res/app/src/features/settings/groups/GroupDetail.tsx:100
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:111
-#: res/app/src/features/settings/users/CreateUserForm.tsx:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:95
-msgid "Save"
-msgstr "저장"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:134
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:139
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:80
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:90
-msgid "Save Logs"
-msgstr "로그 저장"
-
-#: res/app/src/features/control/device-control/device-commands.ts:23
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:48
-msgid "Save ScreenShot"
-msgstr "스크린 샷 저장"
-
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:115
-msgid "Saving will also get ready the group!"
-msgstr "저장하면 그룹도 준비 완료 상태가 됩니다!"
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:196
-msgid "Schedule"
-msgstr "일정"
-
-#: res/app/src/features/device-list/columns.tsx:281
-#: res/app/src/features/group-list/GroupMembers.tsx:153
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:223
-#: res/app/src/features/settings/groups/GroupDevices.tsx:20
-msgid "Screen"
-msgstr "화면"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:32
-msgid "Screen disconnected"
-msgstr ""
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:58
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:75
-msgid "Screenshot"
-msgstr "스크린 샷"
-
-#: res/app/src/features/control/ControlPage.tsx:67
-msgid "Screenshots"
-msgstr "스크린 샷"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:300
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SD Card Mounted"
 msgstr "SD카드 마운트"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:277
-#: res/app/src/features/device-list/columns.tsx:297
-#: res/app/src/features/group-list/GroupMembers.tsx:154
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:224
-#: res/app/src/features/settings/groups/GroupDevices.tsx:26
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "SDK"
 msgstr "SDK"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:37
-#: res/app/src/features/device-list/DeviceListPage.tsx:134
-#: res/app/src/ui/Pager.tsx:38
-msgid "Search"
-msgstr "검색"
-
-#: res/app/src/core/install.ts:258
-msgid "Select a valid IPA for a physical iPhone."
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupList.tsx:154
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:137
-#: res/app/src/features/settings/users/UsersSettings.tsx:232
-msgid "Select all"
-msgstr "모두 선택"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:265
-#: res/app/src/features/device-list/columns.tsx:293
-#: res/app/src/features/group-list/GroupMembers.tsx:151
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:221
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:12
-#: res/app/src/features/settings/groups/GroupDevices.tsx:16
-msgid "Serial"
-msgstr "일련 번호"
-
-#: res/app/src/features/auth/SignInForm.tsx:87
-msgid "Server error. Check log output."
-msgstr "서버 에러. 로그를 확인하세요"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:171
-msgid "Set filters for device removing"
-msgstr "단말기 제거 필터 설정"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:101
-msgid "Set filters for user removing"
-msgstr "사용자 제거 필터 설정"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:251
-msgid "Set groups quotas for new users"
-msgstr "새 사용자의 그룹 할당량 설정"
-
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:34
-#: res/app/src/features/settings/SettingsPage.tsx:56
-#: res/app/src/features/settings/SettingsPage.tsx:79
-#: res/app/src/ui/AppLayout.tsx:215
-msgid "Settings"
-msgstr "설정"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:101
-msgid "Settings cleared"
-msgstr "설정이 초기화되었습니다"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:79
-msgid ""
-"Several WDA profiles match this device. The earliest expiry is shown; verify"
-" the installed build."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:91
-msgid "Shake phone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:46
-msgid "Shell"
-msgstr "셸"
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
-msgid "Show Manifest"
-msgstr "매니페스트 표시"
-
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
-msgid "Show Screen"
-msgstr "화면 표시"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:157
-msgid "Sign In"
-msgstr "로그인"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in to continue"
-msgstr "계속하려면 로그인하세요"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in with your LDAP account"
-msgstr "LDAP 계정으로 로그인하세요"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:188
-msgid "Sign Out"
-msgstr "로그아웃"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:32
-msgid "Silent Mode"
-msgstr "음소거"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:244
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SIM"
 msgstr "SIM"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:229
-#: res/app/src/features/control/panes/info/InfoPane.tsx:216
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Sample of log format"
+msgstr "로그 형식 예시"
+
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "Save"
+msgstr "저장"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Save Logs"
+msgstr "로그 저장"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/device-commands.ts
+msgid "Save ScreenShot"
+msgstr "스크린 샷 저장"
+
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+msgid "Saving will also get ready the group!"
+msgstr "저장하면 그룹도 준비 완료 상태가 됩니다!"
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Schedule"
+msgstr "일정"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Screen"
+msgstr "화면"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Screen disconnected"
+msgstr "화면 연결 끊김"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "Screenshot"
+msgstr "스크린 샷"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Screenshots"
+msgstr "스크린 샷"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
+msgid "Search"
+msgstr "검색"
+
+#: res/app/src/core/install.ts
+msgid "Select a valid IPA for a physical iPhone."
+msgstr "실제 iPhone용으로 유효한 IPA를 선택하세요."
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Select all"
+msgstr "모두 선택"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Serial"
+msgstr "일련 번호"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Server error. Check log output."
+msgstr "서버 에러. 로그를 확인하세요"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Set filters for device removing"
+msgstr "단말기 제거 필터 설정"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set filters for user removing"
+msgstr "사용자 제거 필터 설정"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set groups quotas for new users"
+msgstr "새 사용자의 그룹 할당량 설정"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/settings/SettingsPage.tsx res/app/src/ui/AppLayout.tsx
+msgid "Settings"
+msgstr "설정"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Settings cleared"
+msgstr "설정이 초기화되었습니다"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"Several WDA profiles match this device. The earliest expiry is shown; verify"
+" the installed build."
+msgstr "이 단말기와 일치하는 WDA 프로파일이 여러 개 있습니다. 가장 빠른 만료일이 표시됩니다. 설치된 빌드를 확인하세요."
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Shake phone"
+msgstr "휴대폰 흔들기"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "Shell"
+msgstr "셸"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Show Manifest"
+msgstr "매니페스트 표시"
+
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Show Screen"
+msgstr "화면 표시"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign In"
+msgstr "로그인"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign Out"
+msgstr "로그아웃"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in to continue"
+msgstr "계속하려면 로그인하세요"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in with your LDAP account"
+msgstr "LDAP 계정으로 로그인하세요"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Silent Mode"
+msgstr "음소거"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Size"
 msgstr "크기"
 
-#: res/app/src/features/auth/SignInForm.tsx:95
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Smartphone Test Farm"
 msgstr "Smartphone Test Farm"
 
-#: res/app/src/ui/AppLayout.tsx:109
+#: res/app/src/ui/AppLayout.tsx
 msgid "Socket connection was lost"
 msgstr "소켓 연결이 끊겼습니다"
 
-#: res/app/src/core/devices/enhance.ts:33
+#: res/app/src/core/devices/enhance.ts
 msgid "Someone stole your device."
 msgstr "다른 사용자가 단말기를 가로챘습니다."
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:32
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "특수 키"
 
-#: res/app/src/core/common.ts:30
+#: res/app/src/core/common.ts
 msgid "Standard"
 msgstr "표준"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:90
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "시작"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:86
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
 msgstr "시작/종료 로깅"
 
-#: res/app/src/features/group-list/columns.tsx:93
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:13
-#: res/app/src/features/settings/groups/GroupDetail.tsx:146
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:92
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Starting Date"
 msgstr "시작일"
 
-#: res/app/src/features/settings/groups/rules.ts:97
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Starting date >= Expiration date"
 msgstr "시작일이 만료일과 같거나 이후입니다"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:204
-#: res/app/src/features/device-list/columns.tsx:238
-#: res/app/src/features/group-list/columns.tsx:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "상태"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:54
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:79
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Stop"
 msgstr "정지"
 
-#: res/app/src/core/devices/enhance.ts:12
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:56
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:140
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:146
-#: res/app/src/features/control/device-control/use-device-actions.ts:67
+#: res/app/src/features/device-list/cells.tsx
+msgid "Stop Automation"
+msgstr "자동화 중지"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+#: res/app/src/features/control/device-control/use-device-actions.ts
+#: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "사용 종료"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:63
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:76
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:82
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Stop this automation from its test runner."
+msgstr "테스트 러너에서 이 자동화를 중지하세요."
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Store Account"
 msgstr "스토어 계정"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:239
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Sub Type"
 msgstr "하위 유형"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:36
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Switch Charset"
 msgstr "문자 집합 변경"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:112
-#: res/app/src/features/control/panes/logs/LogTable.tsx:139
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "TID"
+msgstr "TID"
+
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Tag"
 msgstr "태그"
 
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:68
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "Take Screenshot"
 msgstr "스크린샷 캡처"
 
-#: res/app/src/features/control/ControlPage.tsx:385
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Take control to view and interact with the device."
-msgstr ""
+msgstr "단말기를 보고 조작하려면 제어권을 가져오세요."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:206
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Temperature"
 msgstr "온도"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:113
-#: res/app/src/features/control/panes/logs/LogTable.tsx:142
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:61
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "텍스트"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:124
-msgid "The app may already be installed. Check the iPhone before retrying."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:84
-msgid ""
-"The app was installed but could not be opened. Open it on the iPhone and "
-"check developer trust."
-msgstr ""
-
-#: res/app/src/core/install.ts:274
-msgid "The app was not found on the iPhone after installation."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:163
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "현재 화면은 보안 화면으로 설정되어 있어 원격으로 볼 수 없습니다."
-
-#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
-msgid "The device can't be released right now."
-msgstr ""
-
-#: res/app/src/ui/kick-owner.ts:48
-msgid ""
-"The device changed hands while you were confirming. Nothing was released."
-msgstr ""
-
-#: res/app/src/core/install.ts:280
-msgid "The device could not download the uploaded file. Upload it again."
-msgstr ""
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:11
-msgid "The device will be unavailable for a moment."
-msgstr "이 단말기는 잠시동안 사용 할 수 없습니다."
-
-#: res/app/src/core/install.ts:168
-msgid "The existing package could not be deleted."
-msgstr "기존 패키지를 삭제 할 수 없습니다."
-
-#: res/app/src/core/install.ts:267
-msgid "The installation request is invalid."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:17
-msgid "The iOS developer image could not be mounted."
-msgstr ""
-
-#: res/app/src/core/install.ts:259
+#: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
-msgstr ""
+msgstr "IPA가 1 GiB 제한을 초과합니다."
 
-#: res/app/src/core/install.ts:262
+#: res/app/src/core/install.ts
 msgid ""
 "The IPA signature or provisioning profile is invalid. Upload a signed "
 "development, ad hoc, or enterprise IPA."
 msgstr ""
+"IPA 서명 또는 프로비저닝 프로파일이 올바르지 않습니다. 서명된 development, ad hoc 또는 enterprise IPA를 "
+"업로드하세요."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/core/install.ts
+msgid "The URI passed in is invalid."
+msgstr "전달된 URI가 잘못되었습니다."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
+msgstr "WebDriverAgent 프로파일이 곧 만료됩니다. 새로 서명된 WDA를 준비하세요."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
+msgstr "WebDriverAgent 프로파일이 만료되었습니다. WDA를 다시 빌드하고 재설치하세요."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent signing profile could not be identified."
+msgstr "WebDriverAgent 서명 프로파일을 식별할 수 없습니다."
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "The app may already be installed. Check the iPhone before retrying."
+msgstr "앱이 이미 설치되어 있을 수 있습니다. 다시 시도하기 전에 iPhone을 확인하세요."
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid ""
+"The app was installed but could not be opened. Open it on the iPhone and "
+"check developer trust."
+msgstr "앱은 설치되었지만 열 수 없습니다. iPhone에서 앱을 열고 개발자 신뢰를 확인하세요."
+
+#: res/app/src/core/install.ts
+msgid "The app was not found on the iPhone after installation."
+msgstr "설치 후 iPhone에서 앱을 찾을 수 없습니다."
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "The current view is marked secure and cannot be viewed remotely."
+msgstr "현재 화면은 보안 화면으로 설정되어 있어 원격으로 볼 수 없습니다."
+
+#: res/app/src/ui/kick-owner.ts
+msgid "The device can't be released right now."
+msgstr "지금은 단말기 사용을 종료할 수 없습니다."
+
+#: res/app/src/ui/kick-owner.ts
+msgid ""
+"The device changed hands while you were confirming. Nothing was released."
+msgstr "확인하는 동안 단말기 사용자가 바뀌었습니다. 단말기 사용이 종료되지 않았습니다."
+
+#: res/app/src/core/install.ts
+msgid "The device could not download the uploaded file. Upload it again."
+msgstr "단말기가 업로드된 파일을 다운로드할 수 없습니다. 다시 업로드하세요."
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "The device will be unavailable for a moment."
+msgstr "이 단말기는 잠시동안 사용 할 수 없습니다."
+
+#: res/app/src/core/install.ts
+msgid "The existing package could not be deleted."
+msgstr "기존 패키지를 삭제 할 수 없습니다."
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The iOS developer image could not be mounted."
+msgstr "iOS 개발자 이미지를 마운트할 수 없습니다."
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the power-off command."
-msgstr ""
+msgstr "iPhone이 전원 끄기 명령을 수락했습니다."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the restart command."
-msgstr ""
+msgstr "iPhone이 재시작 명령을 수락했습니다."
 
-#: res/app/src/core/install.ts:275
+#: res/app/src/core/install.ts
 msgid "The iPhone could not install this IPA."
-msgstr ""
+msgstr "iPhone에 이 IPA를 설치할 수 없습니다."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:64
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "The iPhone did not confirm the power command. Check its connection before "
 "trying again."
-msgstr ""
+msgstr "iPhone이 전원 명령에 응답하지 않았습니다. 다시 시도하기 전에 연결을 확인하세요."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is locked."
-msgstr ""
+msgstr "iPhone이 잠겨 있습니다."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:10
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone is locked. Open control and use Unlock screen."
-msgstr ""
+msgstr "iPhone이 잠겨 있습니다. 컨트롤 화면을 열고 '화면 잠금 해제'를 사용하세요."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:27
-#: res/app/src/features/control/screen/DeviceScreen.tsx:41
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone is still locked. Unlock it on the device."
-msgstr ""
+msgstr "iPhone이 아직 잠겨 있습니다. 단말기에서 직접 잠금을 해제하세요."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is unlocked."
-msgstr ""
+msgstr "iPhone 잠금이 해제되었습니다."
 
-#: res/app/src/ui/IosDeviceHealth.tsx:20
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone provider is unavailable."
-msgstr ""
+msgstr "iPhone 프로바이더를 사용할 수 없습니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:40
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen could not be opened."
-msgstr ""
+msgstr "iPhone 화면을 열 수 없습니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:42
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen is unavailable during automation."
-msgstr ""
+msgstr "자동화 중에는 iPhone 화면을 사용할 수 없습니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:38
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen requires HTTPS or localhost."
-msgstr ""
+msgstr "iPhone 화면을 사용하려면 HTTPS 또는 localhost가 필요합니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:39
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid ""
 "The iPhone screen requires iOS 27 or later and a compatible connection."
-msgstr ""
+msgstr "iPhone 화면을 사용하려면 iOS 27 이상과 호환되는 연결이 필요합니다."
 
-#: res/app/src/core/install.ts:180
+#: res/app/src/core/install.ts
+msgid "The installation request is invalid."
+msgstr "설치 요청이 올바르지 않습니다."
+
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification did not "
 "succeed."
 msgstr "검증되지 않은 새로운 패키지는 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:179
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification timed out."
 msgstr "검증 시간이 초과하여 새로운 패키지를 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:178
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location "
 "because the media is not available."
 msgstr "미디어를 사용할 수 없어 지정한 위치에 새로운 패키지를 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:177
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location."
 msgstr "지정한 위치에 새로운 패키지를 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:171
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it contains a content provider with thesame "
 "authority as a provider already installed in the system."
 msgstr ""
 "시스템에 이미 설치된 프로바이더와 동일한 authority를 가진 콘텐츠 프로바이더가 포함되어 있어 새로운 패키지를 설치할 수 없습니다."
 
-#: res/app/src/core/install.ts:173
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it has specified that it is a test-only "
 "package and the caller has not supplied the INSTALL_ALLOW_TEST flag."
@@ -2221,516 +2172,500 @@ msgstr ""
 "새로운 패키지가 테스트 전용 패키지로 지정되어 있지만 호출자가 INSTALL_ALLOW_TEST 플래그를 제공하지 않아 설치할 수 "
 "없습니다."
 
-#: res/app/src/core/install.ts:172
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is newer than that "
 "required by the package."
 msgstr "SDK 버전이 높아 새로운 패키지를 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:170
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is older than that "
 "required by the package."
 msgstr "SDK 버전이 낮아 새로운 패키지를 설치 할 수 없습니다."
 
-#: res/app/src/core/install.ts:169
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed while optimizing and validating its dex files, either"
 " because there was not enough storage or the validation failed."
 msgstr "저장 공간이 부족하거나 검증에 실패하여 새로운 패키지의 dex 파일 최적화 및 검증 중 설치에 실패했습니다."
 
-#: res/app/src/core/install.ts:183
+#: res/app/src/core/install.ts
 msgid ""
 "The new package has an older version code than the currently installed "
 "package."
 msgstr "새로운 패키지의 버전 코드가 현재 설치된 패키지보다 낮습니다."
 
-#: res/app/src/core/install.ts:182
+#: res/app/src/core/install.ts
 msgid "The new package is assigned a different UID than it previously held."
 msgstr "새로운 패키지는 이전 패키지와 다른 UID가 할당 됐습니다."
 
-#: res/app/src/core/install.ts:175
+#: res/app/src/core/install.ts
 msgid "The new package uses a feature that is not available."
 msgstr "새로운 패키지가 사용할 수 없는 기능을 사용합니다."
 
-#: res/app/src/core/install.ts:167
+#: res/app/src/core/install.ts
 msgid "The new package uses a shared library that is not available."
 msgstr "새로운 패키지가 사용할 수 없는 공유 라이브러리를 사용합니다."
 
-#: res/app/src/core/install.ts:161
+#: res/app/src/core/install.ts
 msgid "The package archive file is invalid."
 msgstr "패키지 아카이브 파일이 잘못 되었습니다."
 
-#: res/app/src/core/install.ts:174
+#: res/app/src/core/install.ts
 msgid ""
 "The package being installed contains native code, but none that is "
 "compatible with the device's CPU_ABI."
 msgstr "설치하려는 패키지에 네이티브 코드가 포함되어 있지만 단말기의 CPU_ABI와 호환되는 코드가 없습니다."
 
-#: res/app/src/core/install.ts:181
+#: res/app/src/core/install.ts
 msgid "The package changed from what the calling program expected."
 msgstr "패키지가 호출한 프로그램이 예상한 것과 다르게 변경되었습니다."
 
-#: res/app/src/core/install.ts:160
+#: res/app/src/core/install.ts
 msgid "The package is already installed."
 msgstr "패키지가 이미 설치 되어 있습니다."
 
-#: res/app/src/core/install.ts:163
+#: res/app/src/core/install.ts
 msgid ""
 "The package manager service found that the device didn't have enough storage"
 " space to install the app."
 msgstr "패키지 관리자 서비스에서 단말기에 앱을 설치할 저장 공간이 부족한 것을 확인했습니다."
 
-#: res/app/src/core/install.ts:193
+#: res/app/src/core/install.ts
 msgid ""
 "The parser did not find any actionable tags (instrumentation or application)"
 " in the manifest."
 msgstr "매니페스트에서 유효한 태그(instrumentation 또는 application)를 찾지 못했습니다."
 
-#: res/app/src/core/install.ts:187
+#: res/app/src/core/install.ts
 msgid "The parser did not find any certificates in the .apk."
 msgstr ".apk에서 인증서를 찾지 못했습니다."
 
-#: res/app/src/core/install.ts:190
-msgid "The parser encountered a bad or missing package name in the manifest."
-msgstr "매니페스트에 잘못되거나 누락된 패키지 이름을 발견했습니다."
-
-#: res/app/src/core/install.ts:191
-msgid "The parser encountered a bad shared user id name in the manifest."
-msgstr "매니페스트에서 잘못된 공유 사용자 ID 이름을 발견했습니다."
-
-#: res/app/src/core/install.ts:189
+#: res/app/src/core/install.ts
 msgid ""
 "The parser encountered a CertificateEncodingException in one of the files in"
 " the .apk."
 msgstr ".apk 파일 중 하나에서 CertificateEncodingException이 발생했습니다."
 
-#: res/app/src/core/install.ts:186
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad or missing package name in the manifest."
+msgstr "매니페스트에 잘못되거나 누락된 패키지 이름을 발견했습니다."
+
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad shared user id name in the manifest."
+msgstr "매니페스트에서 잘못된 공유 사용자 ID 이름을 발견했습니다."
+
+#: res/app/src/core/install.ts
 msgid "The parser encountered an unexpected exception."
 msgstr "예상하지 못한 예외가 발생하였습니다."
 
-#: res/app/src/core/install.ts:192
+#: res/app/src/core/install.ts
 msgid "The parser encountered some structural problem in the manifest."
 msgstr "매니페스트에 몇 가지 구조적인 문제가 발생 했습니다."
 
-#: res/app/src/core/install.ts:188
+#: res/app/src/core/install.ts
 msgid "The parser found inconsistent certificates on the files in the .apk."
 msgstr ".apk 파일에서 일치하지 않은 인증서를 발견 했습니다."
 
-#: res/app/src/core/install.ts:184
+#: res/app/src/core/install.ts
 msgid ""
 "The parser was given a path that is not a file, or does not end with the "
 "expected '.apk' extension."
 msgstr "전달된 경로가 파일이 아니거나 예상된 '.apk' 확장자로 끝나지 않습니다."
 
-#: res/app/src/core/install.ts:185
+#: res/app/src/core/install.ts
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "AndroidManifest.xml 파일을 가져올 수 없습니다."
 
-#: res/app/src/core/install.ts:263
+#: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
-msgstr ""
+msgstr "프로비저닝 프로파일이 만료되었습니다. IPA에 다시 서명하세요."
 
-#: res/app/src/core/install.ts:165
+#: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "요청된 공용 사용자가 존재하지 않습니다."
 
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:56
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "일정은 그룹이 보류 중일 때만 변경할 수 있습니다"
 
-#: res/app/src/core/install.ts:196
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because its packaged native code "
 "did not match any of the ABIs supported by the system."
 msgstr "패키지의 네이티브 코드가 시스템에서 지원하는 어떤 ABI와도 일치하지 않아 패키지를 설치하지 못했습니다."
 
-#: res/app/src/core/install.ts:194
+#: res/app/src/core/install.ts
 msgid "The system failed to install the package because of system issues."
 msgstr "시스템 문제로 인해 패키지를 설치하지 못했습니다."
 
-#: res/app/src/core/install.ts:195
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because the user is restricted from"
 " installing apps."
 msgstr "사용자의 앱 설치가 제한되어 있어 패키지를 설치하지 못했습니다."
 
-#: res/app/src/features/control/ControlPage.tsx:318
+#: res/app/src/features/control/ControlPage.tsx
 msgid "The test has finished. Take control to interact with the device."
-msgstr ""
+msgstr "테스트가 완료되었습니다. 단말기를 조작하려면 제어권을 가져오세요."
 
-#: res/app/src/core/install.ts:268
+#: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
-msgstr ""
+msgstr "업로드된 파일을 더 이상 사용할 수 없습니다. 다시 업로드하세요."
 
-#: res/app/src/core/install.ts:162
-msgid "The URI passed in is invalid."
-msgstr "전달된 URI가 잘못되었습니다."
-
-#: res/app/src/ui/IosDeviceHealth.tsx:14
-msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:13
-msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid "The WebDriverAgent signing profile could not be identified."
-msgstr ""
-
-#: res/app/src/core/install.ts:273
+#: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
-msgstr ""
+msgstr "iPhone의 여유 공간이 부족합니다."
 
-#: res/app/src/core/install.ts:260
+#: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
-msgstr ""
+msgstr "이 앱은 실제 iPhone과 호환되지 않습니다."
 
-#: res/app/src/core/install.ts:261
+#: res/app/src/core/install.ts
 msgid "This app requires a newer iOS version."
-msgstr ""
+msgstr "이 앱에는 더 높은 버전의 iOS가 필요합니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:37
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "This browser cannot decode the iPhone screen."
-msgstr ""
+msgstr "이 브라우저는 iPhone 화면을 디코딩할 수 없습니다."
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:265
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "This folder is empty"
 msgstr "폴더가 비어 있습니다"
 
-#: res/app/src/core/install.ts:264
+#: res/app/src/core/install.ts
 msgid "This iPhone is not included in the provisioning profile."
-msgstr ""
+msgstr "이 iPhone은 프로비저닝 프로파일에 포함되어 있지 않습니다."
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:111
-#: res/app/src/features/control/panes/logs/LogTable.tsx:138
-msgid "TID"
-msgstr "TID"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:109
-#: res/app/src/features/control/panes/logs/LogTable.tsx:134
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Time"
 msgstr "시간"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "팁:"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:61
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "제목"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:82
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "To renew WDA, rebuild the runner with your Apple Team, reinstall it on this "
 "iPhone and confirm developer trust. The Linux provider reconnects "
 "automatically."
 msgstr ""
+"WDA를 갱신하려면 Apple Team으로 러너를 다시 빌드하고 이 iPhone에 재설치한 후 개발자 신뢰를 확인하세요. Linux "
+"프로바이더는 자동으로 다시 연결됩니다."
 
-#: res/app/src/features/device-list/DeviceStats.tsx:39
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Total Devices"
 msgstr "총 단말기 수"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:66
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Total duration of groups (ms)"
 msgstr "그룹 총 기간 (ms)"
 
-#: res/app/src/features/group-list/GroupStats.tsx:38
+#: res/app/src/features/group-list/GroupStats.tsx
 msgid "Total groups"
 msgstr "총 그룹 수"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:93
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Triggers the shake gesture used by application debug menus."
-msgstr ""
+msgstr "앱 디버그 메뉴에서 사용하는 흔들기 제스처를 실행합니다."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:44
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "True"
 msgstr "네"
 
-#: res/app/src/features/control/ControlPage.tsx:118
-#: res/app/src/ui/modals.tsx:141
+#: res/app/src/features/control/ControlPage.tsx res/app/src/ui/modals.tsx
 msgid "Try to reconnect"
 msgstr "다시 연결"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:238
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "유형"
 
-#: res/app/src/core/devices/enhance.ts:22
-#: res/app/src/core/devices/enhance.ts:9
-msgid "Unauthorized"
-msgstr "미인증"
-
-#: res/app/src/features/settings/groups/rules.ts:105
-msgid "Unauthorized class while device list is not empty"
-msgstr "단말기 목록이 비어 있지 않으면 이 클래스를 사용할 수 없습니다"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:93
-msgid "Unfold"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:73
-msgid "Uninstall"
-msgstr "설치 제거"
-
-#: res/app/src/core/devices/enhance.ts:84
-#: res/app/src/core/devices/enhance.ts:88
-msgid "Unknown"
-msgstr "알 수 없음"
-
-#: res/app/src/core/devices/enhance.ts:92
-msgid "Unknown reason."
-msgstr "알 수 없는 이유"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:80
-msgid "Unlock screen"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:9
-msgid "Unlock the iPhone and confirm Trust This Computer."
-msgstr ""
-
-#: res/app/src/core/devices/enhance.ts:45
-msgid "Unspecified Failure"
-msgstr "지정되지 않은 오류"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:71
-msgid "Updated"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:188
-msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:205
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:206
-msgid "Upload From Link"
-msgstr "링크로 업로드"
-
-#: res/app/src/core/install.ts:54
-#: res/app/src/features/control/device-control/install-file.ts:17
-msgid "Uploading..."
-msgstr "업로드중..."
-
-#: res/app/src/features/device-list/DeviceStats.tsx:40
-msgid "Usable Devices"
-msgstr "사용 가능한 단말기"
-
-#: res/app/src/core/devices/enhance.ts:50
+#: res/app/src/core/devices/enhance.ts
 msgid "USB"
 msgstr "USB"
 
-#: res/app/src/core/devices/enhance.ts:14
+#: res/app/src/core/devices/enhance.ts
+msgid "Unauthorized"
+msgstr "미인증"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Unauthorized class while device list is not empty"
+msgstr "단말기 목록이 비어 있지 않으면 이 클래스를 사용할 수 없습니다"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Unfold"
+msgstr "펼치기"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Uninstall"
+msgstr "설치 제거"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown"
+msgstr "알 수 없음"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown reason."
+msgstr "알 수 없는 이유"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Unlock screen"
+msgstr "화면 잠금 해제"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Unlock the iPhone and confirm Trust This Computer."
+msgstr "iPhone의 잠금을 해제하고 '이 컴퓨터를 신뢰하겠습니까?'에서 신뢰를 선택하세요."
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unspecified Failure"
+msgstr "지정되지 않은 오류"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Updated"
+msgstr "업데이트됨"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload From Link"
+msgstr "링크로 업로드"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
+msgstr "이 iPhone용으로 서명된 IPA를 업로드하세요. STF는 앱에 서명하지 않습니다."
+
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
+msgid "Uploading..."
+msgstr "업로드중..."
+
+#: res/app/src/features/device-list/DeviceStats.tsx
+msgid "Usable Devices"
+msgstr "사용 가능한 단말기"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "사용"
 
-#: res/app/src/features/device-list/columns.tsx:330
-#: res/app/src/features/user/UserPage.tsx:46
-#: res/app/src/features/user/UserPage.tsx:88
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "사용자"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:182
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User list"
 msgstr "사용자 목록"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:226
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "사용자 선택"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:101
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Username"
 msgstr "사용자 이름"
 
-#: res/app/src/features/group-list/columns.tsx:81
-#: res/app/src/features/settings/groups/GroupDetail.tsx:193
-#: res/app/src/features/settings/SettingsPage.tsx:40
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Users"
 msgstr "사용자"
 
-#: res/app/src/core/devices/enhance.ts:25
+#: res/app/src/core/devices/enhance.ts
 msgid "Using"
 msgstr "사용중"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:236
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Using Fallback"
 msgstr "대체"
 
-#: res/app/src/core/install.ts:64
+#: res/app/src/core/install.ts
 msgid "Verifying installation..."
-msgstr ""
+msgstr "설치 확인중..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:276
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Version"
 msgstr "버전"
 
-#: res/app/src/ui/modals.tsx:151
+#: res/app/src/ui/version-update.tsx
 msgid "Version Update"
 msgstr "버전 업데이트"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:33
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Vibrate Mode"
 msgstr "진동"
 
-#: res/app/src/features/control/ControlPage.tsx:382
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only"
-msgstr ""
+msgstr "보기 전용"
 
-#: res/app/src/features/control/ControlPage.tsx:316
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only. Controls are disabled while the test is running."
-msgstr ""
+msgstr "보기 전용입니다. 테스트가 실행되는 동안에는 제어가 비활성화됩니다."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:207
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Voltage"
 msgstr "전압"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:41
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume"
 msgstr "음량"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:44
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Down"
 msgstr "음량 줄이기"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:45
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Up"
 msgstr "음량 올리기"
 
-#: res/app/src/features/group-list/columns.tsx:36
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expired"
+msgstr "WDA 만료됨"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expiring"
+msgstr "WDA 곧 만료"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · <1h left"
+msgstr "WDA · <1시간 남음"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · {{hours}}h left"
+msgstr "WDA · {{hours}}시간 남음"
+
+#: res/app/src/features/group-list/columns.tsx
 msgid "Waiting"
 msgstr "대기 중"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:31
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Waiting for log entries"
 msgstr "로그 항목을 기다리는 중"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:16
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Waiting for the iPhone USB tunnel."
-msgstr ""
+msgstr "iPhone USB 터널을 기다리는 중입니다."
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:24
-#: res/app/src/features/settings/groups/actions.ts:33
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+#: res/app/src/features/settings/groups/actions.ts
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Warning"
 msgstr "경고"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Warning:"
 msgstr "경고"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:66
-msgid "WDA · {{hours}}h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:69
-msgid "WDA · <1h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
-msgid "WDA expired"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:61
-msgid "WDA expiring"
-msgstr ""
-
-#: res/app/src/ui/AppLayout.tsx:269
+#: res/app/src/ui/AppLayout.tsx
 msgid "Web"
 msgstr "웹"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:18
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "WebDriverAgent is restarting. Check device unlock and developer trust."
-msgstr ""
+msgstr "WebDriverAgent를 다시 시작하는 중입니다. 단말기 잠금 해제와 개발자 신뢰를 확인하세요."
 
-#: res/app/src/core/common.ts:23
+#: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "매주"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:219
-msgid "Width"
-msgstr "너비"
-
-#: res/app/src/core/devices/enhance.ts:79
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:124
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:134
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:46
-#: res/app/src/features/control/panes/info/InfoPane.tsx:41
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "WiFi"
 msgstr "WiFi"
 
-#: res/app/src/core/devices/enhance.ts:80
+#: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
 msgstr "WiMAX"
 
-#: res/app/src/core/devices/enhance.ts:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Width"
+msgstr "너비"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Wireless"
 msgstr "무선"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:148
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the available user selection"
 msgstr "선택한 사용 가능한 사용자에게 메일 보내기"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:108
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the group user selection"
 msgstr "선택한 그룹 사용자에게 메일 보내기"
 
-#: res/app/src/features/auth/SignInForm.tsx:163
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Write a mail to the support team"
 msgstr "지원팀에 메일 보내기"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:120
-#: res/app/src/features/settings/groups/GroupList.tsx:162
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Write an email to the group owner selection"
 msgstr "선택한 그룹 소유자에게 이메일 보내기"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:189
+#: res/app/src/features/group-list/GroupMembers.tsx
 msgid "Write an email to the group user selection"
 msgstr "선택한 그룹 사용자에게 이메일 보내기"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:240
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Write an email to the user selection"
 msgstr "선택한 사용자에게 이메일 보내기"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:224
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "X DPI"
 msgstr "X DPI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:225
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Y DPI"
 msgstr "Y DPI"
 
-#: res/app/src/core/common.ts:27
+#: res/app/src/core/common.ts
 msgid "Yearly"
 msgstr "매년"
 
-#: res/app/src/core/devices/enhance.ts:97
+#: res/app/src/core/devices/enhance.ts
 msgid "Yes"
 msgstr "네"
 
-#: res/app/src/features/user/UserPage.tsx:72
+#: res/app/src/features/user/UserPage.tsx
 msgid "You"
 msgstr "본인"
 
-#: res/app/src/core/devices/enhance.ts:32
+#: res/app/src/core/devices/enhance.ts
 msgid "You (or someone else) kicked the device."
 msgstr "당신(혹은 다른 누군가)이 단말기를 사용 종료 하였습니다."
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Release reservation"
-msgstr ""
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "iPhone controls"
+msgstr "iPhone 제어"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid ""
-"Release this STF reservation? The external automation session must be "
-"stopped separately."
-msgstr ""
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "iPhone status"
+msgstr "iPhone 상태"
 
-msgid "Stop Automation"
-msgstr "자동화 중지"
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "{{count}} selected"
+msgstr "{{count}}개 선택됨"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Stop this automation from its test runner."
-msgstr ""
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups duration use"
+msgstr "{{user.name}}의 그룹 기간 사용량"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups number use"
+msgstr "{{user.name}}의 그룹 수 사용량"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "{{user}} is using this device. Release it from them?"
+msgstr "{{user}} 님이 이 단말기를 사용 중입니다. 사용을 종료시키겠습니까?"
