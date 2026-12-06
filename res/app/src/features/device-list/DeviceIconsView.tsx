@@ -2,6 +2,7 @@ import {memo, useMemo, useState, type MouseEvent} from 'react'
 import {Group, Loader, Text} from '@mantine/core'
 import {IconBattery2, IconUser} from '@tabler/icons-react'
 import {createControl} from '@/core/control'
+import {hasControlAccess} from '@/core/devices/enhance'
 import {matchesAdbReservation} from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {controlHref, type DeviceActions} from './device-actions'
@@ -39,7 +40,8 @@ const DeviceTile = memo(function DeviceTile({device, actions, adbActive}: {
   adbActive: boolean
 }) {
   const [pending, setPending] = useState(false)
-  const control = useMemo(() => (device.using ? createControl(device, device.channel) : null), [device])
+  const control = useMemo(
+    () => (hasControlAccess(device) ? createControl(device, device.channel) : null), [device])
 
   function open(event: MouseEvent) {
     const result = actions.open(event, device)
@@ -66,14 +68,15 @@ const DeviceTile = memo(function DeviceTile({device, actions, adbActive}: {
 
   const tileClasses = [
     classes.tile
-    , (device.usable || device.state === 'automation') ? '' : `device-is-busy ${classes.unusable}`
+    , (device.usable || device.adminAccess || device.state === 'automation') ? '' :
+      `device-is-busy ${classes.unusable}`
     , device.using ? classes.using : ''
   ].join(' ')
 
   const tile = (
     <li className={tileClasses} title={device.provider?.name}>
       <div className={classes.tileBody}>
-        {(device.usable || device.state === 'automation') ?
+        {(device.usable || device.adminAccess || device.state === 'automation') ?
           <a href={controlHref(device)} className={classes.tileLink} onClick={open}>
             {content}
           </a> :

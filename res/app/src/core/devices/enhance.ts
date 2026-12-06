@@ -109,9 +109,14 @@ export function isAutomated(device: Pick<Device, 'owner' | 'usage'>): boolean {
   return Boolean(device.owner && device.usage === 'automation')
 }
 
+/** Held by the current user, or by someone else for an administrator, who may still control it. */
+export function hasControlAccess(device: Pick<Device, 'using' | 'adminAccess'>): boolean {
+  return Boolean(device.using || device.adminAccess)
+}
+
 export function canViewDevice(device: Device): boolean {
   return Boolean(device.present && device.status === 3 && device.ready &&
-    (device.using || isAutomated(device)))
+    (hasControlAccess(device) || isAutomated(device)))
 }
 
 /** Kept for someone else after a reboot: nobody else may take it until the claim expires. */
@@ -167,11 +172,14 @@ export function setDeviceImage(device: Device): void {
 }
 
 export function enhanceDevice(device: Device): Device {
-  device.usable = Boolean(device.present && device.status === 3 && device.ready &&
-    (device.owner ? device.using : !isClaimedForOther(device)))
+  const online = Boolean(device.present && device.status === 3 && device.ready)
+  device.usable = online && Boolean(device.owner ? device.using : !isClaimedForOther(device))
 
   if (!device.usable || !device.owner) {
     device.using = false
+  }
+  if (!online || !device.owner || device.using) {
+    device.adminAccess = false
   }
 
   device.state = computeState(device)

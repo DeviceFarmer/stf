@@ -28,6 +28,7 @@ interface DeviceClaim {
 interface DeviceView extends deviceutil.Claimable {
   present?: boolean
   using?: boolean
+  adminAccess?: boolean
   claimed?: boolean
   claimExpiresAt?: number | null
   claimedByYou?: boolean
@@ -167,9 +168,13 @@ datautil.applyBrowsers = function<D extends DeviceView>(device: D) {
   return device
 }
 
+// `using` is true only for the device's owner, administrators included, so that someone else's
+// device reads as busy to an administrator too. `adminAccess` tells an administrator that they may
+// still control or release it.
 datautil.applyOwner = function<D extends DeviceView>(device: D, user: deviceutil.Viewer) {
-  device.using = !!device.owner &&
-                 (device.owner.email === user.email || user.privilege === 'admin')
+  var owned = !!device.owner
+  device.using = owned && device.owner!.email === user.email
+  device.adminAccess = owned && !device.using && user.privilege === 'admin'
   return device
 }
 

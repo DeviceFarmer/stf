@@ -1,6 +1,7 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import {MemoryRouter, useLocation} from 'react-router'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {ApiError} from '@/core/api'
 import {canViewDevice, enhanceDevice} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
@@ -229,11 +230,103 @@ describe('administrator kick', () => {
     expect(actions.kick).not.toHaveBeenCalled()
   })
 
-  it('still force-kicks a device another user holds', () => {
+  it('releases the reservation another user holds after confirmation', async() => {
     actions.user.privilege = 'admin'
     actions.adminMode = true
-    setup(phone({owner: {email: 'other@example.test', reservationId: 'r'}, usage: null}))
+    setup(phone({owner: {email: 'other@example.test', name: 'Other', reservationId: 'r'}, usage: null
+      , using: false, adminAccess: true}))
     fireEvent.click(screen.getByText('Busy'))
-    expect(actions.kick).toHaveBeenCalledWith(expect.objectContaining({serial: 'phone'}), true)
+    await waitFor(() => expect(actions.release).toHaveBeenCalledWith(expect.objectContaining({
+      serial: 'phone', channel: 'channel', owner: expect.objectContaining({reservationId: 'r'})
+    })))
+    expect(actions.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Other is using this device. Release it from them?', danger: true
+    }))
+    expect(actions.kick).not.toHaveBeenCalled()
+  })
+
+  // group.kick goes by serial, so the release is fenced by the reservation the dialog named
+  it('releases the reservation the dialog named even if the device changes hands meanwhile', async() => {
+    actions.user.privilege = 'admin'
+    actions.adminMode = true
+    const device = phone({owner: {email: 'alice@example.test', name: 'Alice', reservationId: 'alice'}
+      , usage: null, using: false, adminAccess: true})
+    let answer!: (value: boolean) => void
+    actions.confirm.mockReturnValue(new Promise<boolean>((resolve) => {
+      answer = resolve
+    }))
+    actions.release.mockRejectedValue(
+      new ApiError(409, 'Conflict', {description: 'Device reservation changed'}))
+    setup(device)
+    fireEvent.click(screen.getByText('Busy'))
+    await waitFor(() => expect(actions.confirm).toHaveBeenCalled())
+    // Bob takes the device while the dialog is open
+    device.owner = {email: 'bob@example.test', name: 'Bob', reservationId: 'bob'}
+    answer(true)
+    await waitFor(() => expect(actions.notify).toHaveBeenCalled())
+    expect(actions.release).toHaveBeenCalledWith(expect.objectContaining({
+      owner: expect.objectContaining({email: 'alice@example.test', reservationId: 'alice'})
+    }))
+    expect(actions.kick).not.toHaveBeenCalled()
+    expect(String(actions.notify.mock.calls[0]![0])).toContain('changed hands')
+  })
+
+  it('force-kicks an owner recorded without a reservation', async() => {
+    actions.user.privilege = 'admin'
+    actions.adminMode = true
+    setup(phone({owner: {email: 'other@example.test'}, usage: null, using: false, adminAccess: true}))
+    fireEvent.click(screen.getByText('Busy'))
+    await waitFor(() =>
+      expect(actions.kick).toHaveBeenCalledWith(expect.objectContaining({serial: 'phone'}), true))
+    expect(actions.release).not.toHaveBeenCalled()
+  })
+
+  it('leaves the owner alone when the kick is not confirmed', async() => {
+    actions.user.privilege = 'admin'
+    actions.adminMode = true
+    actions.confirm.mockResolvedValue(false)
+    setup(phone({owner: {email: 'other@example.test', reservationId: 'r'}, usage: null
+      , using: false, adminAccess: true}))
+    fireEvent.click(screen.getByText('Busy'))
+    await waitFor(() => expect(actions.confirm).toHaveBeenCalled())
+    expect(actions.kick).not.toHaveBeenCalled()
+    expect(actions.release).not.toHaveBeenCalled()
+  })
+})
+
+describe('administrator access to another user\'s device', () => {
+  function held() {
+    return phone({owner: {email: 'other@example.test', reservationId: 'r'}, usage: null
+      , using: false, adminAccess: true})
+  }
+
+  it('shows it as Busy, not as Using, yet lets the administrator view and control it', () => {
+    actions.user.privilege = 'admin'
+    const device = held()
+    expect(device.state).toBe('busy')
+    expect(device.using).toBe(false)
+    expect(device.usable).toBe(false)
+    expect(canViewDevice(device)).toBe(true)
+    setup(device)
+    expect(screen.getByRole('button', {name: 'Busy'})).toBeTruthy()
+    expect(screen.queryByRole('button', {name: 'Stop Using'})).toBeNull()
+    expect(screen.getByRole('link').getAttribute('href')).toBe('#/control/phone')
+    fireEvent.click(screen.getByRole('link'))
+    expect(actions.invite).not.toHaveBeenCalled()
+  })
+
+  it('does not kick the owner outside admin mode', () => {
+    actions.user.privilege = 'admin'
+    setup(held())
+    fireEvent.click(screen.getByRole('button', {name: 'Busy'}))
+    expect(actions.confirm).not.toHaveBeenCalled()
+    expect(actions.kick).not.toHaveBeenCalled()
+  })
+
+  it('gives a regular user no access to someone else\'s device', () => {
+    const device = phone({owner: {email: 'other@example.test', reservationId: 'r'}, usage: null
+      , using: false, adminAccess: false})
+    expect(device.state).toBe('busy')
+    expect(canViewDevice(device)).toBe(false)
   })
 })

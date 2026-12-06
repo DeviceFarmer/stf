@@ -56,7 +56,7 @@ export function NameLink({device, label, actions, userEmail}: {
   userEmail: string
 }) {
   const mine = Boolean(device.using && device.owner?.email === userEmail)
-  if (!mine && device.state !== 'automation' && !canStartUsing(device)) {
+  if (!mine && !device.adminAccess && device.state !== 'automation' && !canStartUsing(device)) {
     return <span className='device-product-name-unusable'>{label}</span>
   }
   return (

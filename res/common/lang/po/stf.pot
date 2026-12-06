@@ -132,6 +132,10 @@ msgstr ""
 msgid "Another installation is in progress. Wait for it to finish."
 msgstr ""
 
+#: res/app/src/ui/kick-owner.ts
+msgid "Another user"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Any"
 msgstr ""
@@ -1571,6 +1575,10 @@ msgstr ""
 msgid "Regex syntax"
 msgstr ""
 
+#: res/app/src/ui/kick-owner.ts
+msgid "Release device"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/ui/release-reservation.ts
 msgid "Release reservation"
@@ -1925,6 +1933,7 @@ msgstr ""
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
 #: res/app/src/features/device-list/cells.tsx
+#: res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr ""
 
@@ -2010,6 +2019,14 @@ msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The current view is marked secure and cannot be viewed remotely."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts
+msgid "The device can't be released right now."
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts
+msgid "The device changed hands while you were confirming. Nothing was released."
 msgstr ""
 
 #: res/app/src/core/install.ts
@@ -2575,4 +2592,8 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups number use"
+msgstr ""
+
+#: res/app/src/ui/kick-owner.ts
+msgid "{{user}} is using this device. Release it from them?"
 msgstr ""

@@ -2,10 +2,13 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import type {Control} from '@/core/control'
 import {canStopAdbTunnel, matchesAdbReservation, useActiveAdbTunnels} from '@/core/devices/adb-tunnels'
+import {isAutomated} from '@/core/devices/enhance'
 import {useUserDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {kickDevice, releaseDevice} from '@/core/group'
 import {translate} from '@/core/i18n'
+import {currentUser} from '@/core/user'
+import {releaseFromOwner} from '@/ui/kick-owner'
 import {useStandalone} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
 import {rotateBy, rotationOf} from './device-commands'
@@ -51,6 +54,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   const {devices: groupDevices} = useUserDevices()
   const activeAdbReservations = useActiveAdbTunnels()
   const deviceRef = useRef(device)
+  const groupDevicesRef = useRef(groupDevices)
   const [currentRotation, setCurrentRotation] = useState<Orientation>('portrait')
   const [rotationRequest, setRotationRequest] = useState<RotationRequest | null>(null)
   const activeRotation = useRef<RotationRequest | null>(null)
@@ -62,6 +66,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
 
   useLayoutEffect(() => {
     deviceRef.current = device
+    groupDevicesRef.current = groupDevices
   })
 
   useEffect(() => {
@@ -87,6 +92,16 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
 
   useEffect(() => () => {
     clearTimeout(activeRotation.current?.timer)
+  }, [])
+
+  // A release can finish after the control page is gone: navigating then would yank the user away
+  // from wherever they went
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
   }, [])
 
   function beginRotation(changesAngle: boolean) {
@@ -140,6 +155,33 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
     })
   }
 
+  // An administrator on someone else's device: the owner loses it, so ask first
+  function kickOwner(target: Device) {
+    releaseFromOwner(target)
+      .then((released) => {
+        if (released && mounted.current && target.serial === deviceRef.current.serial) {
+          // As after stopping one's own device: on to another device this user holds, if any
+          const next = nextHeldDevice(target.serial)
+          if (next) {
+            controlDevice(next)
+          }
+          else {
+            navigate('/devices')
+          }
+        }
+      })
+      .catch((error) => {
+        notifyFailure(error, translate('Stop Using'))
+      })
+  }
+
+  // Read when it is needed, after a dialog and a request: only a device this user still holds,
+  // since opening any other one would ask for it
+  function nextHeldDevice(serial: string): Device | undefined {
+    return groupDevicesRef.current.find((candidate) => candidate.serial !== serial &&
+      candidate.owner?.email === currentUser.email)
+  }
+
   function controlDevice(target: Device) {
     navigate(`/control/${target.serial}`)
   }
@@ -149,13 +191,16 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
         !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
       return
     }
+    if (target.adminAccess && !isAutomated(target) &&
+        !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
+      kickOwner(target)
+      return
+    }
     if (target.serial !== device.serial) {
       kick(target)
       return
     }
-    const next = groupDevices.length > 1 ?
-      groupDevices.find((candidate) => candidate.serial !== device.serial) :
-      undefined
+    const next = nextHeldDevice(device.serial)
     if (next) {
       controlDevice(next)
       kick(target)
