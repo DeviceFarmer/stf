@@ -39,7 +39,10 @@ export async function uploadFile(
 , target: string
 , onProgress: (fraction: number) => void
 ): Promise<void> {
-  const response = await storeFiles<{resources: {file: StoredResource}}>('blob', [file], {
+  // The device gets the name from the target. Storage puts the uploaded name in the href
+  // unescaped, where a name such as "50%.txt" would break the download.
+  const stored = new File([file], 'upload', {type: file.type})
+  const response = await storeFiles<{resources: {file: StoredResource}}>('blob', [stored], {
     onProgress: (progress) => onProgress(progress.loaded / progress.total / 2)
   })
   onProgress(0.5)

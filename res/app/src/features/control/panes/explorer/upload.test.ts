@@ -8,7 +8,8 @@ vi.mock('@/core/storage', () => ({storeFiles}))
 const {uploadErrorMessage, uploadFile} = await import('./upload')
 
 function pushing(progress: number[]) {
-  const promise = Promise.resolve({}) as Promise<unknown> & {progressed: (l: (r: {progress: number}) => void) => unknown}
+  type Pushing = Promise<unknown> & {progressed: (listener: (result: {progress: number}) => void) => unknown}
+  const promise = Promise.resolve({}) as Pushing
   promise.progressed = (listener) => {
     progress.forEach((value) => listener({progress: value}))
     return promise
@@ -32,11 +33,15 @@ describe('uploading a file to the device', () => {
     })
     const fspush = vi.fn(() => pushing([50, 100]))
     const progress: number[] = []
-    const file = new File(['data'], 'notes.txt')
+    const file = new File(['data'], '50% done.txt')
 
     await uploadFile({fspush} as unknown as Control, file, '/sdcard/notes.txt', (value) => progress.push(value))
 
-    expect(storeFiles).toHaveBeenCalledWith('blob', [file], expect.anything())
+    // Storage puts the uploaded name into the href unescaped, so the real name stays out of it.
+    const [type, [stored]] = storeFiles.mock.calls[0]!
+    expect(type).toBe('blob')
+    expect(stored.name).toBe('upload')
+    expect(await stored.text()).toBe('data')
     expect(fspush).toHaveBeenCalledWith('/s/blob/id/hash', '/sdcard/notes.txt')
     expect(progress).toEqual([0.25, 0.5, 0.75, 1, 1])
   })

@@ -114,6 +114,8 @@ export default function ExplorerPane({device, control}: PaneProps) {
   const [retrieving, setRetrieving] = useState<Record<string, boolean>>({})
   const [upload, setUpload] = useState<{name: string, index: number, total: number, fraction: number} | null>(null)
   const requestId = useRef(0)
+  // Set before the replace prompt opens, so a second drop cannot start another batch.
+  const uploading = useRef(false)
 
   const listDir = useCallback((target: string) => {
     const dir = cleanPath(target)
@@ -176,11 +178,24 @@ export default function ExplorerPane({device, control}: PaneProps) {
   }
 
   async function uploadFiles(selected: File[]) {
-    if (!selected.length || upload) {
+    // While a listing loads, files may still hold the previous folder's entries.
+    if (!selected.length || uploading.current || loading) {
       return
     }
+    uploading.current = true
+    try {
+      await uploadBatch(selected)
+    }
+    finally {
+      uploading.current = false
+      setUpload(null)
+    }
+  }
+
+  async function uploadBatch(selected: File[]) {
     const dir = path
-    const listed = new Set(files.map((entry) => entry.name))
+    // A folder of the same name is not replaced: the device refuses it.
+    const listed = new Set(files.filter((entry) => !fileIsDir(entry.mode)).map((entry) => entry.name))
     const replaced = selected.filter((file) => listed.has(file.name)).map((file) => file.name)
     if (replaced.length && !await openConfirm({
       title: t('Replace files?')
@@ -203,7 +218,6 @@ export default function ExplorerPane({device, control}: PaneProps) {
         notifyFailure(uploadErrorMessage(err), t('Failed to upload {{name}}', {name: file.name}))
       }
     }
-    setUpload(null)
     if (explorerPaths.get(serial) === dir) {
       listDir(dir)
     }
@@ -257,6 +271,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
                       variant='default'
                       size='lg'
                       loading={Boolean(upload)}
+                      disabled={loading}
                       aria-label={t('Upload files to this folder')}
                       className='stf-explorer-upload'
                     >
@@ -293,7 +308,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
         onDrop={uploadFiles}
         activateOnClick={false}
         enablePointerEvents
-        disabled={Boolean(upload)}
+        disabled={Boolean(upload) || loading}
         multiple
         className={classes.dropzone}
       >
