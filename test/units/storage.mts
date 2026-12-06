@@ -194,7 +194,7 @@ var formidable: typeof Formidable = require('formidable')
 
     it('should reject files beyond the configured size limit', async function() {
       var response = await upload([{name: 'large.apk', bytes: Buffer.alloc(17)}])
-      expect(response.status).to.equal(500)
+      expect(response.status).to.equal(413)
       expect((await response.json() as UploadResult).success).to.equal(false)
     })
 
@@ -203,7 +203,7 @@ var formidable: typeof Formidable = require('formidable')
         {field: 'first', name: 'first.apk', bytes: Buffer.alloc(10)}
       , {field: 'second', name: 'second.apk', bytes: Buffer.alloc(10)}
       ])
-      expect(response.status).to.equal(500)
+      expect(response.status).to.equal(413)
       expect((await response.json() as UploadResult).success).to.equal(false)
     })
 

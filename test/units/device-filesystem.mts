@@ -68,7 +68,8 @@ function createFakeDevice(options: FakeDeviceOptions = {}) {
         files.delete(command[2]!)
         return Promise.resolve(Buffer.alloc(0))
       }
-      expect(command).to.match(/^if \[ -d '.*' \]; then echo STF_IS_DIR; else mv '.*' '.*' 2>&1 && echo STF_OK; fi$/)
+      expect(command).to.match(
+        /^if \[ -d '.*' \]; then echo STF_IS_DIR; else mv '.*' '.*' 2>&1 && echo STF_OK; fi$/)
       var [target, source, destination] = unquote(command) as [string, string, string]
       expect(destination).to.equal(target)
       if (dirs.has(target)) {
@@ -119,7 +120,9 @@ describe('device file upload', function() {
     server.close(done)
   })
 
-  function upload(adb: ReturnType<typeof createFakeDevice>['adb'], file: string, href = '/s/blob/id/name') {
+  function upload(
+    adb: ReturnType<typeof createFakeDevice>['adb'], file: string, href = '/s/blob/id/name'
+  ) {
     var router = createRouter()
     var progress: number[] = []
     var result = new Promise<TransactionDone>(function(resolve) {
@@ -221,6 +224,8 @@ describe('device file upload', function() {
   , ['a protocol-relative URL', '//example.com/s/blob/id/name', '/sdcard/a.txt']
   , ['a path outside storage', '/api/v1/user', '/sdcard/a.txt']
   , ['a path escaping storage', '/s/../api/v1/user', '/sdcard/a.txt']
+  , ['an encoded path escaping storage', '/s/blob/%2e%2e%2f%2e%2e%2fapi/v1', '/sdcard/a.txt']
+  , ['another storage plugin', '/s/apk/id/name', '/sdcard/a.txt']
   , ['a relative device path', '/s/blob/id/name', 'sdcard/a.txt']
   , ['a directory as the device path', '/s/blob/id/name', '/sdcard/']
   , ['a device path with a newline', '/s/blob/id/name', '/sdcard/a\nb']

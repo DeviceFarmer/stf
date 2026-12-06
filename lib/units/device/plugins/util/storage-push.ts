@@ -154,6 +154,10 @@ export function pushFromStorage(options: StoragePushOptions): Promise<string> {
         var deadline = Date.now() + 60000
         var lastSize = -1
         ;(function check() {
+          // The transfer failed or finished in the meantime.
+          if (stall.over) {
+            return
+          }
           adb.stat(serial, target)
             .then(function(fileStats) {
               if (fileStats.size === size) {

@@ -26,13 +26,14 @@ function shellQuote(arg: string): string {
   return "'" + arg.replace(/'/g, "'\\''") + "'"
 }
 
-// Only files in storage may be fetched, not any URL a client names.
+// Only blobs in storage may be fetched, not any URL a client names. No percent escapes
+// either: a proxy in front of storage could decode %2f into a path that leaves /s/.
 function storageHref(storageUrl: string, href: string): string | null {
   try {
     var base = new URL(storageUrl)
     var resolved = new URL(href, base)
-    return resolved.origin === base.origin && resolved.pathname.startsWith('/s/') ?
-      resolved.pathname + resolved.search : null
+    return resolved.origin === base.origin && !resolved.search &&
+      /^\/s\/blob\/[\w-]+\/[\w.-]+$/.test(resolved.pathname) ? resolved.pathname : null
   }
   catch {
     return null
@@ -130,7 +131,8 @@ export default syrup.serial()
         .then(function(output: Buffer) {
           var result = output.toString().trim()
           if (result === 'STF_IS_DIR') {
-            throw Object.assign(new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
+            throw Object.assign(
+              new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
           }
           if (!/(^|\n)STF_OK$/.test(result)) {
             throw new Error(result || 'Unable to move the file in place')
@@ -171,7 +173,8 @@ export default syrup.serial()
         })
         .catch(function(err) {
           log.warn('Unable to store "%s"', file, err.stack)
-          push.send([channel, reply.fail(err.code && /^FS_ERROR_/.test(err.code) ? err.code : err.message)])
+          var code = err.code && /^FS_ERROR_/.test(err.code) ? err.code : err.message
+          push.send([channel, reply.fail(code)])
         })
     })
 

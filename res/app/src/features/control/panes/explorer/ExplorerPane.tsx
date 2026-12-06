@@ -116,6 +116,8 @@ export default function ExplorerPane({device, control}: PaneProps) {
   const requestId = useRef(0)
   // Set before the replace prompt opens, so a second drop cannot start another batch.
   const uploading = useRef(false)
+  // Clears the file input, or picking the same file again would not fire a change.
+  const resetFileInput = useRef<() => void>(null)
 
   const listDir = useCallback((target: string) => {
     const dir = cleanPath(target)
@@ -189,6 +191,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
     finally {
       uploading.current = false
       setUpload(null)
+      resetFileInput.current?.()
     }
   }
 
@@ -263,7 +266,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
               <ActionIcon type='submit' variant='filled' size='lg' className='stf-explorer-go'>
                 <IconPlayerPlay size={16} />
               </ActionIcon>
-              <FileButton onChange={uploadFiles} multiple>
+              <FileButton onChange={uploadFiles} resetRef={resetFileInput} multiple>
                 {(props) => (
                   <Tooltip label={t('Upload files to this folder')}>
                     <ActionIcon
