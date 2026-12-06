@@ -105,6 +105,14 @@ var LAYERS: Layer[] = [
   , blurb: 'the dashboard shell widget ran a command on it'
   }
 , {
+    key: 'file_upload'
+  , label: 'Upload'
+  , seed: 'skip'
+  , gating: false
+  , failure: 'the File Explorer did not upload a file to the device'
+  , blurb: 'a file uploaded from the File Explorer reached `/data/local/tmp` with the same bytes'
+  }
+, {
     key: 'playwright_ui'
   , label: 'UI E2E'
   , seed: 'skip'

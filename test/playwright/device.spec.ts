@@ -8,6 +8,9 @@
 // turns those into the per-Android-version columns of the PR report.
 //
 
+import {execFileSync} from 'child_process'
+import crypto from 'crypto'
+
 import {test, expect} from '@playwright/test'
 import type {Page} from '@playwright/test'
 import * as h from './helpers.ts'
@@ -286,6 +289,47 @@ test.describe('STF against a real device', function() {
 
       await expect(page.locator(h.SEL.shellResults))
         .toHaveText(/\d+/, {timeout: 60000})
+    })
+
+  test('[check:file_upload] the File Explorer uploads a file to the device',
+    async function() {
+      // /data/local/tmp is writable by the shell user on every API level, unlike
+      // the shared storage, which moved around between versions. The name has
+      // spaces, quotes and $ in it, so the device-side rename must quote it.
+      const dir = '/data/local/tmp'
+      const name = `stf upload 'e2e' $HOME ${Date.now()}.bin`
+      const bytes = crypto.randomBytes(300 * 1024)
+      const adb = ['-s', SERIAL!]
+
+      await page.getByRole('tab', {name: 'File Explorer'}).click()
+      const location = page.locator('.stf-explorer input[name="path"]')
+      await location.fill(dir)
+      await location.press('Enter')
+      await expect(page.locator('.stf-explorer .mantine-Breadcrumbs-root'))
+        .toContainText('tmp', {timeout: 30000})
+
+      try {
+        const chooser = page.waitForEvent('filechooser')
+        await page.click('.stf-explorer-upload')
+        await (await chooser).setFiles({name, mimeType: 'application/octet-stream', buffer: bytes})
+
+        await expect(
+          page.locator('.stf-explorer-table tr').filter({hasText: name})
+        , 'the uploaded file is listed'
+        ).toHaveCount(1, {timeout: 90000})
+
+        const stored = execFileSync('adb', adb.concat(['exec-out', 'cat', `${dir}/${name}`]), {
+          maxBuffer: 4 * 1024 * 1024
+        })
+        expect(stored.equals(bytes), 'the device has the same bytes').toBe(true)
+        const left = execFileSync('adb', adb.concat(['shell', `ls -a ${dir}`])).toString()
+        expect(left, 'no temporary file is left behind').not.toContain('.stf-upload-')
+      }
+      finally {
+        execFileSync('adb', adb.concat(['shell', `rm -f ${dir}/stf\\ upload*`]))
+        // stf remembers the pane, and the shell check expects the dashboard.
+        await page.getByRole('tab', {name: 'Dashboard'}).click()
+      }
     })
 
   test('[check:playwright_ui] releasing the device returns to the device list',

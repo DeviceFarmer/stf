@@ -8,7 +8,7 @@
 #
 #   emulator_boot -> stf_device_present -> stf_device_usable
 #     -> subscriber_properties
-#     -> screen_stream / touch_roundtrip / device_shell / playwright_ui
+#     -> screen_stream / touch_roundtrip / device_shell / file_upload / playwright_ui
 #
 # Never exits non-zero for a test failure. The verdict is $CHECKS_FILE; the
 # workflow decides pass/fail from that.
