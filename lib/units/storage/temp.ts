@@ -120,7 +120,8 @@ export default function(options: TempStorageOptions) {
     var sequence = 0
     form.on('fileBegin', function(name, file) {
       file.submissionSequence = sequence++
-      if (/\.aab$/.test(file.originalFilename as string)) {
+      // Only app uploads are converted: other files must reach the device unchanged.
+      if (req.params.plugin === 'apk' && /\.aab$/.test(file.originalFilename as string)) {
         file.isAab = true
       }
       var md5 = crypto.createHash('md5')
@@ -192,6 +193,15 @@ export default function(options: TempStorageOptions) {
           })
       })
       .catch(function(err) {
+        if (err.httpCode === 413) {
+          log.warn('Refused an upload larger than %d bytes', options.maxFileSize)
+          res.status(413)
+            .json({
+              success: false
+            , error: 'FileTooLarge'
+            })
+          return
+        }
         log.error('Error storing resource', err.stack)
         res.status(500)
           .json({

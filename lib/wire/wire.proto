@@ -94,6 +94,7 @@ enum MessageType {
   IosPowerMessage             = 102;
   AdbKeyRejectedMessage       = 103;
   FoldablePostureMessage         = 104;
+  FileSystemPushMessage      = 105;
   GroupUserChangeMessage     = 1200;
   DeviceGroupChangeMessage   = 1201;
   DeviceOriginGroupMessage   = 1202;
@@ -278,6 +279,12 @@ message FileSystemListMessage {
 
 message FileSystemGetMessage {
   required string file = 1;
+}
+
+// Pushes a file from storage to the device, replacing any file at that path.
+message FileSystemPushMessage {
+  required string href = 1;
+  required string file = 2;
 }
 
 message Envelope {

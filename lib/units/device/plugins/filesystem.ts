@@ -1,5 +1,9 @@
-import syrup from '@devicefarmer/stf-syrup'
+import {randomUUID} from 'node:crypto'
 import path from 'path'
+import util from 'util'
+
+import syrup from '@devicefarmer/stf-syrup'
+import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
@@ -16,6 +20,24 @@ import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import storageSyrup from '../support/storage.js'
+import {pushFromStorage} from './util/storage-push.js'
+
+function shellQuote(arg: string): string {
+  return "'" + arg.replace(/'/g, "'\\''") + "'"
+}
+
+// Only files in storage may be fetched, not any URL a client names.
+function storageHref(storageUrl: string, href: string): string | null {
+  try {
+    var base = new URL(storageUrl)
+    var resolved = new URL(href, base)
+    return resolved.origin === base.origin && resolved.pathname.startsWith('/s/') ?
+      resolved.pathname + resolved.search : null
+  }
+  catch {
+    return null
+  }
+}
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -67,6 +89,89 @@ export default syrup.serial()
             channel
           , reply.fail(err.message)
           ])
+        })
+    })
+
+    // Pushes to a temporary file next to the target and renames it once complete, so a
+    // failed upload neither leaves a partial file nor destroys the one it would replace.
+    plugin.store = function(href, file, onProgress) {
+      var dir = path.posix.dirname(file)
+      var temp = path.posix.join(dir, '.stf-upload-' + randomUUID())
+      log.info('Storing "%s" as "%s"', href, file)
+
+      return pushFromStorage({
+        adb
+      , serial: options.serial
+      , storageUrl: options.storageUrl
+      , href
+      , target: temp
+      , log
+      , downloadErrorCode: 'FS_ERROR_DOWNLOAD'
+      , allowEmpty: true
+      , onProgress: function(transferred, contentLength) {
+          if (contentLength) {
+            onProgress(Math.max(0, Math.min(1, transferred / contentLength)))
+          }
+        }
+      })
+        .then(function() {
+          var target = shellQuote(file)
+          // mv into an existing directory would move the file inside it instead. No -f: old
+          // toolbox mv takes no options, and without a terminal mv replaces files unasked.
+          return adb.shell(options.serial, util.format(
+            'if [ -d %s ]; then echo STF_IS_DIR; else mv %s %s 2>&1 && echo STF_OK; fi'
+          , target
+          , shellQuote(temp)
+          , target
+          ))
+            .then(adb.util.readAll)
+            .timeout(30000)
+        })
+        .then(function(output: Buffer) {
+          var result = output.toString().trim()
+          if (result === 'STF_IS_DIR') {
+            throw Object.assign(new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
+          }
+          if (!/(^|\n)STF_OK$/.test(result)) {
+            throw new Error(result || 'Unable to move the file in place')
+          }
+          return file
+        })
+        .catch(function(err) {
+          return adb.shell(options.serial, ['rm', '-f', temp])
+            .then(adb.util.readAll)
+            .timeout(10000)
+            .catch(function(rmErr: Error) {
+              log.warn('Unable to remove "%s" from the device: %s', temp, rmErr.message)
+            })
+            .then(function() {
+              throw err
+            })
+        })
+    }
+
+    router.on(wire.FileSystemPushMessage, function(channel, message) {
+      var reply = wireutil.reply(options.serial)
+      var href = storageHref(options.storageUrl, message.href)
+      var file = path.posix.normalize(message.file)
+      if (!href || !path.posix.isAbsolute(file) || file.endsWith('/') || /[\0\n]/.test(file)) {
+        push.send([channel, reply.fail('FS_ERROR_INVALID')])
+        return
+      }
+      push.send([channel, reply.progress('pushing_file', 0)])
+      plugin.store(href, file, function(fraction) {
+        push.send([channel, reply.progress('pushing_file', 100 * fraction)])
+      })
+        .then(function() {
+          push.send([channel, reply.okay('success')])
+        })
+        .catch(Promise.TimeoutError, function(err) {
+          log.error('Storing "%s" timed out', file, err.stack)
+          push.send([channel, reply.fail('FS_ERROR_TIMEOUT')])
+        })
+        .catch(function(err) {
+          log.warn('Unable to store "%s"', file, err.stack)
+          push.send([channel, reply.fail(err.code && /^FS_ERROR_/.test(err.code) ? err.code : err.message)])
         })
     })
 

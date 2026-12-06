@@ -6,6 +6,10 @@ msgstr ""
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr ""
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "A folder with this name already exists."
+msgstr ""
+
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr ""
@@ -412,6 +416,10 @@ msgstr ""
 msgid "Copy to clipboard"
 msgstr ""
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Copying the file to the device timed out."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr ""
@@ -614,6 +622,10 @@ msgstr ""
 msgid "Drop file to upload"
 msgstr ""
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Drop files on the list to upload them to this folder."
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr ""
@@ -702,6 +714,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to download file"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to upload {{name}}"
 msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
@@ -1640,6 +1656,14 @@ msgstr ""
 msgid "Repetitions must be > 0 for this Class"
 msgstr ""
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace files?"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
 msgstr ""
@@ -2030,6 +2054,7 @@ msgid "The device changed hands while you were confirming. Nothing was released.
 msgstr ""
 
 #: res/app/src/core/install.ts
+#: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
 
@@ -2039,6 +2064,14 @@ msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The existing package could not be deleted."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file cannot be saved to this location."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file is larger than the storage allows."
 msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -2250,6 +2283,10 @@ msgstr ""
 msgid "There is not enough free space on the iPhone."
 msgstr ""
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
 msgstr ""
@@ -2366,6 +2403,18 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload files to this folder"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}}"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}} ({{index}} of {{total}})"
 msgstr ""
 
 #: res/app/src/core/install.ts

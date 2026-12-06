@@ -133,6 +133,7 @@ export function createControl(target: Device, channel: string, isReadOnly = () =
     , screenshot: () => sendTwoWay('screen.capture')
     , fsretrieve: (file: string) => sendTwoWay('fs.retrieve', {file})
     , fslist: (dir: string) => sendTwoWay('fs.list', {dir})
+    , fspush: (href: string, file: string) => sendTwoWay('fs.push', {href, file})
     , checkAccount: (type: string, account: string) =>
       sendTwoWay('account.check', {type, account})
     , removeAccount: (type: string, account: string) =>
