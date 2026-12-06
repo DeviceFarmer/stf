@@ -849,53 +849,67 @@ export default syrup.serial()
         })
     }
 
-    // One toggle at a time: separate shells may run their commands in any order, and a
+    // One toggle at a time per radio: separate shells may run their commands in any order, and a
     // toggle still waiting for the state an older one asked for would wait in vain
-    var wifiToggles: Promise<void> = Promise.resolve()
+    function shellToggler(
+      radio: string
+    , getStatus: () => Promise<boolean>
+    , failure: string
+    ) {
+      var toggles: Promise<void> = Promise.resolve()
 
-    function setWifiEnabledFromShell(enabled: boolean) {
-      var toggle = wifiToggles
-        .catch(function() {
-          // A failed toggle does not stop the next one
-        })
-        .then(function() {
-          return toggleWifiFromShell(enabled)
-        })
-      wifiToggles = toggle
-      return toggle
-    }
+      // svc exits with 0 whatever happens, so the state it leaves is what tells
+      function toggleFromShell(enabled: boolean) {
+        var deadline = 0
 
-    // svc exits with 0 whatever happens, so the state it leaves is what tells
-    function toggleWifiFromShell(enabled: boolean) {
-      var deadline = 0
+        function waitForState(): Promise<void> {
+          return getStatus()
+            .then(function(status) {
+              if (status === enabled) {
+                return Promise.resolve()
+              }
+              if (Date.now() >= deadline) {
+                throw new Error(failure)
+              }
+              return Promise.delay(500).then(waitForState)
+            })
+        }
 
-      function waitForState(): Promise<void> {
-        return plugin.getWifiStatus()
-          .then(function(status) {
-            if (status === enabled) {
-              return Promise.resolve()
-            }
-            if (Date.now() >= deadline) {
-              throw new Error('Unable to set Wifi')
-            }
-            return Promise.delay(500).then(waitForState)
+        return adb.shell(
+          options.serial
+        , util.format('svc %s %s', radio, enabled ? 'enable' : 'disable')
+        )
+          .timeout(10000)
+          .then(function(out) {
+            return Promise.resolve(streamutil.readAll(out))
+              .timeout(10000)
+              .finally(function() {
+                out.end()
+              })
+          })
+          .then(function() {
+            deadline = Date.now() + 10000
+            return waitForState()
           })
       }
 
-      return adb.shell(options.serial, util.format('svc wifi %s', enabled ? 'enable' : 'disable'))
-        .timeout(10000)
-        .then(function(out) {
-          return Promise.resolve(streamutil.readAll(out))
-            .timeout(10000)
-            .finally(function() {
-              out.end()
-            })
-        })
-        .then(function() {
-          deadline = Date.now() + 10000
-          return waitForState()
-        })
+      return function(enabled: boolean) {
+        var toggle = toggles
+          .catch(function() {
+            // A failed toggle does not stop the next one
+          })
+          .then(function() {
+            return toggleFromShell(enabled)
+          })
+        toggles = toggle
+        return toggle
+      }
     }
+
+    var setWifiEnabledFromShell = shellToggler(
+      'wifi', () => plugin.getWifiStatus(), 'Unable to set Wifi')
+    var setBluetoothEnabledFromShell = shellToggler(
+      'bluetooth', () => plugin.getBluetoothStatus(), 'Unable to set Bluetooth')
 
     plugin.getWifiStatus = function() {
       return runServiceCommand(
@@ -912,7 +926,14 @@ export default syrup.serial()
       })
     }
 
+    // An app targeting Android 12 needs the BLUETOOTH_CONNECT permission granted at run time to
+    // toggle Bluetooth, which some firmware refuses to grant over adb, and one targeting Android 13
+    // cannot toggle it at all. STFService targets Android 15, so its answer is a failure on such
+    // devices. The shell needs no permission.
     plugin.setBluetoothEnabled = function(enabled) {
+      if (sdk.level >= 31) {
+        return setBluetoothEnabledFromShell(enabled)
+      }
       return runServiceCommand(
         apk.wire.MessageType.SET_BLUETOOTH_ENABLED
         , new apk.wire.SetBluetoothEnabledRequest(enabled)
