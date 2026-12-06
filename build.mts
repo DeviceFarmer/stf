@@ -388,12 +388,10 @@ interface ExtractedMessage {
   comments: string[]
 }
 
+// Only the escapes gettext-parser decodes (newlines are split into lines);
+// \a, \b, \v and \f would read back as plain letters.
 var poEscapes: Record<string, string> = {
-  '\x07': '\\a'
-, '\b': '\\b'
-, '\t': '\\t'
-, '\v': '\\v'
-, '\f': '\\f'
+  '\t': '\\t'
 , '\r': '\\r'
 , '"': '\\"'
 , '\\': '\\\\'
@@ -444,7 +442,10 @@ function formatPot(messages: ExtractedMessage[]) {
   , '"Content-Type: text/plain; charset=UTF-8\\n"'
   , ''
   ]
-  var sorted = messages.slice().sort(function(a, b) {
+  // An empty msgid would duplicate the header entry.
+  var sorted = messages.filter(function(message) {
+    return message.text
+  }).sort(function(a, b) {
     return compareCodeUnits(a.context || '', b.context || '') ||
       compareCodeUnits(a.text || '', b.text || '')
   })
@@ -611,31 +612,46 @@ async function translateCheck() {
   else {
     var committedPot = fs.readFileSync(potFile, 'utf8').replace(/\r\n/g, '\n')
     if (committedPot !== expectedPot) {
-      var extracted = new Set(extractedMessages.map(function(message) {
+      var extracted = new Set(extractedMessages.filter(function(message) {
+        return message.text
+      }).map(function(message) {
         return messageKey(message.context, message.text, message.textPlural)
       }))
-      var pot = gettextParser.po.parse(committedPot).translations
-      var committed = new Set<string>()
-      Object.keys(pot).forEach(function(context) {
-        Object.keys(pot[context]!).filter(Boolean).forEach(function(msgid) {
-          committed.add(messageKey(context, msgid, pot[context]![msgid]!.msgid_plural))
-        })
-      })
-      var missing = Array.from(extracted).sort(compareCodeUnits).filter(function(key) {
-        return !committed.has(key)
-      })
-      var stale = Array.from(committed).sort(compareCodeUnits).filter(function(key) {
-        return !extracted.has(key)
-      })
-      var details = missing.map(function(key) {
-        return '\n  missing: ' + JSON.parse(key)[1]
-      }).join('') + stale.map(function(key) {
-        return '\n  no longer in the sources: ' + JSON.parse(key)[1]
-      }).join('')
-      if (!details) {
-        details = '\n  entries, order or source file references do not match extracted output'
+      var pot: ReturnType<typeof gettextParser.po.parse>['translations'] | null = null
+      try {
+        pot = gettextParser.po.parse(committedPot).translations
       }
-      problems.push(potFile + ' is out of date, run `node build.mts translate-extract`' + details)
+      catch (err) {
+        problems.push(
+          potFile + ' cannot be parsed (' + (err as Error).message +
+          '), run `node build.mts translate-extract`'
+        )
+      }
+      if (pot) {
+        var committedTranslations = pot
+        var committed = new Set<string>()
+        Object.keys(committedTranslations).forEach(function(context) {
+          Object.keys(committedTranslations[context]!).filter(Boolean).forEach(function(msgid) {
+            var plural = committedTranslations[context]![msgid]!.msgid_plural
+            committed.add(messageKey(context, msgid, plural))
+          })
+        })
+        var missing = Array.from(extracted).sort(compareCodeUnits).filter(function(key) {
+          return !committed.has(key)
+        })
+        var stale = Array.from(committed).sort(compareCodeUnits).filter(function(key) {
+          return !extracted.has(key)
+        })
+        var details = missing.map(function(key) {
+          return '\n  missing: ' + JSON.parse(key)[1]
+        }).join('') + stale.map(function(key) {
+          return '\n  no longer in the sources: ' + JSON.parse(key)[1]
+        }).join('')
+        if (!details) {
+          details = '\n  entries, order or source file references do not match extracted output'
+        }
+        problems.push(potFile + ' is out of date, run `node build.mts translate-extract`' + details)
+      }
     }
   }
 

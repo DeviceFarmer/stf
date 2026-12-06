@@ -164,4 +164,47 @@ describe('Build translate', function() {
     }
     expect(failed).to.equal(true)
   })
+  it('skips empty msgids and round-trips control characters through gettext-parser',
+    async function() {
+      await fs.writeFile(
+        path.join(directory, 'res', 'app', 'src', 'ui', 'Panel.tsx')
+      , 't(\'\')\nt(\'a\\u0007b\\tc\\u000bd\\fe\\bf\\r"g\\\\h\')\n'
+      )
+      await runBuild(['translate-extract'])
+
+      var pot = await fs.readFile(
+        path.join(directory, 'res', 'common', 'lang', 'po', 'stf.pot')
+      , 'utf8'
+      )
+      expect(pot.match(/^msgid ""$/gm)).to.have.length(1)
+
+      var gettextParser = await import('gettext-parser')
+      var msgids = Object.keys(gettextParser.po.parse(pot).translations['']!)
+        .filter(Boolean)
+      expect(msgids).to.deep.equal(['a\u0007b\tc\u000bd\fe\bf\r"g\\h'])
+
+      await runBuild(['translate-check'])
+    })
+
+  it('reports an unparseable stf.pot instead of crashing', async function() {
+    await fs.writeFile(
+      path.join(directory, 'res', 'app', 'src', 'ui', 'Panel.tsx')
+    , 't(\'Alpha\')\n'
+    )
+    await runBuild(['translate-extract'])
+
+    var potPath = path.join(directory, 'res', 'common', 'lang', 'po', 'stf.pot')
+    await fs.writeFile(potPath, '<<<<<<< HEAD\n' + await fs.readFile(potPath, 'utf8'))
+
+    var failed = false
+    try {
+      await runBuild(['translate-check'])
+    }
+    catch (error) {
+      failed = true
+      var stderr = (error as {stderr?: string}).stderr || ''
+      expect(stderr).to.include('stf.pot cannot be parsed')
+    }
+    expect(failed).to.equal(true)
+  })
 })
