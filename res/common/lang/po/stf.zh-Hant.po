@@ -9,2725 +9,2656 @@ msgstr ""
 "Language: zh-Hant\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: res/app/src/features/settings/groups/rules.ts:101
+#: res/app/src/features/settings/groups/rules.ts
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(到期日期 - 開始日期) 必須 <= 類別時長"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:153
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:231
-msgid "{{count}} selected"
-msgstr "已選取 {{count}} 項"
-
-#: res/app/src/features/group-list/GroupStats.tsx:102
-msgid "{{user.name}} groups duration use"
-msgstr "{{user.name}} 的群組時長使用量"
-
-#: res/app/src/features/group-list/GroupStats.tsx:97
-msgid "{{user.name}} groups number use"
-msgstr "{{user.name}} 的群組數量使用量"
-
-#: res/app/src/ui/kick-owner.ts:11
-msgid "{{user}} is using this device. Release it from them?"
-msgstr ""
-
-#: res/app/src/ui/modals.tsx:155
+#: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "STF 有新版本可下載"
 
-#: res/app/src/core/install.ts:164
+#: res/app/src/core/install.ts
 msgid "A package is already installed with the same name."
 msgstr "已安裝相同名稱的軟體囉。"
 
-#: res/app/src/core/install.ts:166
+#: res/app/src/core/install.ts
 msgid ""
 "A previously installed package of the same name has a different signature "
 "than the new package (and the old package's data was not removed)."
 msgstr "新套件簽章與之前安裝的不相符(舊套件的資料沒有被移除)"
 
-#: res/app/src/core/install.ts:176
+#: res/app/src/core/install.ts
 msgid "A secure container mount point couldn't be accessed on external media."
 msgstr "外部儲存媒體無法訪問安全的容器掛載點"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:278
-#: res/app/src/features/device-list/columns.tsx:302
-#: res/app/src/features/settings/groups/GroupDevices.tsx:27
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "ABI"
 msgstr "ABI"
 
-#: res/app/src/core/devices/enhance.ts:49
+#: res/app/src/core/devices/enhance.ts
 msgid "AC"
 msgstr "AC"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:144
-msgid "Access Tokens"
-msgstr "存取憑證"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:167
-msgid "Account"
-msgstr "帳號"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:108
-msgid "Action"
-msgstr "動作"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:168
-msgid "Actions"
-msgstr "操作"
-
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:74
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:82
-msgid "Activation"
-msgstr "啟用"
-
-#: res/app/src/features/group-list/columns.tsx:34
-#: res/app/src/features/settings/groups/rules.ts:155
-msgid "Active"
-msgstr "活動中"
-
-#: res/app/src/features/group-list/GroupStats.tsx:39
-msgid "Active groups"
-msgstr "活動中的群組"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:107
-msgid "Activity"
-msgstr "活動"
-
-#: res/app/src/ui/AppLayout.tsx:243
-msgid "ADB key {{key}} is already registered to another account."
-msgstr ""
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:140
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "ADB Keys"
 msgstr "ADB Keys"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:182
-#: res/app/src/features/settings/groups/GroupDevices.tsx:209
-#: res/app/src/features/settings/groups/GroupUsers.tsx:139
-#: res/app/src/features/settings/groups/GroupUsers.tsx:160
+#: res/app/src/ui/AppLayout.tsx
+msgid "ADB key {{key}} is already registered to another account."
+msgstr "ADB 金鑰 {{key}} 已註冊至其他帳號。"
+
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "Access Tokens"
+msgstr "存取憑證"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Account"
+msgstr "帳號"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Action"
+msgstr "動作"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Actions"
+msgstr "操作"
+
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Activation"
+msgstr "啟用"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Active"
+msgstr "活動中"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Active groups"
+msgstr "活動中的群組"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Activity"
+msgstr "活動"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Add"
 msgstr "新增"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:155
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:160
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:82
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Add ADB Key"
 msgstr "新增 ADB Key"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:124
-#: res/app/src/ui/modals.tsx:201
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Add Key"
 msgstr "新增 Key"
 
-#: res/app/src/ui/modals.tsx:176
+#: res/app/src/ui/modals.tsx
 msgid "Add the following ADB Key to STF?"
 msgstr "新增下列 ADB Key 到 STF?"
 
-#: res/app/src/ui/AppLayout.tsx:83
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been disabled."
 msgstr "停用 Admin 模式"
 
-#: res/app/src/ui/AppLayout.tsx:82
+#: res/app/src/ui/AppLayout.tsx
 msgid "Admin mode has been enabled."
 msgstr "啟用 Admin 模式"
 
-#: res/app/src/features/control/ControlPage.tsx:79
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Advanced"
 msgstr "進階"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:64
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Advanced Input"
 msgstr "進階輸入"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:235
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Airplane Mode"
 msgstr "飛行模式"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:56
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:67
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert Message"
 msgstr "警示訊息"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:75
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message activation"
 msgstr "啟用警示訊息"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:88
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Alert message level"
 msgstr "警示訊息等級"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "有備註"
 
-#: res/app/src/ui/kick-owner.ts:12
-msgid "Another user"
-msgstr ""
-
-#: res/app/src/core/install.ts:266
+#: res/app/src/core/install.ts
 msgid "Another installation is in progress. Wait for it to finish."
-msgstr ""
+msgstr "另一項安裝正在進行中。請等待其完成。"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:46
+#: res/app/src/ui/kick-owner.ts
+msgid "Another user"
+msgstr "其他使用者"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Any"
 msgstr "任意"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:87
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:40
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "App Store"
 msgstr "App Store"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:88
-msgid "App switch"
-msgstr "切換 App"
-
-#: res/app/src/features/control/device-control/install-file.ts:14
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:151
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "App Upload"
 msgstr "上傳 App"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:69
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "App switch"
+msgstr "切換 App"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "Apps"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:43
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
 "Are you sure you want to reboot this device and keep using it afterwards?"
 msgstr "你確定要重開這台裝置，並在之後繼續使用嗎？"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:31
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device?"
 msgstr "你確定要重開這台裝置 ?"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:117
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "自動捲動"
 
-#: res/app/src/core/devices/enhance.ts:16
-#: res/app/src/core/devices/enhance.ts:29
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
-msgstr ""
+msgstr "自動化中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:22
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
-msgstr ""
+msgstr "自動鎖定螢幕在嘗試三次後失敗。"
 
-#: res/app/src/features/control/ControlPage.tsx:73
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation"
 msgstr "自動化"
 
-#: res/app/src/features/control/ControlPage.tsx:315
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Automation finished"
-msgstr ""
+msgstr "自動化已結束"
 
-#: res/app/src/core/devices/enhance.ts:27
+#: res/app/src/core/devices/enhance.ts
 msgid "Available"
 msgstr "可用"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:172
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available device selection"
 msgstr "篩選可用的裝置"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:120
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Available devices"
 msgstr "可用的裝置"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:133
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available user selection"
 msgstr "篩選可用的使用者"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:80
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Available users"
 msgstr "可用的使用者"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:82
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:28
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Back"
 msgstr "返回"
 
-#: res/app/src/features/settings/groups/rules.ts:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:20
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Bad syntax"
 msgstr "語法錯誤"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:198
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Battery"
 msgstr "電池"
 
-#: res/app/src/features/device-list/columns.tsx:309
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Health"
 msgstr "電池健康"
 
-#: res/app/src/features/device-list/columns.tsx:316
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Battery Level"
 msgstr "電池電量"
 
-#: res/app/src/features/device-list/columns.tsx:311
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Source"
 msgstr "電池電源"
 
-#: res/app/src/features/device-list/columns.tsx:313
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Status"
 msgstr "電池狀態"
 
-#: res/app/src/features/device-list/columns.tsx:321
+#: res/app/src/features/device-list/columns.tsx
 msgid "Battery Temp"
 msgstr "電池溫度"
 
-#: res/app/src/core/devices/enhance.ts:71
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:140
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:162
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Bluetooth"
 msgstr "藍芽"
 
-#: res/app/src/core/common.ts:29
+#: res/app/src/core/common.ts
 msgid "Bookable"
 msgstr "可預約"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Booked"
 msgstr "已預約"
 
-#: res/app/src/features/device-list/columns.tsx:287
+#: res/app/src/features/device-list/columns.tsx
 msgid "Browser"
 msgstr "瀏覽器"
 
-#: res/app/src/core/devices/enhance.ts:13
-#: res/app/src/core/devices/enhance.ts:26
+#: res/app/src/core/devices/enhance.ts
 msgid "Busy"
 msgstr "忙碌"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:41
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Busy Devices"
 msgstr "忙碌中的裝置"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:35
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "CPU"
+msgstr "CPU"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "CPU Platform"
+msgstr "CPU 平台"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Camera"
 msgstr "相機"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:78
-#: res/app/src/features/device-list/cells.tsx:146
-#: res/app/src/features/settings/groups/GroupDetail.tsx:107
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:69
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:123
-#: res/app/src/ui/modals.tsx:192 res/app/src/ui/modals.tsx:57
-#: res/app/src/ui/modals.tsx:89
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "取消"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:248
-#: res/app/src/features/device-list/columns.tsx:273
-#: res/app/src/features/settings/groups/GroupDevices.tsx:17
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Carrier"
 msgstr "電信商"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:111
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
 msgstr "分類"
 
-#: res/app/src/core/devices/enhance.ts:55
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Charging"
 msgstr "充電中"
 
-#: res/app/src/features/auth/SignInForm.tsx:85
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Check errors below"
 msgstr "請確認下面的錯誤"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:241
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Check installation status"
-msgstr ""
+msgstr "檢查安裝狀態"
 
-#: res/app/src/core/install.ts:63
+#: res/app/src/core/install.ts
 msgid "Checking IPA..."
-msgstr ""
+msgstr "正在檢查 IPA..."
 
-#: res/app/src/features/group-list/columns.tsx:85
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:62
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Class"
 msgstr "類別"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:141
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:146
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Clean Bluetooth bonded devices"
 msgstr "清除已配對的藍芽裝置"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:161
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:57
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:124
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:129
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:84
-#: res/app/src/features/device-list/DeviceListPage.tsx:139
-#: res/app/src/ui/Pager.tsx:46
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "清除"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:41
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
 msgstr "剪貼簿"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:46
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Close"
 msgstr "關閉"
 
-#: res/app/src/core/devices/enhance.ts:40
+#: res/app/src/core/devices/enhance.ts
 msgid "Cold"
 msgstr "冷"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:111
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Confirm"
-msgstr ""
+msgstr "確認"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:194
-#: res/app/src/features/settings/groups/GroupList.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:268
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Confirm Remove"
 msgstr "確認移除"
 
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:35
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:36
-#: res/app/src/features/settings/groups/GroupDetail.tsx:200
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Conflicts"
 msgstr "衝突"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:8
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connect the iPhone by USB."
-msgstr ""
+msgstr "請透過 USB 連接 iPhone。"
 
-#: res/app/src/core/devices/enhance.ts:20
-#: res/app/src/core/devices/enhance.ts:7
-#: res/app/src/features/control/panes/info/InfoPane.tsx:234
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Connected"
 msgstr "已連線"
 
-#: res/app/src/ui/AppLayout.tsx:104
+#: res/app/src/ui/AppLayout.tsx
 msgid "Connected successfully."
 msgstr "連線成功"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:50
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Connected to power"
-msgstr ""
+msgstr "已接上電源"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:128
-#: res/app/src/features/settings/groups/GroupList.tsx:165
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Contact Owners"
 msgstr "聯絡擁有者"
 
-#: res/app/src/features/auth/SignInForm.tsx:165
-#: res/app/src/features/auth/SignInForm.tsx:168
-#: res/app/src/ui/AppLayout.tsx:276 res/app/src/ui/AppLayout.tsx:283
+#: res/app/src/features/auth/SignInForm.tsx res/app/src/ui/AppLayout.tsx
 msgid "Contact Support"
 msgstr "聯絡技術支援"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:197
-#: res/app/src/features/settings/groups/GroupUsers.tsx:45
-#: res/app/src/features/settings/users/UsersSettings.tsx:248
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Contact Users"
 msgstr "聯絡使用者"
 
-#: res/app/src/ui/AppLayout.tsx:211
+#: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "控制"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Controlled"
 msgstr "受控制"
 
-#: res/app/src/ui/CopyButton.tsx:30
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copied"
 msgstr "已複製"
 
-#: res/app/src/ui/CopyButton.tsx:30 res/app/src/ui/CopyButton.tsx:38
+#: res/app/src/ui/CopyButton.tsx
 msgid "Copy to clipboard"
 msgstr "複製到剪貼簿"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:288
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "核心"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:34
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not change the screen lock. Check the iPhone connection and try again."
-msgstr ""
+msgstr "無法變更螢幕鎖定狀態。請檢查 iPhone 連線後再試一次。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:48
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Could not shake the iPhone. Keep it unlocked and use the standard "
 "AssistiveTouch menu in English or Russian. Release and reconnect the device "
 "if the session ended."
-msgstr ""
+msgstr "無法搖晃 iPhone。請保持其解鎖狀態，並使用英文或俄文的標準輔助觸控選單。如果工作階段已結束，請釋放並重新連接裝置。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:283
-msgid "CPU"
-msgstr "CPU"
-
-#: res/app/src/features/device-list/columns.tsx:303
-#: res/app/src/features/settings/groups/GroupDevices.tsx:29
-msgid "CPU Platform"
-msgstr "CPU 平台"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:134
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Create"
 msgstr "建立"
 
-#: res/app/src/features/settings/users/CreateUserForm.tsx:42
-#: res/app/src/features/settings/users/UsersSettings.tsx:192
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Create new user"
 msgstr "建立新使用者"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:25
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Critical"
 msgstr "嚴重"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:75
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "目前螢幕方向："
 
-#: res/app/src/ui/ColumnChoice.tsx:47 res/app/src/ui/ColumnChoice.tsx:48
-#: res/app/src/ui/ColumnChoice.tsx:54
+#: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "自訂"
 
-#: res/app/src/core/common.ts:22
+#: res/app/src/core/common.ts
 msgid "Daily"
 msgstr "每天"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Dark"
 msgstr "深色模式"
 
-#: res/app/src/features/control/ControlPage.tsx:54
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Dashboard"
 msgstr "儀表板"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:116
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Data"
 msgstr "資料"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:230
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Date"
 msgstr "日期"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:44
-#: res/app/src/features/settings/general/GeneralSettings.tsx:49
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Date format"
 msgstr "日期格式"
 
-#: res/app/src/core/devices/enhance.ts:42
+#: res/app/src/core/devices/enhance.ts
 msgid "Dead"
 msgstr "死亡"
 
-#: res/app/src/core/common.ts:28
+#: res/app/src/core/common.ts
 msgid "Debug"
 msgstr "除錯"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:203
-msgid "Default groups quotas"
-msgstr "預設群組配額"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:259
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Default Groups Quotas"
 msgstr "預設群組配額"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:62
-msgid "Define your own alert message"
-msgstr "自訂警示訊息"
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Default groups quotas"
+msgstr "預設群組配額"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:45
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Date format"
 msgstr "自訂日期格式"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:68
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Define your own Email address separator"
 msgstr "自訂電子郵件地址分隔符號"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:217
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+msgid "Define your own alert message"
+msgstr "自訂警示訊息"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "密度"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:177
+#: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Details"
 msgstr "細項"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:58
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Developer"
 msgstr "開發者"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:109
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:97
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:220
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:114
-#: res/app/src/ui/modals.tsx:187
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "裝置"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:51
-msgid "Device booking state"
-msgstr "裝置預約狀態"
-
-#: res/app/src/features/device-list/device-actions.ts:38
-msgid "Device cannot get kicked from the group"
-msgstr "裝置無法從群組中移除"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:53
-msgid "Device controlling state"
-msgstr "裝置控制狀態"
-
-#: res/app/src/core/devices/enhance.ts:35
-msgid "Device is not present anymore for some reason."
-msgstr "因為某些原因裝置已經不在了"
-
-#: res/app/src/core/devices/enhance.ts:36
-msgid "Device is present but offline."
-msgstr "裝置還在但離線了"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:275
-msgid "Device list"
-msgstr "裝置清單"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Device Name"
-msgstr ""
+msgstr "裝置名稱"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:52
-msgid "Device notes state"
-msgstr "裝置備註狀態"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:31
-msgid "Device offline"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:175
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Device Photo"
 msgstr "裝置相片"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
-msgid "Device presence state"
-msgstr "裝置連線狀態"
-
-#: res/app/src/features/group-list/GroupMembers.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:153
-msgid "Device selection"
-msgstr "篩選裝置"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:101
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:45
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Device Settings"
 msgstr "裝置設定"
 
-#: res/app/src/features/control/ControlPage.tsx:109
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device booking state"
+msgstr "裝置預約狀態"
+
+#: res/app/src/features/device-list/device-actions.ts
+msgid "Device cannot get kicked from the group"
+msgstr "裝置無法從群組中移除"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device controlling state"
+msgstr "裝置控制狀態"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is not present anymore for some reason."
+msgstr "因為某些原因裝置已經不在了"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Device is present but offline."
+msgstr "裝置還在但離線了"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device list"
+msgstr "裝置清單"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device notes state"
+msgstr "裝置備註狀態"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Device offline"
+msgstr "裝置離線"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device presence state"
+msgstr "裝置連線狀態"
+
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Device selection"
+msgstr "篩選裝置"
+
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "裝置已離線"
 
-#: res/app/src/core/devices/enhance.ts:34
+#: res/app/src/core/devices/enhance.ts
 msgid "Device was kicked by automatic timeout."
 msgstr "因為連線超時，裝置被踢除"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:168
-#: res/app/src/features/device-list/DeviceListPage.tsx:49
-#: res/app/src/features/group-list/columns.tsx:76
-#: res/app/src/features/settings/groups/GroupDetail.tsx:186
-#: res/app/src/features/settings/SettingsPage.tsx:39
-#: res/app/src/ui/AppLayout.tsx:213
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "裝置"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Bluetooth"
 msgstr "關閉藍芽"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable WiFi"
 msgstr "關閉 WiFi"
 
-#: res/app/src/core/devices/enhance.ts:56
+#: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
 msgstr "放電中"
 
-#: res/app/src/core/devices/enhance.ts:19
-#: res/app/src/core/devices/enhance.ts:6 res/app/src/ui/modals.tsx:127
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/modals.tsx
 msgid "Disconnected"
 msgstr "未連線"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:212
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Display"
 msgstr "顯示"
 
-#: res/app/src/core/install.ts:53
+#: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "下載中..."
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:184
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Drop file to upload"
 msgstr "拖曳到此上傳"
 
-#: res/app/src/core/devices/enhance.ts:72
+#: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "假的"
 
-#: res/app/src/features/group-list/columns.tsx:88
-#: res/app/src/features/settings/groups/GroupList.tsx:51
-#: res/app/src/features/settings/users/UsersSettings.tsx:300
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "時長"
 
-#: res/app/src/features/auth/SignInForm.tsx:128
-#: res/app/src/features/auth/SignInForm.tsx:129
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "E-mail"
 msgstr "電子郵件"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:214
-#: res/app/src/features/settings/groups/GroupUsers.tsx:19
-#: res/app/src/features/settings/users/CreateUserForm.tsx:68
-#: res/app/src/features/settings/users/UsersSettings.tsx:297
-#: res/app/src/features/user/UserPage.tsx:80
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Email"
 msgstr "電子郵件"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:67
-#: res/app/src/features/settings/general/GeneralSettings.tsx:72
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "電子郵件地址分隔符號"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:154
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "開啟藍芽"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:11
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
-msgstr ""
+msgstr "請在 iPhone 的「設定」>「隱私權與安全性」中開啟「開發者模式」。"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:127
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable WiFi"
 msgstr "開啟 WiFi"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:184
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
 msgstr "開啟/關閉移除裝置時的確認"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:173
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Enable/Disable confirmation for group removing"
 msgstr "開啟/關閉移除群組時的確認"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:263
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Enable/Disable confirmation for user removing"
 msgstr "開啟/關閉移除使用者時的確認"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:223
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Encrypted"
 msgstr "加密的"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:218
-#: res/app/src/features/device-list/device-actions.ts:32
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:64
-#: res/app/src/ui/AppLayout.tsx:110 res/app/src/ui/AppLayout.tsx:111
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/device-list/device-actions.ts
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Error"
 msgstr "錯誤"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:28
-#: res/app/src/features/control/screen/screen-keyboard.ts:41
-#: res/app/src/features/control/screen/screen-keyboard.ts:45
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
 msgid "Error while getting data"
 msgstr "取得資料時錯誤"
 
-#: res/app/src/core/devices/enhance.ts:73
+#: res/app/src/core/devices/enhance.ts
 msgid "Ethernet"
 msgstr "乙太網路"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:47
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:92
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Executes remote shell commands"
 msgstr "執行遠端 shell 指令"
 
-#: res/app/src/features/group-list/columns.tsx:98
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:14
-#: res/app/src/features/settings/groups/GroupDetail.tsx:147
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:102
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Expiration Date"
 msgstr "到期日期"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:160
-msgid "Failed to download file"
-msgstr "檔案下載失敗"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:45
-msgid "False"
-msgstr "否"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:56
-msgid "Fast Forward"
-msgstr "快轉"
-
-#: res/app/src/features/control/ControlPage.tsx:85
-msgid "File Explorer"
-msgstr "檔案瀏覽器"
-
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:50
-msgid "File Name"
-msgstr "檔案名稱"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:119
-msgid "Filter on user group ownership"
-msgstr "依使用者是否擁有群組篩選"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:181
-#: res/app/src/features/settings/users/UsersSettings.tsx:109
-msgid "Filters"
-msgstr "篩選條件"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:188
-msgid "Find Device"
-msgstr "尋找裝置"
-
-#: res/app/src/ui/modals.tsx:183
-msgid "Fingerprint"
-msgstr "指紋"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:92
-msgid "Fold"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:80
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:97
-msgid "Foldable posture"
-msgstr ""
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:94
-msgid "Follow hinge"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:218
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "FPS"
 msgstr "FPS"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:70
-msgid "Free storage"
-msgstr ""
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to download file"
+msgstr "檔案下載失敗"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:289
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "False"
+msgstr "否"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Fast Forward"
+msgstr "快轉"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "File Explorer"
+msgstr "檔案瀏覽器"
+
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "File Name"
+msgstr "檔案名稱"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filter on user group ownership"
+msgstr "依使用者是否擁有群組篩選"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Filters"
+msgstr "篩選條件"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Find Device"
+msgstr "尋找裝置"
+
+#: res/app/src/ui/modals.tsx
+msgid "Fingerprint"
+msgstr "指紋"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Fold"
+msgstr "摺疊"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Foldable posture"
+msgstr "摺疊螢幕姿態"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Follow hinge"
+msgstr "跟隨轉軸"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Free storage"
+msgstr "可用儲存空間"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "頻率"
 
-#: res/app/src/core/devices/enhance.ts:57
+#: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
 msgstr "已充滿"
 
-#: res/app/src/features/settings/SettingsPage.tsx:36
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "General"
 msgstr "一般"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:159
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:164
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:57
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate Access Token"
 msgstr "產生存取憑證"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:70
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate New Token"
 msgstr "產生新的存取憑證"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Get"
 msgstr "擷取"
 
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:61
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Get clipboard contents"
 msgstr "取得剪貼簿內容"
 
-#: res/app/src/features/settings/groups/GroupDetail.tsx:159
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Get ready"
 msgstr "設為就緒"
 
-#: res/app/src/features/docs/DocsPage.tsx:83
-#: res/app/src/features/docs/DocsPage.tsx:88
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Go Back"
 msgstr "返回"
 
-#: res/app/src/features/control/ControlPage.tsx:121
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Go to Device List"
 msgstr "前往裝置清單"
 
-#: res/app/src/core/devices/enhance.ts:41
+#: res/app/src/core/devices/enhance.ts
 msgid "Good"
 msgstr "良好"
 
-#: res/app/src/features/device-list/columns.tsx:245
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Class"
 msgstr "群組類別"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:131
-msgid "Group device selection"
-msgstr "篩選群組裝置"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:113
-msgid "Group devices"
-msgstr "群組裝置"
-
-#: res/app/src/features/settings/groups/rules.ts:108
-msgid "Group duration quotas is reached"
-msgstr "已達群組時長配額"
-
-#: res/app/src/features/device-list/columns.tsx:252
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Expiration Date"
 msgstr "群組到期日期"
 
-#: res/app/src/features/settings/groups/GroupList.tsx:121
-msgid "Group list"
-msgstr "群組清單"
-
-#: res/app/src/features/device-list/columns.tsx:244
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:15
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Group Name"
 msgstr "群組名稱"
 
-#: res/app/src/features/device-list/columns.tsx:256
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:226
-#: res/app/src/features/settings/groups/GroupDevices.tsx:42
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Group Origin"
 msgstr "來源群組"
 
-#: res/app/src/features/device-list/columns.tsx:248
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:17
-#: res/app/src/features/settings/users/UsersSettings.tsx:120
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Group Owner"
 msgstr "群組擁有者"
 
-#: res/app/src/features/device-list/columns.tsx:254
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Repetitions"
 msgstr "群組重複次數"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:94
-#: res/app/src/features/settings/groups/GroupList.tsx:147
-msgid "Group selection"
-msgstr "篩選群組"
-
-#: res/app/src/features/device-list/columns.tsx:253
+#: res/app/src/features/device-list/columns.tsx
 msgid "Group Starting Date"
 msgstr "群組開始日期"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:90
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group device selection"
+msgstr "篩選群組裝置"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Group devices"
+msgstr "群組裝置"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Group duration quotas is reached"
+msgstr "已達群組時長配額"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group list"
+msgstr "群組清單"
+
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Group selection"
+msgstr "篩選群組"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group user selection"
 msgstr "篩選群組使用者"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:73
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Group users"
 msgstr "群組使用者"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:51
-#: res/app/src/features/settings/groups/GroupList.tsx:48
-#: res/app/src/features/settings/SettingsPage.tsx:38
-#: res/app/src/features/settings/users/UsersSettings.tsx:299
-#: res/app/src/ui/AppLayout.tsx:214
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+#: res/app/src/ui/AppLayout.tsx
 msgid "Groups"
 msgstr "群組"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:103
-msgid "Groups duration quota is reached"
-msgstr "已達群組時長配額"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:124
-msgid "Groups number quota is reached"
-msgstr "已達群組數量配額"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:343
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Groups Quotas"
 msgstr "群組配額"
 
-#: res/app/src/core/common.ts:26
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Groups duration quota is reached"
+msgstr "已達群組時長配額"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Groups number quota is reached"
+msgstr "已達群組數量配額"
+
+#: res/app/src/core/common.ts
 msgid "Halfyearly"
 msgstr "每半年"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:258
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Hardware"
 msgstr "硬體"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:202
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Health"
 msgstr "健康"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:220
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr "高度"
 
-#: res/app/src/features/docs/DocsPage.tsx:108
-#: res/app/src/features/docs/DocsPage.tsx:28 res/app/src/ui/AppLayout.tsx:289
-#: res/app/src/ui/AppLayout.tsx:295
+#: res/app/src/features/docs/DocsPage.tsx res/app/src/ui/AppLayout.tsx
 msgid "Help"
 msgstr "幫助"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Hide Manifest"
 msgstr "隱藏 Manifest"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Hide Screen"
 msgstr "隱藏畫面"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:85
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:31
-#: res/app/src/features/docs/DocsPage.tsx:100
-#: res/app/src/features/docs/DocsPage.tsx:64
-#: res/app/src/features/docs/DocsPage.tsx:95
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/docs/DocsPage.tsx
 msgid "Home"
 msgstr "Home"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:101
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:110
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Host"
 msgstr "主機"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:118
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Hostname"
 msgstr "主機名稱"
 
-#: res/app/src/core/common.ts:21
+#: res/app/src/core/common.ts
 msgid "Hourly"
 msgstr "每小時"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:253
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ICCID"
 msgstr "ICCID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:221
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ID"
 msgstr "ID"
 
-#: res/app/src/features/group-list/columns.tsx:66
-#: res/app/src/features/settings/groups/GroupDetail.tsx:144
-msgid "Identifier"
-msgstr "識別碼"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:84
-msgid "If a passcode is required, unlock the iPhone on the device."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid ""
-"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
-"before UI automation can start."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:251
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMEI"
 msgstr "IMEI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:252
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "IMSI"
 msgstr "IMSI"
 
-#: res/app/src/features/settings/groups/rules.ts:157
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Identifier"
+msgstr "識別碼"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "If a passcode is required, unlock the iPhone on the device."
+msgstr "如果需要密碼，請在裝置上解鎖 iPhone。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"If the iPhone asks for its passcode, enter it. iOS needs it after a restart "
+"before UI automation can start."
+msgstr "如果 iPhone 要求輸入密碼，請輸入。重新啟動後，iOS 需要密碼才能開始 UI 自動化。"
+
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "非活動"
 
-#: res/app/src/features/auth/SignInForm.tsx:86
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Incorrect login details"
 msgstr "不正確的登入資訊"
 
-#: res/app/src/features/control/ControlPage.tsx:91
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Info"
 msgstr "資訊"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:23
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "資訊"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:12
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
-msgstr ""
+msgstr "請安裝已簽署的 WebDriverAgent runner。"
 
-#: res/app/src/core/install.ts:159
+#: res/app/src/core/install.ts
 msgid "Installation canceled by user."
 msgstr "使用者取消安裝"
 
-#: res/app/src/core/install.ts:157
+#: res/app/src/core/install.ts
 msgid "Installation failed due to an unknown error."
 msgstr "不明原因的安裝錯誤"
 
-#: res/app/src/core/install.ts:270
+#: res/app/src/core/install.ts
 msgid ""
 "Installation status is unavailable. Check the status again before retrying."
-msgstr ""
+msgstr "無法取得安裝狀態。請在重試前再次檢查狀態。"
 
-#: res/app/src/core/install.ts:156
-#: res/app/src/features/control/device-control/install-file.ts:32
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
 msgid "Installation succeeded."
 msgstr "安裝成功"
 
-#: res/app/src/core/install.ts:158
+#: res/app/src/core/install.ts
 msgid "Installation timed out."
 msgstr "安裝超時"
 
-#: res/app/src/core/install.ts:271
+#: res/app/src/core/install.ts
 msgid "Installation was interrupted by a device or session disconnect."
-msgstr ""
+msgstr "安裝因裝置或工作階段中斷連線而中止。"
 
-#: res/app/src/core/install.ts:57
+#: res/app/src/core/install.ts
 msgid "Installing app..."
 msgstr "App 安裝中..."
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:71
-msgid "iPhone controls"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:58
-msgid "iPhone status"
-msgstr ""
-
-#: res/app/src/ui/Pager.tsx:61
+#: res/app/src/ui/Pager.tsx
 msgid "Items per page"
 msgstr "每頁項目數"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:97
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr "Key"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:181
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Keyboard"
 msgstr "鍵盤"
 
-#: res/app/src/features/settings/SettingsPage.tsx:37
+#: res/app/src/features/settings/SettingsPage.tsx
 msgid "Keys"
 msgstr "Keys"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:93
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:97
-msgid "Landscape"
-msgstr "橫式"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:22
-#: res/app/src/features/settings/general/GeneralSettings.tsx:25
-msgid "Language"
-msgstr "語言"
-
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:120
-msgid "Launch Activity"
-msgstr "執行活動"
-
-#: res/app/src/core/install.ts:62
-msgid "Launching app..."
-msgstr ""
-
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "LDAP Username"
 msgstr "LDAP 帳號"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:205
-#: res/app/src/features/control/panes/logs/LogTable.tsx:133
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:87
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Landscape"
+msgstr "橫式"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Language"
+msgstr "語言"
+
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Launch Activity"
+msgstr "執行活動"
+
+#: res/app/src/core/install.ts
+msgid "Launching app..."
+msgstr "正在開啟 App..."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Level"
 msgstr "電量"
 
-#: res/app/src/ui/AppLayout.tsx:301
+#: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Light"
 msgstr "淺色模式"
 
-#: res/app/src/features/settings/general/GeneralSettings.tsx:90
+#: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Local Settings"
 msgstr "本機設定"
 
-#: res/app/src/features/device-list/columns.tsx:325
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:225
-#: res/app/src/features/settings/groups/GroupDevices.tsx:40
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "位置"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:76
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
-msgstr ""
+msgstr "鎖定螢幕"
 
-#: res/app/src/features/auth/SignInForm.tsx:156
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Log In"
 msgstr "登入"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:102
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:103
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Logcat Level"
 msgstr "Logcat 等級"
 
-#: res/app/src/ui/AppLayout.tsx:313 res/app/src/ui/AppLayout.tsx:319
+#: res/app/src/ui/AppLayout.tsx
 msgid "Logout"
 msgstr "登出"
 
-#: res/app/src/features/control/ControlPage.tsx:60
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Logs"
 msgstr "Log"
 
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:23
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "維護"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:90
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
 "Make sure to copy your access token now. You won't be able to see it again."
 msgstr "請複製好你的存取憑證. 它只會出現一次喔"
 
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:52
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Manage Apps"
 msgstr "管理 Apps"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:103
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "禮貌模式"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:262
-#: res/app/src/features/device-list/columns.tsx:294
-#: res/app/src/features/settings/groups/GroupDevices.tsx:22
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Manufacturer"
 msgstr "製造商"
 
-#: res/app/src/features/device-list/columns.tsx:295
-#: res/app/src/features/settings/groups/GroupDevices.tsx:38
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Market name"
 msgstr "市場名稱"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:49
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Media"
 msgstr "媒體"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:294
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Memory"
 msgstr "記憶體"
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:79
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Menu"
 msgstr "選單"
 
-#: res/app/src/core/devices/enhance.ts:74
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile"
 msgstr "手機"
 
-#: res/app/src/core/devices/enhance.ts:75
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile DUN"
 msgstr "手機 DUN"
 
-#: res/app/src/core/devices/enhance.ts:76
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile High Priority"
 msgstr "手機優先"
 
-#: res/app/src/core/devices/enhance.ts:77
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile MMS"
 msgstr "手機 MMS"
 
-#: res/app/src/core/devices/enhance.ts:78
+#: res/app/src/core/devices/enhance.ts
 msgid "Mobile SUPL"
 msgstr "手機 SUPL"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:264
-#: res/app/src/features/device-list/columns.tsx:258
-#: res/app/src/features/settings/groups/GroupDevices.tsx:15
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Model"
 msgstr "型號"
 
-#: res/app/src/core/common.ts:24
+#: res/app/src/core/common.ts
 msgid "Monthly"
 msgstr "每月"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:147
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:154
-msgid "More about Access Tokens"
-msgstr "關於存取憑證"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:143
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:150
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "More about ADB Keys"
 msgstr "更多關於 ADB Keys"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:43
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "More about Access Tokens"
+msgstr "關於存取憑證"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "靜音"
 
-#: res/app/src/features/auth/SignInForm.tsx:110
-#: res/app/src/features/auth/SignInForm.tsx:111
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:228
-#: res/app/src/features/control/panes/info/InfoPane.tsx:287
-#: res/app/src/features/group-list/columns.tsx:56
-#: res/app/src/features/settings/groups/GroupDetail.tsx:58
-#: res/app/src/features/settings/groups/GroupDetail.tsx:61
-#: res/app/src/features/settings/groups/GroupDetail.tsx:83
-#: res/app/src/features/settings/groups/GroupDetail.tsx:84
-#: res/app/src/features/settings/groups/GroupUsers.tsx:17
-#: res/app/src/features/settings/users/CreateUserForm.tsx:57
-#: res/app/src/features/settings/users/UsersSettings.tsx:296
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
 msgstr "名稱"
 
-#: res/app/src/ui/AppLayout.tsx:270
+#: res/app/src/ui/AppLayout.tsx
 msgid "Native"
 msgstr "原生"
 
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:54
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Navigation"
 msgstr "導航"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:230
-#: res/app/src/features/control/panes/info/InfoPane.tsx:249
-#: res/app/src/features/device-list/columns.tsx:280
-#: res/app/src/features/settings/groups/GroupDevices.tsx:19
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Network"
 msgstr "網路"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:55
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Next"
 msgstr "下一首"
 
-#: res/app/src/core/devices/enhance.ts:100
+#: res/app/src/core/devices/enhance.ts
 msgid "No"
 msgstr "否"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:191
-msgid "No access tokens"
-msgstr "沒有存取憑證"
-
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:174
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "No ADB keys"
 msgstr "沒有 ADB Keys"
 
-#: res/app/src/features/settings/groups/GroupDevices.tsx:173
-msgid "No available devices"
-msgstr "沒有可用的裝置"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:134
-msgid "No available users"
-msgstr "沒有可用的使用者"
-
-#: res/app/src/features/settings/groups/rules.ts:91
-#: res/app/src/features/settings/users/QuotasForm.tsx:24
-msgid "No change"
-msgstr "沒有變更"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:25
-#: res/app/src/features/control/screen/screen-keyboard.ts:38
-msgid "No clipboard data"
-msgstr "剪貼簿無資料"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:160
-msgid "No device screen"
-msgstr "沒有裝置畫面"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:140
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:265
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "No Devices"
 msgstr "沒有裝置"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:103
-msgid "No devices connected"
-msgstr "無裝置連線"
-
-#: res/app/src/features/settings/groups/GroupDevices.tsx:132
-msgid "No group devices"
-msgstr "沒有群組裝置"
-
-#: res/app/src/features/settings/groups/GroupUsers.tsx:91
-msgid "No group users"
-msgstr "沒有群組使用者"
-
-#: res/app/src/features/group-list/GroupListPage.tsx:87
-#: res/app/src/features/settings/groups/GroupList.tsx:200
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "No Groups"
 msgstr "沒有群組"
 
-#: res/app/src/core/install.ts:269
-msgid "No installation was found in the current device session."
-msgstr ""
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:28
-msgid "No log entries match the filters"
-msgstr "沒有符合篩選條件的 Log"
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:98
-msgid "No output"
-msgstr "沒有輸出"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:94
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "No Ports Forwarded"
 msgstr "沒有 Port Forwarded"
 
-#: res/app/src/features/device-list/DeviceListPage.tsx:117
-#: res/app/src/features/group-list/GroupListPage.tsx:161
-#: res/app/src/features/group-list/GroupMembers.tsx:90
-msgid "No results"
-msgstr "沒有結果"
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:118
-msgid "No screenshots taken"
-msgstr "尚未拍截圖"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:289
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "沒有使用者"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:34
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+msgid "No access tokens"
+msgstr "沒有存取憑證"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No available devices"
+msgstr "沒有可用的裝置"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No available users"
+msgstr "沒有可用的使用者"
+
+#: res/app/src/features/settings/groups/rules.ts
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "No change"
+msgstr "沒有變更"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+#: res/app/src/features/control/screen/screen-keyboard.ts
+msgid "No clipboard data"
+msgstr "剪貼簿無資料"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "No device screen"
+msgstr "沒有裝置畫面"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "No devices connected"
+msgstr "無裝置連線"
+
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "No group devices"
+msgstr "沒有群組裝置"
+
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+msgid "No group users"
+msgstr "沒有群組使用者"
+
+#: res/app/src/core/install.ts
+msgid "No installation was found in the current device session."
+msgstr "在目前的裝置工作階段中找不到安裝項目。"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "No log entries match the filters"
+msgstr "沒有符合篩選條件的 Log"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "No output"
+msgstr "沒有輸出"
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+msgid "No results"
+msgstr "沒有結果"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "No screenshots taken"
+msgstr "尚未拍截圖"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
 msgstr "正常模式"
 
-#: res/app/src/core/devices/enhance.ts:58
+#: res/app/src/core/devices/enhance.ts
 msgid "Not Charging"
 msgstr "未充電"
 
-#: res/app/src/features/docs/DocsPage.tsx:62
-#: res/app/src/features/user/UserPage.tsx:54
+#: res/app/src/features/docs/DocsPage.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "Not Found"
 msgstr "找不到"
 
-#: res/app/src/features/device-list/cells.tsx:132
-#: res/app/src/features/device-list/cells.tsx:162
-#: res/app/src/features/device-list/columns.tsx:326
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "備註"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:250
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
 msgstr "號碼"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:54
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of groups"
 msgstr "群組數量"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:80
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Number of repetitions per group"
 msgstr "每個群組的重複次數"
 
-#: res/app/src/core/devices/enhance.ts:21
-#: res/app/src/core/devices/enhance.ts:8
-msgid "Offline"
-msgstr "離線"
-
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:111
-#: res/app/src/ui/modals.tsx:67 res/app/src/ui/modals.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/ui/modals.tsx
 msgid "OK"
 msgstr "確定"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:48
-msgid "On battery"
-msgstr ""
-
-#: res/app/src/core/common.ts:20
-msgid "Once"
-msgstr "一次"
-
-#: res/app/src/features/control/device-control/install-file.ts:38
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:108
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:105
-#: res/app/src/ui/notify.ts:8
-msgid "Oops!"
-msgstr "糟糕了！有錯誤發生"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:98
-msgid "Open"
-msgstr "開啟"
-
-#: res/app/src/features/device-list/columns.tsx:304
-#: res/app/src/features/settings/groups/GroupDevices.tsx:34
-msgid "OpenGL ES version"
-msgstr "OpenGL ES 版本"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:222
-msgid "Orientation"
-msgstr "螢幕方向"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:275
-#: res/app/src/features/device-list/columns.tsx:276
-#: res/app/src/features/group-list/GroupMembers.tsx:152
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:222
-#: res/app/src/features/settings/groups/GroupDevices.tsx:18
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "OS"
 msgstr "作業系統"
 
-#: res/app/src/core/devices/enhance.ts:43
+#: res/app/src/core/devices/enhance.ts
+msgid "Offline"
+msgstr "離線"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "On battery"
+msgstr "使用電池"
+
+#: res/app/src/core/common.ts
+msgid "Once"
+msgstr "一次"
+
+#: res/app/src/features/control/device-control/install-file.ts
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/ui/notify.ts
+msgid "Oops!"
+msgstr "糟糕了！有錯誤發生"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Open"
+msgstr "開啟"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "OpenGL ES version"
+msgstr "OpenGL ES 版本"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Orientation"
+msgstr "螢幕方向"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
 msgstr "電壓過高"
 
-#: res/app/src/core/devices/enhance.ts:44
+#: res/app/src/core/devices/enhance.ts
 msgid "Overheat"
 msgstr "過熱"
 
-#: res/app/src/features/group-list/columns.tsx:71
-#: res/app/src/features/settings/groups/GroupDetail.tsx:145
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Owner"
 msgstr "擁有者"
 
-#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx:102
-msgid "Package"
-msgstr "套件"
-
-#: res/app/src/features/auth/SignInForm.tsx:144
-#: res/app/src/features/auth/SignInForm.tsx:145
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:117
-msgid "Password"
-msgstr "密碼"
-
-#: res/app/src/ui/mail.ts:18
-msgid "Paste the email addresses from the clipboard!"
-msgstr "請從剪貼簿貼上電子郵件地址！"
-
-#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx:71
-msgid "Paste to device"
-msgstr "貼到裝置"
-
-#: res/app/src/features/group-list/columns.tsx:35
-#: res/app/src/features/settings/groups/rules.ts:152
-msgid "Pending"
-msgstr "待定"
-
-#: res/app/src/features/group-list/GroupStats.tsx:46
-msgid "Pending groups"
-msgstr "待定的群組"
-
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:231
-msgid "Permissions"
-msgstr "權限"
-
-#: res/app/src/features/device-list/columns.tsx:305
-msgid "Phone"
-msgstr "手機"
-
-#: res/app/src/features/device-list/columns.tsx:308
-msgid "Phone ICCID"
-msgstr "手機 ICCID"
-
-#: res/app/src/features/device-list/columns.tsx:306
-#: res/app/src/features/settings/groups/GroupDevices.tsx:39
-msgid "Phone IMEI"
-msgstr "手機 IMEI"
-
-#: res/app/src/features/device-list/columns.tsx:307
-msgid "Phone IMSI"
-msgstr "手機 IMSI"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:183
-msgid "Physical Device"
-msgstr "實體裝置"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:110
-#: res/app/src/features/control/panes/logs/LogTable.tsx:137
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "PID"
 msgstr "PID"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:192
+#: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+msgid "Package"
+msgstr "套件"
+
+#: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Password"
+msgstr "密碼"
+
+#: res/app/src/ui/mail.ts
+msgid "Paste the email addresses from the clipboard!"
+msgstr "請從剪貼簿貼上電子郵件地址！"
+
+#: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
+msgid "Paste to device"
+msgstr "貼到裝置"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Pending"
+msgstr "待定"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Pending groups"
+msgstr "待定的群組"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Permissions"
+msgstr "權限"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone"
+msgstr "手機"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone ICCID"
+msgstr "手機 ICCID"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Phone IMEI"
+msgstr "手機 IMEI"
+
+#: res/app/src/features/device-list/columns.tsx
+msgid "Phone IMSI"
+msgstr "手機 IMSI"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Physical Device"
+msgstr "實體裝置"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Place"
 msgstr "位置"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:271
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "平台"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:53
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
 msgstr "播放 / 暫停"
 
-#: res/app/src/features/auth/SignInForm.tsx:49
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Please enter a valid email"
 msgstr "請輸入正確的 email"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:124
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store password"
 msgstr "請輸入你 Store 的密碼"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:108
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Please enter your Store username"
 msgstr "請輸入你 Store 的帳號"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:117
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:120
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port"
 msgstr "端口"
 
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:27
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:75
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:83
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 msgid "Port Forwarding"
 msgstr "連接埠轉發"
 
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:82
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:86
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Portrait"
 msgstr "直式"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:34
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Power"
 msgstr "電源鍵"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:101
-msgid "Power off iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:107
-msgid ""
-"Power off this iPhone? Control will end. Turning it on again requires "
-"physical access."
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:203
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Power Source"
 msgstr "電源"
 
-#: res/app/src/core/devices/enhance.ts:10
-#: res/app/src/core/devices/enhance.ts:23
-#: res/app/src/features/control/ControlPage.tsx:288
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Power off iPhone"
+msgstr "將 iPhone 關機"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Power off this iPhone? Control will end. Turning it on again requires "
+"physical access."
+msgstr "要關閉此 iPhone 嗎？控制將會結束。重新開機需要實際接觸裝置。"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Preparing"
 msgstr "準備中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:19
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Preparing the iPhone..."
-msgstr ""
+msgstr "正在準備 iPhone..."
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:50
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Present"
 msgstr "已連線"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:33
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Press Get to start logging"
 msgstr "按下「擷取」開始紀錄"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:52
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Previous"
 msgstr "上一首"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:215
-#: res/app/src/features/settings/groups/GroupUsers.tsx:24
-#: res/app/src/features/settings/users/UsersSettings.tsx:298
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Privilege"
 msgstr "權限"
 
-#: res/app/src/core/install.ts:55
+#: res/app/src/core/install.ts
 msgid "Processing..."
 msgstr "處理中..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:263
-#: res/app/src/features/device-list/columns.tsx:263
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
 msgid "Product"
 msgstr "產品"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:82
-#: res/app/src/ui/IosDeviceHealth.tsx:73
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Profile expires"
-msgstr ""
+msgstr "描述檔到期"
 
-#: res/app/src/core/install.ts:56
+#: res/app/src/core/install.ts
 msgid "Pushing app..."
 msgstr "App 傳送中..."
 
-#: res/app/src/core/common.ts:25
+#: res/app/src/core/common.ts
 msgid "Quaterly"
 msgstr "每季"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:298
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "RAM"
 msgstr "記憶體"
 
-#: res/app/src/core/devices/enhance.ts:11
-#: res/app/src/core/devices/enhance.ts:24
-#: res/app/src/features/group-list/columns.tsx:37
-msgid "Ready"
-msgstr "就緒"
-
-#: res/app/src/features/group-list/GroupStats.tsx:44
-msgid "Ready groups"
-msgstr "就緒的群組"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:112
-msgid "Really delete this device?"
-msgstr "確定要刪除此裝置嗎？"
-
-#: res/app/src/features/settings/groups/actions.ts:62
-msgid "Really delete this group?"
-msgstr "確定要刪除此群組嗎？"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:123
-msgid "Really delete this selection of devices?"
-msgstr "確定要刪除所選的裝置嗎？"
-
-#: res/app/src/features/settings/groups/actions.ts:70
-msgid "Really delete this selection of groups?"
-msgstr "確定要刪除所選的群組嗎？"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
-msgid "Really delete this selection of users?"
-msgstr "確定要刪除所選的使用者嗎？"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-msgid "Really delete this user?"
-msgstr "確定要刪除此使用者嗎？"
-
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:34
-msgid "Recents"
-msgstr "最近使用"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:30
-msgid "Reconnecting…"
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:86
-#: res/app/src/features/settings/users/CreateUserForm.tsx:61
-msgid "Regex syntax"
-msgstr "正規表示式語法"
-
-#: res/app/src/ui/kick-owner.ts:13
-msgid "Release device"
-msgstr ""
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:266
-#: res/app/src/features/device-list/columns.tsx:274
-msgid "Released"
-msgstr "發佈"
-
-#: res/app/src/ui/modals.tsx:165
-msgid "Reload"
-msgstr "重新讀取"
-
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:67
-msgid "Remote debug"
-msgstr "遠端除錯"
-
-#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx:126
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:207
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:256
-#: res/app/src/features/settings/groups/GroupDetail.tsx:170
-#: res/app/src/features/settings/groups/GroupDevices.tsx:139
-#: res/app/src/features/settings/groups/GroupDevices.tsx:159
-#: res/app/src/features/settings/groups/GroupList.tsx:192
-#: res/app/src/features/settings/groups/GroupUsers.tsx:120
-#: res/app/src/features/settings/groups/GroupUsers.tsx:98
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:211
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:195
-#: res/app/src/features/settings/users/UsersSettings.tsx:283
-#: res/app/src/features/settings/users/UsersSettings.tsx:348
-msgid "Remove"
-msgstr "移除"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:197
-msgid "Remove the device selection"
-msgstr "移除所選的裝置"
-
-#: res/app/src/features/settings/groups/GroupList.tsx:184
-msgid "Remove the group selection"
-msgstr "移除所選的群組"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:275
-msgid "Remove the user selection"
-msgstr "移除所選的使用者"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:71
-#: res/app/src/features/settings/users/UsersSettings.tsx:115
-msgid "Removing filters"
-msgstr "移除時的篩選條件"
-
-#: res/app/src/features/group-list/columns.tsx:86
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:71
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:81
-#: res/app/src/features/settings/users/UsersSettings.tsx:301
-msgid "Repetitions"
-msgstr "重複次數"
-
-#: res/app/src/features/settings/groups/rules.ts:94
-msgid "Repetitions must be > 0 for this Class"
-msgstr "此類別的重複次數必須 > 0"
-
-#: res/app/src/core/install.ts:265
-msgid "Replacing WebDriverAgent from this panel is not allowed."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:65
-#: res/app/src/features/settings/general/GeneralSettings.tsx:104
-#: res/app/src/ui/ColumnChoice.tsx:87
-msgid "Reset"
-msgstr "重設"
-
-#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx:56
-msgid "Reset all browser settings"
-msgstr "重設所有瀏覽器設定"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:93
-msgid "Reset Settings"
-msgstr "重設設定"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:47
-msgid "Restart and Keep Device"
-msgstr "重新啟動並保留裝置"
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:35
-msgid "Restart Device"
-msgstr "裝置重新啟動"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:97
-msgid "Restart iPhone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:108
-msgid ""
-"Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:167
-msgid "Retry"
-msgstr "重試"
-
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:51
-msgid "Rewind"
-msgstr "倒帶"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:237
-msgid "Roaming"
-msgstr "漫遊"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:299
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ROM"
 msgstr "唯讀記憶體"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:38
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:106
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:110
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Ready"
+msgstr "就緒"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "Ready groups"
+msgstr "就緒的群組"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this device?"
+msgstr "確定要刪除此裝置嗎？"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this group?"
+msgstr "確定要刪除此群組嗎？"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Really delete this selection of devices?"
+msgstr "確定要刪除所選的裝置嗎？"
+
+#: res/app/src/features/settings/groups/actions.ts
+msgid "Really delete this selection of groups?"
+msgstr "確定要刪除所選的群組嗎？"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this selection of users?"
+msgstr "確定要刪除所選的使用者嗎？"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Really delete this user?"
+msgstr "確定要刪除此使用者嗎？"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Recents"
+msgstr "最近使用"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Reconnecting…"
+msgstr "正在重新連線…"
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+msgid "Regex syntax"
+msgstr "正規表示式語法"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "Release device"
+msgstr "釋放裝置"
+
+#: res/app/src/features/control/ControlPage.tsx
+#: res/app/src/ui/release-reservation.ts
+msgid "Release reservation"
+msgstr "釋放預留"
+
+#: res/app/src/ui/release-reservation.ts
+msgid ""
+"Release this STF reservation? The external automation session must be "
+"stopped separately."
+msgstr "要釋放此 STF 預留嗎？外部自動化工作階段需另行停止。"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+msgid "Released"
+msgstr "發佈"
+
+#: res/app/src/ui/version-update.tsx
+msgid "Reload"
+msgstr "重新讀取"
+
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+msgid "Remote debug"
+msgstr "遠端除錯"
+
+#: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove"
+msgstr "移除"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Remove the device selection"
+msgstr "移除所選的裝置"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+msgid "Remove the group selection"
+msgstr "移除所選的群組"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Remove the user selection"
+msgstr "移除所選的使用者"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Removing filters"
+msgstr "移除時的篩選條件"
+
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Repetitions"
+msgstr "重複次數"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Repetitions must be > 0 for this Class"
+msgstr "此類別的重複次數必須 > 0"
+
+#: res/app/src/core/install.ts
+msgid "Replacing WebDriverAgent from this panel is not allowed."
+msgstr "不允許從此面板取代 WebDriverAgent。"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+#: res/app/src/ui/ColumnChoice.tsx
+msgid "Reset"
+msgstr "重設"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Reset Settings"
+msgstr "重設設定"
+
+#: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
+msgid "Reset all browser settings"
+msgstr "重設所有瀏覽器設定"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart Device"
+msgstr "裝置重新啟動"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "Restart and Keep Device"
+msgstr "重新啟動並保留裝置"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Restart iPhone"
+msgstr "重新啟動 iPhone"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid ""
+"Restart this iPhone? Control will end. After startup, iOS may require the "
+"first unlock on the phone."
+msgstr "要重新啟動此 iPhone 嗎？控制將會結束。開機後，iOS 可能會要求在手機上進行首次解鎖。"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Retry"
+msgstr "重試"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+msgid "Rewind"
+msgstr "倒帶"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Roaming"
+msgstr "漫遊"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr "向左旋轉"
 
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:44
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:116
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:120
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Right"
 msgstr "向右旋轉"
 
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:77
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Run"
 msgstr "執行"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:33
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your Browser"
 msgstr "在命令列執行以下指令，使用你的瀏覽器來除錯"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:32
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid ""
 "Run the following on your command line to debug the device from your IDE"
 msgstr "在命令列執行以下指令，使用你的 IDE 來除錯"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Run this command to copy the key to your clipboard"
 msgstr "執行這個指令來複製 key 到剪貼簿"
 
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:68
-msgid "Sample of log format"
-msgstr "Log 格式範例"
-
-#: res/app/src/features/device-list/cells.tsx:143
-#: res/app/src/features/settings/groups/GroupDetail.tsx:100
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:111
-#: res/app/src/features/settings/users/CreateUserForm.tsx:83
-#: res/app/src/features/settings/users/QuotasForm.tsx:95
-msgid "Save"
-msgstr "儲存"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:134
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:139
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:80
-#: res/app/src/features/control/panes/logs/SaveLogModal.tsx:90
-msgid "Save Logs"
-msgstr "儲存 Log"
-
-#: res/app/src/features/control/device-control/device-commands.ts:23
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:48
-msgid "Save ScreenShot"
-msgstr "儲存螢幕截圖"
-
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:115
-msgid "Saving will also get ready the group!"
-msgstr "儲存時也會將此群組設為就緒！"
-
-#: res/app/src/features/settings/groups/GroupDetail.tsx:196
-msgid "Schedule"
-msgstr "排程"
-
-#: res/app/src/features/device-list/columns.tsx:281
-#: res/app/src/features/group-list/GroupMembers.tsx:153
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:223
-#: res/app/src/features/settings/groups/GroupDevices.tsx:20
-msgid "Screen"
-msgstr "螢幕尺寸"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:32
-msgid "Screen disconnected"
-msgstr ""
-
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:58
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:75
-msgid "Screenshot"
-msgstr "螢幕截圖"
-
-#: res/app/src/features/control/ControlPage.tsx:67
-msgid "Screenshots"
-msgstr "螢幕截圖"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:300
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SD Card Mounted"
 msgstr "已安裝 SD 卡"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:277
-#: res/app/src/features/device-list/columns.tsx:297
-#: res/app/src/features/group-list/GroupMembers.tsx:154
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:224
-#: res/app/src/features/settings/groups/GroupDevices.tsx:26
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "SDK"
 msgstr "SDK"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:37
-#: res/app/src/features/device-list/DeviceListPage.tsx:134
-#: res/app/src/ui/Pager.tsx:38
-msgid "Search"
-msgstr "搜尋"
-
-#: res/app/src/core/install.ts:258
-msgid "Select a valid IPA for a physical iPhone."
-msgstr ""
-
-#: res/app/src/features/settings/groups/GroupList.tsx:154
-#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx:137
-#: res/app/src/features/settings/users/UsersSettings.tsx:232
-msgid "Select all"
-msgstr "全選"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:265
-#: res/app/src/features/device-list/columns.tsx:293
-#: res/app/src/features/group-list/GroupMembers.tsx:151
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:221
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:12
-#: res/app/src/features/settings/groups/GroupDevices.tsx:16
-msgid "Serial"
-msgstr "序號"
-
-#: res/app/src/features/auth/SignInForm.tsx:87
-msgid "Server error. Check log output."
-msgstr "伺服器錯誤. 請確認輸出的紀錄"
-
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:171
-msgid "Set filters for device removing"
-msgstr "設定移除裝置時的篩選條件"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:101
-msgid "Set filters for user removing"
-msgstr "設定移除使用者時的篩選條件"
-
-#: res/app/src/features/settings/users/UsersSettings.tsx:251
-msgid "Set groups quotas for new users"
-msgstr "設定新使用者的群組配額"
-
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:34
-#: res/app/src/features/settings/SettingsPage.tsx:56
-#: res/app/src/features/settings/SettingsPage.tsx:79
-#: res/app/src/ui/AppLayout.tsx:215
-msgid "Settings"
-msgstr "設定"
-
-#: res/app/src/features/settings/general/GeneralSettings.tsx:101
-msgid "Settings cleared"
-msgstr "設定已清除"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:79
-msgid ""
-"Several WDA profiles match this device. The earliest expiry is shown; verify"
-" the installed build."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:91
-msgid "Shake phone"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx:46
-msgid "Shell"
-msgstr "Shell"
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:85
-msgid "Show Manifest"
-msgstr "顯示 Manifest"
-
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:128
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:133
-msgid "Show Screen"
-msgstr "顯示畫面"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:157
-msgid "Sign In"
-msgstr "登入"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in to continue"
-msgstr "登入以繼續"
-
-#: res/app/src/features/auth/SignInForm.tsx:97
-msgid "Sign in with your LDAP account"
-msgstr "使用你的 LDAP 帳號登入"
-
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:188
-msgid "Sign Out"
-msgstr "登出"
-
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:32
-msgid "Silent Mode"
-msgstr "靜音模式"
-
-#: res/app/src/features/control/panes/info/InfoPane.tsx:244
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SIM"
 msgstr "SIM"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:229
-#: res/app/src/features/control/panes/info/InfoPane.tsx:216
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Sample of log format"
+msgstr "Log 格式範例"
+
+#: res/app/src/features/device-list/cells.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+#: res/app/src/features/settings/users/CreateUserForm.tsx
+#: res/app/src/features/settings/users/QuotasForm.tsx
+msgid "Save"
+msgstr "儲存"
+
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/logs/SaveLogModal.tsx
+msgid "Save Logs"
+msgstr "儲存 Log"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/device-commands.ts
+msgid "Save ScreenShot"
+msgstr "儲存螢幕截圖"
+
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
+msgid "Saving will also get ready the group!"
+msgstr "儲存時也會將此群組設為就緒！"
+
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+msgid "Schedule"
+msgstr "排程"
+
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Screen"
+msgstr "螢幕尺寸"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "Screen disconnected"
+msgstr "畫面已中斷連線"
+
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
+msgid "Screenshot"
+msgstr "螢幕截圖"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Screenshots"
+msgstr "螢幕截圖"
+
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/ui/Pager.tsx
+msgid "Search"
+msgstr "搜尋"
+
+#: res/app/src/core/install.ts
+msgid "Select a valid IPA for a physical iPhone."
+msgstr "請選擇適用於實體 iPhone 的有效 IPA。"
+
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Select all"
+msgstr "全選"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDevices.tsx
+msgid "Serial"
+msgstr "序號"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Server error. Check log output."
+msgstr "伺服器錯誤. 請確認輸出的紀錄"
+
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
+msgid "Set filters for device removing"
+msgstr "設定移除裝置時的篩選條件"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set filters for user removing"
+msgstr "設定移除使用者時的篩選條件"
+
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "Set groups quotas for new users"
+msgstr "設定新使用者的群組配額"
+
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/settings/SettingsPage.tsx res/app/src/ui/AppLayout.tsx
+msgid "Settings"
+msgstr "設定"
+
+#: res/app/src/features/settings/general/GeneralSettings.tsx
+msgid "Settings cleared"
+msgstr "設定已清除"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid ""
+"Several WDA profiles match this device. The earliest expiry is shown; verify"
+" the installed build."
+msgstr "有多個 WDA 描述檔符合此裝置。顯示的是最早的到期時間；請確認已安裝的建置版本。"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Shake phone"
+msgstr "搖晃手機"
+
+#: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
+msgid "Shell"
+msgstr "Shell"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Show Manifest"
+msgstr "顯示 Manifest"
+
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+msgid "Show Screen"
+msgstr "顯示畫面"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign In"
+msgstr "登入"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
+msgid "Sign Out"
+msgstr "登出"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in to continue"
+msgstr "登入以繼續"
+
+#: res/app/src/features/auth/SignInForm.tsx
+msgid "Sign in with your LDAP account"
+msgstr "使用你的 LDAP 帳號登入"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Silent Mode"
+msgstr "靜音模式"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Size"
 msgstr "尺寸"
 
-#: res/app/src/features/auth/SignInForm.tsx:95
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Smartphone Test Farm"
 msgstr "Smartphone Test Farm"
 
-#: res/app/src/ui/AppLayout.tsx:109
+#: res/app/src/ui/AppLayout.tsx
 msgid "Socket connection was lost"
 msgstr "Socket 失去連線"
 
-#: res/app/src/core/devices/enhance.ts:33
+#: res/app/src/core/devices/enhance.ts
 msgid "Someone stole your device."
 msgstr "別人偷了你的裝置."
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:32
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特殊按鍵"
 
-#: res/app/src/core/common.ts:30
+#: res/app/src/core/common.ts
 msgid "Standard"
 msgstr "標準"
 
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:90
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "開始"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:86
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
 msgstr "開始 / 停止 紀錄"
 
-#: res/app/src/features/group-list/columns.tsx:93
-#: res/app/src/features/settings/groups/GroupConflicts.tsx:13
-#: res/app/src/features/settings/groups/GroupDetail.tsx:146
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:92
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/groups/GroupConflicts.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Starting Date"
 msgstr "開始日期"
 
-#: res/app/src/features/settings/groups/rules.ts:97
+#: res/app/src/features/settings/groups/rules.ts
 msgid "Starting date >= Expiration date"
 msgstr "開始日期 >= 到期日期"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:204
-#: res/app/src/features/device-list/columns.tsx:238
-#: res/app/src/features/group-list/columns.tsx:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "狀態"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:54
-#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx:79
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:95
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Stop"
 msgstr "停止"
 
-#: res/app/src/core/devices/enhance.ts:12
-#: res/app/src/features/control/device-control/DeviceMenuItems.tsx:56
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:140
-#: res/app/src/features/control/device-control/DeviceToolbar.tsx:146
-#: res/app/src/features/control/device-control/use-device-actions.ts:67
+#: res/app/src/features/device-list/cells.tsx
+msgid "Stop Automation"
+msgstr "停止自動化"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
+#: res/app/src/features/control/device-control/use-device-actions.ts
+#: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "停止使用"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:63
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:76
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:82
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Stop this automation from its test runner."
+msgstr "請在對應的測試執行器中停止此自動化。"
+
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Store Account"
 msgstr "商店帳號"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:239
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Sub Type"
 msgstr "次類別"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:36
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Switch Charset"
 msgstr "切換字元集"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:112
-#: res/app/src/features/control/panes/logs/LogTable.tsx:139
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+msgid "TID"
+msgstr "TID"
+
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Tag"
 msgstr "標籤"
 
-#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx:68
+#: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "Take Screenshot"
 msgstr "截圖"
 
-#: res/app/src/features/control/ControlPage.tsx:385
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Take control to view and interact with the device."
-msgstr ""
+msgstr "取得控制權以檢視並操作裝置。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:206
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Temperature"
 msgstr "溫度"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:113
-#: res/app/src/features/control/panes/logs/LogTable.tsx:142
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:61
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "文字"
 
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:124
-msgid "The app may already be installed. Check the iPhone before retrying."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:84
-msgid ""
-"The app was installed but could not be opened. Open it on the iPhone and "
-"check developer trust."
-msgstr ""
-
-#: res/app/src/core/install.ts:274
-msgid "The app was not found on the iPhone after installation."
-msgstr ""
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx:163
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "目前的畫面已被保護，無法從遠端監看"
-
-#: res/app/src/ui/kick-owner.ts:38 res/app/src/ui/kick-owner.ts:52
-msgid "The device can't be released right now."
-msgstr ""
-
-#: res/app/src/ui/kick-owner.ts:48
-msgid ""
-"The device changed hands while you were confirming. Nothing was released."
-msgstr ""
-
-#: res/app/src/core/install.ts:280
-msgid "The device could not download the uploaded file. Upload it again."
-msgstr ""
-
-#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx:11
-msgid "The device will be unavailable for a moment."
-msgstr "此裝置暫時無法使用"
-
-#: res/app/src/core/install.ts:168
-msgid "The existing package could not be deleted."
-msgstr "現存的套件無法刪除"
-
-#: res/app/src/core/install.ts:267
-msgid "The installation request is invalid."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:17
-msgid "The iOS developer image could not be mounted."
-msgstr ""
-
-#: res/app/src/core/install.ts:259
+#: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
-msgstr ""
+msgstr "IPA 超過 1 GiB 的限制。"
 
-#: res/app/src/core/install.ts:262
+#: res/app/src/core/install.ts
 msgid ""
 "The IPA signature or provisioning profile is invalid. Upload a signed "
 "development, ad hoc, or enterprise IPA."
-msgstr ""
+msgstr "IPA 簽章或描述檔無效。請上傳已簽署的 development、ad hoc 或 enterprise IPA。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/core/install.ts
+msgid "The URI passed in is invalid."
+msgstr "提供的 URI 無效"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
+msgstr "WebDriverAgent 描述檔即將到期。請準備新簽署的 WDA。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
+msgstr "WebDriverAgent 描述檔已過期。請重新建置並重新安裝 WDA。"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The WebDriverAgent signing profile could not be identified."
+msgstr "無法識別 WebDriverAgent 簽署描述檔。"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "The app may already be installed. Check the iPhone before retrying."
+msgstr "App 可能已經安裝。請在重試前檢查 iPhone。"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid ""
+"The app was installed but could not be opened. Open it on the iPhone and "
+"check developer trust."
+msgstr "App 已安裝但無法開啟。請在 iPhone 上開啟它並檢查開發者信任。"
+
+#: res/app/src/core/install.ts
+msgid "The app was not found on the iPhone after installation."
+msgstr "安裝後在 iPhone 上找不到此 App。"
+
+#: res/app/src/features/control/screen/DeviceScreen.tsx
+msgid "The current view is marked secure and cannot be viewed remotely."
+msgstr "目前的畫面已被保護，無法從遠端監看"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "The device can't be released right now."
+msgstr "目前無法釋放此裝置。"
+
+#: res/app/src/ui/kick-owner.ts
+msgid ""
+"The device changed hands while you were confirming. Nothing was released."
+msgstr "在你確認期間裝置已換人使用。未釋放任何裝置。"
+
+#: res/app/src/core/install.ts
+msgid "The device could not download the uploaded file. Upload it again."
+msgstr "裝置無法下載已上傳的檔案。請重新上傳。"
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "The device will be unavailable for a moment."
+msgstr "此裝置暫時無法使用"
+
+#: res/app/src/core/install.ts
+msgid "The existing package could not be deleted."
+msgstr "現存的套件無法刪除"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "The iOS developer image could not be mounted."
+msgstr "無法掛載 iOS 開發者磁碟映像檔。"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the power-off command."
-msgstr ""
+msgstr "iPhone 已接受關機指令。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:117
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone accepted the restart command."
-msgstr ""
+msgstr "iPhone 已接受重新啟動指令。"
 
-#: res/app/src/core/install.ts:275
+#: res/app/src/core/install.ts
 msgid "The iPhone could not install this IPA."
-msgstr ""
+msgstr "iPhone 無法安裝此 IPA。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:64
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "The iPhone did not confirm the power command. Check its connection before "
 "trying again."
-msgstr ""
+msgstr "iPhone 未確認電源指令。請在重試前檢查其連線。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is locked."
-msgstr ""
+msgstr "iPhone 已鎖定。"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:10
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone is locked. Open control and use Unlock screen."
-msgstr ""
+msgstr "iPhone 已鎖定。請開啟控制畫面並使用「解鎖螢幕」。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:27
-#: res/app/src/features/control/screen/DeviceScreen.tsx:41
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone is still locked. Unlock it on the device."
-msgstr ""
+msgstr "iPhone 仍處於鎖定狀態。請在裝置上解鎖。"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:87
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "The iPhone is unlocked."
-msgstr ""
+msgstr "iPhone 已解鎖。"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:20
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iPhone provider is unavailable."
-msgstr ""
+msgstr "iPhone provider 無法使用。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:40
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen could not be opened."
-msgstr ""
+msgstr "無法開啟 iPhone 畫面。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:42
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen is unavailable during automation."
-msgstr ""
+msgstr "自動化期間無法使用 iPhone 畫面。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:38
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "The iPhone screen requires HTTPS or localhost."
-msgstr ""
+msgstr "iPhone 畫面需要 HTTPS 或 localhost。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:39
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid ""
 "The iPhone screen requires iOS 27 or later and a compatible connection."
-msgstr ""
+msgstr "iPhone 畫面需要 iOS 27 或以上版本以及相容的連線。"
 
-#: res/app/src/core/install.ts:180
+#: res/app/src/core/install.ts
+msgid "The installation request is invalid."
+msgstr "安裝要求無效。"
+
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification did not "
 "succeed."
 msgstr "新套件無法安裝，驗證不成功．"
 
-#: res/app/src/core/install.ts:179
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed because the verification timed out."
 msgstr "驗證超時，新套件無法安裝"
 
-#: res/app/src/core/install.ts:178
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location "
 "because the media is not available."
 msgstr "目前媒體無法使用，無法安裝新套件到指定位置"
 
-#: res/app/src/core/install.ts:177
+#: res/app/src/core/install.ts
 msgid ""
 "The new package couldn't be installed in the specified install location."
 msgstr "無法安裝新套件到指定位置"
 
-#: res/app/src/core/install.ts:171
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it contains a content provider with thesame "
 "authority as a provider already installed in the system."
 msgstr "新套件安裝失敗，相同的內容供應商授權已存在．"
 
-#: res/app/src/core/install.ts:173
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because it has specified that it is a test-only "
 "package and the caller has not supplied the INSTALL_ALLOW_TEST flag."
 msgstr "新套件安裝失敗，因為套件指定為僅供測試，而呼叫端並未提供 INSTALL_ALLOW_TEST 旗標"
 
-#: res/app/src/core/install.ts:172
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is newer than that "
 "required by the package."
 msgstr "新套件安裝失敗，因為目前的 SDK 版本太新"
 
-#: res/app/src/core/install.ts:170
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed because the current SDK version is older than that "
 "required by the package."
 msgstr "新套件安裝失敗，目前 SDK 版本太舊"
 
-#: res/app/src/core/install.ts:169
+#: res/app/src/core/install.ts
 msgid ""
 "The new package failed while optimizing and validating its dex files, either"
 " because there was not enough storage or the validation failed."
 msgstr "新套件最佳化跟驗證 dex 檔案時失敗，可能是空間不足或驗證失敗造成"
 
-#: res/app/src/core/install.ts:183
+#: res/app/src/core/install.ts
 msgid ""
 "The new package has an older version code than the currently installed "
 "package."
 msgstr "新套件比目前安裝的套件版本代碼還舊"
 
-#: res/app/src/core/install.ts:182
+#: res/app/src/core/install.ts
 msgid "The new package is assigned a different UID than it previously held."
 msgstr "新套件被指定的 UID 與上一次的不同"
 
-#: res/app/src/core/install.ts:175
+#: res/app/src/core/install.ts
 msgid "The new package uses a feature that is not available."
 msgstr "新套件使用尚未支援的功能"
 
-#: res/app/src/core/install.ts:167
+#: res/app/src/core/install.ts
 msgid "The new package uses a shared library that is not available."
 msgstr "新套件所使用的共享函式庫無法使用"
 
-#: res/app/src/core/install.ts:161
+#: res/app/src/core/install.ts
 msgid "The package archive file is invalid."
 msgstr "套件檔案不合法"
 
-#: res/app/src/core/install.ts:174
+#: res/app/src/core/install.ts
 msgid ""
 "The package being installed contains native code, but none that is "
 "compatible with the device's CPU_ABI."
 msgstr "要安裝的套件包含原生程式碼，但沒有與裝置 CPU_ABI 相容的版本"
 
-#: res/app/src/core/install.ts:181
+#: res/app/src/core/install.ts
 msgid "The package changed from what the calling program expected."
 msgstr "套件與呼叫程式預期的不同"
 
-#: res/app/src/core/install.ts:160
+#: res/app/src/core/install.ts
 msgid "The package is already installed."
 msgstr "套件已安裝"
 
-#: res/app/src/core/install.ts:163
+#: res/app/src/core/install.ts
 msgid ""
 "The package manager service found that the device didn't have enough storage"
 " space to install the app."
 msgstr "套件管理服務發現裝置沒有足夠的空間安裝 app."
 
-#: res/app/src/core/install.ts:193
+#: res/app/src/core/install.ts
 msgid ""
 "The parser did not find any actionable tags (instrumentation or application)"
 " in the manifest."
 msgstr "解析器在 manifest 中沒有找到任何可操作的標籤 (工具或應用程式)"
 
-#: res/app/src/core/install.ts:187
+#: res/app/src/core/install.ts
 msgid "The parser did not find any certificates in the .apk."
 msgstr "解析器在 .apk 檔案中沒有發現任何憑證"
 
-#: res/app/src/core/install.ts:190
-msgid "The parser encountered a bad or missing package name in the manifest."
-msgstr "解析器在 manifest 中遇到損壞或遺失的套件名稱"
-
-#: res/app/src/core/install.ts:191
-msgid "The parser encountered a bad shared user id name in the manifest."
-msgstr "解析器在 manifest 中遇到壞的共享用戶 ID"
-
-#: res/app/src/core/install.ts:189
+#: res/app/src/core/install.ts
 msgid ""
 "The parser encountered a CertificateEncodingException in one of the files in"
 " the .apk."
 msgstr "解析器在 .apk 檔案其中之一 遇到 CertificateEncodingException"
 
-#: res/app/src/core/install.ts:186
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad or missing package name in the manifest."
+msgstr "解析器在 manifest 中遇到損壞或遺失的套件名稱"
+
+#: res/app/src/core/install.ts
+msgid "The parser encountered a bad shared user id name in the manifest."
+msgstr "解析器在 manifest 中遇到壞的共享用戶 ID"
+
+#: res/app/src/core/install.ts
 msgid "The parser encountered an unexpected exception."
 msgstr "解析器遇到意外"
 
-#: res/app/src/core/install.ts:192
+#: res/app/src/core/install.ts
 msgid "The parser encountered some structural problem in the manifest."
 msgstr "解析器在 manifest 上遇到一些結構上的問題"
 
-#: res/app/src/core/install.ts:188
+#: res/app/src/core/install.ts
 msgid "The parser found inconsistent certificates on the files in the .apk."
 msgstr "解析器在 .apk 的檔案裡 發現不一致的憑證"
 
-#: res/app/src/core/install.ts:184
+#: res/app/src/core/install.ts
 msgid ""
 "The parser was given a path that is not a file, or does not end with the "
 "expected '.apk' extension."
 msgstr "解析器在提供的路徑沒有發現檔案 或是 檔案副檔名不是 '.apk'"
 
-#: res/app/src/core/install.ts:185
+#: res/app/src/core/install.ts
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "解析器無法取得 AndroidManifest.xml 檔案"
 
-#: res/app/src/core/install.ts:263
+#: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
-msgstr ""
+msgstr "描述檔已過期。請重新簽署 IPA。"
 
-#: res/app/src/core/install.ts:165
+#: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "要求的共享使用者不存在"
 
-#: res/app/src/features/settings/groups/GroupSchedule.tsx:56
+#: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "只有在群組處於待定狀態時才能變更排程"
 
-#: res/app/src/core/install.ts:196
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because its packaged native code "
 "did not match any of the ABIs supported by the system."
 msgstr "套件安裝失敗，套件內的原生程式碼不符合系統支援的任何 ABI"
 
-#: res/app/src/core/install.ts:194
+#: res/app/src/core/install.ts
 msgid "The system failed to install the package because of system issues."
 msgstr "套件安裝失敗，系統有問題"
 
-#: res/app/src/core/install.ts:195
+#: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because the user is restricted from"
 " installing apps."
 msgstr "套件安裝失敗，使用者被限制安裝 App"
 
-#: res/app/src/features/control/ControlPage.tsx:318
+#: res/app/src/features/control/ControlPage.tsx
 msgid "The test has finished. Take control to interact with the device."
-msgstr ""
+msgstr "測試已結束。取得控制權以操作裝置。"
 
-#: res/app/src/core/install.ts:268
+#: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
-msgstr ""
+msgstr "已上傳的檔案已無法使用。請重新上傳。"
 
-#: res/app/src/core/install.ts:162
-msgid "The URI passed in is invalid."
-msgstr "提供的 URI 無效"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:14
-msgid "The WebDriverAgent profile expires soon. Prepare a newly signed WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:13
-msgid "The WebDriverAgent profile has expired. Rebuild and reinstall WDA."
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:15
-msgid "The WebDriverAgent signing profile could not be identified."
-msgstr ""
-
-#: res/app/src/core/install.ts:273
+#: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
-msgstr ""
+msgstr "iPhone 上的可用空間不足。"
 
-#: res/app/src/core/install.ts:260
+#: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
-msgstr ""
+msgstr "此 App 與實體 iPhone 不相容。"
 
-#: res/app/src/core/install.ts:261
+#: res/app/src/core/install.ts
 msgid "This app requires a newer iOS version."
-msgstr ""
+msgstr "此 App 需要較新版本的 iOS。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx:37
+#: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "This browser cannot decode the iPhone screen."
-msgstr ""
+msgstr "此瀏覽器無法解碼 iPhone 畫面。"
 
-#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx:265
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "This folder is empty"
 msgstr "此資料夾是空的"
 
-#: res/app/src/core/install.ts:264
+#: res/app/src/core/install.ts
 msgid "This iPhone is not included in the provisioning profile."
-msgstr ""
+msgstr "此 iPhone 未包含在描述檔中。"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:111
-#: res/app/src/features/control/panes/logs/LogTable.tsx:138
-msgid "TID"
-msgstr "TID"
-
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:109
-#: res/app/src/features/control/panes/logs/LogTable.tsx:134
+#: res/app/src/features/control/panes/logs/LogTable.tsx
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Time"
 msgstr "時間"
 
-#: res/app/src/features/settings/keys/AdbKeysCard.tsx:86
+#: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "提示:"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:61
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "標題"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:82
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
 "To renew WDA, rebuild the runner with your Apple Team, reinstall it on this "
 "iPhone and confirm developer trust. The Linux provider reconnects "
 "automatically."
 msgstr ""
+"若要更新 WDA，請使用你的 Apple Team 重新建置 runner，在此 iPhone 上重新安裝並確認開發者信任。Linux provider"
+" 會自動重新連線。"
 
-#: res/app/src/features/device-list/DeviceStats.tsx:39
+#: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Total Devices"
 msgstr "所有裝置"
 
-#: res/app/src/features/settings/users/QuotasForm.tsx:66
+#: res/app/src/features/settings/users/QuotasForm.tsx
 msgid "Total duration of groups (ms)"
 msgstr "群組總時長 (毫秒)"
 
-#: res/app/src/features/group-list/GroupStats.tsx:38
+#: res/app/src/features/group-list/GroupStats.tsx
 msgid "Total groups"
 msgstr "群組總數"
 
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:93
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Triggers the shake gesture used by application debug menus."
-msgstr ""
+msgstr "觸發 App 除錯選單所使用的搖晃手勢。"
 
-#: res/app/src/features/settings/devices/DevicesSettings.tsx:44
+#: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "True"
 msgstr "是"
 
-#: res/app/src/features/control/ControlPage.tsx:118
-#: res/app/src/ui/modals.tsx:141
+#: res/app/src/features/control/ControlPage.tsx res/app/src/ui/modals.tsx
 msgid "Try to reconnect"
 msgstr "嘗試重新連線"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:238
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "類型"
 
-#: res/app/src/core/devices/enhance.ts:22
-#: res/app/src/core/devices/enhance.ts:9
-msgid "Unauthorized"
-msgstr "未授權"
-
-#: res/app/src/features/settings/groups/rules.ts:105
-msgid "Unauthorized class while device list is not empty"
-msgstr "裝置清單不為空時不允許使用此類別"
-
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx:93
-msgid "Unfold"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:73
-msgid "Uninstall"
-msgstr "移除"
-
-#: res/app/src/core/devices/enhance.ts:84
-#: res/app/src/core/devices/enhance.ts:88
-msgid "Unknown"
-msgstr "未知"
-
-#: res/app/src/core/devices/enhance.ts:92
-msgid "Unknown reason."
-msgstr "未知原因"
-
-#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx:80
-msgid "Unlock screen"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:9
-msgid "Unlock the iPhone and confirm Trust This Computer."
-msgstr ""
-
-#: res/app/src/core/devices/enhance.ts:45
-msgid "Unspecified Failure"
-msgstr "不明確的錯誤"
-
-#: res/app/src/ui/IosDeviceHealth.tsx:71
-msgid "Updated"
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:188
-msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
-msgstr ""
-
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:205
-#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx:206
-msgid "Upload From Link"
-msgstr "從連結上傳"
-
-#: res/app/src/core/install.ts:54
-#: res/app/src/features/control/device-control/install-file.ts:17
-msgid "Uploading..."
-msgstr "上傳中..."
-
-#: res/app/src/features/device-list/DeviceStats.tsx:40
-msgid "Usable Devices"
-msgstr "可用的裝置"
-
-#: res/app/src/core/devices/enhance.ts:50
+#: res/app/src/core/devices/enhance.ts
 msgid "USB"
 msgstr "USB"
 
-#: res/app/src/core/devices/enhance.ts:14
+#: res/app/src/core/devices/enhance.ts
+msgid "Unauthorized"
+msgstr "未授權"
+
+#: res/app/src/features/settings/groups/rules.ts
+msgid "Unauthorized class while device list is not empty"
+msgstr "裝置清單不為空時不允許使用此類別"
+
+#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+msgid "Unfold"
+msgstr "展開"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Uninstall"
+msgstr "移除"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown"
+msgstr "未知"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unknown reason."
+msgstr "未知原因"
+
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "Unlock screen"
+msgstr "解鎖螢幕"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Unlock the iPhone and confirm Trust This Computer."
+msgstr "解鎖 iPhone，並在「要信任這部電腦嗎？」提示中選擇「信任」。"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Unspecified Failure"
+msgstr "不明確的錯誤"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "Updated"
+msgstr "更新時間"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload From Link"
+msgstr "從連結上傳"
+
+#: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
+msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
+msgstr "請上傳為此 iPhone 簽署的 IPA。STF 不會簽署 App。"
+
+#: res/app/src/core/install.ts
+#: res/app/src/features/control/device-control/install-file.ts
+msgid "Uploading..."
+msgstr "上傳中..."
+
+#: res/app/src/features/device-list/DeviceStats.tsx
+msgid "Usable Devices"
+msgstr "可用的裝置"
+
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "使用"
 
-#: res/app/src/features/device-list/columns.tsx:330
-#: res/app/src/features/user/UserPage.tsx:46
-#: res/app/src/features/user/UserPage.tsx:88
+#: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "使用者"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:182
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User list"
 msgstr "使用者清單"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:177
-#: res/app/src/features/settings/users/UsersSettings.tsx:226
+#: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "篩選使用者"
 
-#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx:101
+#: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Username"
 msgstr "帳號"
 
-#: res/app/src/features/group-list/columns.tsx:81
-#: res/app/src/features/settings/groups/GroupDetail.tsx:193
-#: res/app/src/features/settings/SettingsPage.tsx:40
+#: res/app/src/features/group-list/columns.tsx
+#: res/app/src/features/settings/SettingsPage.tsx
+#: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Users"
 msgstr "使用者"
 
-#: res/app/src/core/devices/enhance.ts:25
+#: res/app/src/core/devices/enhance.ts
 msgid "Using"
 msgstr "使用中"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:236
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Using Fallback"
 msgstr "使用 Fallback"
 
-#: res/app/src/core/install.ts:64
+#: res/app/src/core/install.ts
 msgid "Verifying installation..."
-msgstr ""
+msgstr "正在驗證安裝..."
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:276
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Version"
 msgstr "版本"
 
-#: res/app/src/ui/modals.tsx:151
+#: res/app/src/ui/version-update.tsx
 msgid "Version Update"
 msgstr "版本更新"
 
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:33
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Vibrate Mode"
 msgstr "震動模式"
 
-#: res/app/src/features/control/ControlPage.tsx:382
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only"
-msgstr ""
+msgstr "僅供檢視"
 
-#: res/app/src/features/control/ControlPage.tsx:316
+#: res/app/src/features/control/ControlPage.tsx
 msgid "View only. Controls are disabled while the test is running."
-msgstr ""
+msgstr "僅供檢視。測試執行期間已停用控制。"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:207
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Voltage"
 msgstr "電壓"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:41
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume"
 msgstr "音量"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:44
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Down"
 msgstr "降低音量"
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx:45
+#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Volume Up"
 msgstr "提高音量"
 
-#: res/app/src/features/group-list/columns.tsx:36
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expired"
+msgstr "WDA 已過期"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA expiring"
+msgstr "WDA 即將過期"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · <1h left"
+msgstr "WDA · 剩餘 <1 小時"
+
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "WDA · {{hours}}h left"
+msgstr "WDA · 剩餘 {{hours}} 小時"
+
+#: res/app/src/features/group-list/columns.tsx
 msgid "Waiting"
 msgstr "等待中"
 
-#: res/app/src/features/control/panes/logs/LogsPane.tsx:31
+#: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Waiting for log entries"
 msgstr "等待 Log 中"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:16
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Waiting for the iPhone USB tunnel."
-msgstr ""
+msgstr "正在等待 iPhone USB 通道。"
 
-#: res/app/src/features/settings/general/AlertMessageSettings.tsx:24
-#: res/app/src/features/settings/groups/actions.ts:33
-#: res/app/src/features/settings/users/UsersSettings.tsx:158
-#: res/app/src/features/settings/users/UsersSettings.tsx:166
+#: res/app/src/features/settings/general/AlertMessageSettings.tsx
+#: res/app/src/features/settings/groups/actions.ts
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Warning"
 msgstr "警告"
 
-#: res/app/src/features/settings/keys/AccessTokensCard.tsx:88
+#: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Warning:"
 msgstr "警告："
 
-#: res/app/src/ui/IosDeviceHealth.tsx:66
-msgid "WDA · {{hours}}h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:69
-msgid "WDA · <1h left"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:63
-msgid "WDA expired"
-msgstr ""
-
-#: res/app/src/ui/IosDeviceHealth.tsx:61
-msgid "WDA expiring"
-msgstr ""
-
-#: res/app/src/ui/AppLayout.tsx:269
+#: res/app/src/ui/AppLayout.tsx
 msgid "Web"
 msgstr "網頁"
 
-#: res/app/src/ui/IosDeviceHealth.tsx:18
+#: res/app/src/ui/IosDeviceHealth.tsx
 msgid "WebDriverAgent is restarting. Check device unlock and developer trust."
-msgstr ""
+msgstr "WebDriverAgent 正在重新啟動。請檢查裝置解鎖狀態與開發者信任。"
 
-#: res/app/src/core/common.ts:23
+#: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "每週"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:219
-msgid "Width"
-msgstr "寬度"
-
-#: res/app/src/core/devices/enhance.ts:79
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:124
-#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx:134
-#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx:46
-#: res/app/src/features/control/panes/info/InfoPane.tsx:41
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+#: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "WiFi"
 msgstr "WiFi"
 
-#: res/app/src/core/devices/enhance.ts:80
+#: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
 msgstr "WiMAX"
 
-#: res/app/src/core/devices/enhance.ts:51
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Width"
+msgstr "寬度"
+
+#: res/app/src/core/devices/enhance.ts
 msgid "Wireless"
 msgstr "無線"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:148
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the available user selection"
 msgstr "寄信給所選的可用使用者"
 
-#: res/app/src/features/settings/groups/GroupUsers.tsx:108
+#: res/app/src/features/settings/groups/GroupUsers.tsx
 msgid "Write a mail to the group user selection"
 msgstr "寄信給所選的群組使用者"
 
-#: res/app/src/features/auth/SignInForm.tsx:163
+#: res/app/src/features/auth/SignInForm.tsx
 msgid "Write a mail to the support team"
 msgstr "寄信給技術支援團隊"
 
-#: res/app/src/features/group-list/GroupListPage.tsx:120
-#: res/app/src/features/settings/groups/GroupList.tsx:162
+#: res/app/src/features/group-list/GroupListPage.tsx
+#: res/app/src/features/settings/groups/GroupList.tsx
 msgid "Write an email to the group owner selection"
 msgstr "寄信給所選群組的擁有者"
 
-#: res/app/src/features/group-list/GroupMembers.tsx:189
+#: res/app/src/features/group-list/GroupMembers.tsx
 msgid "Write an email to the group user selection"
 msgstr "寄信給所選的群組使用者"
 
-#: res/app/src/features/settings/users/UsersSettings.tsx:240
+#: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Write an email to the user selection"
 msgstr "寄信給所選的使用者"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:224
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "X DPI"
 msgstr "X DPI"
 
-#: res/app/src/features/control/panes/info/InfoPane.tsx:225
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Y DPI"
 msgstr "Y DPI"
 
-#: res/app/src/core/common.ts:27
+#: res/app/src/core/common.ts
 msgid "Yearly"
 msgstr "每年"
 
-#: res/app/src/core/devices/enhance.ts:97
+#: res/app/src/core/devices/enhance.ts
 msgid "Yes"
 msgstr "是"
 
-#: res/app/src/features/user/UserPage.tsx:72
+#: res/app/src/features/user/UserPage.tsx
 msgid "You"
 msgstr "你"
 
-#: res/app/src/core/devices/enhance.ts:32
+#: res/app/src/core/devices/enhance.ts
 msgid "You (or someone else) kicked the device."
 msgstr "你 (或別人) 把裝置踢掉了."
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Release reservation"
-msgstr ""
+#: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
+msgid "iPhone controls"
+msgstr "iPhone 控制"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid ""
-"Release this STF reservation? The external automation session must be "
-"stopped separately."
-msgstr ""
+#: res/app/src/ui/IosDeviceHealth.tsx
+msgid "iPhone status"
+msgstr "iPhone 狀態"
 
-msgid "Stop Automation"
-msgstr "停止自動化"
+#: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
+#: res/app/src/features/settings/users/UsersSettings.tsx
+msgid "{{count}} selected"
+msgstr "已選取 {{count}} 項"
 
-#: res/app/src/features/control/ControlPage.tsx
-msgid "Stop this automation from its test runner."
-msgstr ""
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups duration use"
+msgstr "{{user.name}} 的群組時長使用量"
+
+#: res/app/src/features/group-list/GroupStats.tsx
+msgid "{{user.name}} groups number use"
+msgstr "{{user.name}} 的群組數量使用量"
+
+#: res/app/src/ui/kick-owner.ts
+msgid "{{user}} is using this device. Release it from them?"
+msgstr "{{user}} 正在使用此裝置。要釋放此裝置嗎？"
