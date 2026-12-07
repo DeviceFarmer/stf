@@ -419,6 +419,64 @@ describe('Foldable capture recovery', function() {
     finishWrites.shift()!()
   })
 
+  function slowViewer() {
+    const ws = new MockWebSocket()
+    const finishWrites: Array<(err?: Error) => void> = []
+    const send = ws.send.bind(ws)
+    ws.send = (data, options, callback) => {
+      if (Buffer.isBuffer(data) && callback) {
+        finishWrites.push(callback)
+        send(data, options)
+      }
+      else {
+        send(data, options, callback)
+      }
+    }
+    return {ws, finishWrites}
+  }
+
+  it('leaves capture unread while every viewer is still writing', async function() {
+    const context = await setup([target.width])
+    const {ws, finishWrites} = slowViewer()
+    const first = context.nextFrame(ws)
+    context.subscribe(ws)
+    expect(await first).to.deep.equal(Buffer.from([1]))
+    context.pushFrames(2, 3, 4)
+    await delay(20)
+    expect(context.socket().readableLength).to.be.greaterThan(0)
+    finishWrites.forEach(finish => finish())
+  })
+
+  it('keeps the pending frame across a posture change without a restart', async function() {
+    const context = await setup([target.width])
+    const {ws, finishWrites} = slowViewer()
+    const first = context.nextFrame(ws)
+    context.subscribe(ws)
+    expect(await first).to.deep.equal(Buffer.from([1]))
+    context.pushFrames(2)
+    await delay(20)
+    context.posture.mode = 'tabletop'
+    context.posture.emit('change')
+    const next = context.nextFrame(ws)
+    finishWrites.shift()!()
+    expect(await next).to.deep.equal(Buffer.from([2]))
+  })
+
+  it('keeps the pending frame across a posture transition without a restart', async function() {
+    const context = await setup([target.width])
+    const {ws, finishWrites} = slowViewer()
+    const first = context.nextFrame(ws)
+    context.subscribe(ws)
+    expect(await first).to.deep.equal(Buffer.from([1]))
+    context.pushFrames(2)
+    await delay(20)
+    context.producer.beginPostureTransition()
+    context.producer.endPostureTransition()
+    const next = context.nextFrame(ws)
+    finishWrites.shift()!()
+    expect(await next).to.deep.equal(Buffer.from([2]))
+  })
+
   it('pauses capture while all viewers are busy and drains to the latest frame on resume'
   , async function() {
     const context = await setup([target.width])
