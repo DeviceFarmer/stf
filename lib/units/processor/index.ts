@@ -178,11 +178,15 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
 
   // Not an unknown credential, so it must not be offered to the current group to confirm either
   const KEPT = Symbol('kept for its previous user')
+  const MAINTENANCE = Symbol('under maintenance')
   const CONFLICT = Symbol('registered to another user')
+  type JoinCandidate =
+    UserIdentity | typeof KEPT | typeof MAINTENANCE | typeof CONFLICT | null | undefined
 
-  // A credential join must not hand a device that is kept for someone else to another user. Resolves
-  // to the user when they may have it, or to KEPT when the device is kept for someone else.
-  function unlessKeptForOther<T extends {email: string}>(
+  // A credential join must not hand a device that is kept for someone else to another user, nor a
+  // device in maintenance to anyone but an administrator. Resolves to the user when they may have
+  // it, to KEPT when the device is kept for someone else, or to MAINTENANCE.
+  function unlessKeptForOther<T extends {email: string, privilege?: string}>(
     serial: string
   , user: T | null | undefined
   ) {
@@ -197,6 +201,13 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
           , user.email
           )
           return KEPT
+        }
+        if (!deviceutil.maintenanceAllows(device, user)) {
+          log.info('Not giving device "%s" to "%s": it is under maintenance'
+          , serial
+          , user.email
+          )
+          return MAINTENANCE
         }
         return user
       })
@@ -222,7 +233,8 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     // device being handed to someone else in the moment between being ready and being owned again
     return dbapi.loadUser(claim.email)
       .then<WriteResult | void>(function(user) {
-        if (!deviceutil.isRestorable(device, user, Date.now())) {
+        if (!deviceutil.isRestorable(device, user, Date.now()) ||
+            !deviceutil.maintenanceAllows(device, user, claim.usage)) {
           log.info(
             'Not restoring device "%s" to "%s"'
           , device.serial
@@ -263,6 +275,9 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
       appDealer.send([channel, data])
     })
     .on(wire.DeviceGroupChangeMessage, function(channel, message, data) {
+      appDealer.send([channel, data])
+    })
+    .on(wire.DeviceMaintenanceMessage, function(channel, message, data) {
       appDealer.send([channel, data])
     })
     .on(wire.GroupUserChangeMessage, function(channel, message, data) {
@@ -369,7 +384,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     // Worker messages
     .on(wire.JoinGroupByAdbFingerprintMessage, function(channel, message) {
       dbapi.lookupUserByAdbFingerprint(message.fingerprint)
-        .then<UserIdentity | typeof KEPT | typeof CONFLICT | null | undefined>(function(user) {
+        .then<JoinCandidate>(function(user) {
           if (user && message.currentGroup && user.group !== message.currentGroup) {
             log.info(
               'Refusing ADB key "%s" on device "%s": registered to another user'
@@ -400,6 +415,16 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
             , message.fingerprint
             , wire.AdbKeyRejectionCode.KEPT_FOR_PREVIOUS_USER
             , 'Device is kept for its previous user'
+            )
+            return
+          }
+          if (user === MAINTENANCE) {
+            rejectAdbKey(
+              channel
+            , message.serial
+            , message.fingerprint
+            , wire.AdbKeyRejectionCode.UNDER_MAINTENANCE
+            , 'Device is under maintenance'
             )
             return
           }
@@ -445,7 +470,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
           return unlessKeptForOther(message.serial, user)
         })
         .then(function(user) {
-          if (user === KEPT) {
+          if (user === KEPT || user === MAINTENANCE) {
             return
           }
           if (user) {

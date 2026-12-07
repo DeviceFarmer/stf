@@ -7,6 +7,7 @@ import type {Device, DeviceState} from '@/core/devices/types'
 import {formatDate, getDateFormat} from '@/core/date-format'
 import {gettext, translate} from '@/core/i18n'
 import {AdbTunnelBadge} from '@/ui/AdbTunnelBadge'
+import {isAdmin, MaintenanceBadge} from '@/ui/MaintenanceBadge'
 import {BrowserIcons, ExternalLink, ModelCell, NameLink, NoteCell, StatusButton} from './cells'
 import type {DeviceActions} from './device-actions'
 import type {QueryOp, QueryTerm} from './query-parser'
@@ -156,6 +157,7 @@ const stateOrder: Record<DeviceState, number> = {
   , automation: 15
   , available: 20
   , busy: 30
+  , maintenance: 40
   , preparing: 50
   , unauthorized: 60
   , offline: 70
@@ -249,6 +251,7 @@ const definitions: Record<string, DeviceColumn> = {
         <Group gap={6} wrap='nowrap'>
           <StatusButton device={device} actions={context.actions} adbActive={adbActive} />
           <AdbTunnelBadge device={device} active={adbActive} />
+          <MaintenanceBadge device={device} editable={isAdmin()} />
         </Group>
       )
     }

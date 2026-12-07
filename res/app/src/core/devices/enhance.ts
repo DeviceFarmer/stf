@@ -13,6 +13,7 @@ const stateActions: Record<DeviceState, string> = {
   , busy: gettext('Busy')
   , available: gettext('Use')
   , automation: gettext('Automated')
+  , maintenance: gettext('Maintenance')
 }
 
 const statePassives: Record<DeviceState, string> = {
@@ -25,6 +26,7 @@ const statePassives: Record<DeviceState, string> = {
   , busy: gettext('Busy')
   , available: gettext('Available')
   , automation: gettext('Automated')
+  , maintenance: gettext('Maintenance')
 }
 
 export const likelyLeaveReasons: Record<string, string> = {
@@ -125,6 +127,16 @@ export function isClaimedForOther(device: Device, now = Date.now()): boolean {
     typeof device.claimExpiresAt === 'number' && device.claimExpiresAt > now)
 }
 
+/** Flagged by an administrator: only an administrator may take it, and only by hand. */
+export function isInMaintenance(device: Pick<Device, 'maintenance'>): boolean {
+  return Boolean(device.maintenance)
+}
+
+/** A device in maintenance that the current user may not take. */
+export function isKeptForMaintenance(device: Pick<Device, 'maintenance'>): boolean {
+  return isInMaintenance(device) && appState.user?.privilege !== 'admin'
+}
+
 export function computeState(device: Device): DeviceState {
   if (!device.present) {
     return 'absent'
@@ -144,7 +156,11 @@ export function computeState(device: Device): DeviceState {
       if (device.using) {
         return 'using'
       }
-      return device.owner || isClaimedForOther(device) ? 'busy' : 'available'
+      if (device.owner || isClaimedForOther(device)) {
+        return 'busy'
+      }
+      // Whoever holds a flagged device keeps it, so this only shows once it is free
+      return isInMaintenance(device) ? 'maintenance' : 'available'
     default:
       return 'present'
   }
@@ -173,7 +189,8 @@ export function setDeviceImage(device: Device): void {
 
 export function enhanceDevice(device: Device): Device {
   const online = Boolean(device.present && device.status === 3 && device.ready)
-  device.usable = online && Boolean(device.owner ? device.using : !isClaimedForOther(device))
+  device.usable = online && Boolean(device.owner ? device.using :
+    !isClaimedForOther(device) && !isKeptForMaintenance(device))
 
   if (!device.usable || !device.owner) {
     device.using = false

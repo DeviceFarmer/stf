@@ -10,6 +10,16 @@ export type DeviceState =
   | 'busy'
   | 'available'
   | 'automation'
+  | 'maintenance'
+
+// Set by an administrator; see doc/device-states.md
+export interface DeviceMaintenance {
+  email: string
+  name: string
+  reason: string
+  // Milliseconds since the epoch
+  since: number
+}
 
 export interface DeviceOwner {
   reservationId?: string
@@ -89,6 +99,7 @@ export interface Device {
   claimed?: boolean
   claimExpiresAt?: number | null
   claimedByYou?: boolean
+  maintenance?: DeviceMaintenance | null
   usage?: string | null
   automationLeaseId?: string | null
   usable?: boolean

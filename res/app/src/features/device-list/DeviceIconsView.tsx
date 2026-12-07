@@ -9,6 +9,7 @@ import {controlHref, type DeviceActions} from './device-actions'
 import {StatusButton} from './cells'
 import {DeviceContextMenu} from './DeviceContextMenu'
 import {AdbTunnelBadge} from '@/ui/AdbTunnelBadge'
+import {isAdmin, MaintenanceBadge} from '@/ui/MaintenanceBadge'
 import {DeviceImage} from '@/ui/DeviceImage'
 import {IosHealthBadge} from '@/ui/IosDeviceHealth'
 import classes from './DeviceList.module.css'
@@ -30,6 +31,7 @@ function TileMeta({device, adbActive}: {device: Device, adbActive: boolean}) {
         </span>
       )}
       <AdbTunnelBadge device={device} active={adbActive} />
+      <MaintenanceBadge device={device} editable={isAdmin()} />
     </Group>
   )
 }

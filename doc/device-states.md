@@ -18,6 +18,7 @@ This page explains both: what each value means, what causes it and what to do ab
 | `claimed` | boolean | The device is kept for its last owner while it reboots. It is computed for each request. |
 | `claimExpiresAt` | number or `null` | When the claim ends, in milliseconds since the epoch. `null` when `claimed` is `false`. |
 | `claimedByYou` | boolean | The device is kept for you. Only the user it is kept for sees `true`. |
+| `maintenance` | object or `null` | An administrator put the device into maintenance: `email` and `name` of the administrator, `reason`, and `since` in milliseconds since the epoch. See [Maintenance](#maintenance-maintenance). |
 | `ios` | object | iOS only. The health of the iPhone runtime. See [iOS devices](#ios-devices). |
 
 Notes:
@@ -43,6 +44,7 @@ Notes:
   administrators included. The coordinator refuses the device for everyone, including the
   owner it is kept for. If the owner releases the device before it goes away, for example
   when a requested reboot never happens, the claim ends. See [Busy](#busy-busy).
+  Putting the device into maintenance also ends the claim.
 * `bookable` is not a device field. It is a group class. `GET /api/v1/devices?target=bookable`
   lists the devices whose origin group is a group you subscribe to and whose current group is not
   of class `standard`. It does not check the class of the origin group.
@@ -84,6 +86,7 @@ The web UI checks these conditions in order. The first one that matches gives th
 | `automation` | Automated | `owner` is set and `usage` is `"automation"` |
 | `using` | Using | `using` is `true` |
 | `busy` | Busy | `owner` is set |
+| `maintenance` | Maintenance | `maintenance` is set |
 | `available` | Available | none of the above |
 
 The button in the device list shows **Use** for an available device and **Stop Using** for a
@@ -158,9 +161,36 @@ and `automation`.
   An administrator can still open and control the device, and in admin mode can release it
   from the owner with the **Busy** button, after confirming.
 
+A device in maintenance that someone holds stays Busy, or Using for its owner, with a wrench icon
+that tells who put it into maintenance and why.
+
 A `claimed` device kept for another user also shows as Busy, with no owner, for up to 2 minutes
 after it restarts. It stays Busy once its owner gets it back, and turns Available if the claim
 expires first.
+
+### Maintenance (`maintenance`)
+
+* **Cause:** an administrator put the device into maintenance, for example because it is stuck on
+  a system dialog and tests keep failing on it. Hover over the wrench icon to see who did it and why.
+* **What to do:** use another device, or ask the administrator who flagged it. An administrator
+  can still select the device and use it by hand, to fix it.
+
+Only an administrator can use a device in maintenance, and only by hand: **Use** in the web UI,
+`POST /api/v1/user/devices` with `"usage": "manual"`, and a join by their own ADB key or VNC
+password. These all refuse everyone else. Automation reservations and ADB reservations
+(`POST /api/v1/user/devices/{serial}/adbReservation`, which the ADB tunnel uses) are refused to
+everyone, administrators included, because test runners often use an administrator token. The
+[coordinator](coordinator.md) skips the device too.
+
+Whoever holds the device when it is flagged keeps it until they release it. The control page
+tells them that the device is in maintenance. If the device restarts, it is not kept for them:
+**Restart and Keep Device** does not keep it, and the device is not given back after the reboot,
+unless they are an administrator using it by hand.
+
+To put a device into maintenance, an administrator selects the wrench icon next to the device's
+status in the device list, then gives a reason. Selecting the icon again ends maintenance. Through the API, use `PUT /api/v1/devices/{serial}/maintenance` with a `reason` and
+`DELETE /api/v1/devices/{serial}/maintenance`. The flag stays when the device is unplugged or the
+provider restarts.
 
 ### Available (`available`)
 
@@ -197,10 +227,14 @@ web UI has no message for it, so it shows "Unknown reason."
 * `owner` is `null`
 * `using` is `false`
 * `claimed` is `false`, or `claimedByYou` is `true`
+* `maintenance` is `null`, or you are an administrator and ask for `"usage": "manual"`
+  (`POST /api/v1/user/devices/{serial}/adbReservation` refuses a device in maintenance to
+  administrators too)
 
-Otherwise the API answers `403` with "Device is being used or not available". Ask for the
+For a device in maintenance the API answers `403` with "Device is under maintenance". Otherwise
+it answers `403` with "Device is being used or not available". Ask for the
 fields you need, for example
-`GET /api/v1/devices/{serial}?fields=serial,present,status,ready,owner,using,claimed,claimedByYou`.
+`GET /api/v1/devices/{serial}?fields=serial,present,status,ready,owner,using,claimed,claimedByYou,maintenance`.
 
 After a reboot through `POST /api/v1/user/devices/{serial}/reboot`, poll the device until
 `present` and `ready` are `true` again.

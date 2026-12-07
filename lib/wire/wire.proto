@@ -103,6 +103,7 @@ enum MessageType {
   GroupChangeMessage         = 1205;
   UserChangeMessage          = 1206;
   DeviceChangeMessage        = 1207;
+  DeviceMaintenanceMessage   = 1208;
 }
 
 message UpdateAccessTokenMessage {
@@ -248,6 +249,17 @@ message GroupChangeMessage {
   required bool isAddedDevice = 8;
   repeated string devices = 9;
   required double timeStamp = 10;
+}
+
+// An administrator flagged a device for maintenance, or cleared the flag (no email).
+// groupId is the device's current group, so only its viewers are told.
+message DeviceMaintenanceMessage {
+  required string serial = 1;
+  required string groupId = 2;
+  optional string email = 3;
+  optional string name = 4;
+  optional string reason = 5;
+  optional double since = 6;
 }
 
 message DeviceGroupChangeMessage {
@@ -542,6 +554,7 @@ enum AdbKeyRejectionCode {
   REGISTERED_TO_OTHER_USER = 1;
   MULTIPLE_USERS = 2;
   KEPT_FOR_PREVIOUS_USER = 3;
+  UNDER_MAINTENANCE = 4;
 }
 
 message AdbKeyRejectedMessage {

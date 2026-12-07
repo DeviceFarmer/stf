@@ -10,6 +10,7 @@ export const stateColors: Record<DeviceState, string> = {
   , unauthorized: 'red'
   , offline: 'orange'
   , absent: 'gray'
+  , maintenance: 'red'
 }
 
 export function stateColor(state: string): string {
@@ -25,6 +26,7 @@ const classedStates = new Set([
   , 'unauthorized'
   , 'offline'
   , 'automation'
+  , 'maintenance'
 ])
 
 export function stateClass(state: string): string {

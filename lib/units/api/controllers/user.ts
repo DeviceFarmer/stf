@@ -226,7 +226,15 @@ async function captureUserDevice(
         const device: DeviceDocument & {claimed?: boolean} = lock.device!
 
         datautil.normalize(device, req.user)
-        if (!deviceutil.isAddable(device, req.user) || (usage === 'adb' &&
+        if (!deviceutil.maintenanceAllows(device, req.user, usage)) {
+          cleanup()
+          res.status(403).json({
+            success: false
+          , description: 'Device is under maintenance'
+          })
+          return
+        }
+        if (!deviceutil.isAddable(device, req.user, usage) || (usage === 'adb' &&
             (device.platform !== 'Android' || device.automationLeaseId || device.claimed))) {
           cleanup()
           res.status(403).json({
@@ -583,7 +591,9 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
     // Claimed before the reboot is asked for, since the device can be gone before the next
     // write would land. Reboot itself is dispatched and not waited on: it takes the adb
     // connection with it, so the worker that would acknowledge dies first.
-    Promise.resolve(keepOwnership ?
+    // A device in maintenance is not given back after a reboot, so it is not claimed either
+    const keeping = Boolean(keepOwnership) && !device.maintenance
+    Promise.resolve(keeping ?
         dbapi.reserveDeviceOwner(serial) :
         null
       )
@@ -593,10 +603,14 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
         , wireutil.envelope(new wire.RebootMessage())
         ])
 
-        apiutil.respond(res, 200, keepOwnership ?
-          'Device reboot requested, and it is being kept for you' :
-          'Device reboot requested'
-        )
+        let message = 'Device reboot requested'
+        if (keeping) {
+          message += ', and it is being kept for you'
+        }
+        else if (keepOwnership) {
+          message += ', but it is under maintenance, so it will not be kept for you'
+        }
+        apiutil.respond(res, 200, message)
       })
       .catch(function(err) {
         apiutil.internalError(res, 'Failed to keep device "%s" for its owner: ', serial

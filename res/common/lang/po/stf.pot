@@ -291,6 +291,7 @@ msgstr ""
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/ui/maintenance.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr ""
@@ -338,6 +339,10 @@ msgstr ""
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/ui/Pager.tsx
 msgid "Clear"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Click to end maintenance"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
@@ -680,11 +685,17 @@ msgstr ""
 msgid "Encrypted"
 msgstr ""
 
+#: res/app/src/ui/MaintenanceBadge.tsx
+#: res/app/src/ui/maintenance.tsx
+msgid "End maintenance"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 #: res/app/src/ui/AppLayout.tsx
+#: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Error"
 msgstr ""
 
@@ -1061,6 +1072,10 @@ msgstr ""
 msgid "Launching app..."
 msgstr ""
 
+#: res/app/src/ui/maintenance.tsx
+msgid "Let everyone use {{device}} again?"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
@@ -1101,8 +1116,18 @@ msgstr ""
 msgid "Logs"
 msgstr ""
 
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
+msgstr ""
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Maintenance for {{device}}"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
 msgstr ""
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
@@ -1294,6 +1319,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
+msgstr ""
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Nobody but an administrator can use the device until maintenance ends. Whoever uses it now keeps it until they stop."
 msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
@@ -1580,6 +1609,10 @@ msgstr ""
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this user?"
+msgstr ""
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Reason"
 msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
@@ -1927,6 +1960,11 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+#: res/app/src/ui/maintenance.tsx
+msgid "Start maintenance"
 msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2653,6 +2691,10 @@ msgstr ""
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "{{count}} selected"
+msgstr ""
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "{{name}} put this device into maintenance: {{reason}}. You can keep using it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx

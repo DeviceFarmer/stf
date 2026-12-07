@@ -5,6 +5,7 @@ import type {DeviceAccess, LoadDevice} from './access.js'
 
 /** Why an invite was refused; the web UI matches it to explain the refusal. */
 export const CLAIMED_FOR_OTHER = 'Device is kept for its previous user'
+export const UNDER_MAINTENANCE = 'Device is under maintenance'
 
 interface IosUser {
   email: string
@@ -206,8 +207,13 @@ export function createDevicePacketGuard(
               // reboot, not even an administrator; the API and the coordinator refuse it too.
               const serial = devicePolicy?.source(channel) ||
                 (channel.startsWith('ios:') ? channel.slice(4) : channel)
-              if (deviceutil.isClaimedForOther(await loadOnce(serial), user.email, Date.now())) {
+              const device = await loadOnce(serial)
+              if (deviceutil.isClaimedForOther(device, user.email, Date.now())) {
                 return CLAIMED_FOR_OTHER
+              }
+              // The web UI only takes devices by hand, so an administrator may still have it
+              if (!deviceutil.maintenanceAllows(device, user)) {
+                return UNDER_MAINTENANCE
               }
             }
             if (input || devicePolicy?.requiresOwner?.(event)) {

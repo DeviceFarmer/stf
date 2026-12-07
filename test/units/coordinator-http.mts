@@ -1064,6 +1064,14 @@ describe('coordinator HTTP and real upstream adapters', function() {
     assert.deepEqual(f.store.state.maintenance, [])
   })
 
+  it('reads the STF maintenance flag as a plain yes or no', async() => {
+    const f = await fixture()
+    assert.equal((await f.backend.devices())[0]!.maintenance, false)
+    f.devices[0] = {...f.devices[0]!, maintenance: {email: 'admin@example.test', name: 'Admin'
+      , reason: 'Stuck dialog', since: 1}} as unknown as typeof f.devices[0]
+    assert.equal((await f.backend.devices())[0]!.maintenance, true)
+  })
+
   it('sanitizes WDA metadata and verifies fresh upstream checks before reopening', async() => {
     const f = await fixture()
     const id = '34725f38-4b42-4c84-94d8-31eb3baa2478'

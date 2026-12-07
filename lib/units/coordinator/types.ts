@@ -79,6 +79,8 @@ export interface FarmDevice {
   owner?: {email: string} | null
   usage?: string | null
   automationLeaseId?: string | null
+  // An STF administrator flagged the device for maintenance
+  maintenance?: boolean
   ios?: {wda: WdaProfile}
 }
 

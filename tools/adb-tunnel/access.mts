@@ -64,6 +64,10 @@ function deviceState(device: ObjectValue, email: string): NonNullable<AdbDevice[
   if (device.claimed === true) {
     throw new HttpError(409, 'STF is holding this device while it reconnects', 'device_busy')
   }
+  // Whoever holds a device in maintenance keeps it, but nobody else can reserve it over ADB
+  if (device.maintenance && (device.owner === null || object(device.owner).email !== email)) {
+    throw new HttpError(403, 'The device is under maintenance in STF', 'device_unavailable')
+  }
   if (device.owner === null) return 'available'
   // Device access must come from the actual owner, including when a token belongs to an admin.
   if (object(device.owner).email !== email) {
@@ -228,7 +232,7 @@ export class StfAccess implements Access {
   async list(token: string, signal?: AbortSignal): Promise<AdbDevice[]> {
     const {email} = await this.authenticate(token, signal)
     const fields = ['serial', 'marketName', 'name', 'model', 'platform', 'present', 'status', 'ready', 'owner',
-      'provider', 'channel', 'claimed', 'automationLeaseId', 'remoteConnect', 'remoteConnectUrl']
+      'provider', 'channel', 'claimed', 'automationLeaseId', 'maintenance', 'remoteConnect', 'remoteConnectUrl']
     const {devices} = await this.#request(token, `/api/v1/devices?fields=${fields.join(',')}`, 'GET', signal)
     if (!Array.isArray(devices)) {
       throw new HttpError(502, 'STF returned an invalid device list')

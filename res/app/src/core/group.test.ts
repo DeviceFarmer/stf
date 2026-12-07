@@ -72,6 +72,12 @@ describe('refused invitations', () => {
     await expect(inviteDevice(device)).rejects.toThrow('kept for its previous user while it restarts')
   })
 
+  it('explains that a device is in maintenance', async() => {
+    calls.transaction.mockReturnValue({channel: 'tx.test'
+      , promise: Promise.reject(new (TransactionError as any)('Device is under maintenance'))})
+    await expect(inviteDevice(device)).rejects.toThrow('Device is under maintenance')
+  })
+
   it('keeps the generic message for other refusals', async() => {
     calls.transaction.mockReturnValue({channel: 'tx.test'
       , promise: Promise.reject(new (TransactionError as any)('Device access denied'))})

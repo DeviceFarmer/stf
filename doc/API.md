@@ -81,7 +81,7 @@ It also provides much more complex patterns for retrieving and/or filtering data
 ### Devices
 
 See [Device states](device-states.md) for the meaning of the device fields, such as `present`,
-`status`, `ready`, `owner`, `using` and `claimed`.
+`status`, `ready`, `owner`, `using`, `claimed` and `maintenance`.
 
 #### GET /devices
 
@@ -152,6 +152,35 @@ clientWithPromise.then(function(api) {
       // { serial: 'xxxx', using: false, ready: true }
     })
 })
+```
+
+#### PUT /devices/{serial}/maintenance
+
+Administrators only. Puts a device into maintenance, for example when it is stuck on a system
+dialog and tests keep failing on it. Nobody but an administrator taking the device by hand can
+use it from then on. Automation reservations and ADB reservations
+(`POST /api/v1/user/devices/{serial}/adbReservation`) are refused to everyone, administrators
+included. An administrator's own registered ADB key still works. Whoever holds the device keeps it
+until they release it. See [Maintenance](device-states.md#maintenance-maintenance).
+
+```bash
+PUT /api/v1/devices/{serial}/maintenance
+```
+
+Using cURL:
+
+```bash
+curl -X PUT --header "Content-Type: application/json" --data '{"reason":"Stuck on a system dialog"}' -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/devices/xxxxxxxxx/maintenance
+```
+
+The `reason` is required, 1 to 500 characters. Calling it again replaces the reason.
+
+#### DELETE /devices/{serial}/maintenance
+
+Administrators only. Takes a device out of maintenance, so everyone can use it again.
+
+```bash
+curl -X DELETE -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/devices/xxxxxxxxx/maintenance
 ```
 
 ### User
@@ -228,6 +257,10 @@ To reserve a device for someone to use by hand in the STF UI, send
 `"usage": "manual"`. The device is then reserved like the UI's **Use** button
 and its `usage` stays `null`. `"manual"` cannot be combined with `leaseId` or
 `screenLifecycle`.
+
+A device in maintenance is refused with `403` and "Device is under maintenance", except to an
+administrator who sends `"usage": "manual"`. `POST /api/v1/user/devices/{serial}/adbReservation`
+refuses it to administrators too.
 
 ```bash
 POST /api/v1/user/devices
