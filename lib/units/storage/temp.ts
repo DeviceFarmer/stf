@@ -120,8 +120,7 @@ export default function(options: TempStorageOptions) {
     var sequence = 0
     form.on('fileBegin', function(name, file) {
       file.submissionSequence = sequence++
-      // Only app uploads are converted: other files must reach the device unchanged.
-      if (req.params.plugin === 'apk' && /\.aab$/.test(file.originalFilename as string)) {
+      if (/\.aab$/.test(file.originalFilename as string)) {
         file.isAab = true
       }
       var md5 = crypto.createHash('md5')

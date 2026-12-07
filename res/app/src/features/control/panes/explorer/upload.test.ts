@@ -5,7 +5,7 @@ import {TransactionError, type TransactionResult} from '@/core/transaction'
 
 const {storeFiles} = vi.hoisted(() => ({storeFiles: vi.fn()}))
 vi.mock('@/core/storage', () => ({storeFiles}))
-const {uploadErrorMessage, uploadFile} = await import('./upload')
+const {batchProblem, uploadErrorMessage, uploadFile} = await import('./upload')
 
 function pushing(progress: number[]) {
   type Pushing = Promise<unknown> & {progressed: (listener: (result: {progress: number}) => void) => unknown}
@@ -60,11 +60,42 @@ describe('upload error messages', () => {
   it('explains storage size limits and device error codes', () => {
     expect(uploadErrorMessage(new ApiError(413, 'Payload Too Large', null))).toBe('The file is larger than the storage allows.')
     expect(uploadErrorMessage(failure('FS_ERROR_IS_DIR'))).toBe('A folder with this name already exists.')
+    expect(uploadErrorMessage(failure('FS_ERROR_NO_RESPONSE')))
+      .toBe('The device stopped responding. Its provider may run an STF version without file upload.')
+  })
+
+  it('suggests the size limit when the connection drops mid-upload', () => {
+    expect(uploadErrorMessage(new ApiError(0, '', null)))
+      .toBe('The upload was interrupted. The file may be larger than the storage allows.')
   })
 
   it('shows what the device reported for other failures', () => {
     expect(uploadErrorMessage(failure("Failure: 'couldn't create file: Read-only file system'")))
       .toBe("Failure: 'couldn't create file: Read-only file system'")
     expect(uploadErrorMessage(new ApiError(500, 'Internal Server Error', null))).toBe('500 Internal Server Error')
+  })
+})
+
+describe('checking a batch before upload', () => {
+  function dropped(name: string, path?: string) {
+    const file = new File(['x'], name)
+    if (path !== undefined) {
+      Object.defineProperty(file, 'path', {value: path})
+    }
+    return file
+  }
+
+  it('accepts picked files and files dropped on their own', () => {
+    expect(batchProblem([dropped('a.txt'), dropped('b.txt', './b.txt'), dropped('c.txt', '/c.txt')])).toBeNull()
+  })
+
+  it('refuses files from a dropped folder', () => {
+    expect(batchProblem([dropped('a.txt', '/photos/a.txt')]))
+      .toBe('Folders cannot be uploaded. Select the files inside them instead.')
+  })
+
+  it('refuses files that would replace each other', () => {
+    expect(batchProblem([dropped('a.txt'), dropped('b.txt'), dropped('a.txt')]))
+      .toBe('Several files have the same name: a.txt. Upload them one at a time.')
   })
 })

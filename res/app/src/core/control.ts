@@ -37,14 +37,14 @@ export function createControl(target: Device, channel: string, isReadOnly = () =
   }
 
   function sendTwoWay(
-    action: string, data?: unknown, timeoutMs?: number, timeoutReason?: string
+    action: string, data?: unknown, timeoutMs?: number, timeoutReason?: string, idle?: boolean
   ): TxPromise {
     if (isReadOnly()) {
       const denied = Promise.reject(new Error('Device is read-only during automation')) as TxPromise
       denied.progressed = () => denied
       return denied
     }
-    const tx = createTransaction(target, timeoutMs, timeoutReason)
+    const tx = createTransaction(target, timeoutMs, timeoutReason, idle)
     emit(action, channel, tx.channel, data)
     return tx.promise
   }
@@ -133,7 +133,8 @@ export function createControl(target: Device, channel: string, isReadOnly = () =
     , screenshot: () => sendTwoWay('screen.capture')
     , fsretrieve: (file: string) => sendTwoWay('fs.retrieve', {file})
     , fslist: (dir: string) => sendTwoWay('fs.list', {dir})
-    , fspush: (href: string, file: string) => sendTwoWay('fs.push', {href, file})
+    // The device reports progress throughout the copy, so silence means it is gone or predates fs.push.
+    , fspush: (href: string, file: string) => sendTwoWay('fs.push', {href, file}, 60000, 'FS_ERROR_NO_RESPONSE', true)
     , checkAccount: (type: string, account: string) =>
       sendTwoWay('account.check', {type, account})
     , removeAccount: (type: string, account: string) =>

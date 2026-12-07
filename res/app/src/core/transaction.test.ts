@@ -87,6 +87,27 @@ describe('createTransaction', () => {
     }
   })
 
+  it('restarts an idle timeout on progress and fires only once the device goes quiet', async() => {
+    vi.useFakeTimers()
+    try {
+      const tx = createTransaction({serial: 'a'}, 1000, 'NO_RESPONSE', true)
+      let settled = false
+      const error = tx.promise.catch(caught => caught).finally(() => {
+        settled = true
+      })
+      for (let seq = 0; seq < 3; seq++) {
+        await vi.advanceTimersByTimeAsync(900)
+        fire('tx.progress', tx.channel, {seq, source: 'a', data: 'pushing_file', progress: seq * 10})
+      }
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect((await error).code).toBe('NO_RESPONSE')
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['Device access denied', 'Device access unavailable'])(
     'settles denied socket transactions immediately: %s', async(reason) => {
       const tx = createTransaction({serial: 'iphone'})

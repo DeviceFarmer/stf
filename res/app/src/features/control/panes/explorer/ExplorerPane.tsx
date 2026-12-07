@@ -43,7 +43,7 @@ import {
   , normalizePath
   , type FileEntry
 } from './fileUtils'
-import {uploadErrorMessage, uploadFile} from './upload'
+import {batchProblem, uploadErrorMessage, uploadFile} from './upload'
 import classes from './ExplorerPane.module.css'
 
 const explorerPaths = createDeviceStore<string>('/')
@@ -180,8 +180,15 @@ export default function ExplorerPane({device, control}: PaneProps) {
   }
 
   async function uploadFiles(selected: File[]) {
-    // While a listing loads, files may still hold the previous folder's entries.
-    if (!selected.length || uploading.current || loading) {
+    // While a listing loads, files may still hold the previous folder's entries. After a
+    // failed listing there is nothing to check for files that would be replaced.
+    if (!selected.length || uploading.current || loading || error) {
+      return
+    }
+    const problem = batchProblem(selected)
+    if (problem) {
+      notifyFailure(problem, t('Upload failed'))
+      resetFileInput.current?.()
       return
     }
     uploading.current = true
@@ -274,7 +281,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
                       variant='default'
                       size='lg'
                       loading={Boolean(upload)}
-                      disabled={loading}
+                      disabled={loading || Boolean(error)}
                       aria-label={t('Upload files to this folder')}
                       className='stf-explorer-upload'
                     >
@@ -311,7 +318,7 @@ export default function ExplorerPane({device, control}: PaneProps) {
         onDrop={uploadFiles}
         activateOnClick={false}
         enablePointerEvents
-        disabled={Boolean(upload) || loading}
+        disabled={Boolean(upload) || loading || Boolean(error)}
         multiple
         className={classes.dropzone}
       >

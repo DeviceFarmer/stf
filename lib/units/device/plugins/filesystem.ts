@@ -161,10 +161,20 @@ export default syrup.serial()
         push.send([channel, reply.fail('FS_ERROR_INVALID')])
         return
       }
-      push.send([channel, reply.progress('pushing_file', 0)])
+      var percent = 0
+      push.send([channel, reply.progress('pushing_file', percent)])
+      // The browser gives up after a minute without a word, so keep reporting while the
+      // device finishes writing or moves the file, when no new progress comes in.
+      var heartbeat = setInterval(function() {
+        push.send([channel, reply.progress('pushing_file', percent)])
+      }, 15000)
       plugin.store(href, file, function(fraction) {
-        push.send([channel, reply.progress('pushing_file', 100 * fraction)])
+        percent = 100 * fraction
+        push.send([channel, reply.progress('pushing_file', percent)])
       })
+        .finally(function() {
+          clearInterval(heartbeat)
+        })
         .then(function() {
           push.send([channel, reply.okay('success')])
         })
