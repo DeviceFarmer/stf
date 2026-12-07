@@ -305,7 +305,7 @@ msgstr "Kamera"
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/modals.tsx
+#: res/app/src/ui/maintenance.tsx res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "İptal"
 
@@ -352,6 +352,10 @@ msgstr "Eşleştirilmiş Bluetooth cihazlarını temizle"
 #: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "Temizle"
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Click to end maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -702,11 +706,15 @@ msgstr "Kullanıcı kaldırma onayını etkinleştir/devre dışı bırak"
 msgid "Encrypted"
 msgstr "Şifrelenmiş"
 
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "End maintenance"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/AppLayout.tsx
+#: res/app/src/ui/AppLayout.tsx res/app/src/ui/MaintenanceBadge.tsx
 msgid "Error"
 msgstr "Hata"
 
@@ -1088,6 +1096,10 @@ msgstr "Aktiviteyi Çalıştır"
 msgid "Launching app..."
 msgstr "Uygulama başlatılıyor..."
 
+#: res/app/src/ui/maintenance.tsx
+msgid "Let everyone use {{device}} again?"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
@@ -1128,9 +1140,19 @@ msgstr "Çıkış Yap"
 msgid "Logs"
 msgstr "Kayıtlar"
 
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "Bakım"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Maintenance for {{device}}"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
+msgstr ""
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1324,6 +1346,12 @@ msgstr "Sonuç yok"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "Ekran görüntüsü alınmadı"
+
+#: res/app/src/ui/maintenance.tsx
+msgid ""
+"Nobody but an administrator can use the device until maintenance ends. "
+"Whoever uses it now keeps it until they stop."
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1614,6 +1642,10 @@ msgstr "Seçilen kullanıcılar gerçekten silinsin mi?"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this user?"
 msgstr "Bu kullanıcı gerçekten silinsin mi?"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Reason"
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1979,6 +2011,10 @@ msgstr "Standart"
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "Başlat"
+
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "Start maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2797,6 +2833,12 @@ msgstr "iPhone durumu"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "{{count}} selected"
 msgstr "{{count}} seçildi"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid ""
+"{{name}} put this device into maintenance: {{reason}}. You can keep using "
+"it, but once you stop or it restarts, only an administrator can use it."
+msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"
