@@ -86,7 +86,6 @@ export interface ScreenFrameProducer {
   banner: unknown
   displaysCurrentFrame?: () => boolean
   needFrame?: () => void
-  needFrame?: () => void
   updateProjection: (width: number, height: number, revision?: string) => void
   displayState?: () => {
     selected: AndroidDisplayTarget
@@ -160,6 +159,7 @@ export function handleScreenConnection(
       return null
     }
     const {data} = pendingFrame
+    pendingFrame = null
     sendingFrame = true
     return send(data, {binary: true}).finally(() => {
       sendingFrame = false
