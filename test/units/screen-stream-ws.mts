@@ -373,12 +373,13 @@ describe('Foldable capture recovery', function() {
       captureSocket.write(Buffer.concat(payloads))
     }
 
-    return {display, producer, subscribe, nextFrame, pushFrames, events, captures: () => captures}
+    return {
+      display, producer, subscribe, nextFrame, pushFrames, events, posture
+    , socket: () => captureSocket, captures: () => captures
+    }
   }
 
-  it('keeps draining JPEGs for fast viewers and sends the newest pending frame to a slow viewer'
-  , async function() {
-    const context = await setup([target.width])
+  function slowViewer() {
     const slow = new MockWebSocket()
     const finishWrites: Array<(err?: Error) => void> = []
     const send = slow.send.bind(slow)
@@ -392,6 +393,13 @@ describe('Foldable capture recovery', function() {
       }
     }
 
+    return {slow, finishWrites}
+  }
+
+  it('keeps draining JPEGs for fast viewers and sends the newest pending frame to a slow viewer'
+  , async function() {
+    const context = await setup([target.width])
+    const {slow, finishWrites} = slowViewer()
     const fast = context.subscribe()
     const firstSlowFrame = context.nextFrame(slow)
     context.subscribe(slow)
@@ -410,6 +418,83 @@ describe('Foldable capture recovery', function() {
     expect(await nextSlowFrame).to.deep.equal(Buffer.from([4]))
     finishWrites.shift()!()
   })
+
+  it('pauses capture while all viewers are busy and drains to the latest frame on resume'
+  , async function() {
+    const context = await setup([target.width])
+    const {slow, finishWrites} = slowViewer()
+    const firstFrame = context.nextFrame(slow)
+    context.subscribe(slow)
+    expect(await firstFrame).to.deep.equal(Buffer.from([1]))
+
+    context.pushFrames(2, 3, 4)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(context.socket().readableLength).to.equal(15)
+    const nextFrame = context.nextFrame(slow)
+    finishWrites.shift()!()
+    expect(await nextFrame).to.deep.equal(Buffer.from([4]))
+    finishWrites.shift()!()
+  })
+
+  it('resumes capture for a viewer joining while the existing viewer is busy', async function() {
+    const context = await setup([target.width])
+    const {slow, finishWrites} = slowViewer()
+    const firstFrame = context.nextFrame(slow)
+    context.subscribe(slow)
+    await firstFrame
+
+    context.pushFrames(2, 3)
+    await new Promise(resolve => setImmediate(resolve))
+    const fast = new MockWebSocket()
+    const fastFrame = context.nextFrame(fast)
+    context.subscribe(fast)
+    expect(await fastFrame).to.deep.equal(Buffer.from([3]))
+    expect(slow.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1])])
+    const nextSlowFrame = context.nextFrame(slow)
+    finishWrites.shift()!()
+    expect(await nextSlowFrame).to.deep.equal(Buffer.from([3]))
+    finishWrites.shift()!()
+  })
+
+  for (const notification of ['posture change', 'posture hold']) {
+    it(`keeps a pending frame across a ${notification} without restarting capture`
+    , async function() {
+      const context = await setup([target.width])
+      const {slow, finishWrites} = slowViewer()
+      const fast = context.subscribe()
+      const firstFrame = context.nextFrame(slow)
+      context.subscribe(slow)
+      await firstFrame
+
+      const fastFrame = context.nextFrame(fast)
+      context.pushFrames(2)
+      expect(await fastFrame).to.deep.equal(Buffer.from([2]))
+      const nextSlowFrame = context.nextFrame(slow)
+
+      if (notification === 'posture hold') {
+        context.producer.beginPostureTransition()
+        const needFrame = context.producer.needFrame.bind(context.producer)
+        await new Promise<void>(resolve => {
+          sinon.stub(context.producer, 'needFrame').callsFake(() => {
+            needFrame()
+            resolve()
+          })
+          finishWrites.shift()!()
+        })
+        expect(slow.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1])])
+        context.producer.endPostureTransition()
+      }
+      else {
+        context.posture.mode = 'tabletop'
+        context.posture.emit('change')
+        finishWrites.shift()!()
+      }
+
+      expect(await nextSlowFrame).to.deep.equal(Buffer.from([2]))
+      expect(context.captures()).to.equal(1)
+      finishWrites.shift()!()
+    })
+  }
 
   it('drops two mismatched captures and publishes the matching frame', async function() {
     const context = await setup([1812, 1812, target.width])

@@ -77,6 +77,7 @@ const foldBannerRetryDelays = [200, 400]
 export interface ScreenClient {
   onStart: (producer?: any) => Promise<unknown>
   onFrame: (frame: Buffer) => Promise<unknown>
+  isSendingFrame?: () => boolean
   onDisplays?: () => Promise<unknown>
   onCaptureUnavailable?: () => void
 }
@@ -84,6 +85,7 @@ export interface ScreenClient {
 export interface ScreenFrameProducer {
   banner: unknown
   displaysCurrentFrame?: () => boolean
+  needFrame?: () => void
   updateProjection: (width: number, height: number, revision?: string) => void
   displayState?: () => {
     selected: AndroidDisplayTarget
@@ -101,7 +103,7 @@ export function handleScreenConnection(
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
-  let pendingFrame: Buffer | null = null
+  let pendingFrame: {data: Buffer; banner: unknown} | null = null
   let sendingFrame = false
 
   function cleanup() {
@@ -144,14 +146,42 @@ export function handleScreenConnection(
     })
   }
 
-  function wsStartNotifier() {
+  function sendPendingFrame(): Promise<void> | null {
+    if (sendingFrame || pendingFrame === null) {
+      return null
+    }
+    if (!broadcastSet.get(id) || pendingFrame.banner !== frameProducer.banner) {
+      pendingFrame = null
+      return null
+    }
+    if (frameProducer.displaysCurrentFrame?.() === false) {
+      // A posture hold can end without a new capture or another frame.
+      return null
+    }
+    const {data} = pendingFrame
     pendingFrame = null
-    return send(util.format(
+    sendingFrame = true
+    return send(data, {binary: true}).finally(() => {
+      sendingFrame = false
+      const next = sendPendingFrame()
+      if (next) {
+        next.catch(() => {})
+      }
+      else if (broadcastSet.get(id)) {
+        frameProducer.needFrame?.()
+      }
+    })
+  }
+
+  function wsStartNotifier() {
+    const notification = send(util.format(
       'start %s'
     , JSON.stringify(frameProducer.banner)
     )).catch(function(err) {
       log.warn('Failed to notify start to client "%s": %s', id, err.message)
     })
+    sendPendingFrame()?.catch(() => {})
+    return notification
   }
 
   function wsPingNotifier() {
@@ -161,29 +191,11 @@ export function handleScreenConnection(
   }
 
   function wsFrameNotifier(frame: Buffer) {
-    pendingFrame = frame
+    pendingFrame = {data: frame, banner: frameProducer.banner}
     return sendPendingFrame() ?? Promise.resolve()
   }
 
-  function sendPendingFrame(): Promise<void> | undefined {
-    if (sendingFrame || pendingFrame === null) {
-      return
-    }
-    const frame = pendingFrame
-    pendingFrame = null
-    if (!broadcastSet.get(id) || frameProducer.displaysCurrentFrame?.() === false) {
-      return
-    }
-    sendingFrame = true
-    return send(frame, {binary: true}).finally(() => {
-      sendingFrame = false
-      // send() logs socket write failures. A pending frame has no waiting caller.
-      sendPendingFrame()?.catch(() => {})
-    })
-  }
-
   function wsDisplaysNotifier() {
-    pendingFrame = null
     const state = frameProducer.displayState?.()
     return state ?
       send('displays ' + JSON.stringify(state)).catch(function(err) {
@@ -216,6 +228,7 @@ export function handleScreenConnection(
         broadcastSet.insert(id, {
           onStart: wsStartNotifier
         , onFrame: wsFrameNotifier
+        , isSendingFrame: () => sendingFrame
         , onDisplays: wsDisplaysNotifier
         , onCaptureUnavailable: wsCaptureUnavailableNotifier
         })
@@ -914,6 +927,9 @@ export default syrup.serial()
           case FrameProducer.STATE_STARTED:
             if (frameProducer.displaysCurrentFrame()) {
               client.onStart(frameProducer)
+              if (!client.isSendingFrame?.()) {
+                frameProducer.needFrame()
+              }
             }
             break
           }
@@ -948,7 +964,11 @@ export default syrup.serial()
               client?.onFrame(currentFrame).catch(() => {})
             })
           }
-          frameProducer.needFrame()
+          // Let minicap skip frames at the source while every viewer has a write pending.
+          if (broadcastSet.count === 0 ||
+              broadcastSet.values().some(client => !client?.isSendingFrame?.())) {
+            frameProducer.needFrame()
+          }
         })
 
         frameProducer.on('captureUnavailable', function() {
