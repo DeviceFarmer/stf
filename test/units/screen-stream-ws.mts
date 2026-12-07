@@ -310,6 +310,7 @@ describe('Foldable capture recovery', function() {
     })
     const events = new EventEmitter()
     let output: PassThrough
+      , captureSocket: PassThrough
     let captures = 0
     let stops = 0
     const adb = {
@@ -318,9 +319,9 @@ describe('Foldable capture recovery', function() {
         const frame = ++captures
         events.emit('capture', frame)
         return Bluebird.resolve(width).then(value => {
-          const socket = new PassThrough()
-          socket.write(capture(value, frame))
-          return socket
+          captureSocket = new PassThrough()
+          captureSocket.write(capture(value, frame))
+          return captureSocket
         })
       }
     , shell: () => {
@@ -347,8 +348,7 @@ describe('Foldable capture recovery', function() {
     }, adb, minicap, display, {publicPort: 0}, new EventEmitter(), {on: () => {}}, {}, posture,
     {setRotationHandler: () => {}})
 
-    function subscribe() {
-      const ws = new MockWebSocket()
+    function subscribe(ws = new MockWebSocket()) {
       clients.push(ws)
       handleScreenConnection(ws as unknown as WebSocket, producer.broadcastSet, producer, 60000)
       ws.emit('message', 'on')
@@ -368,8 +368,48 @@ describe('Foldable capture recovery', function() {
       })
     }
 
-    return {display, producer, subscribe, nextFrame, events, captures: () => captures}
+    function pushFrames(...frames: number[]) {
+      const payloads = frames.map(frame => capture(target.width, frame).subarray(24))
+      captureSocket.write(Buffer.concat(payloads))
+    }
+
+    return {display, producer, subscribe, nextFrame, pushFrames, events, captures: () => captures}
   }
+
+  it('keeps draining JPEGs for fast viewers and sends the newest pending frame to a slow viewer'
+  , async function() {
+    const context = await setup([target.width])
+    const slow = new MockWebSocket()
+    const finishWrites: Array<(err?: Error) => void> = []
+    const send = slow.send.bind(slow)
+    slow.send = (data, options, callback) => {
+      if (Buffer.isBuffer(data) && callback) {
+        finishWrites.push(callback)
+        send(data, options)
+      }
+      else {
+        send(data, options, callback)
+      }
+    }
+
+    const fast = context.subscribe()
+    const firstSlowFrame = context.nextFrame(slow)
+    context.subscribe(slow)
+    expect(await firstSlowFrame).to.deep.equal(Buffer.from([1]))
+
+    let nextFastFrame = context.nextFrame(fast)
+    context.pushFrames(2, 3)
+    expect(await nextFastFrame).to.deep.equal(Buffer.from([3]))
+    nextFastFrame = context.nextFrame(fast)
+    context.pushFrames(4)
+    expect(await nextFastFrame).to.deep.equal(Buffer.from([4]))
+    expect(slow.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1])])
+
+    const nextSlowFrame = context.nextFrame(slow)
+    finishWrites.shift()!()
+    expect(await nextSlowFrame).to.deep.equal(Buffer.from([4]))
+    finishWrites.shift()!()
+  })
 
   it('drops two mismatched captures and publishes the matching frame', async function() {
     const context = await setup([1812, 1812, target.width])

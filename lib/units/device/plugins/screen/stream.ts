@@ -83,6 +83,7 @@ export interface ScreenClient {
 
 export interface ScreenFrameProducer {
   banner: unknown
+  displaysCurrentFrame?: () => boolean
   updateProjection: (width: number, height: number, revision?: string) => void
   displayState?: () => {
     selected: AndroidDisplayTarget
@@ -100,8 +101,11 @@ export function handleScreenConnection(
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
+  let pendingFrame: Buffer | null = null
+  let sendingFrame = false
 
   function cleanup() {
+    pendingFrame = null
     clearInterval(pingTimer)
     broadcastSet.remove(id)
   }
@@ -141,6 +145,7 @@ export function handleScreenConnection(
   }
 
   function wsStartNotifier() {
+    pendingFrame = null
     return send(util.format(
       'start %s'
     , JSON.stringify(frameProducer.banner)
@@ -156,12 +161,29 @@ export function handleScreenConnection(
   }
 
   function wsFrameNotifier(frame: Buffer) {
-    return send(frame, {
-      binary: true
+    pendingFrame = frame
+    return sendPendingFrame() ?? Promise.resolve()
+  }
+
+  function sendPendingFrame(): Promise<void> | undefined {
+    if (sendingFrame || pendingFrame === null) {
+      return
+    }
+    const frame = pendingFrame
+    pendingFrame = null
+    if (!broadcastSet.get(id) || frameProducer.displaysCurrentFrame?.() === false) {
+      return
+    }
+    sendingFrame = true
+    return send(frame, {binary: true}).finally(() => {
+      sendingFrame = false
+      // send() logs socket write failures. A pending frame has no waiting caller.
+      sendPendingFrame()?.catch(() => {})
     })
   }
 
   function wsDisplaysNotifier() {
+    pendingFrame = null
     const state = frameProducer.displayState?.()
     return state ?
       send('displays ' + JSON.stringify(state)).catch(function(err) {
@@ -199,6 +221,7 @@ export function handleScreenConnection(
         })
         break
       case 'off':
+        pendingFrame = null
         broadcastSet.remove(id)
         // Keep pinging even when the screen is off.
         break
@@ -911,17 +934,21 @@ export default syrup.serial()
           }
         })
 
-        frameProducer.on('readable', function next() {
-          var frame = frameProducer.nextFrame()
-          if (frame) {
-            const clients = frameProducer.displaysCurrentFrame() ? broadcastSet.keys() : []
-            Promise.all(clients.map(function(id) {
-              return broadcastSet.get(id)!.onFrame(frame!).reflect()
-            })).then(next)
+        frameProducer.on('readable', function() {
+          let latestFrame: Buffer | null = null
+          // Keep draining capture even when a viewer has a write pending.
+          let frame = frameProducer.nextFrame()
+          while (frame !== null) {
+            latestFrame = frame
+            frame = frameProducer.nextFrame()
           }
-          else {
-            frameProducer.needFrame()
+          if (latestFrame !== null && frameProducer.displaysCurrentFrame()) {
+            const currentFrame = latestFrame
+            broadcastSet.values().forEach(client => {
+              client?.onFrame(currentFrame).catch(() => {})
+            })
           }
+          frameProducer.needFrame()
         })
 
         frameProducer.on('captureUnavailable', function() {
