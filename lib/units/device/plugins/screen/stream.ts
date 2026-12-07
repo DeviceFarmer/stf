@@ -86,6 +86,7 @@ export interface ScreenFrameProducer {
   banner: unknown
   displaysCurrentFrame?: () => boolean
   needFrame?: () => void
+  needFrame?: () => void
   updateProjection: (width: number, height: number, revision?: string) => void
   displayState?: () => {
     selected: AndroidDisplayTarget
