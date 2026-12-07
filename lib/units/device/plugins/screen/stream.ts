@@ -160,7 +160,6 @@ export function handleScreenConnection(
       return null
     }
     const {data} = pendingFrame
-    pendingFrame = null
     sendingFrame = true
     return send(data, {binary: true}).finally(() => {
       sendingFrame = false
