@@ -301,7 +301,7 @@ msgstr "카메라"
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/modals.tsx
+#: res/app/src/ui/maintenance.tsx res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "취소"
 
@@ -348,6 +348,10 @@ msgstr "페어링된 블루투스 기기 삭제"
 #: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "지우기"
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Click to end maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -693,11 +697,15 @@ msgstr "사용자 제거 시 확인 활성화/비활성화"
 msgid "Encrypted"
 msgstr "암호화"
 
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "End maintenance"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/AppLayout.tsx
+#: res/app/src/ui/AppLayout.tsx res/app/src/ui/MaintenanceBadge.tsx
 msgid "Error"
 msgstr "오류"
 
@@ -1075,6 +1083,10 @@ msgstr "액티비티 실행"
 msgid "Launching app..."
 msgstr "앱 실행중..."
 
+#: res/app/src/ui/maintenance.tsx
+msgid "Let everyone use {{device}} again?"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
@@ -1115,9 +1127,19 @@ msgstr "로그아웃"
 msgid "Logs"
 msgstr "로그"
 
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "유지 관리"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Maintenance for {{device}}"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
+msgstr ""
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1310,6 +1332,12 @@ msgstr "결과 없음"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "저장된 스크린샷이 없습니다"
+
+#: res/app/src/ui/maintenance.tsx
+msgid ""
+"Nobody but an administrator can use the device until maintenance ends. "
+"Whoever uses it now keeps it until they stop."
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1598,6 +1626,10 @@ msgstr "선택한 사용자를 삭제하시겠습니까?"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this user?"
 msgstr "이 사용자를 삭제하시겠습니까?"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Reason"
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1953,6 +1985,10 @@ msgstr "표준"
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "시작"
+
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "Start maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2730,6 +2766,12 @@ msgstr "iPhone 상태"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "{{count}} selected"
 msgstr "{{count}}개 선택됨"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid ""
+"{{name}} put this device into maintenance: {{reason}}. You can keep using "
+"it, but once you stop or it restarts, only an administrator can use it."
+msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"
