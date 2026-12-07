@@ -301,7 +301,7 @@ msgstr "相机"
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/modals.tsx
+#: res/app/src/ui/maintenance.tsx res/app/src/ui/modals.tsx
 msgid "Cancel"
 msgstr "取消"
 
@@ -348,6 +348,10 @@ msgstr "清除已配对的蓝牙设备"
 #: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "清除"
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Click to end maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -691,11 +695,15 @@ msgstr "启用/关闭移除用户时的确认"
 msgid "Encrypted"
 msgstr "加密的"
 
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "End maintenance"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
-#: res/app/src/ui/AppLayout.tsx
+#: res/app/src/ui/AppLayout.tsx res/app/src/ui/MaintenanceBadge.tsx
 msgid "Error"
 msgstr "错误"
 
@@ -1073,6 +1081,10 @@ msgstr "启动 Activity"
 msgid "Launching app..."
 msgstr "正在启动应用..."
 
+#: res/app/src/ui/maintenance.tsx
+msgid "Let everyone use {{device}} again?"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
@@ -1113,9 +1125,19 @@ msgstr "注销"
 msgid "Logs"
 msgstr "日志"
 
+#: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Maintenance"
 msgstr "维护"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Maintenance for {{device}}"
+msgstr ""
+
+#: res/app/src/ui/MaintenanceBadge.tsx
+msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
+msgstr ""
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1308,6 +1330,12 @@ msgstr "没有结果"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "没有截图"
+
+#: res/app/src/ui/maintenance.tsx
+msgid ""
+"Nobody but an administrator can use the device until maintenance ends. "
+"Whoever uses it now keeps it until they stop."
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1596,6 +1624,10 @@ msgstr "确定要删除所选用户吗？"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Really delete this user?"
 msgstr "确定要删除此用户吗？"
+
+#: res/app/src/ui/maintenance.tsx
+msgid "Reason"
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1951,6 +1983,10 @@ msgstr "标准"
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Start"
 msgstr "开始"
+
+#: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
+msgid "Start maintenance"
+msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2723,6 +2759,12 @@ msgstr "iPhone 状态"
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "{{count}} selected"
 msgstr "已选择 {{count}} 项"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid ""
+"{{name}} put this device into maintenance: {{reason}}. You can keep using "
+"it, but once you stop or it restarts, only an administrator can use it."
+msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"
