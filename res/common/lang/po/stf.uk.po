@@ -13,6 +13,10 @@ msgstr ""
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(Дата завершення - дата початку) має бути <= тривалості класу"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "A folder with this name already exists."
+msgstr ""
+
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "Доступна нова версія STF"
@@ -426,6 +430,10 @@ msgstr "Скопійовано"
 msgid "Copy to clipboard"
 msgstr "Копіювати в буфер обміну"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Copying the file to the device timed out."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "Ядер"
@@ -636,6 +644,10 @@ msgstr "Завантаження..."
 msgid "Drop file to upload"
 msgstr "Перетягніть файл для загрузки"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Drop files on the list to upload them to this folder."
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "Макет"
@@ -728,6 +740,10 @@ msgstr "FPS"
 msgid "Failed to download file"
 msgstr "Не вдалося завантажити файл"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to upload {{name}}"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
 msgstr "Ні"
@@ -768,6 +784,10 @@ msgstr "Скласти"
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Foldable posture"
 msgstr "Положення складаного пристрою"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Folders cannot be uploaded. Select the files inside them instead."
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -1678,6 +1698,14 @@ msgstr "Повторення"
 msgid "Repetitions must be > 0 for this Class"
 msgstr "Кількість повторень має бути > 0 для цього класу"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace files?"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
 msgstr "Заміна WebDriverAgent з цієї панелі заборонена."
@@ -1878,6 +1906,11 @@ msgid ""
 msgstr ""
 "Цьому пристрою відповідають кілька профілів WDA. Показано найближчу дату "
 "закінчення терміну дії; перевірте встановлену збірку."
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"Several files have the same name: {{names}}. Upload them one at a time."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
@@ -2094,9 +2127,16 @@ msgstr ""
 "звільнено."
 
 #: res/app/src/core/install.ts
+#: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
 "Пристрою не вдалося завантажити надісланий файл. Надішліть його знову."
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The device stopped responding. Its provider may run an STF version without "
+"file upload."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2105,6 +2145,14 @@ msgstr "Пристрій буде тимчасово недоступний."
 #: res/app/src/core/install.ts
 msgid "The existing package could not be deleted."
 msgstr "Існуючий пакет не може бути видалений."
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file cannot be saved to this location."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file is larger than the storage allows."
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2376,6 +2424,11 @@ msgstr ""
 msgid "The test has finished. Take control to interact with the device."
 msgstr "Тест завершено. Візьміть керування, щоб взаємодіяти з пристроєм."
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The upload was interrupted. The file may be larger than the storage allows."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
 msgstr "Завантажений файл більше недоступний. Завантажте його знову."
@@ -2383,6 +2436,10 @@ msgstr "Завантажений файл більше недоступний. �
 #: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
 msgstr "На iPhone недостатньо вільного місця."
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2507,6 +2564,22 @@ msgstr "Завантажити за посиланням"
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
 msgstr "Завантажте IPA, підписаний для цього iPhone. STF не підписує додатки."
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload failed"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload files to this folder"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}}"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}} ({{index}} of {{total}})"
+msgstr ""
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
