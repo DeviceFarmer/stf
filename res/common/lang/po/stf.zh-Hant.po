@@ -13,6 +13,10 @@ msgstr ""
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(到期日期 - 開始日期) 必須 <= 類別時長"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "A folder with this name already exists."
+msgstr ""
+
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "STF 有新版本可下載"
@@ -420,6 +424,10 @@ msgstr "已複製"
 msgid "Copy to clipboard"
 msgstr "複製到剪貼簿"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Copying the file to the device timed out."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "核心"
@@ -625,6 +633,10 @@ msgstr "下載中..."
 msgid "Drop file to upload"
 msgstr "拖曳到此上傳"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Drop files on the list to upload them to this folder."
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "假的"
@@ -715,6 +727,10 @@ msgstr "FPS"
 msgid "Failed to download file"
 msgstr "檔案下載失敗"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to upload {{name}}"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
 msgstr "否"
@@ -755,6 +771,10 @@ msgstr "摺疊"
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Foldable posture"
 msgstr "摺疊螢幕姿態"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Folders cannot be uploaded. Select the files inside them instead."
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -1657,6 +1677,14 @@ msgstr "重複次數"
 msgid "Repetitions must be > 0 for this Class"
 msgstr "此類別的重複次數必須 > 0"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace files?"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
 msgstr "不允許從此面板取代 WebDriverAgent。"
@@ -1853,6 +1881,11 @@ msgid ""
 "Several WDA profiles match this device. The earliest expiry is shown; verify"
 " the installed build."
 msgstr "有多個 WDA 描述檔符合此裝置。顯示的是最早的到期時間；請確認已安裝的建置版本。"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"Several files have the same name: {{names}}. Upload them one at a time."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
@@ -2056,8 +2089,15 @@ msgid ""
 msgstr "在你確認期間裝置已換人使用。未釋放任何裝置。"
 
 #: res/app/src/core/install.ts
+#: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "裝置無法下載已上傳的檔案。請重新上傳。"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The device stopped responding. Its provider may run an STF version without "
+"file upload."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2066,6 +2106,14 @@ msgstr "此裝置暫時無法使用"
 #: res/app/src/core/install.ts
 msgid "The existing package could not be deleted."
 msgstr "現存的套件無法刪除"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file cannot be saved to this location."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file is larger than the storage allows."
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2303,6 +2351,11 @@ msgstr "套件安裝失敗，使用者被限制安裝 App"
 msgid "The test has finished. Take control to interact with the device."
 msgstr "測試已結束。取得控制權以操作裝置。"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The upload was interrupted. The file may be larger than the storage allows."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
 msgstr "已上傳的檔案已無法使用。請重新上傳。"
@@ -2310,6 +2363,10 @@ msgstr "已上傳的檔案已無法使用。請重新上傳。"
 #: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
 msgstr "iPhone 上的可用空間不足。"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2432,6 +2489,22 @@ msgstr "從連結上傳"
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
 msgstr "請上傳為此 iPhone 簽署的 IPA。STF 不會簽署 App。"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload failed"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload files to this folder"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}}"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}} ({{index}} of {{total}})"
+msgstr ""
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
