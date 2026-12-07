@@ -13,6 +13,10 @@ msgstr ""
 msgid "(Expiration date - Starting date) must be <= Class duration"
 msgstr "(有効期限 - 開始日) はクラスの期間以下である必要があります"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "A folder with this name already exists."
+msgstr ""
+
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
 msgstr "STFの新しいバージョンがリリースされました"
@@ -420,6 +424,10 @@ msgstr "コピーしました"
 msgid "Copy to clipboard"
 msgstr "クリップボードにコピー"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Copying the file to the device timed out."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
 msgstr "コア数"
@@ -626,6 +634,10 @@ msgstr "ダウンロード中..."
 msgid "Drop file to upload"
 msgstr "ここにファイルをドロップ"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Drop files on the list to upload them to this folder."
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
 msgstr "ダミー"
@@ -716,6 +728,10 @@ msgstr "FPS"
 msgid "Failed to download file"
 msgstr "ファイルのダウンロードに失敗しました。"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Failed to upload {{name}}"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
 msgstr "いいえ"
@@ -756,6 +772,10 @@ msgstr "折りたたむ"
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Foldable posture"
 msgstr "折りたたみの状態"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "Folders cannot be uploaded. Select the files inside them instead."
+msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -1658,6 +1678,14 @@ msgstr "繰り返し回数"
 msgid "Repetitions must be > 0 for this Class"
 msgstr "このクラスでは繰り返し回数を0より大きくする必要があります"
 
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Replace files?"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
 msgstr "このパネルからWebDriverAgentを置き換えることはできません。"
@@ -1854,6 +1882,11 @@ msgid ""
 "Several WDA profiles match this device. The earliest expiry is shown; verify"
 " the installed build."
 msgstr "このデバイスに一致するWDAプロファイルが複数あります。最も早い有効期限を表示しています。インストールされているビルドを確認してください。"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"Several files have the same name: {{names}}. Upload them one at a time."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
@@ -2059,8 +2092,15 @@ msgid ""
 msgstr "確認中にデバイスの使用者が変わりました。何も解放されていません。"
 
 #: res/app/src/core/install.ts
+#: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "デバイスがアップロードされたファイルをダウンロードできませんでした。もう一度アップロードしてください。"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The device stopped responding. Its provider may run an STF version without "
+"file upload."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2069,6 +2109,14 @@ msgstr "しばらく端末が利用できなくなります。"
 #: res/app/src/core/install.ts
 msgid "The existing package could not be deleted."
 msgstr "既存のパッケージは削除できませんでした。"
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file cannot be saved to this location."
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid "The file is larger than the storage allows."
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2308,6 +2356,11 @@ msgstr "ユーザがアプリのインストールを制限されているため
 msgid "The test has finished. Take control to interact with the device."
 msgstr "テストが終了しました。デバイスを操作するには、リモート操作を開始してください。"
 
+#: res/app/src/features/control/panes/explorer/upload.ts
+msgid ""
+"The upload was interrupted. The file may be larger than the storage allows."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
 msgstr "アップロードされたファイルは利用できなくなりました。もう一度アップロードしてください。"
@@ -2315,6 +2368,10 @@ msgstr "アップロードされたファイルは利用できなくなりまし
 #: res/app/src/core/install.ts
 msgid "There is not enough free space on the iPhone."
 msgstr "iPhoneの空き容量が不足しています。"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2437,6 +2494,22 @@ msgstr "リンク先よりアップロードする"
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Upload an IPA signed for this iPhone. STF does not sign apps."
 msgstr "このiPhone用に署名されたIPAをアップロードしてください。STFはアプリに署名しません。"
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload failed"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Upload files to this folder"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}}"
+msgstr ""
+
+#: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
+msgid "Uploading {{name}} ({{index}} of {{total}})"
+msgstr ""
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
