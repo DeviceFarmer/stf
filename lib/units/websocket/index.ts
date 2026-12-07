@@ -48,6 +48,7 @@ import type {
 , DeviceStatusMessage
 , FileSystemGetMessageFields
 , FileSystemListMessageFields
+, FileSystemPushMessageFields
 , ForwardCreateMessageFields
 , ForwardRemoveMessageFields
 , ForwardTestMessageFields
@@ -173,6 +174,7 @@ interface WebsocketClientEvents {
   'screen.capture': TransactionEvent
   'fs.retrieve': TransactionDataEvent<FileSystemGetMessageFields>
   'fs.list': TransactionDataEvent<FileSystemListMessageFields>
+  'fs.push': TransactionDataEvent<FileSystemPushMessageFields>
 }
 
 export default function(options: WebsocketOptions) {
@@ -1488,6 +1490,16 @@ export default function(options: WebsocketOptions) {
           , wireutil.transaction(
               responseChannel
             , new wire.FileSystemListMessage(data)
+            )
+          ])
+        })
+        .on('fs.push', function(channel, responseChannel, data) {
+          joinChannel(responseChannel)
+          push.send([
+            channel
+          , wireutil.transaction(
+              responseChannel
+            , new wire.FileSystemPushMessage(data)
             )
           ])
         })

@@ -179,6 +179,15 @@ export default function(options: S3StorageOptions) {
         }))
       })
       .catch(function(err) {
+        if (err.httpCode === 413) {
+          log.warn('Refused an upload larger than %d bytes', options.maxFileSize)
+          res.status(413)
+            .json({
+              success: false
+            , error: 'FileTooLarge'
+            })
+          return
+        }
         log.error('Error storing resource', err.stack)
         res.status(500)
           .json({

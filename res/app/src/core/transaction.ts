@@ -196,8 +196,12 @@ export interface MultiTransaction<S> {
   promise: ProgressPromise<Array<TransactionResult<S>>>
 }
 
+/**
+ * With `idle`, the timeout restarts on every progress message, so it fires only when the
+ * device goes quiet, not when a long transfer is still under way.
+ */
 export function createTransaction<S = any>(
-  target: S, timeoutMs?: number, timeoutReason = 'IOS_INSTALL_STATUS_UNAVAILABLE'
+  target: S, timeoutMs?: number, timeoutReason = 'IOS_INSTALL_STATUS_UNAVAILABLE', idle = false
 ): SingleTransaction<S> {
   const channel = createChannel()
   let notify: ((result: TransactionResult<S>) => void) | null = null
@@ -205,9 +209,24 @@ export function createTransaction<S = any>(
   const pending = new PendingResult(result, () => notify?.(result))
   const unlisten = listen(channel, {
     done: (data) => pending.done(data)
-    , progress: (data) => pending.progress(data)
+    , progress: (data) => {
+      if (idle) {
+        startTimer()
+      }
+      pending.progress(data)
+    }
     , cancel: (data) => pending.cancel(data)
   })
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function startTimer() {
+    clearTimeout(timer)
+    timer = timeoutMs ? setTimeout(() => pending.cancel({
+      source: String((target as {serial?: string})?.serial || ''), seq: 0
+      , success: false, data: timeoutReason
+    }), timeoutMs) : undefined
+  }
+  startTimer()
 
   const promise = pending.promise
     .finally(() => {
@@ -215,10 +234,6 @@ export function createTransaction<S = any>(
       unlisten()
     })
     .then(() => result)
-  const timer = timeoutMs ? setTimeout(() => pending.cancel({
-    source: String((target as {serial?: string})?.serial || ''), seq: 0
-    , success: false, data: timeoutReason
-  }), timeoutMs) : undefined
 
   return {
     channel

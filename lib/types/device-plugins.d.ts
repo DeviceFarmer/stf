@@ -265,6 +265,7 @@ export interface LogcatPlugin {
 
 export interface FilesystemPlugin {
   retrieve(file: string): Bluebird<unknown>
+  store(href: string, file: string, onProgress: (fraction: number) => void): Bluebird<string>
 }
 
 export interface CleanupPlugin {

@@ -57,3 +57,16 @@
 .nowrap {
   white-space: nowrap;
 }
+
+.dropzone {
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: 2px dashed transparent;
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.dropzone[data-accept] {
+  outline-color: var(--mantine-primary-color-filled);
+}

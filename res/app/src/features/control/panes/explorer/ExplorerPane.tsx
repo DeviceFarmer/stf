@@ -5,15 +5,19 @@ import {
   , Box
   , Anchor
   , Breadcrumbs
+  , FileButton
   , Group
   , Loader
   , Paper
+  , Progress
   , Stack
   , Table
   , Text
   , TextInput
+  , Tooltip
   , UnstyledButton
 } from '@mantine/core'
+import {Dropzone} from '@mantine/dropzone'
 import {
   IconAlertCircle
   , IconCornerLeftUp
@@ -21,10 +25,11 @@ import {
   , IconFolderOpen
   , IconFolderRoot
   , IconPlayerPlay
+  , IconUpload
 } from '@tabler/icons-react'
 import {createDeviceStore} from '@/core/device-store'
 import {translate, useTranslation} from '@/core/i18n'
-import {errorMessage} from '@/ui/modals'
+import {errorMessage, openConfirm} from '@/ui/modals'
 import {NothingToShow} from '@/ui/NothingToShow'
 import {notifyFailure} from '@/ui/notify'
 import type {PaneProps} from '../../types'
@@ -38,6 +43,7 @@ import {
   , normalizePath
   , type FileEntry
 } from './fileUtils'
+import {batchProblem, uploadErrorMessage, uploadFile} from './upload'
 import classes from './ExplorerPane.module.css'
 
 const explorerPaths = createDeviceStore<string>('/')
@@ -106,7 +112,12 @@ export default function ExplorerPane({device, control}: PaneProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retrieving, setRetrieving] = useState<Record<string, boolean>>({})
+  const [upload, setUpload] = useState<{name: string, index: number, total: number, fraction: number} | null>(null)
   const requestId = useRef(0)
+  // Set before the replace prompt opens, so a second drop cannot start another batch.
+  const uploading = useRef(false)
+  // Clears the file input, or picking the same file again would not fire a change.
+  const resetFileInput = useRef<() => void>(null)
 
   const listDir = useCallback((target: string) => {
     const dir = cleanPath(target)
@@ -168,6 +179,60 @@ export default function ExplorerPane({device, control}: PaneProps) {
       })
   }
 
+  async function uploadFiles(selected: File[]) {
+    // While a listing loads, files may still hold the previous folder's entries. After a
+    // failed listing there is nothing to check for files that would be replaced.
+    if (!selected.length || uploading.current || loading || error) {
+      return
+    }
+    const problem = batchProblem(selected)
+    if (problem) {
+      notifyFailure(problem, t('Upload failed'))
+      resetFileInput.current?.()
+      return
+    }
+    uploading.current = true
+    try {
+      await uploadBatch(selected)
+    }
+    finally {
+      uploading.current = false
+      setUpload(null)
+      resetFileInput.current?.()
+    }
+  }
+
+  async function uploadBatch(selected: File[]) {
+    const dir = path
+    // A folder of the same name is not replaced: the device refuses it.
+    const listed = new Set(files.filter((entry) => !fileIsDir(entry.mode)).map((entry) => entry.name))
+    const replaced = selected.filter((file) => listed.has(file.name)).map((file) => file.name)
+    if (replaced.length && !await openConfirm({
+      title: t('Replace files?')
+      , message: t('These files already exist in {{dir}} and will be replaced: {{names}}', {
+        dir
+        , names: replaced.join(', ')
+      })
+      , confirmLabel: t('Replace')
+    })) {
+      return
+    }
+    for (const [index, file] of selected.entries()) {
+      setUpload({name: file.name, index, total: selected.length, fraction: 0})
+      try {
+        await uploadFile(control, file, cleanPath(`${dir}/${file.name}`), (fraction) => {
+          setUpload((state) => state && {...state, fraction})
+        })
+      }
+      catch (err) {
+        notifyFailure(uploadErrorMessage(err), t('Failed to upload {{name}}', {name: file.name}))
+      }
+    }
+    if (explorerPaths.get(serial) === dir) {
+      listDir(dir)
+    }
+  }
+
   function openEntry(entry: FileEntry) {
     if (fileIsDir(entry.mode)) {
       listDir(`${path}/${entry.name}`)
@@ -208,9 +273,38 @@ export default function ExplorerPane({device, control}: PaneProps) {
               <ActionIcon type='submit' variant='filled' size='lg' className='stf-explorer-go'>
                 <IconPlayerPlay size={16} />
               </ActionIcon>
+              <FileButton onChange={uploadFiles} resetRef={resetFileInput} multiple>
+                {(props) => (
+                  <Tooltip label={t('Upload files to this folder')}>
+                    <ActionIcon
+                      {...props}
+                      variant='default'
+                      size='lg'
+                      loading={Boolean(upload)}
+                      disabled={loading || Boolean(error)}
+                      aria-label={t('Upload files to this folder')}
+                      className='stf-explorer-upload'
+                    >
+                      <IconUpload size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </FileButton>
             </Group>
           </form>
           <PathBreadcrumbs path={path} onOpen={listDir} />
+          {upload && (
+            <Stack gap={2} className='stf-explorer-progress'>
+              <Text size='xs' c='dimmed' truncate>
+                {upload.total > 1 ?
+                  t('Uploading {{name}} ({{index}} of {{total}})', {
+                    name: upload.name, index: upload.index + 1, total: upload.total
+                  }) :
+                  t('Uploading {{name}}', {name: upload.name})}
+              </Text>
+              <Progress value={upload.fraction * 100} size='sm' />
+            </Stack>
+          )}
         </Stack>
       </Paper>
 
@@ -220,51 +314,61 @@ export default function ExplorerPane({device, control}: PaneProps) {
         </Alert>
       )}
 
-      <Paper withBorder className={`selectable ${classes.listing}`}>
-        <Table.ScrollContainer minWidth={560} type='native'>
-          <Table striped highlightOnHover verticalSpacing={6} className='stf-explorer-table'>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>{t('Name')}</Table.Th>
-                <Table.Th w={100}>{t('Size')}</Table.Th>
-                <Table.Th w={190}>{t('Date')}</Table.Th>
-                <Table.Th w={130}>{t('Permissions')}</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {sorted.map((entry) => (
-                <Table.Tr key={entry.name} data-name={entry.name}>
-                  <Table.Td>
-                    <EntryName
-                      entry={entry}
-                      busy={Boolean(retrieving[cleanPath(`${path}/${entry.name}`)])}
-                      onOpen={() => openEntry(entry)}
-                    />
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' c='dimmed' className={classes.nowrap}>
-                      {fileIsDir(entry.mode) ? '-' : formatFileSize(entry.size)}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' c='dimmed' ff='monospace' className={classes.nowrap}>
-                      {formatFileDate(entry.mtimeMs ?? entry.mtime)}
-                    </Text>
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size='sm' ff='monospace' fs='italic' className={classes.nowrap}>
-                      {formatPermissionMode(entry.mode)}
-                    </Text>
-                  </Table.Td>
+      <Dropzone
+        onDrop={uploadFiles}
+        activateOnClick={false}
+        enablePointerEvents
+        disabled={Boolean(upload) || loading || Boolean(error)}
+        multiple
+        className={classes.dropzone}
+      >
+        <Paper withBorder className={`selectable ${classes.listing}`}>
+          <Table.ScrollContainer minWidth={560} type='native'>
+            <Table striped highlightOnHover verticalSpacing={6} className='stf-explorer-table'>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>{t('Name')}</Table.Th>
+                  <Table.Th w={100}>{t('Size')}</Table.Th>
+                  <Table.Th w={190}>{t('Date')}</Table.Th>
+                  <Table.Th w={130}>{t('Permissions')}</Table.Th>
                 </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-        {!loading && !error && sorted.length === 0 && (
-          <NothingToShow message={t('This folder is empty')} icon={<IconFolderOpen size={30} />} />
-        )}
-      </Paper>
+              </Table.Thead>
+              <Table.Tbody>
+                {sorted.map((entry) => (
+                  <Table.Tr key={entry.name} data-name={entry.name}>
+                    <Table.Td>
+                      <EntryName
+                        entry={entry}
+                        busy={Boolean(retrieving[cleanPath(`${path}/${entry.name}`)])}
+                        onOpen={() => openEntry(entry)}
+                      />
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' c='dimmed' className={classes.nowrap}>
+                        {fileIsDir(entry.mode) ? '-' : formatFileSize(entry.size)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' c='dimmed' ff='monospace' className={classes.nowrap}>
+                        {formatFileDate(entry.mtimeMs ?? entry.mtime)}
+                      </Text>
+                    </Table.Td>
+                    <Table.Td>
+                      <Text size='sm' ff='monospace' fs='italic' className={classes.nowrap}>
+                        {formatPermissionMode(entry.mode)}
+                      </Text>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
+          {!loading && !error && sorted.length === 0 && (
+            <NothingToShow message={t('This folder is empty')} icon={<IconFolderOpen size={30} />} />
+          )}
+        </Paper>
+      </Dropzone>
+      <Text size='xs' c='dimmed'>{t('Drop files on the list to upload them to this folder.')}</Text>
     </Stack>
   )
 }

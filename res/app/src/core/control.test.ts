@@ -38,7 +38,7 @@ describe('read-only device control', () => {
     const control = createControl(target, 'device-channel', () => false)
 
     await expect(control.setFoldablePosture('unfolded', 'screen-revision')).resolves.toBe(reply)
-    expect(transaction).toHaveBeenCalledExactlyOnceWith(target, 20000, 'Foldable posture request timed out')
+    expect(transaction).toHaveBeenCalledExactlyOnceWith(target, 20000, 'Foldable posture request timed out', undefined)
     expect(emit).toHaveBeenCalledExactlyOnceWith('display.foldablePosture', 'device-channel',
       'posture-response', {mode: 'unfolded', revision: 'screen-revision'})
   })
