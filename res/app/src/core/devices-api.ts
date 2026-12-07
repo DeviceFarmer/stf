@@ -36,6 +36,10 @@ export const devicesApi = {
     api.delete(`/api/v1/devices/${serial}/groups/${id}`)
   , removeOriginGroupDevices: (id: string, serials?: string[]) =>
     api.delete(`/api/v1/devices/groups/${id}?fields=""`, serials ? {serials: serials.join()} : undefined)
+  , startMaintenance: (serial: string, reason: string) =>
+    api.put(`/api/v1/devices/${encodeURIComponent(serial)}/maintenance`, {reason})
+  , endMaintenance: (serial: string) =>
+    api.delete(`/api/v1/devices/${encodeURIComponent(serial)}/maintenance`)
 }
 
 export const deviceSettingsEvents = [

@@ -4,6 +4,52 @@ var expect = chai.expect
 import deviceutil from '../../lib/util/deviceutil.js'
 
 describe('deviceutil', function() {
+  describe('maintenanceAllows', function() {
+    var flagged = {maintenance: {email: 'admin@example.test', name: 'Admin', reason: 'x', since: 1}}
+    var admin = {privilege: 'admin'}
+    var user = {privilege: 'user'}
+
+    it('should allow anyone a device that is not in maintenance', function() {
+      expect(deviceutil.maintenanceAllows({maintenance: null}, user, 'automation')).to.be.true
+      expect(deviceutil.maintenanceAllows({}, undefined)).to.be.true
+      expect(deviceutil.maintenanceAllows(null, user)).to.be.true
+    })
+
+    it('should refuse a device in maintenance to a user, whatever the usage', function() {
+      expect(deviceutil.maintenanceAllows(flagged, user)).to.be.false
+      expect(deviceutil.maintenanceAllows(flagged, user, 'adb')).to.be.false
+      expect(deviceutil.maintenanceAllows(flagged, user, 'automation')).to.be.false
+    })
+
+    // A lookup that did not load the privilege must not let the device through
+    it('should refuse a device in maintenance when the privilege is unknown', function() {
+      expect(deviceutil.maintenanceAllows(flagged, {})).to.be.false
+      expect(deviceutil.maintenanceAllows(flagged, null)).to.be.false
+    })
+
+    it('should let an administrator take a device in maintenance by hand', function() {
+      expect(deviceutil.maintenanceAllows(flagged, admin)).to.be.true
+      expect(deviceutil.maintenanceAllows(flagged, admin, null)).to.be.true
+      expect(deviceutil.maintenanceAllows(flagged, admin, 'manual')).to.be.true
+    })
+
+    // Test runners often hold admin tokens, and the point of the flag is that tests stop getting
+    // the device
+    it('should refuse automation and ADB reservations even to an administrator', function() {
+      expect(deviceutil.maintenanceAllows(flagged, admin, 'automation')).to.be.false
+      expect(deviceutil.maintenanceAllows(flagged, admin, 'adb')).to.be.false
+    })
+
+    // The control page re-invites a device its owner already holds when it loads or reconnects
+    it('should let whoever holds a device in maintenance take it again', function() {
+      var held = Object.assign({owner: {email: 'holder@example.test'}}, flagged)
+      expect(deviceutil.maintenanceAllows(held, {email: 'holder@example.test', privilege: 'user'}))
+        .to.be.true
+      expect(deviceutil.maintenanceAllows(held, {email: 'other@example.test', privilege: 'user'}))
+        .to.be.false
+    })
+  })
+
   describe('isAddable', function() {
     function free(extra?: object): deviceutil.Holdable {
       return Object.assign(
@@ -33,6 +79,16 @@ describe('deviceutil', function() {
       expect(deviceutil.isAddable(free({status: 2}))).to.be.false
       expect(deviceutil.isAddable(free({status: 4}))).to.be.false
       expect(deviceutil.isAddable(free({status: 5}))).to.be.false
+    })
+
+    it('should refuse a device in maintenance unless an administrator takes it by hand'
+    , function() {
+      var maintenance = {email: 'admin@example.test', name: 'Admin', reason: 'x', since: 1}
+      expect(deviceutil.isAddable(free({maintenance}), {privilege: 'user'})).to.be.false
+      expect(deviceutil.isAddable(free({maintenance}))).to.be.false
+      expect(deviceutil.isAddable(free({maintenance}), {privilege: 'admin'})).to.be.true
+      expect(deviceutil.isAddable(free({maintenance}), {privilege: 'admin'}, 'automation'))
+        .to.be.false
     })
 
     it('should refuse a device that is absent, not ready, in use or owned', function() {

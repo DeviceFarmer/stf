@@ -210,6 +210,10 @@ state contains an unsupported runner, startup stops and preserves the state file
 The [on-demand WDA renewal tool](../tools/wda-renewal/README.md) uses this drain
 while it installs and verifies a new WebDriverAgent build on one iPhone.
 
+The coordinator also skips any device, Android or iOS, that an STF administrator put into
+[maintenance](device-states.md#maintenance-maintenance). That flag lives in STF, not in the
+coordinator state. Clear it in STF to let the coordinator allocate the device again.
+
 Pause submissions and finish/release active leases before a coordinated upgrade
 or credential rotation. Back up the state file and keep its PVC so the
 coordinator can recover and verify outstanding leases. Experimental state containing

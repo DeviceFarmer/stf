@@ -635,7 +635,7 @@ export class Coordinator {
       (input.platform !== 'iOS' || wdaProfileCovers(device.ios?.wda, this.now(),
         input.maxDurationSeconds)) &&
       device.present && device.ready && device.status === 3 && !device.owner && !device.using &&
-      !device.claimed && device.platform === input.platform &&
+      !device.claimed && !device.maintenance && device.platform === input.platform &&
       (!input.serial || input.serial === device.serial) &&
       (!input.model || input.model === device.model) &&
       (!input.provider || input.provider === device.provider) &&

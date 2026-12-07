@@ -739,6 +739,16 @@ function ControlSession() {
           )}
         </Alert>
       )}
+      {device.maintenance && !watching && (
+        <Alert color='red' className='device-maintenance-alert' title={t('Maintenance')}>
+          <Text size='sm'>
+            {t('{{name}} put this device into maintenance: {{reason}}. You can keep using it, but once you stop or it restarts, only an administrator can use it.', {
+              name: device.maintenance.name || device.maintenance.email
+              , reason: device.maintenance.reason
+            })}
+          </Text>
+        </Alert>
+      )}
       <Box style={{flex: '1 1 0%', minHeight: 0}}>
         {basicMode || standalone ?
           <Box className='fill-height'>

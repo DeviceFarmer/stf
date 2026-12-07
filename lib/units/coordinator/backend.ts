@@ -6,7 +6,10 @@ import {
 import {readWdaProfile} from './wda-profile.js'
 import type {FarmBackend, FarmDevice, GridStatus, Platform, UpstreamResponse} from './types.js'
 
-type StfDevice = Omit<FarmDevice, 'provider'> & {provider: string | {name: string}}
+type StfDevice = Omit<FarmDevice, 'provider' | 'maintenance'> & {
+  provider: string | {name: string}
+  maintenance?: object | null
+}
 
 export class BackendError extends Error {
   constructor(readonly status: number, readonly operation: string) {
@@ -78,6 +81,7 @@ export class HttpFarmBackend implements FarmBackend {
       , using: device.using, claimed: device.claimed
       , owner: device.owner || null, usage: device.usage || null
       , automationLeaseId: device.automationLeaseId || null
+      , maintenance: Boolean(device.maintenance)
       , ...(wda ? {ios: {wda}} : {})
       }
     })

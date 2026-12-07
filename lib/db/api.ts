@@ -33,6 +33,7 @@ import type {
 , DeviceIdentity
 , DeviceInitialState
 , DeviceLogEntry
+, DeviceMaintenance
 , DeviceOwner
 , DevicePhoneState
 , GroupCreateData
@@ -204,6 +205,8 @@ interface DbApi {
   setDevicePhoneState(serial: string, state: DevicePhoneState): Promise<r.WriteResult>
   setDeviceRotation(serial: string, rotation: number): Promise<r.WriteResult>
   setDeviceNote(serial: string, note: string): Promise<r.WriteResult>
+  setDeviceMaintenance(serial: string, maintenance: DeviceMaintenance | null):
+    Promise<r.WriteResultWithChanges>
   setDeviceReverseForwards(serial: string, forwards: ReverseForwardFields[]): Promise<r.WriteResult>
   setDeviceReady(serial: string, channel: string): Promise<r.WriteResultWithChanges>
   saveDeviceIdentity(serial: string, identity: DeviceIdentity): Promise<r.WriteResult>
@@ -1528,7 +1531,7 @@ dbapi.lookupUserByAdbFingerprint = function(fingerprint) {
   return db.run(r.table('users').getAll(fingerprint, {
       index: 'adbKeys'
     })
-    .pluck('email', 'name', 'group'))
+    .pluck('email', 'name', 'group', 'privilege'))
     .then(function(cursor) {
       return cursor.toArray()
     })
@@ -1554,7 +1557,7 @@ dbapi.lookupUserByVncAuthResponse = function(response, serial) {
       index: 'responsePerDevice'
     })
     .eqJoin('userId', r.table('users'))('right')
-    .pluck('email', 'name', 'group'))
+    .pluck('email', 'name', 'group', 'privilege'))
     .then(function(cursor) {
       return cursor.toArray()
     })
@@ -1820,8 +1823,10 @@ dbapi.reserveDeviceOwner = function(serial) {
   var expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
 
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(device) {
+    // A device in maintenance is not given back after a reboot, so it is not claimed either
     return r.branch(
       device('automationLeaseId').default(null).ne(null)
+        .or(device('maintenance').default(null).ne(null))
     , {restoreOwner: null}
     , r.branch(
         device('owner').default(null).eq(null)
@@ -1927,6 +1932,17 @@ dbapi.setDeviceNote = function(serial, note) {
   return db.run(r.table('devices').get<DeviceDocument>(serial).update({
     notes: note
   }))
+}
+
+// Flagging also drops a reboot claim: a device that left to reboot while it was failing must not
+// go straight back to whoever was using it. Returns the row, so the caller can tell its group.
+dbapi.setDeviceMaintenance = function(serial, maintenance) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(maintenance ? {
+    maintenance: r.literal(maintenance)
+  , restoreOwner: null
+  } : {
+    maintenance: null
+  }, {returnChanges: 'always'}))
 }
 
 dbapi.setDeviceReverseForwards = function(serial, forwards) {

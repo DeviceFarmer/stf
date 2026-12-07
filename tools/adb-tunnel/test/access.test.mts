@@ -189,6 +189,10 @@ test('lists only authorized, ready Android devices with usable routes and never 
     {...device, serial: 'NOT-READY', ready: false},
     {...device, serial: 'IPHONE', platform: 'iOS'},
     {...device, serial: 'AUTOMATION-LEASE', automationLeaseId: 'lease-1'},
+    {...device, serial: 'MAINTENANCE', owner: null, maintenance: {reason: 'cracked'}},
+    {...device, serial: 'OTHERS-IN-MAINTENANCE', maintenance: {reason: 'cracked'}
+    , owner: {...device.owner, email: 'someone-else@example.test'}},
+    {...device, serial: 'HELD-IN-MAINTENANCE', maintenance: {reason: 'cracked'}},
     {...device, serial: 'UNKNOWN-PROVIDER', provider: {...device.provider, name: 'unconfigured'}},
     {...device, serial: 'UNKNOWN-WORKER', channel: ''},
     {...device, serial: 'INVALID-ADB-PORT', remoteConnectUrl: 'public.example.test:5037'},
@@ -200,13 +204,24 @@ test('lists only authorized, ready Android devices with usable routes and never 
     {serial: 'PHONE-123', name: 'Galaxy S25', state: 'reserved'},
     {serial: 'PHONE-456', name: 'SM-F936B', state: 'reserved'},
     {serial: 'PHONE-789', name: 'PHONE-789', state: 'reserved'},
-    {serial: 'UNRESERVED', name: 'UNRESERVED', state: 'available'}
+    {serial: 'UNRESERVED', name: 'UNRESERVED', state: 'available'},
+    {serial: 'HELD-IN-MAINTENANCE', name: 'HELD-IN-MAINTENANCE', state: 'reserved'}
   ])
+  assert.match(state.requests[1]!, /,maintenance,/)
   assert.equal(state.started, false)
   assert.equal(state.requests.length, 2)
   assert.equal(state.requests[0], 'GET /api/v1/user')
   assert.match(state.requests[1]!, /^GET \/api\/v1\/devices\?fields=/)
   assert.match(state.requests[1]!, /,status,/)
+})
+
+test('refuses a free device in maintenance without asking STF to reserve it', async t => {
+  const {state, access} = await fixture(t)
+  state.device.owner = null
+  Object.assign(state.device, {maintenance: {reason: 'cracked'}})
+  await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 403, code: 'device_unavailable'})
+  assert.ok(!state.requests.some(request => /^(POST|DELETE) /.test(request)))
+  assert.equal(state.started, false)
 })
 
 test('reserves one free Android for ADB and waits until its exact ownership is visible', async t => {

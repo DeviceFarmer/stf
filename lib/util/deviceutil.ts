@@ -6,6 +6,7 @@ interface ClaimableDevice {
   owner?: {email?: string} | null
   restoreOwner?: {email?: string, expiresAt: number} | null
   group?: {id?: string | null} | null
+  maintenance?: object | null
 }
 
 interface HoldableDevice extends ClaimableDevice {
@@ -24,10 +25,21 @@ interface DeviceViewer {
   groups?: {subscribed?: string[]} | null
 }
 
+// Who is taking a device, as far as maintenance cares
+interface MaintenanceTaker {
+  email?: string
+  privilege?: string
+}
+
 interface DeviceUtil {
   OWNER_CLAIM_TIMEOUT: number
   isOwnedByUser(device: HoldableDevice, user: DeviceViewer): boolean | null | undefined
-  isAddable(device: HoldableDevice, user?: DeviceViewer): boolean
+  isAddable(device: HoldableDevice, user?: MaintenanceTaker, usage?: string | null): boolean
+  maintenanceAllows(
+    device: ClaimableDevice | null | undefined
+  , user: MaintenanceTaker | null | undefined
+  , usage?: string | null
+  ): boolean
   isClaimLive(device: ClaimableDevice | null | undefined, now: number): boolean
   isClaimedForOther(device: ClaimableDevice | null | undefined, email: string, now: number): boolean
   isRestorable(
@@ -50,7 +62,11 @@ deviceutil.isOwnedByUser = function(device: HoldableDevice, user: DeviceViewer) 
          (device.using || device.adminAccess)
 }
 
-deviceutil.isAddable = function(device: HoldableDevice) {
+deviceutil.isAddable = function(
+  device: HoldableDevice
+, user?: MaintenanceTaker
+, usage?: string | null
+) {
   return device.present &&
          device.ready &&
          // Ready is not reset when adb loses the device, so it can still be set while the device is
@@ -59,7 +75,28 @@ deviceutil.isAddable = function(device: HoldableDevice) {
          !device.using &&
          !device.owner &&
          // Held for whoever is coming back to it: ready and unowned, but not free, except to them
-         (!device.claimed || Boolean(device.claimedByYou))
+         (!device.claimed || Boolean(device.claimedByYou)) &&
+         deviceutil.maintenanceAllows(device, user, usage)
+}
+
+// A device in maintenance is kept from everyone but an administrator taking it by hand. An
+// automation or ADB reservation is refused even to them, since test runners often hold an
+// administrator token, so that tests only get healthy devices. An administrator's own ADB key
+// still works, as that is a person at a computer.
+// Whoever holds the device when it is flagged keeps it until they release it, so their own
+// re-invites (a reloaded control page, a reconnect, their ADB key) still go through.
+deviceutil.maintenanceAllows = function(
+  device: ClaimableDevice | null | undefined
+, user: MaintenanceTaker | null | undefined
+, usage?: string | null
+) {
+  if (!device || !device.maintenance) {
+    return true
+  }
+  if (user && user.email && device.owner && device.owner.email === user.email) {
+    return true
+  }
+  return Boolean(user && user.privilege === 'admin') && usage !== 'automation' && usage !== 'adb'
 }
 
 // The half of a claim that can be judged from the device row alone, without loading the user it
@@ -114,6 +151,7 @@ namespace deviceutil {
   export type Claimable = ClaimableDevice
   export type Holdable = HoldableDevice
   export type Viewer = DeviceViewer
+  export type Taker = MaintenanceTaker
 }
 
 export default deviceutil

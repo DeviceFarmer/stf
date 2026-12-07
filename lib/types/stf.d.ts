@@ -126,6 +126,8 @@ export interface DeviceDocument {
   usageChangedAt?: Date
   logs_enabled: boolean
   restoreOwner?: DeviceRestoreOwner | null
+  // Set by an administrator: nobody may take the device, see doc/device-states.md
+  maintenance?: DeviceMaintenance | null
   airplaneMode?: boolean
   battery?: DeviceBattery
   browser?: DeviceBrowser
@@ -176,6 +178,14 @@ export interface AdbKey {
   title: string
   fingerprint: string
   publicKey?: string
+}
+
+export interface DeviceMaintenance {
+  email: string
+  name: string
+  reason: string
+  // When the device was flagged, in milliseconds since the epoch
+  since: number
 }
 
 export interface DeviceRestoreOwner {
@@ -284,7 +294,8 @@ export interface BootStrapEnv {
   STF_ADMIN_EMAIL: string
 }
 
-export type UserIdentity = Pick<UserDocument, 'email' | 'name' | 'group'>
+export type UserIdentity = Pick<UserDocument, 'email' | 'name' | 'group'> &
+  Partial<Pick<UserDocument, 'privilege'>>
 
 export type DbIndexSpec = {
   indexFunction?: (row: Expression<unknown>) => unknown

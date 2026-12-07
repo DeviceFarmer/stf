@@ -1570,6 +1570,9 @@ paths:
     x-swagger-router-controller: user
     post:
       summary: Reserve an available Android device for ADB and manual control
+      description: >
+        A device in maintenance is refused with 403, administrators included, since test
+        runners often use an administrator token.
       operationId: reserveAdbDevice
       tags:
         - user
@@ -2206,6 +2209,78 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: [ ]
+  /devices/{serial}/maintenance:
+    x-swagger-router-controller: devices
+    put:
+      summary: Puts a device into maintenance
+      description: >
+        Flags a device for maintenance, recording who did it and why. Nobody but an
+        administrator taking the device by hand can use it from then on; automation and ADB
+        reservations are refused to everyone. Whoever holds the device when it is flagged
+        keeps it until they release it. A device that was being kept for its owner over a
+        reboot is no longer kept. Flagging a device again replaces the reason.
+      operationId: putDeviceMaintenance
+      consumes:
+        - application/json
+      tags:
+        - admin
+      parameters:
+        - name: serial
+          in: path
+          description: Device identifier (serial)
+          required: true
+          type: string
+        - name: maintenance
+          in: body
+          description: Why the device is in maintenance
+          required: true
+          schema:
+            $ref: "#/definitions/DeviceMaintenancePayload"
+      responses:
+        "200":
+          description: Device flagged
+          schema:
+            $ref: "#/definitions/DeviceMaintenanceResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => missing or too long reason
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => not an administrator
+              * 404: Not Found => unknown device
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+    delete:
+      summary: Takes a device out of maintenance
+      description: Clears the maintenance flag, so the device can be used again
+      operationId: deleteDeviceMaintenance
+      tags:
+        - admin
+      parameters:
+        - name: serial
+          in: path
+          description: Device identifier (serial)
+          required: true
+          type: string
+      responses:
+        "200":
+          description: Flag cleared, or the device was not flagged
+          schema:
+            $ref: "#/definitions/DeviceMaintenanceResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => not an administrator
+              * 404: Not Found => unknown device
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /devices/groups/{id}:
     x-swagger-router-controller: devices
     put:
@@ -2793,6 +2868,8 @@ definitions:
       claimedByYou:
         description: The device is kept for you. Only the user it is kept for sees true
         type: boolean
+      maintenance:
+        $ref: "#/definitions/DeviceMaintenance"
       group:
         description: Group the device currently belongs to
         type: object
@@ -3295,6 +3372,51 @@ definitions:
       note:
         description: Device Note
         type: string
+  DeviceMaintenance:
+    description: >
+      Set by an administrator, null or absent when the device is not in maintenance. Nobody but an
+      administrator taking the device by hand may use it, and automation and ADB reservations are
+      refused to everyone; whoever holds it keeps it until they release it.
+    type: object
+    x-nullable: true
+    required:
+      - email
+      - name
+      - reason
+      - since
+    properties:
+      email:
+        description: Email of the administrator who flagged the device
+        type: string
+      name:
+        description: Name of the administrator who flagged the device
+        type: string
+      reason:
+        description: Why the device is in maintenance
+        type: string
+      since:
+        description: When the device was flagged, in milliseconds since the epoch
+        type: number
+  DeviceMaintenancePayload:
+    description: Payload object for putting a device into maintenance
+    required:
+      - reason
+    properties:
+      reason:
+        description: Why the device is in maintenance, 1 to 500 characters
+        type: string
+  DeviceMaintenanceResponse:
+    required:
+      - success
+      - description
+      - maintenance
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      maintenance:
+        $ref: "#/definitions/DeviceMaintenance"
   DevicesPayload:
     description: Payload object for adding/removing devices
     properties:

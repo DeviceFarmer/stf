@@ -37,6 +37,7 @@ var VAR = 10
 var EQ = 17
 var NE = 18
 var BRANCH = 65
+var OR = 66
 var AND = 67
 var FUNC = 69
 var DEFAULT = 92
@@ -76,6 +77,7 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   case EQ: return evalTerm(args[0], vars) === evalTerm(args[1], vars)
   case NE: return evalTerm(args[0], vars) !== evalTerm(args[1], vars)
   case AND: return args.every((arg: any) => evalTerm(arg, vars) === true)
+  case OR: return args.some((arg: any) => evalTerm(arg, vars) === true)
   case BRANCH:
     return evalTerm(args[0], vars) === true ? evalTerm(args[1], vars) : evalTerm(args[2], vars)
   default: throw new Error(`Unsupported term ${type}`)
@@ -244,11 +246,19 @@ describe('dbapi owner claim', function() {
   describe('reserveDeviceOwner', function() {
     it('should drop rather than record a restore claim for a managed lease', function() {
       dbapi.reserveDeviceOwner('serial')
-      const [managed, clear, manual] = lastUpdate[1][1][1]
-      expect(managed[1][0][1][0][1][1]).to.equal('automationLeaseId')
-      expect(managed[1][1]).to.equal(null)
-      expect(clear).to.deep.equal({restoreOwner: null})
-      expect(manual[1][2].restoreOwner).to.have.property('email')
+      const change = evalUpdate(lastUpdate, {
+        owner: {email: 'user@example.com'}, automationLeaseId: 'lease-1'
+      })
+      expect(change).to.deep.equal({restoreOwner: null})
+    })
+
+    // A flagged device is not given back after the reboot, so it must not look held meanwhile
+    it('should drop rather than record a restore claim for a device in maintenance', function() {
+      dbapi.reserveDeviceOwner('serial')
+      const change = evalUpdate(lastUpdate, {
+        owner: {email: 'user@example.com'}, maintenance: {reason: 'cracked'}
+      })
+      expect(change).to.deep.equal({restoreOwner: null})
     })
 
     it('should claim the device with the usage and timeout of its reservation', function() {

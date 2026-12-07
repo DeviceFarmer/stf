@@ -450,6 +450,31 @@ export default function(options: WebsocketOptions) {
           socket.emit('user.view.groups.' + message.action, message)
         }
       })
+      .on(wire.DeviceMaintenanceMessage, function(channel, message) {
+        // The row is written before this is sent, so the guard's next invite reads the flag
+        // instead of a snapshot from before it
+        deviceAccess.invalidate(message.serial)
+        if (message.email) {
+          // Flagging drops any reboot claim in the same write, and a claim read still in flight
+          // would bring it back
+          claimTokens.delete(message.serial)
+        }
+        if (user.groups.subscribed.indexOf(message.groupId) > -1) {
+          socket.emit('device.change', {
+            important: true
+          , data: {
+              serial: message.serial
+            , ...(message.email ? datautil.claimFor({}, user) : {})
+            , maintenance: message.email ? {
+                email: message.email
+              , name: message.name || ''
+              , reason: message.reason || ''
+              , since: message.since || 0
+              } : null
+            }
+          })
+        }
+      })
       .on(wire.DeviceGroupChangeMessage, function(channel, message) {
         deviceAccess.update(message.serial, {group: message.group})
         if (user.groups.subscribed.indexOf(message.id) > -1) {

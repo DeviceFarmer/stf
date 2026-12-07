@@ -44,6 +44,15 @@ describe('Metrics', function() {
       }
     )
 
+    // A flagged device cannot be taken, so it must not count towards the available capacity
+    it('should report a free device in maintenance as maintenance, and a held one as busy'
+    , function() {
+      var maintenance = {email: 'admin@example.org', name: 'Admin', reason: 'x', since: 1}
+      expect(metrics.deviceState(device({maintenance}))).to.equal('maintenance')
+      expect(metrics.deviceState(device({maintenance, owner: {email: 'someone@example.org'}})))
+        .to.equal('busy')
+    })
+
     it('should report a device being connected or authorized as present', function() {
       expect(metrics.deviceState(device({status: wire.DeviceStatus.CONNECTING})))
         .to.equal('present')
@@ -68,9 +77,11 @@ describe('Metrics', function() {
       , device({owner: {email: 'someone@example.org'}})
       , device({ready: false})
       , device({present: false})
+      , device({maintenance: {email: 'admin@example.org', name: 'Admin', reason: 'x', since: 1}})
       ])
 
-      expect(stats.total).to.equal(4)
+      expect(stats.total).to.equal(5)
+      expect(stats.byState.maintenance).to.equal(1)
       expect(stats.available).to.equal(1)
       expect(stats.busy).to.equal(1)
       expect(stats.byState.available).to.equal(1)

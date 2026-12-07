@@ -22,6 +22,8 @@ let unlocks = 0
 let waitForLock = () => Promise.resolve()
 let lookupReceipt = () => Promise.resolve(false)
 let lockRefused = false
+let maintenanceAllowed = true
+const maintenanceChecks: unknown[][] = []
 
 const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {
   default: {
@@ -45,7 +47,10 @@ const restoreData = mockModule(new URL('../../../lib/util/datautil.js', import.m
   default: {normalize() {}}
 })
 const restoreDevice = mockModule(new URL('../../../lib/util/deviceutil.js', import.meta.url), {
-  default: {isAddable: () => true}
+  default: {isAddable: () => true, maintenanceAllows(...args: unknown[]) {
+    maintenanceChecks.push(args)
+    return maintenanceAllowed
+  }}
 })
 
 let getUser: (req: ApiRequest, res: Response) => void
@@ -166,6 +171,8 @@ describe('API user controller', function() {
     waitForLock = () => Promise.resolve()
     lookupReceipt = () => Promise.resolve(false)
     lockRefused = false
+    maintenanceAllowed = true
+    maintenanceChecks.length = 0
   })
 
   it('requires an authorized managed lease for screen lifecycle', function() {
@@ -297,6 +304,20 @@ describe('API user controller', function() {
     capture.assertClean()
     assert.deepEqual(capture.responses, [])
     assert.deepEqual(capture.dispatched, [])
+  })
+
+  it('refuses a device in maintenance with its own reason, judged for the usage asked', async() => {
+    maintenanceAllowed = false
+    const before = unlocks
+    const reservation = beginReservation({body: {serial: captureDevice.serial}})
+    await new Promise<void>(resolve => setImmediate(resolve))
+
+    assert.deepEqual(reservation.responses, [{status: 403
+      , body: {success: false, description: 'Device is under maintenance'}}])
+    assert.equal(maintenanceChecks[0]![2], 'automation')
+    assert.deepEqual(reservation.dispatched, [])
+    assert.equal(unlocks, before + 1)
+    reservation.assertDetached()
   })
 
   it('suppresses the failed DB lock response if the capture already disconnected', async() => {

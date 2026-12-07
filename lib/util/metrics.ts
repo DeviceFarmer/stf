@@ -11,12 +11,14 @@ type Counts = {[label: string]: number}
 
 type DeviceState =
   'absent' | 'present' | 'offline' | 'unauthorized' | 'preparing' | 'available' | 'busy'
+  | 'maintenance'
 
 interface MetricsDevice {
   present?: boolean
   ready?: boolean
   status?: number
   owner?: object | null
+  maintenance?: object | null
   provider?: {name?: string} | null
 }
 
@@ -77,6 +79,7 @@ metrics.DEVICE_STATES = [
 , 'preparing'
 , 'available'
 , 'busy'
+, 'maintenance'
 ]
 
 metrics.GROUP_STATES = [apiutil.PENDING, apiutil.READY, apiutil.WAITING]
@@ -190,7 +193,11 @@ metrics.deviceState = function(device: MetricsDevice) {
       if (!device.ready) {
         return 'preparing'
       }
-      return device.owner ? 'busy' : 'available'
+      if (device.owner) {
+        return 'busy'
+      }
+      // Whoever holds a flagged device keeps it, so it is busy until they release it
+      return device.maintenance ? 'maintenance' : 'available'
     default:
       return 'present'
   }

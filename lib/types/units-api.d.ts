@@ -39,6 +39,7 @@ export type ApiParams = {
   name: SwaggerParam<string>
   title: SwaggerParam<string>
   device: SwaggerParam<DevicePayload & {device?: DevicePayload}>
+  maintenance?: SwaggerParam<{reason?: unknown} | undefined>
   adb: SwaggerParam<AdbKeyPayload>
   fingerprint: SwaggerParam<string>
   redirected?: SwaggerParam<boolean>

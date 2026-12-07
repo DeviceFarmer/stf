@@ -42,6 +42,7 @@ state machine as the one the device list uses:
 | `preparing` | The device is online but not ready yet |
 | `available` | The device is ready and owned by nobody |
 | `busy` | The device is ready and owned by a user |
+| `maintenance` | The device is ready and owned by nobody, but an administrator put it into maintenance |
 | `present` | The device is present and currently being connected or authorized |
 
 The `using` and `automation` states of the device list are not exposed since they only make sense

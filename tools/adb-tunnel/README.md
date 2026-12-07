@@ -190,6 +190,6 @@ Use a disposable Android test device and two STF accounts with access to it, one
 5. Register the ordinary account's public ADB key and connect as that account. In the administrator's browser, click **Stop Using** on the ordinary user's device. Check that `stc` exits, the endpoint disappears from `adb devices`, the badge clears and the device is available again.
 6. Run `stc auth logout` in both terminals to remove the local profiles. Revoke the test tokens in STF after the session checks.
 
-With the current CLI and gateway, STF reserves an available device provisionally while the SDK connects. If setup fails or is cancelled before the CLI confirms the connection, STF releases that new reservation. Existing reservations remain held. After a successful connection, **Stop Using** releases the reservation.
+With the current CLI and gateway, STF reserves an available device provisionally while the SDK connects. If setup fails or is cancelled before the CLI confirms the connection, STF releases that new reservation. Existing reservations remain held. A device in [maintenance](../../doc/device-states.md#maintenance-maintenance) is not listed and cannot be reserved, even by an administrator, unless you already hold it. After a successful connection, **Stop Using** releases the reservation.
 
 `adb list` aligns fields and uses color in a terminal. Set `NO_COLOR=1` to disable color. Redirected output uses TSV. `stc adb connect` also accepts an explicit `--server` with `STF_ACCESS_TOKEN` or a private `--token-file` for scripted tests.

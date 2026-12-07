@@ -1,4 +1,5 @@
-import {describe, expect, it} from 'vitest'
+import {afterEach, describe, expect, it} from 'vitest'
+import {appState} from '../app-state'
 import {canViewDevice, computeState, enhanceDevice, hasControlAccess, setDeviceImage, userProfileUrl} from './enhance'
 import type {Device} from './types'
 
@@ -40,6 +41,40 @@ describe('enhanceDevice', () => {
     const expired = enhanceDevice(device({claimed: true, claimExpiresAt: Date.now() - 1}))
     expect(expired.state).toBe('available')
     expect(expired.usable).toBe(true)
+  })
+
+  describe('in maintenance', () => {
+    const maintenance = {email: 'admin@example.com', name: 'Admin', reason: 'Stuck dialog', since: 1}
+    const privilege = appState.user.privilege
+    afterEach(() => {
+      appState.user.privilege = privilege
+    })
+
+    it('reads as maintenance once free and cannot be taken by a user', () => {
+      appState.user.privilege = 'user'
+      const flagged = enhanceDevice(device({maintenance}))
+      expect(flagged.state).toBe('maintenance')
+      expect(flagged.usable).toBe(false)
+      expect(flagged.enhancedStatePassive).toBe('Maintenance')
+    })
+
+    it('can still be taken by hand by an administrator', () => {
+      appState.user.privilege = 'admin'
+      const flagged = enhanceDevice(device({maintenance}))
+      expect(flagged.state).toBe('maintenance')
+      expect(flagged.usable).toBe(true)
+    })
+
+    // Whoever holds a flagged device keeps it until they release it
+    it('keeps the state of a device someone holds', () => {
+      appState.user.privilege = 'user'
+      const mine = enhanceDevice(device({maintenance, owner: {email: 'me@example.com'}, using: true}))
+      expect(mine.state).toBe('using')
+      expect(mine.usable).toBe(true)
+      expect(computeState(device({maintenance, owner: {email: 'x'}}))).toBe('busy')
+      expect(computeState(device({maintenance, claimed: true, claimExpiresAt: Date.now() + 60000})))
+        .toBe('busy')
+    })
   })
 
   it('derives usability and display fields', () => {

@@ -16,7 +16,7 @@ import * as uuid from 'uuid'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
-import type {DeviceDocument, GroupDocument} from '../../../types/stf.js'
+import type {DeviceDocument, DeviceMaintenance, GroupDocument} from '../../../types/stf.js'
 import type {Response} from 'express'
 import type {
   ApiLock
@@ -559,6 +559,61 @@ function putDeviceBySerial(req: ApiRequest, res: Response) {
   apiutil.redirectApiWrapper('serial', putDeviceInfoBySerial, req, res)
 }
 
+// Longer reasons belong in the device notes
+const MAX_MAINTENANCE_REASON = 500
+
+// Writes the flag, then tells every websocket unit, which pass it on to the device's viewers
+function writeDeviceMaintenance(
+  req: ApiRequest
+, res: Response
+, maintenance: DeviceMaintenance | null
+) {
+  const serial = req.swagger.params.serial.value
+  return dbapi.setDeviceMaintenance(serial, maintenance)
+    .then(function(stats) {
+      const device = stats.changes && stats.changes[0] && stats.changes[0].new_val
+      if (!device) {
+        return apiutil.respond(res, 404, `Not Found (${serial})`)
+      }
+      req.options.pushdev.send([
+        wireutil.global
+      , wireutil.envelope(new wire.DeviceMaintenanceMessage(
+          serial
+        , device.group.id
+        , maintenance ? maintenance.email : null
+        , maintenance ? maintenance.name : null
+        , maintenance ? maintenance.reason : null
+        , maintenance ? maintenance.since : null
+        ))
+      ])
+      const description = maintenance ? 'Flagged (maintenance)' : 'Cleared (maintenance)'
+      return apiutil.respond(res, 200, description, {maintenance})
+    })
+    .catch(function(err) {
+      apiutil.internalError(res, 'Failed to update device maintenance: ', err.stack)
+    })
+}
+
+// Whoever holds the device keeps it; nobody but an administrator can take it after them
+function putDeviceMaintenance(req: ApiRequest, res: Response) {
+  const body = req.swagger.params.maintenance?.value || {}
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  if (!reason || reason.length > MAX_MAINTENANCE_REASON) {
+    return apiutil.respond(res, 400,
+      `Bad Request (reason must be 1 to ${MAX_MAINTENANCE_REASON} characters)`)
+  }
+  return writeDeviceMaintenance(req, res, {
+    email: req.user.email
+  , name: req.user.name
+  , reason
+  , since: Date.now()
+  })
+}
+
+function deleteDeviceMaintenance(req: ApiRequest, res: Response) {
+  return writeDeviceMaintenance(req, res, null)
+}
+
 function deleteDevice(req: ApiRequest<SerialsBody>, res: Response) {
   apiutil.redirectApiWrapper('serial', deleteDevices, req, res)
 }
@@ -566,6 +621,8 @@ function deleteDevice(req: ApiRequest<SerialsBody>, res: Response) {
 export {
   getDevices
 , putDeviceBySerial
+, putDeviceMaintenance
+, deleteDeviceMaintenance
 , getDeviceBySerial
 , getDeviceGroups
 , getDeviceBookings

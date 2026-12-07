@@ -266,6 +266,33 @@ describe('processor ownership', function() {
       assert.equal(autoGroup!.identifier, '')
     })
 
+    // A device that rebooted while it was failing must not go back to whoever was using it
+    it('drops the claim on a device in maintenance unless an administrator held it by hand'
+    , async function() {
+      const maintenance = {email: 'admin@example.test', name: 'Admin', reason: 'x', since: 1}
+      function readyFlagged(claim: Record<string, unknown>, privilege: string) {
+        setDeviceReady.resolves({changes: [{new_val: {
+          serial: 'phone', owner: null, group: {id: 'origin-group'}, maintenance
+        , restoreOwner: {email: user.email, expiresAt: Date.now() + 60000, ...claim}
+        }}]})
+        loadUser.resolves({...user, privilege})
+      }
+      clearDeviceRestoreOwner.resolves({})
+
+      readyFlagged({usage: null}, 'user')
+      assert.deepEqual(await restore(), [])
+      assert.equal(clearDeviceRestoreOwner.callCount, 1)
+
+      readyFlagged({usage: 'automation'}, 'admin')
+      assert.deepEqual(await restore(), [])
+      assert.equal(clearDeviceRestoreOwner.callCount, 2)
+
+      readyFlagged({usage: null}, 'admin')
+      const [autoGroup] = await restore()
+      assert.equal(autoGroup!.owner.email, user.email)
+      assert.equal(clearDeviceRestoreOwner.callCount, 2)
+    })
+
     it('drops an expired claim without handing the device back', async function() {
       readyWithClaim({usage: 'automation', timeout: 180000, expiresAt: Date.now() - 1})
       clearDeviceRestoreOwner.resolves({})
@@ -396,6 +423,40 @@ describe('processor ownership', function() {
       claimFor('previous@example.test')
       assert.deepEqual(await joinBy(byKey()), [])
       assert.deepEqual(await joinBy(byVnc()), [])
+    })
+
+    it('refuses a credential join to a device in maintenance unless by an administrator'
+    , async function() {
+      const maintenance = {email: 'admin@example.test', name: 'Admin', reason: 'x', since: 1}
+      loadDeviceBySerial.resolves({serial: 'phone', owner: null, group: {id: 'origin-group'}
+        , restoreOwner: null, maintenance})
+      lookupUserByAdbFingerprint.resolves(keyOwner)
+      lookupUserByVncAuthResponse.resolves(keyOwner)
+
+      const processor = fixture()
+      processor.device.emit('message', 'worker-channel', wireutil.envelope(byKey()))
+      await new Promise(resolve => setTimeout(resolve, 10))
+      const packets = processor.device.packets.map(([, data]) => wire.Envelope.decode(data))
+      assert.deepEqual(
+        packets.filter(envelope => envelope.type === wire.AutoGroupMessage.$code), [])
+      const rejected = packets
+        .filter(envelope => envelope.type === wire.AdbKeyRejectedMessage.$code)
+        .map(envelope => wire.AdbKeyRejectedMessage.decode(envelope.message))
+      assert.equal(rejected.length, 1)
+      assert.equal(rejected[0]!.code, wire.AdbKeyRejectionCode.UNDER_MAINTENANCE)
+      assert.deepEqual(await joinBy(byVnc()), [])
+
+      // Whoever holds the device keeps using their key on it
+      loadDeviceBySerial.resolves({serial: 'phone', owner: keyOwner, group: {id: 'origin-group'}
+        , restoreOwner: null, maintenance})
+      assert.equal((await joinBy(byKey()))[0]!.owner.email, keyOwner.email)
+      loadDeviceBySerial.resolves({serial: 'phone', owner: null, group: {id: 'origin-group'}
+        , restoreOwner: null, maintenance})
+
+      lookupUserByAdbFingerprint.resolves({...keyOwner, privilege: 'admin'})
+      lookupUserByVncAuthResponse.resolves({...keyOwner, privilege: 'admin'})
+      assert.equal((await joinBy(byKey()))[0]!.owner.email, keyOwner.email)
+      assert.equal((await joinBy(byVnc()))[0]!.owner.email, keyOwner.email)
     })
 
     it('lets the claimant, or anyone once the claim is gone, join by credential', async() => {

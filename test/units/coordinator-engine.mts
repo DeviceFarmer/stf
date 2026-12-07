@@ -372,6 +372,21 @@ describe('coordinator allocation and lifetime', () => {
     assert.equal(engine.leasesView().length, 0)
   })
 
+  // STF refuses automation on a flagged device even to the coordinator's admin token
+  it('never captures a phone an STF administrator put into maintenance', async() => {
+    const farm = new FakeFarm()
+    farm.inventory[0]!.maintenance = true
+    const {engine} = await fixture({}, farm)
+    const request = await engine.submit(input({serial: farm.inventory[0]!.serial}), 'flagged')
+    await engine.tick()
+    assert.equal(farm.captures.length, 0)
+    assert.equal(engine.requestView(request.id).state, 'queued')
+
+    farm.inventory[0]!.maintenance = false
+    await engine.tick()
+    assert.deepEqual(farm.captures.map(item => item.serial), [farm.inventory[0]!.serial])
+  })
+
   it('respects parallel limits, remote ADB occupied ports and queue expiry', async() => {
     const farm = new FakeFarm()
     farm.slots.nodes.push({id: 'external', availability: 'UP', slots: [{

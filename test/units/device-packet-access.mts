@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import sinon from 'sinon'
-import {CLAIMED_FOR_OTHER, createDevicePacketGuard}
+import {CLAIMED_FOR_OTHER, UNDER_MAINTENANCE, createDevicePacketGuard}
   from '../../lib/units/websocket/ios-access.js'
 import {DevicePacketAccess, isDeviceCommand, requiresOwner}
   from '../../lib/units/websocket/device-access.js'
@@ -537,6 +537,49 @@ describe('manual device packet authorization', function() {
 
       Object.assign(f.user, {email: 'previous@example.test', privilege: 'user'})
       assert.equal(await f.dispatch('group.invite', 'tx.claimant'), undefined)
+    })
+
+    // The device accepts any invite, so this check is what keeps a flagged device from users who
+    // craft the invite themselves, past the web UI that hides the Use button
+    it(`keeps a ${platform} device in maintenance from everyone but an administrator`
+    , async function() {
+      const f = fixture(platform)
+      f.update({owner: null, maintenance: {email: 'admin@example.test', name: 'Admin'
+        , reason: 'Stuck dialog', since: Date.now()}})
+      f.access.released('PHONE')
+      assert.equal((await f.dispatch('group.invite', 'tx.user'))?.message, UNDER_MAINTENANCE)
+      assert.deepEqual(f.cancelled.at(-1), ['tx.user', {
+        source: 'PHONE', seq: 0, success: false, data: UNDER_MAINTENANCE
+      }])
+
+      Object.assign(f.user, {privilege: 'admin'})
+      assert.equal(await f.dispatch('group.invite', 'tx.admin'), undefined)
+
+      // Whoever holds it keeps it: their control page re-invites on load and on reconnect
+      Object.assign(f.user, {privilege: 'user'})
+      f.update({owner: {email: 'owner@example.test', reservationId: 'held'}})
+      f.access.joined('PHONE', null, {email: 'owner@example.test', reservationId: 'held'})
+      assert.equal(await f.dispatch('group.invite', 'tx.holder'), undefined)
+
+      f.update({owner: null, maintenance: null})
+      f.access.released('PHONE')
+      assert.equal(await f.dispatch('group.invite', 'tx.cleared'), undefined)
+    })
+
+    // A flag comes with no join or leave of the device, so nothing else marks its row as changed
+    it(`refuses an invite right after a ${platform} device is flagged`, async function() {
+      const f = fixture(platform)
+      f.update({owner: null})
+      f.access.released('PHONE')
+      assert.equal(await f.dispatch('group.invite', 'tx.before'), undefined)
+
+      f.update({maintenance: {email: 'admin@example.test', name: 'Admin', reason: 'x', since: 1}})
+      f.access.invalidate('PHONE')
+      assert.equal((await f.dispatch('group.invite', 'tx.after'))?.message, UNDER_MAINTENANCE)
+
+      f.update({maintenance: null})
+      f.access.invalidate('PHONE')
+      assert.equal(await f.dispatch('group.invite', 'tx.cleared'), undefined)
     })
 
     it(`lets anyone invite a ${platform} device once its claim expires`, async function() {
