@@ -21,6 +21,7 @@ export interface RuntimeOptions {
   imageMounter: ImageMounter
   pymobiledevice3: string
   apiPort?: number
+  lockWaitMs?: number
   wdaPort: number
   tunnelPort: number
   mjpegPort?: number
@@ -528,7 +529,7 @@ export class IosRuntime {
         throw error
       }
       // WDA's cached lock flag can be false after restarting on an asleep
-      // iOS 26 phone. Wake its system UI before looking for AssistiveTouch.
+      // phone. Wake its system UI before looking for AssistiveTouch.
       signal.throwIfAborted()
       await wda.request('POST', '/wda/homescreen', {}, signal)
       await this.assistiveTouch.perform(wda, signal, 'lock')
@@ -536,7 +537,7 @@ export class IosRuntime {
   }
 
   private async waitForLock(signal: AbortSignal): Promise<boolean> {
-    const deadline = Date.now() + 5000
+    const deadline = Date.now() + (this.options.lockWaitMs ?? 5000)
     while (Date.now() < deadline) {
       if ((await this.lockState(signal)).locked) {
         return true
