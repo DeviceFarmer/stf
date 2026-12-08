@@ -31,6 +31,7 @@ import subSyrup from '../support/sub.js'
 import channelsSyrup from '../support/channels.js'
 
 const rotationTimeoutMs = 2000
+const baselineClearTimeoutMs = 5000
 
 // Settles with the promise, or rejects once the signal aborts.
 function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal) {
@@ -69,6 +70,8 @@ export default syrup.serial()
     // The device's own rotation settings from before the current owner took it, if read.
     let savedRotation: RotationState | null = null
     let rotationLocked = false
+    // Removal of the saved baseline after a restore, which polls the device for a while.
+    let baselineCleared: globalThis.Promise<void> | null = null
     const shutdown = new AbortController()
     const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
@@ -106,22 +109,37 @@ export default syrup.serial()
 
     // Saves the device's rotation settings so leaving can put them back, and with --lock-rotation
     // keeps the sensors from turning the screen until the owner rotates it. Never fails the join.
-    // A session restored after a reboot (an autojoin without an identifier) skips this: the
-    // settings may already be the ones the session changed, so leaving falls back to a thaw.
+    // With --lock-rotation the settings are also saved on the device before locking, so the next
+    // session still finds them if this one ends without putting them back.
+    // A session restored after a reboot (an autojoin without an identifier) only takes the copy a
+    // --lock-rotation session saved on the device: the live settings may already be the ones the
+    // session changed, so without a copy leaving falls back to a thaw.
     async function prepareRotation(restored: boolean) {
       savedRotation = null
       rotationLocked = false
-      if (restored || manualRotationManaged || !(options.screenReset || options.lockRotation)) {
+      if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
         return
       }
+      // A removal still running would delete the baseline this session relies on
+      await baselineCleared
       const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)])
       try {
-        savedRotation = await service.getRotationState(signal)
+        savedRotation = await service.getRotationState(signal, restored)
       }
       catch (error) {
         log.warn('Unable to read the rotation settings: %s', error)
       }
-      if (!savedRotation || !options.lockRotation || shutdown.signal.aborted) {
+      if (!savedRotation || !options.lockRotation || restored || shutdown.signal.aborted) {
+        return
+      }
+      try {
+        await service.persistRotationBaseline(savedRotation,
+          AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+      }
+      catch (error) {
+        log.warn('Unable to save the rotation settings on the device: %s', error)
+      }
+      if (shutdown.signal.aborted) {
         return
       }
       try {
@@ -137,12 +155,30 @@ export default syrup.serial()
       }
     }
 
+    // Puts back the saved settings, then removes their copy on the device once they are back.
+    function restoreSavedRotation(saved: RotationState, restore = true) {
+      if (restore) {
+        restoreRotationState(service, saved)
+      }
+      const cleared: globalThis.Promise<void> = service.clearRotationBaseline(saved,
+        AbortSignal.any([shutdown.signal, AbortSignal.timeout(baselineClearTimeoutMs)]))
+        .catch(error => {
+          log.warn('Unable to remove the saved rotation settings: %s', error)
+        })
+        .finally(() => {
+          if (baselineCleared === cleared) {
+            baselineCleared = null
+          }
+        })
+      baselineCleared = cleared
+    }
+
     function resetRotation(thaw: boolean) {
       const saved = savedRotation
       savedRotation = null
       rotationLocked = false
       if (saved) {
-        restoreRotationState(service, saved)
+        restoreSavedRotation(saved)
       }
       // Nothing saved: thaw as before, and also after a --lock-rotation session (a rotate froze
       // it). Foldables rotate on their own and never take the lock.
@@ -153,8 +189,9 @@ export default syrup.serial()
 
     // Puts back what prepareRotation() changed when the join does not happen after all.
     function undoPrepareRotation() {
-      if (savedRotation && rotationLocked) {
-        restoreRotationState(service, savedRotation)
+      if (savedRotation) {
+        // Unlocked, the settings are unchanged, but a copy may have been saved on the device
+        restoreSavedRotation(savedRotation, rotationLocked)
       }
       savedRotation = null
       rotationLocked = false

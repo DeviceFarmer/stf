@@ -1,4 +1,8 @@
 import events from 'node:events'
+import {execFileSync} from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -9,7 +13,10 @@ import lifecycle from '../../lib/util/lifecycle.js'
 import {adbReservationCapability} from '../../lib/util/grouputil.js'
 import group from '../../lib/units/device/plugins/group.js'
 import type {GroupPlugin} from '../../lib/types/device-plugins.js'
-import {parseRotationSettings} from '../../lib/units/device/plugins/util/rotation-state.js'
+import {
+  clearRotationBaselineCommand, formatRotationSettings, parseRotationSettings
+, parseRotationSettingsOutput, persistRotationBaselineCommand, rotationBaselinePath
+} from '../../lib/units/device/plugins/util/rotation-state.js'
 import type {RotationState} from '../../lib/units/device/plugins/util/rotation-state.js'
 
 type Handler = (channel: string, message: unknown) => Bluebird<void>
@@ -46,6 +53,8 @@ function setup(screenReset = false, {
   , getRotationState: rotation instanceof Error ?
       sinon.stub().rejects(rotation) :
       sinon.stub().resolves(rotation)
+  , persistRotationBaseline: sinon.stub().resolves()
+  , clearRotationBaseline: sinon.stub().resolves()
   , getDisplay: sinon.stub().callsFake(() => Bluebird.resolve({rotation: displayRotation}))
   }
   var plugin = group.invoke(
@@ -579,12 +588,37 @@ describe('Device group plugin', function() {
 
     it('unlocks a locked session restored after a reboot without a screen reset',
       async function() {
-        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        // No copy saved on the device
+        const context = setup(false, {lockRotation: true, rotation: null})
         await autoGroup(context.handlers, '')
         await context.plugin.leave('ungroup_request')
-        expect(context.service.getRotationState.callCount).to.equal(0)
+        expect(context.service.getRotationState.args.map(args => args[1])).to.eql([true])
         expect(context.service.thawRotation.args).to.eql([[]])
       })
+
+    it('restores the copy saved on the device for a session restored after a reboot',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        await autoGroup(context.handlers, '')
+        expect(context.service.persistRotationBaseline.callCount).to.equal(0)
+        expect(context.service.freezeRotation.callCount).to.equal(0)
+        await context.plugin.leave('ungroup_request')
+        expect(context.service.freezeRotation.args).to.eql([[90]])
+        expect(context.service.thawRotation.callCount).to.equal(0)
+        expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
+      })
+
+    it('removes the saved copy when the join fails after the lock failed', async function() {
+      const context = setup(false, {lockRotation: true, rotation: autoOff})
+      context.service.getDisplay.callsFake(() => Bluebird.reject(new Error('no display')))
+      const joined = await context.plugin.join(owner(), 0, 'automation', 'id', 'lease-1')
+        .then(() => true, () => false)
+      expect(joined).to.equal(false)
+      expect(context.service.persistRotationBaseline.callCount).to.equal(1)
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      expect(context.service.thawRotation.callCount).to.equal(0)
+      expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
+    })
 
     it('leaves the rotation of a managed foldable to its own handling', async function() {
       const context = setup(true, {lockRotation: true, rotation: autoOff})
@@ -625,10 +659,13 @@ describe('Device group plugin', function() {
     })
 
     it('falls back to a thaw for a session restored after a reboot', async function() {
+      // Only the live settings, no copy saved on the device
       const context = setup(true, {lockRotation: true, rotation: autoOff})
+      context.service.getRotationState.callsFake((_signal: AbortSignal, savedOnly?: boolean) =>
+        globalThis.Promise.resolve(savedOnly ? null : autoOff))
       await autoGroup(context.handlers, '')
       await context.plugin.leave('ungroup_request')
-      expect(context.service.getRotationState.callCount).to.equal(0)
+      expect(context.service.getRotationState.args.map(args => args[1])).to.eql([true])
       expect(context.service.freezeRotation.callCount).to.equal(0)
       expect(context.service.thawRotation.callCount).to.equal(1)
     })
@@ -640,6 +677,52 @@ describe('Device group plugin', function() {
       expect(context.service.freezeRotation.args).to.eql([[90]])
       expect(context.service.thawRotation.callCount).to.equal(0)
     })
+
+    it('saves the settings on the device before locking and removes them after the restore',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOn, displayRotation: 270})
+        await context.plugin.join(owner())
+        const {persistRotationBaseline, freezeRotation, clearRotationBaseline} = context.service
+        expect(persistRotationBaseline.args.map(args => args[0])).to.eql([autoOn])
+        expect(persistRotationBaseline.calledBefore(freezeRotation)).to.equal(true)
+        expect(clearRotationBaseline.callCount).to.equal(0)
+        await context.plugin.leave('ungroup_request')
+        expect(clearRotationBaseline.args.map(args => args[0])).to.eql([autoOn])
+        expect(clearRotationBaseline.calledAfter(context.service.thawRotation)).to.equal(true)
+      })
+
+    it('still locks the rotation if it could not save the settings on the device',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOff, displayRotation: 0})
+        context.service.persistRotationBaseline.rejects(new Error('read-only'))
+        await session(context)
+        expect(context.service.freezeRotation.args).to.eql([[0], [90]])
+      })
+
+    it('does not save the settings on the device without --lock-rotation', async function() {
+      const context = setup(true, {rotation: autoOff})
+      await session(context)
+      expect(context.service.persistRotationBaseline.callCount).to.equal(0)
+      // A copy left by an earlier --lock-rotation session goes once the settings are back
+      expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
+    })
+
+    it('reads the settings of the next session only after the saved copy is removed',
+      async function() {
+        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        let clear!: () => void
+        context.service.clearRotationBaseline.callsFake(() =>
+          new globalThis.Promise<void>(resolve => {
+            clear = resolve
+          }))
+        await session(context)
+        const joined = context.plugin.join(owner())
+        await new globalThis.Promise(resolve => setImmediate(resolve))
+        expect(context.service.getRotationState.callCount).to.equal(1)
+        clear()
+        await joined
+        expect(context.service.getRotationState.callCount).to.equal(2)
+      })
 
     it('reads the saved settings of the next session afresh', async function() {
       const context = setup(true, {rotation: autoOff})
@@ -665,6 +748,80 @@ describe('Device group plugin', function() {
         expect(parseRotationSettings(output)).to.eql(expected)
       })
     }
+
+    for (const [output, expected] of [
+      ['\n--\n1\n0\n', {auto: true, rotation: 0}]
+    , ['0 3\n\n--\n1\n0\n', {auto: false, rotation: 270}]
+    , ['0 3\r\n\r\n--\r\n1\r\n0\r\n', {auto: false, rotation: 270}]
+    , ['garbage\n\n--\n0\n2\n', {auto: false, rotation: 180}]
+    , ['0 3\n', null]
+    , ['\n--\n', null]
+    , ['0 3\n--\n\n--\n1\n0\n', {auto: true, rotation: 0}]
+    ] as const) {
+      it(`prefers a valid saved copy in ${JSON.stringify(output)}`, function() {
+        expect(parseRotationSettingsOutput(output)).to.eql(expected)
+      })
+    }
+
+    it('takes only a saved copy for a session restored after a reboot', function() {
+      expect(parseRotationSettingsOutput('\n--\n1\n0\n', true)).to.equal(null)
+      expect(parseRotationSettingsOutput('0 2\n\n--\n1\n0\n', true))
+        .to.eql({auto: false, rotation: 180})
+    })
+
+    it('saves and removes the settings copy in the settings format', function() {
+      expect(persistRotationBaselineCommand({auto: false, rotation: 270}))
+        .to.contain("echo '0 3' > /data/local/tmp/stf-rotation-baseline-v1.tmp && mv")
+      expect(clearRotationBaselineCommand({auto: true, rotation: 90})).to.contain("in '1 1')")
+    })
+
+    describe('removing the saved copy', function() {
+      let dir: string
+
+      beforeEach(function() {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-rotation-'))
+      })
+
+      afterEach(function() {
+        fs.rmSync(dir, {recursive: true, force: true})
+      })
+
+      // Runs the command against a fake `settings` that prints the given live values
+      function clear(state: RotationState, live: [string, string]) {
+        const baseline = path.join(dir, 'baseline')
+        fs.writeFileSync(baseline, `${formatRotationSettings(state)}\n`)
+        const fake = `settings() { case "$3" in accelerometer_rotation) echo ${live[0]};; ` +
+          `*) echo ${live[1]};; esac; }; sleep() { :; }; `
+        const command = fake +
+          clearRotationBaselineCommand(state).replaceAll(rotationBaselinePath, baseline)
+        const output = execFileSync('sh', ['-c', command]).toString().trim()
+        return {output, left: fs.existsSync(baseline)}
+      }
+
+      for (const [state, live] of [
+        [{auto: true, rotation: 0}, ['1', 'null']]
+      , [{auto: false, rotation: 0}, ['0', 'null']]
+      , [{auto: true, rotation: 0}, ['1', '0']]
+      , [{auto: false, rotation: 270}, ['0', '3']]
+      ] as const) {
+        it(`removes a saved ${formatRotationSettings(state)} once the live settings are ` +
+          live.join(' '), function() {
+          expect(clear(state, [...live])).to.eql({output: 'ok', left: false})
+        })
+      }
+
+      for (const [state, live] of [
+        [{auto: true, rotation: 90}, ['1', 'null']]
+      , [{auto: false, rotation: 0}, ['1', 'null']]
+      , [{auto: true, rotation: 0}, ['1', '2']]
+      ] as const) {
+        it(`keeps a saved ${formatRotationSettings(state)} while the live settings are ` +
+          live.join(' '), function() {
+          expect(clear(state, [...live]))
+            .to.eql({output: 'the settings did not come back', left: true})
+        })
+      }
+    })
   })
 
   it('releases an expired reservation after a cleanup failure without retrying', async function() {
