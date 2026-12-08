@@ -33,6 +33,16 @@ function upsert(docs: Partial<DeviceUsageDocument>[]) {
   } as unknown as r.InsertOptions)
 }
 
+// Runs an upsert and rejects when a document failed to write. The driver refuses undefined
+// fields, and a missing end is what marks a session open, so undefined ones are left out.
+async function save(docs: object[]): Promise<void> {
+  const result = await db.run(upsert(docs.map(doc =>
+    _.omitBy(doc, _.isUndefined) as Partial<DeviceUsageDocument>)))
+  if (result.errors) {
+    throw new Error(`Failed to write device usage: ${result.first_error}`)
+  }
+}
+
 function closed(device: Partial<DeviceDocument>, reason: string, at: Date) {
   return {
     id: device.ownerSession!.id
@@ -83,12 +93,7 @@ async function recordTransitions(
     if (!docs.length) {
       return
     }
-    // The driver refuses undefined fields, and a missing end is what marks a session open
-    const result = await db.run(upsert(docs.map(doc =>
-      _.omitBy(doc, _.isUndefined) as Partial<DeviceUsageDocument>)))
-    if (result.errors) {
-      log.error('Failed to record device usage: %s', result.first_error)
-    }
+    await save(docs)
   }
   catch (err) {
     log.error('Failed to record device usage', err)
@@ -97,5 +102,8 @@ async function recordTransitions(
 
 export default {
   upsert
+, save
+, closed
+, opened
 , recordTransitions
 }

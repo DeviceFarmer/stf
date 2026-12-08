@@ -36,7 +36,7 @@ try {
   }
   const conn = connections[0]!
   // The same tables and indexes db/setup creates
-  for (const table of ['devices', 'deviceUsage']) {
+  for (const table of ['devices', 'deviceUsage', 'users']) {
     const spec = tables[table]!
     await r.tableCreate(table, {primaryKey: spec.primaryKey}).run(conn)
     for (const [name, index] of Object.entries(spec.indexes || {})) {
@@ -223,6 +223,98 @@ try {
   assert.deepEqual((await openRows('indexed')).map(each => each.id), ['indexed'])
   await write({...closed('indexed', t2, 'timeout'), serial: 'indexed'})
   assert.deepEqual(await openRows('indexed'), [])
+
+  // reaper sweep, on a clean slate: the sweep acts on every device and session
+  await r.table('devices').delete().run(conn)
+  await r.table('deviceUsage').delete().run(conn)
+  const now = new Date('2026-06-01T12:00:00Z')
+  const timeout = 30000
+  const ses = (id: string, start = t1) => ({id, start})
+  const usageRow = (id: string, serial: string, extra = {}) => ({id, serial, email: A.email
+    , name: A.name, start: t1, usage: null, automation: false, model: 'Pixel'
+    , manufacturer: 'Google', platform: 'Android', provider: 'provider-1', ...extra})
+  const insertRows = (...docs: object[]) => write(...docs)
+  const usageRows = (id: string) => r.table('deviceUsage').get<any>(id).run(conn)
+  const own = {email: A.email, name: A.name, group: A.group, reservationId: A.reservationId}
+
+  await seed('sw-lost-deleted-device')
+  await r.table('devices').get('sw-lost-deleted-device').delete().run(conn)
+  await seed('sw-lost-other', {owner: own, ownerSession: ses('sw-new')})
+  await seed('sw-lost-null-owner', {owner: null, ownerSession: ses('sw-lost-null-owner-s')})
+  await insertRows(usageRow('sw-s1', 'sw-lost-deleted-device')
+    , usageRow('sw-s2', 'sw-lost-other'), usageRow('sw-s3', 'sw-lost-null-owner'))
+  await seed('sw-keep', {owner: own, ownerSession: ses('sw-keep-s')})
+  await insertRows(usageRow('sw-keep-s', 'sw-keep'))
+  const absentAt = new Date(now.getTime() - timeout - 1000)
+  const recentAt = new Date(now.getTime() - timeout + 1000)
+  await seed('sw-absent', {owner: own, ownerSession: ses('sw-absent-s')
+    , present: false, presenceChangedAt: absentAt})
+  await seed('sw-recent', {owner: own, ownerSession: ses('sw-recent-s')
+    , present: false, presenceChangedAt: recentAt})
+  await insertRows(usageRow('sw-absent-s', 'sw-absent'), usageRow('sw-recent-s', 'sw-recent'))
+  // lost wins over absent
+  await seed('sw-lost-absent', {owner: null, ownerSession: ses('sw-la-s')
+    , present: false, presenceChangedAt: absentAt})
+  await insertRows(usageRow('sw-la-s', 'sw-lost-absent'))
+  await seed('sw-backfill', {owner: own, ownerSession: ses('sw-backfill-s', t2)
+    , usage: 'use', automationLeaseId: 'lease'})
+  // A closed row of a session the device still holds is not reopened
+  await seed('sw-closed', {owner: own, ownerSession: ses('sw-closed-s')})
+  await insertRows(usageRow('sw-closed-s', 'sw-closed'), closed('sw-closed-s', t2, 'released'))
+
+  const counts = await a.sweepDeviceUsage(now, timeout)
+  assert.deepEqual(counts, {closed: 5, opened: 2})
+  for (const id of ['sw-s1', 'sw-s2', 'sw-s3', 'sw-la-s']) {
+    const row = await usageRows(id)
+    assert.equal(row.endReason, 'lost', id)
+    assert.deepEqual(row.end, now, id)
+  }
+  const absent = await usageRows('sw-absent-s')
+  assert.equal(absent.endReason, 'device_absent')
+  assert.deepEqual(absent.end, absentAt)
+  assert.equal((await usageRows('sw-recent-s')).end, undefined)
+  assert.equal((await usageRows('sw-keep-s')).end, undefined)
+  const filled = await usageRows('sw-backfill-s')
+  assert.equal((await usageRows('sw-new')).serial, 'sw-lost-other')
+  assert.deepEqual(filled, {id: 'sw-backfill-s', serial: 'sw-backfill', email: A.email
+    , name: A.name, start: t2, usage: 'use', automation: true, model: 'Pixel'
+    , manufacturer: 'Google', platform: 'Android', provider: 'provider-1'})
+  assert.equal((await usageRows('sw-closed-s')).endReason, 'released')
+  // A second sweep has nothing left to do
+  assert.deepEqual(await b.sweepDeviceUsage(now, timeout), {closed: 0, opened: 0})
+  // A real reason recorded meanwhile is not overwritten by lost
+  await write({...closed('sw-s1', t3, 'device_deleted')})
+  assert.equal((await usageRows('sw-s1')).endReason, 'device_deleted')
+
+  // prune
+  await r.table('deviceUsage').delete().run(conn)
+  const cutoff = new Date('2026-03-01T00:00:00Z')
+  const before = new Date('2026-02-28T00:00:00Z')
+  const after = new Date('2026-03-02T00:00:00Z')
+  await insertRows(
+    {...usageRow('pr-old', 'pr'), end: before, endReason: 'released'}
+  , {...usageRow('pr-new', 'pr'), end: after, endReason: 'released'}
+  , usageRow('pr-open', 'pr', {start: new Date('2025-01-01T00:00:00Z')}))
+  const pruned = await a.pruneDeviceUsage(cutoff)
+  assert.equal(pruned.deleted, 1)
+  assert.equal(await usageRows('pr-old'), null)
+  assert.ok(await usageRows('pr-new'))
+  assert.ok(await usageRows('pr-open'))
+
+  // user deletion anonymizes
+  await insertRows(usageRow('an-a1', 'an', {email: A.email}), usageRow('an-a2', 'an'
+    , {email: A.email, end: t2, endReason: 'released'}), usageRow('an-b', 'an'
+    , {email: B.email, name: B.name}))
+  await r.table('users').insert({email: A.email, name: A.name}).run(conn)
+  await a.deleteUser(A.email)
+  for (const id of ['an-a1', 'an-a2']) {
+    const row = await usageRows(id)
+    assert.equal(row.email, null, id)
+    assert.equal(row.name, null, id)
+    assert.equal(row.serial, 'an')
+  }
+  assert.equal((await usageRows('an-b')).email, B.email)
+  assert.equal((await usageRows('an-b')).name, B.name)
 
   process.stdout.write('Device usage integration passed against real RethinkDB.\n')
 }

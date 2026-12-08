@@ -38,6 +38,7 @@ import type {
 , DeviceMaintenance
 , DeviceOwner
 , DevicePhoneState
+, DeviceUsageDocument
 , GroupCreateData
 , GroupDocument
 , GroupRef
@@ -87,6 +88,8 @@ interface DbApi {
   createBootStrap(env: BootStrapEnv): Promise<r.WriteResult>
   deleteDevice(serial: string): Promise<r.WriteResult>
   deleteUser(email: string): Promise<r.WriteResult>
+  sweepDeviceUsage(now: Date, heartbeatTimeout: number): Promise<{closed: number, opened: number}>
+  pruneDeviceUsage(before: Date): Promise<r.WriteResult>
   getReadyGroupsOrderByIndex(index: string): Promise<GroupDocument[]>
   getGroupsByIndex(value: string, index: string): Promise<GroupDocument[]>
   getGroupByIndex(value: string, index: string): Promise<GroupDocument | undefined>
@@ -547,6 +550,73 @@ dbapi.deleteDevice = function(serial) {
 
 dbapi.deleteUser = function(email) {
   return db.run(r.table('users').get<UserDocument>(email).delete())
+    .then(async function(result) {
+      // The history stays for the totals, but no longer says whose it was
+      await db.run(r.table('deviceUsage').getAll(email, {index: 'email'})
+        .update({email: null, name: null}))
+      return result
+    })
+}
+
+// Closes the sessions nobody ended (a processor that was down, a device that never came back)
+// and opens the ones a failed recording left out. Uses the same idempotent writes as the live
+// recording, so it is safe to run next to it and from several reapers.
+dbapi.sweepDeviceUsage = function(now, heartbeatTimeout) {
+  return Promise.resolve(sweepDeviceUsage(now, heartbeatTimeout))
+}
+
+// The typings lack minval, maxval and args
+const rx = r as unknown as {minval: r.Expression<any>, maxval: r.Expression<any>
+  , args: (values: unknown[]) => r.Expression<any>}
+
+async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
+  const open = await db.run(r.table('deviceUsage')
+    .between(rx.minval, rx.maxval, {index: 'open'})) as r.Cursor
+  const sessions = await open.toArray() as DeviceUsageDocument[]
+  const serials = _.uniq(sessions.map(session => session.serial))
+  const found = serials.length ?
+    await db.run(r.table('devices').getAll(rx.args(serials))) as r.Cursor :
+    null
+  const devices = _.keyBy(found ? await found.toArray() as DeviceDocument[] : [], 'serial')
+  const absentBefore = now.getTime() - heartbeatTimeout
+  const docs: object[] = []
+  for (const session of sessions) {
+    const device = devices[session.serial]
+    if (!device || device.ownerSession?.id !== session.id || !device.owner) {
+      docs.push({id: session.id, serial: session.serial, start: session.start, end: now
+        , endReason: 'lost'})
+    }
+    else if (device.present === false && device.presenceChangedAt &&
+        device.presenceChangedAt.getTime() < absentBefore) {
+      docs.push(deviceUsage.closed(device, 'device_absent', device.presenceChangedAt))
+    }
+  }
+  const closedCount = docs.length
+
+  const held = await db.run(r.table('devices').filter(
+    function(device) {
+      return device.hasFields('ownerSession')
+    }
+  )) as r.Cursor
+  const owned = (await held.toArray() as DeviceDocument[])
+    .filter(device => device.ownerSession && device.owner)
+  const ids = owned.map(device => device.ownerSession!.id)
+  const known = ids.length ?
+    await (await db.run(r.table('deviceUsage').getAll(rx.args(ids)).pluck('id')) as r.Cursor)
+      .toArray() as DeviceUsageDocument[] :
+    []
+  const knownIds = new Set(known.map(session => session.id))
+  const missing = owned.filter(device => !knownIds.has(device.ownerSession!.id))
+  docs.push(...missing.map(device => deviceUsage.opened(device)))
+
+  if (docs.length) {
+    await deviceUsage.save(docs)
+  }
+  return {closed: closedCount, opened: missing.length}
+}
+
+dbapi.pruneDeviceUsage = function(before) {
+  return db.run(r.table('deviceUsage').between(rx.minval, before, {index: 'end'}).delete())
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {

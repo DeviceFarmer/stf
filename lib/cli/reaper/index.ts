@@ -33,6 +33,12 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     , default: 30000
     })
+    .option('usage-retention-days', {
+      describe: 'Delete device usage history older than this many days. ' +
+        '0 keeps it forever.'
+    , type: 'number'
+    , default: 365
+    })
     .option('name', {
       describe: 'An easily identifiable name for log output.'
     , type: 'string'
@@ -48,6 +54,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   return require('../../units/reaper/index.js').default({
     name: argv.name
   , heartbeatTimeout: argv.heartbeatTimeout
+  , usageRetentionDays: argv.usageRetentionDays
   , endpoints: {
       push: argv.connectPush
     , sub: argv.connectSub
