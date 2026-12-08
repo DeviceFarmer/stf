@@ -126,9 +126,9 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
     , ...(typeof value === 'undefined' ? {} : {body: JSON.stringify(value)})
     })
   return {runtime, calls, wda, api, server, request, image, asleep: () => asleep
-  , rotate: (z: number) => {
+  , rotate: (z: number, landscape = true) => {
     rotation = z
-    windowSize = {width: 845, height: 391}
+    windowSize = landscape ? {width: 845, height: 391} : {width: 391, height: 845}
   }, sleep: () => {
     asleep = true
     locked = false
@@ -458,9 +458,14 @@ describe('iOS prototype HTTP and WDA integration', () => {
     assert.deepEqual(action.body.actions[0].actions[0],
       {type: 'pointerMove', duration: 0, origin: 'viewport', x: 422, y: 390})
     assert.equal(f.calls.filter(call => call.path.endsWith('/rotation')).length, 0)
+    // A rotation between the size and rotation reads fails either way round.
     f.rotate(0)
     assert.notEqual((await f.request('/tap', {x: 0.5, y: 0.5})).status, 200)
+    f.rotate(90, false)
+    assert.notEqual((await f.request('/tap', {x: 0.5, y: 0.5})).status, 200)
     assert.equal(f.calls.filter(call => call.path.endsWith('/actions')).length, 1)
+    f.rotate(0, false)
+    assert.equal((await f.request('/tap', {x: 0.5, y: 0.5})).status, 200)
   })
 
   it('proxies only the authorized manual WDA stream and cancels it on Appium handoff', async() => {

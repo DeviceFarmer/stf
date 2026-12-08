@@ -421,7 +421,7 @@ export class IosRuntime {
   ): Promise<void> {
     return this.execute((wda, active) => {
       this.checkWdaControl()
-      return wda.gesture(from, to, duration, active, true)
+      return wda.gesture(from, to, duration, active, {space: 'frame'})
     }, true, signal)
   }
 
