@@ -1,4 +1,8 @@
 import events from 'node:events'
+import {execFileSync} from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -10,8 +14,8 @@ import {adbReservationCapability} from '../../lib/util/grouputil.js'
 import group from '../../lib/units/device/plugins/group.js'
 import type {GroupPlugin} from '../../lib/types/device-plugins.js'
 import {
-  clearRotationBaselineCommand, parseRotationSettings, parseRotationSettingsOutput
-, persistRotationBaselineCommand
+  clearRotationBaselineCommand, formatRotationSettings, parseRotationSettings
+, parseRotationSettingsOutput, persistRotationBaselineCommand, rotationBaselinePath
 } from '../../lib/units/device/plugins/util/rotation-state.js'
 import type {RotationState} from '../../lib/units/device/plugins/util/rotation-state.js'
 
@@ -752,6 +756,7 @@ describe('Device group plugin', function() {
     , ['garbage\n\n--\n0\n2\n', {auto: false, rotation: 180}]
     , ['0 3\n', null]
     , ['\n--\n', null]
+    , ['0 3\n--\n\n--\n1\n0\n', {auto: true, rotation: 0}]
     ] as const) {
       it(`prefers a valid saved copy in ${JSON.stringify(output)}`, function() {
         expect(parseRotationSettingsOutput(output)).to.eql(expected)
@@ -767,7 +772,55 @@ describe('Device group plugin', function() {
     it('saves and removes the settings copy in the settings format', function() {
       expect(persistRotationBaselineCommand({auto: false, rotation: 270}))
         .to.contain("echo '0 3' > /data/local/tmp/stf-rotation-baseline-v1.tmp && mv")
-      expect(clearRotationBaselineCommand({auto: true, rotation: 90})).to.contain("= '1 1' ]")
+      expect(clearRotationBaselineCommand({auto: true, rotation: 90})).to.contain("in '1 1')")
+    })
+
+    describe('removing the saved copy', function() {
+      let dir: string
+
+      beforeEach(function() {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-rotation-'))
+      })
+
+      afterEach(function() {
+        fs.rmSync(dir, {recursive: true, force: true})
+      })
+
+      // Runs the command against a fake `settings` that prints the given live values
+      function clear(state: RotationState, live: [string, string]) {
+        const baseline = path.join(dir, 'baseline')
+        fs.writeFileSync(baseline, `${formatRotationSettings(state)}\n`)
+        const fake = `settings() { case "$3" in accelerometer_rotation) echo ${live[0]};; ` +
+          `*) echo ${live[1]};; esac; }; sleep() { :; }; `
+        const command = fake +
+          clearRotationBaselineCommand(state).replaceAll(rotationBaselinePath, baseline)
+        const output = execFileSync('sh', ['-c', command]).toString().trim()
+        return {output, left: fs.existsSync(baseline)}
+      }
+
+      for (const [state, live] of [
+        [{auto: true, rotation: 0}, ['1', 'null']]
+      , [{auto: false, rotation: 0}, ['0', 'null']]
+      , [{auto: true, rotation: 0}, ['1', '0']]
+      , [{auto: false, rotation: 270}, ['0', '3']]
+      ] as const) {
+        it(`removes a saved ${formatRotationSettings(state)} once the live settings are ` +
+          live.join(' '), function() {
+          expect(clear(state, [...live])).to.eql({output: 'ok', left: false})
+        })
+      }
+
+      for (const [state, live] of [
+        [{auto: true, rotation: 90}, ['1', 'null']]
+      , [{auto: false, rotation: 0}, ['1', 'null']]
+      , [{auto: true, rotation: 0}, ['1', '2']]
+      ] as const) {
+        it(`keeps a saved ${formatRotationSettings(state)} while the live settings are ` +
+          live.join(' '), function() {
+          expect(clear(state, [...live]))
+            .to.eql({output: 'the settings did not come back', left: true})
+        })
+      }
     })
   })
 

@@ -120,6 +120,7 @@ export default syrup.serial()
         , '/data/local/tmp/minitouch'
         , '/data/local/tmp/minirev'
         , rotationBaselinePath
+        , `${rotationBaselinePath}.tmp`
       ]
       return listFiles(folder, ignoreServiceFiles)
         .then(function(files) {

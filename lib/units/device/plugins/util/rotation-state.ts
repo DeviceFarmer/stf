@@ -34,17 +34,19 @@ export function parseRotationSettings(output: string): RotationState | null {
 }
 
 // Parses the output of rotationSettingsCommand. A valid saved baseline wins over the live
-// settings; an invalid one is ignored. With savedOnly, only the baseline counts.
+// settings; an invalid one is ignored. With savedOnly, only the baseline counts. The live
+// settings never print a separator, so the last one is the command's own.
 export function parseRotationSettingsOutput(
   output: string, savedOnly = false
 ): RotationState | null {
-  const separator = output.search(/^--\r?$/m)
-  if (separator < 0) {
+  const separators = [...output.matchAll(/^--\r?$/mg)]
+  const separator = separators.at(-1)
+  if (!separator) {
     return null
   }
-  const saved = parseRotationSettings(output.slice(0, separator))
+  const saved = parseRotationSettings(output.slice(0, separator.index))
   return saved || savedOnly ? saved :
-    parseRotationSettings(output.slice(separator).replace(/^--/, ''))
+    parseRotationSettings(output.slice(separator.index + separator[0].length))
 }
 
 export function formatRotationSettings(state: RotationState) {
@@ -57,13 +59,20 @@ export function persistRotationBaselineCommand(state: RotationState) {
     `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && echo ok`
 }
 
+// The live settings that match a saved state, as the shell prints them on one line. An unset
+// user_rotation reads as "null", which the saved state stores as ROTATION_0.
+function liveSettingsPatterns(state: RotationState) {
+  const formatted = formatRotationSettings(state)
+  return state.rotation === 0 ? `'${formatted}'|'${state.auto ? 1 : 0} null'` : `'${formatted}'`
+}
+
 // The restore goes through the agent, which does not confirm it. Removes the baseline once the
 // live settings match it, waiting up to 2 seconds; otherwise the next session uses it again.
 // Prints "ok" once there is no baseline left (adb shell does not report exit codes).
 export function clearRotationBaselineCommand(state: RotationState) {
   return `[ -f ${rotationBaselinePath} ] || { echo ok; exit; }; i=0; while [ $i -lt 10 ]; do ` +
-    `[ "$(echo $(${liveSettingsCommand}))" = '${formatRotationSettings(state)}' ] && ` +
-    `{ rm -f ${rotationBaselinePath} && echo ok; exit; }; sleep 0.2; i=$((i+1)); done; ` +
+    `case "$(echo $(${liveSettingsCommand}))" in ${liveSettingsPatterns(state)}) ` +
+    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; sleep 0.2; i=$((i+1)); done; ` +
     'echo the settings did not come back'
 }
 
