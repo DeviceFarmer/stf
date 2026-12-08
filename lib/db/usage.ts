@@ -22,7 +22,10 @@ function upsert(docs: Partial<DeviceUsageDocument>[]) {
   return r.table('deviceUsage').insert(docs, {
     // The typings know neither a conflict function nor without/pluck on a single document
     conflict: function(_id: r.Expression<string>, oldDoc: any, newDoc: any) {
+      // Identity stays as the first write left it, even null: user deletion anonymizes a row
+      // while the device may still name the owner in a later write
       const merged = oldDoc.merge(newDoc.without('end', 'endReason'))
+        .merge(oldDoc.pluck('email', 'name'))
       const newWins = newDoc.hasFields('end').and(
         oldDoc.hasFields('end').not()
           .or(rank(newDoc).lt(rank(oldDoc)))

@@ -316,6 +316,17 @@ try {
   assert.equal((await usageRows('an-b')).email, B.email)
   assert.equal((await usageRows('an-b')).name, B.name)
 
+  // anonymization sticks when the device still names the deleted user
+  await insertRows(usageRow('an-open', 'an-dev', {email: A.email}))
+  await a.deleteUser(A.email)
+  assert.equal((await usageRows('an-open')).email, null)
+  await write({...closed('an-open', t3, 'timeout'), serial: 'an-dev'}
+    , usageRow('an-open', 'an-dev', {email: A.email, name: A.name}))
+  const kept = await usageRows('an-open')
+  assert.equal(kept.email, null)
+  assert.equal(kept.name, null)
+  assert.equal(kept.endReason, 'timeout')
+
   process.stdout.write('Device usage integration passed against real RethinkDB.\n')
 }
 finally {
