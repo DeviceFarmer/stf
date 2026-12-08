@@ -52,6 +52,7 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
   let lockReports = 0
   let lockPending = false
   let asleep = false
+  let hidIgnored = false
   const image = Buffer.from('89504e470d0a1a0a', 'hex')
   const origin = await listen(http.createServer(async(req, res) => {
     const chunks: Buffer[] = []
@@ -73,7 +74,7 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
       res.end(JSON.stringify({value: locked}))
     }
     else if (req.url?.endsWith('/wda/performIoHidEvent')) {
-      lockPending = true
+      lockPending = !hidIgnored
       res.end(JSON.stringify({value: null}))
     }
     else if (req.url === '/wda/homescreen') {
@@ -124,6 +125,10 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
     asleep = true
     locked = false
     runtime.telemetry.status.locked = false
+  }, ignoreHid: () => {
+    hidIgnored = true
+  }, lockNow: () => {
+    locked = true
   }, delayLock: (reports: number) => {
     lockReports = reports
   }, protect: () => {
@@ -228,6 +233,55 @@ describe('iOS prototype HTTP and WDA integration', () => {
     assert.equal(f.runtime.telemetry.status.locked, true)
     f.fail()
     assert.equal((await f.request('/unlock', {})).status, 502)
+  })
+
+  it('falls back to AssistiveTouch when iOS 27 ignores the Power press', async() => {
+    const f = await fixture({lockWaitMs: 300})
+    f.ignoreHid()
+    const actions: string[] = []
+    Object.assign(f.runtime, {assistiveTouch: {perform: async(_wda: unknown, signal: AbortSignal
+      , action: string) => {
+      assert.equal(signal.aborted, false)
+      actions.push(action)
+      f.lockNow()
+    }}})
+    assert.deepEqual(await (await f.request('/lock', {})).json(), {locked: true})
+    assert.equal(f.calls.filter(call => call.path.endsWith('/wda/performIoHidEvent')).length, 1)
+    assert.deepEqual(actions, ['lock'])
+    assert.equal(f.runtime.telemetry.status.locked, true)
+  })
+
+  it('reports a failed lock when AssistiveTouch does not lock either', async() => {
+    const f = await fixture({lockWaitMs: 300})
+    f.ignoreHid()
+    Object.assign(f.runtime, {assistiveTouch: {perform: async() => null}})
+    const response = await f.request('/lock', {})
+    assert.equal(response.status, 502)
+    assert.equal(f.calls.filter(call => call.path.endsWith('/wda/performIoHidEvent')).length, 1)
+  })
+
+  it('wakes the display and retries AssistiveTouch on iOS 27', async() => {
+    const f = await fixture({lockWaitMs: 300})
+    f.ignoreHid()
+    let attempts = 0
+    Object.assign(f.runtime, {assistiveTouch: {perform: async() => {
+      if (attempts++ === 0) {
+        throw new Error('IOS_LOCK_UNAVAILABLE')
+      }
+      f.lockNow()
+    }}})
+    assert.deepEqual(await (await f.request('/lock', {})).json(), {locked: true})
+    assert.equal(attempts, 2)
+    assert.equal(f.calls.filter(call => call.path === '/wda/homescreen').length, 1)
+  })
+
+  it('does not open AssistiveTouch after a Power press that locks', async() => {
+    const f = await fixture()
+    f.delayLock(2)
+    Object.assign(f.runtime, {assistiveTouch: {perform: async() => {
+      assert.fail('AssistiveTouch must not run')
+    }}})
+    assert.deepEqual(await (await f.request('/lock', {})).json(), {locked: true})
   })
 
   it('wakes an asleep display even if the cached WDA lock flag is false', async() => {

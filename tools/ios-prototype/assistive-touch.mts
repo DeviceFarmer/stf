@@ -122,7 +122,9 @@ export class AssistiveTouch {
         const buttons = nodes(tree).filter(actionable)
         const target = [...buttons].reverse().find(n =>
           nodes(n).some(c => c.name === targetIcon))
-        const button = target || buttons.find(n => labels.includes(n.name || n.label || ''))
+        // The capitalization follows the locale: en-GB iOS 27 shows "Lock screen".
+        const button = target || buttons.find(n => labels.some(label =>
+          label.toLowerCase() === (n.name || n.label || '').toLowerCase()))
         if (!button) {
           throw new Error(errorPrefix + '_MENU_UNSUPPORTED')
         }
