@@ -50,6 +50,7 @@ interface DeviceView extends deviceutil.Claimable {
   pendingOwnerReleases?: DeviceDocument['pendingOwnerReleases']
   lastOwnerRelease?: DeviceDocument['lastOwnerRelease']
   ownerTimeout?: DeviceDocument['ownerTimeout']
+  ownerSession?: DeviceDocument['ownerSession']
 }
 
 interface DataUtil {
@@ -218,6 +219,7 @@ datautil.normalize = function(device: DeviceView, user: deviceutil.Viewer) {
   delete device.automationRelease
   delete device.pendingOwnerReleases
   delete device.lastOwnerRelease
+  delete device.ownerSession
 }
 
 namespace datautil {

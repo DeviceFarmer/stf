@@ -4,6 +4,7 @@
 
 import r from 'rethinkdb'
 import util from 'util'
+import {randomUUID} from 'crypto'
 
 import db from './index.js'
 import wireutil from '../wire/util.js'
@@ -18,6 +19,7 @@ import _ from 'lodash'
 import logger from '../util/logger.js'
 import {cleanDisplay} from '../util/displayutil.js'
 import deviceutil from '../util/deviceutil.js'
+import deviceUsage from './usage.js'
 import type {
   AccessTokenDocument
 , AdbKey
@@ -58,6 +60,7 @@ type InitialDeviceRow = Pick<
   | 'logs_enabled'
 > & {
   owner: null
+  ownerSession: null
   presenceChangedAt: r.Expression<r.Time>
   statusChangedAt: r.Expression<r.Time>
   serial?: string
@@ -534,7 +537,12 @@ dbapi.createBootStrap = function(env) {
 }
 
 dbapi.deleteDevice = function(serial) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).delete())
+  const at = new Date()
+  return db.run(r.table('devices').get<DeviceDocument>(serial).delete({returnChanges: true}))
+    .then(async function(result) {
+      await deviceUsage.recordTransitions(result?.changes, 'device_deleted', at)
+      return result
+    })
 }
 
 dbapi.deleteUser = function(email) {
@@ -1611,6 +1619,7 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   , presenceChangedAt: r.now()
   , provider: device.provider
   , owner: null
+  , ownerSession: null
   , status: device.status
   , statusChangedAt: r.now()
   , statusTimeStamp: device.statusTimeStamp
@@ -1623,9 +1632,11 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   , ownerTimeout: null
   , logs_enabled: false
   }
+  const at = new Date()
   return db.run(r.table('devices').get(serial).update({
     ...data, restoreOwner: keepManualRestoreClaim()
-  })).then<unknown>(function(stats) {
+  }, {returnChanges: 'always'})).then<unknown>(async function(stats) {
+    await deviceUsage.recordTransitions(stats?.changes, 'device_introduced', at)
     if (stats.skipped) {
       return dbapi.getRootGroup().then(function(group) {
         data.serial = serial
@@ -1697,15 +1708,24 @@ function sameReservation(current: DeviceOwner | null | undefined, owner: DeviceO
 
 dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout) {
   const reservationId = owner.reservationId || null
+  // Constants rather than r.uuid()/r.now(): an atomic update refuses non-deterministic terms
+  const at = new Date()
+  const sessionId = randomUUID()
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
     device: r.Expression<DeviceDocument>
   ) {
+    // A duplicate Join of the current reservation continues its session; anything else starts one
+    const current = device('owner').default({})
+    const sameOwner = current('email').default(null).eq(owner.email)
+      .and(current('reservationId').default('').eq(reservationId || ''))
     // A new reservation supersedes an older reboot/restore claim in the same write.
     const ownership = {
       owner: {...owner, reservationId}
     , automationLeaseId: automationLeaseId || null
     , ownerTimeout: timeout || null
     , restoreOwner: null
+    , ownerSession: r.branch(sameOwner, device('ownerSession').default(null)
+      , {id: sessionId, start: at})
     }
     const install = usage ? {...ownership, usage, usageChangedAt: r.now()} :
       r.branch(device('automationLeaseId').default(null).ne(null)
@@ -1738,7 +1758,8 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
       , install
       )
     )
-  }, {returnChanges: 'always', durability: 'hard'})).then(function(result) {
+  }, {returnChanges: 'always', durability: 'hard'})).then(async function(result) {
+    await deviceUsage.recordTransitions(result.changes, 'replaced', at)
     const applied = (result.changes || []).some(change =>
       sameReservation(change.new_val?.owner, owner) &&
       !(reservationId && sameReservation(change.new_val?.lastOwnerRelease, owner)))
@@ -1750,6 +1771,7 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
 // processor records its reservation so it cannot be reinstated by a delayed Join.
 dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
   const reservationId = owner.reservationId || null
+  const at = new Date()
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
     device: r.Expression<DeviceDocument>
   ) {
@@ -1759,7 +1781,7 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
       .and(current('reservationId').default('').eq(reservationId || ''))
     const release = {
       owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
-    , usageChangedAt: r.now(), logs_enabled: false
+    , usageChangedAt: r.now(), logs_enabled: false, ownerSession: null
       // A device that leaves because it went away keeps its reboot claim. Any other release is
       // the owner or a timeout letting go, so a claim taken for a reboot that never came ends too.
     , restoreOwner: reason && reason !== 'device_absent' ? null :
@@ -1792,7 +1814,8 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
         })}
       )
     )
-  }, {returnChanges: 'always', durability: 'hard'})).then(function(result) {
+  }, {returnChanges: 'always', durability: 'hard'})).then(async function(result) {
+    await deviceUsage.recordTransitions(result.changes, reason || 'released', at)
     const applied = (result.changes || []).some(change =>
       sameReservation(change.old_val?.owner, owner) && change.new_val?.owner === null)
     return {...result, applied}
@@ -1953,10 +1976,12 @@ dbapi.setDeviceReverseForwards = function(serial, forwards) {
 
 // Returns the row it wrote, so the caller can settle a pending owner claim without reading it back
 dbapi.setDeviceReady = function(serial, channel) {
+  const at = new Date()
   return db.run(r.table('devices').get<DeviceDocument>(serial).update({
     channel: channel
   , ready: true
   , owner: null
+  , ownerSession: null
   , automationLeaseId: null
   , usage: null
   , ownerTimeout: null
@@ -1964,7 +1989,10 @@ dbapi.setDeviceReady = function(serial, channel) {
   , logs_enabled: false
   , restoreOwner: keepManualRestoreClaim()
   , reverseForwards: []
-  }, {returnChanges: 'always'}))
+  }, {returnChanges: 'always'})).then(async function(result) {
+    await deviceUsage.recordTransitions(result?.changes, 'device_ready', at)
+    return result
+  })
 }
 
 dbapi.setDeviceIosStatus = function(serial, status) {

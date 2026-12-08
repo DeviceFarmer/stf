@@ -124,6 +124,8 @@ export interface DeviceDocument {
   pendingOwnerReleases?: Array<{reservationId: string, email: string, leaseId: string | null}>
   lastOwnerRelease?: {email: string, reservationId: string, leaseId: string | null} | null
   usageChangedAt?: Date
+  // The current ownership session, recorded in deviceUsage; internal, see datautil.normalize
+  ownerSession?: {id: string, start: Date} | null
   logs_enabled: boolean
   restoreOwner?: DeviceRestoreOwner | null
   // Set by an administrator: nobody may take the device, see doc/device-states.md
@@ -149,6 +151,23 @@ export interface DeviceDocument {
   cpu?: DeviceCpuMessageFields | null
   memory?: DeviceMemoryMessageFields | null
   releasedAt?: string | null
+}
+
+// One ownership session of a device; open while it has no end
+export interface DeviceUsageDocument {
+  id: string
+  serial: string
+  email: string | null
+  name: string | null
+  start: Date
+  end?: Date
+  endReason?: string
+  usage?: string | null
+  automation?: boolean
+  model?: string
+  manufacturer?: string
+  platform?: string
+  provider?: string
 }
 
 export interface AccessTokenDocument {

@@ -41,6 +41,7 @@ var OR = 66
 var AND = 67
 var FUNC = 69
 var DEFAULT = 92
+var ISO8601 = 99
 var NOW_TERM = 103
 var BRACKET = 170
 class Missing extends Error {}
@@ -56,6 +57,8 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   switch (type) {
   case VAR: return vars[args[0]]
   case NOW_TERM: return NOW
+  // A JavaScript Date in a query
+  case ISO8601: return new Date(args[0])
   case BRACKET: {
     var target = evalTerm(args[0], vars)
     if (target === null || typeof target !== 'object' || !(args[1] in target)) {
@@ -147,10 +150,32 @@ describe('dbapi owner claim', function() {
       expect(install.automationLeaseId).to.equal('lease-a')
       expect(install.ownerTimeout).to.equal(null)
       expect(install.restoreOwner).to.equal(null)
+      expect(install).to.have.property('ownerSession')
       expect(cancelled).to.deep.equal({})
       expect(pending).to.have.keys('pendingOwnerReleases', 'lastOwnerRelease')
       expect(pending).not.to.have.property('owner')
+      expect(pending).not.to.have.property('ownerSession')
       expect(lastQuery[2]).to.include({durability: 'hard', return_changes: 'always'})
+    })
+
+    // The session id and start are constants: an atomic update refuses r.uuid() and r.now()
+    it('should continue the session of the same reservation and start one otherwise', function() {
+      dbapi.setDeviceOwner('serial', {email: 'user@example.com'} as DeviceOwner, 'automation')
+      const session = {id: 'session-a', start: new Date(0)}
+      const owner = {email: 'user@example.com', reservationId: null}
+      for (const current of [owner, {...owner, reservationId: ''}]) {
+        expect(evalUpdate(lastUpdate, {owner: current, ownerSession: session}).ownerSession)
+          .to.deep.equal(session)
+      }
+      for (const row of [
+        {owner: null, ownerSession: null}
+      , {owner: {email: 'other@example.com'}, ownerSession: session}
+      , {owner: {...owner, reservationId: 'another'}, ownerSession: session}
+      ]) {
+        const started = evalUpdate(lastUpdate, row).ownerSession
+        expect(started.id).to.be.a('string').and.not.equal('session-a')
+        expect(started.start).to.be.an.instanceof(Date)
+      }
     })
 
     it('should clear stale managed usage and preserve ordinary empty-usage semantics', function() {
@@ -202,7 +227,7 @@ describe('dbapi owner claim', function() {
         ]) {
           const change = evalUpdate(lastUpdate, {owner: current})
           expect(change).to.include({owner: null, automationLeaseId: null, usage: null
-            , logs_enabled: false, usageChangedAt: NOW})
+            , logs_enabled: false, usageChangedAt: NOW, ownerSession: null})
         }
         for (const row of [
           {}, {owner: null}, {owner: {email: 'other@example.test'}}
@@ -288,7 +313,7 @@ describe('dbapi owner claim', function() {
       const update = lastUpdate[1][1]
       expect(update.ready).to.equal(true)
       expect(update).to.include({
-        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
+        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null, ownerSession: null
       })
     })
 
@@ -306,6 +331,7 @@ describe('dbapi owner claim', function() {
       const update = lastUpdate[1][1]
       expect(update.automationLeaseId).to.equal(null)
       expect(update.ownerTimeout).to.equal(null)
+      expect(update.ownerSession).to.equal(null)
       expect(update.restoreOwner).to.deep.equal(manualRestoreClaim)
     })
   })

@@ -31,6 +31,8 @@ try {
     }
   }
   await r.tableCreate('devices', {primaryKey: 'serial'}).run(connections[0]!)
+  // Ownership writes also record sessions, see device-usage.mts
+  await r.tableCreate('deviceUsage').run(connections[0]!)
   const [a, b] = apis as [typeof DbApi, typeof DbApi]
   const owner = (reservationId?: string) => ({email: 'runner@example.test'
     , name: 'Runner', group: 'runner-channel', ...(reservationId ? {reservationId} : {})})
