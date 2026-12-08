@@ -200,11 +200,12 @@ describe('Device service plugin agent connection', function() {
   it('reads the device rotation settings in one shell call', async function() {
     const {plugin, deviceShell} = await setup()
     const out = new PassThrough()
-    out.end('0\n1\n')
+    out.end('\n--\n0\n1\n')
     deviceShell.resolves(out)
     const signal = new AbortController().signal
     expect(await plugin.getRotationState(signal)).to.eql({auto: false, rotation: 90})
     expect(deviceShell.calledOnceWithExactly(
+      'cat /data/local/tmp/stf-rotation-baseline-v1 2>/dev/null; echo; echo --; ' +
       'settings get system accelerometer_rotation; settings get system user_rotation', {signal}
     )).to.equal(true)
   })

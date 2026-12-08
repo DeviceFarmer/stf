@@ -191,7 +191,9 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   ): void
   freezeRotation(rotation: number): void
   thawRotation(rotation?: number): void
-  getRotationState(signal: AbortSignal): Promise<RotationState | null>
+  getRotationState(signal: AbortSignal, savedOnly?: boolean): Promise<RotationState | null>
+  persistRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
+  clearRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   version(): Bluebird<string | null>
   unlock(): Bluebird<void>
   lock(): Bluebird<void>
