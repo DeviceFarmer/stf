@@ -52,6 +52,8 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
   let lockReports = 0
   let lockPending = false
   let asleep = false
+  let windowSize = {width: 391, height: 845}
+  let rotation = 0
   const image = Buffer.from('89504e470d0a1a0a', 'hex')
   const origin = await listen(http.createServer(async(req, res) => {
     const chunks: Buffer[] = []
@@ -97,7 +99,10 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
       res.end(JSON.stringify({value: {sessionId: 'owned-session'}}))
     }
     else if (req.url?.endsWith('/window/size')) {
-      res.end(JSON.stringify({value: {width: 391, height: 845}}))
+      res.end(JSON.stringify({value: windowSize}))
+    }
+    else if (req.url?.endsWith('/rotation')) {
+      res.end(JSON.stringify({value: {x: 0, y: 0, z: rotation}}))
     }
     else if (req.url?.endsWith('/screenshot')) {
       res.end(JSON.stringify({value: image.toString('base64')}))
@@ -120,7 +125,11 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
     , headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...headers}
     , ...(typeof value === 'undefined' ? {} : {body: JSON.stringify(value)})
     })
-  return {runtime, calls, wda, api, server, request, image, asleep: () => asleep, sleep: () => {
+  return {runtime, calls, wda, api, server, request, image, asleep: () => asleep
+  , rotate: (z: number) => {
+    rotation = z
+    windowSize = {width: 845, height: 391}
+  }, sleep: () => {
     asleep = true
     locked = false
     runtime.telemetry.status.locked = false
@@ -424,6 +433,34 @@ describe('iOS prototype HTTP and WDA integration', () => {
     , {type: 'pointerMove', duration: 250, origin: 'viewport', x: 390, y: 0}
     , {type: 'pointerUp', button: 0}
     ]])
+  })
+
+  it('maps WDA screen points onto a landscape window on either side', async() => {
+    // The frame stays portrait: its top edge is the window's right side at 90
+    // degrees and its left side at 270, as checked with taps on an iPhone.
+    for (const [z, expected] of [[90, {x: 844, y: 98}], [270, {x: 0, y: 293}]] as const) {
+      const f = await fixture()
+      f.runtime.info = {ProductVersion: '26.7.1'}
+      f.rotate(z)
+      assert.equal((await f.request('/tap', {x: 0.25, y: 0})).status, 200)
+      const action = f.calls.find(call => call.path.endsWith('/actions'))!
+      assert.deepEqual(action.body.actions[0].actions[0],
+        {type: 'pointerMove', duration: 0, origin: 'viewport', ...expected})
+    }
+  })
+
+  it('keeps internal window taps and unknown rotations out of the screen mapping', async() => {
+    const f = await fixture()
+    f.runtime.info = {ProductVersion: '26.7.1'}
+    f.rotate(90)
+    await f.wda.tap({x: 0.5, y: 1}, 100)
+    const action = f.calls.find(call => call.path.endsWith('/actions'))!
+    assert.deepEqual(action.body.actions[0].actions[0],
+      {type: 'pointerMove', duration: 0, origin: 'viewport', x: 422, y: 390})
+    assert.equal(f.calls.filter(call => call.path.endsWith('/rotation')).length, 0)
+    f.rotate(0)
+    assert.notEqual((await f.request('/tap', {x: 0.5, y: 0.5})).status, 200)
+    assert.equal(f.calls.filter(call => call.path.endsWith('/actions')).length, 1)
   })
 
   it('proxies only the authorized manual WDA stream and cancels it on Appium handoff', async() => {

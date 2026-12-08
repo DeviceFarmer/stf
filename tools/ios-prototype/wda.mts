@@ -94,18 +94,24 @@ export class WdaClient {
     return this.gesture(point, null, duration, signal)
   }
 
+  // Points are fractions of the window, or of the screen frame if `frame` is set.
   async gesture(
     from: {x: number, y: number}, to: {x: number, y: number} | null
-  , duration: number, signal?: AbortSignal
+  , duration: number, signal?: AbortSignal, frame = false
   ): Promise<void> {
     const {value: size} = await this.call('GET', '/window/size', undefined, signal)
     if (!(size?.width > 0 && size?.height > 0)) {
       throw new Error('WDA did not return a valid window size')
     }
-    const position = (point: {x: number, y: number}) => ({
-      x: Math.round(point.x * (size.width - 1))
-    , y: Math.round(point.y * (size.height - 1))
-    })
+    const toWindow = frame && size.width > size.height ?
+      await this.frameToWindow(signal) : (point: {x: number, y: number}) => point
+    const position = (input: {x: number, y: number}) => {
+      const point = toWindow(input)
+      return {
+        x: Math.round(point.x * (size.width - 1))
+      , y: Math.round(point.y * (size.height - 1))
+      }
+    }
     await this.call('POST', '/actions', {actions: [{
       type: 'pointer'
     , id: 'finger'
@@ -118,5 +124,20 @@ export class WdaClient {
       , {type: 'pointerUp', button: 0}
       ]
     }]}, signal)
+  }
+
+  // WDA's screen frames keep the portrait orientation of the panel while the
+  // window turns with the app. Its /orientation reports LANDSCAPE for either
+  // side, so tell them apart by the device rotation.
+  private async frameToWindow(signal?: AbortSignal) {
+    const {value: rotation} = await this.call('GET', '/rotation', undefined, signal)
+    switch (rotation?.z) {
+      case 90:
+        return ({x, y}: {x: number, y: number}) => ({x: 1 - y, y: x})
+      case 270:
+        return ({x, y}: {x: number, y: number}) => ({x: y, y: 1 - x})
+      default:
+        throw new Error('WDA did not return a landscape rotation')
+    }
   }
 }
