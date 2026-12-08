@@ -12,6 +12,29 @@ interface WdaResponse {
   sessionId?: string
 }
 
+// WDA's screen frames keep the portrait orientation of the panel while the
+// window turns with the app. Its /orientation reports LANDSCAPE for either
+// side, so tell them apart by the rotation. WDA reports the app's interface
+// orientation there, so a landscape window reads 90 or 270 unless it turned
+// between the two reads: fail then rather than tap the wrong spot. The same
+// goes for a portrait window with a landscape rotation.
+function frameToWindow(rotation: {z?: number} | null, landscape: boolean) {
+  if (!landscape) {
+    if (rotation?.z === 90 || rotation?.z === 270) {
+      throw new Error('WDA returned a landscape rotation for a portrait window')
+    }
+    return (point: {x: number, y: number}) => point
+  }
+  switch (rotation?.z) {
+    case 90:
+      return ({x, y}: {x: number, y: number}) => ({x: 1 - y, y: x})
+    case 270:
+      return ({x, y}: {x: number, y: number}) => ({x: y, y: 1 - x})
+    default:
+      throw new Error('WDA did not return a landscape rotation')
+  }
+}
+
 export class WdaClient {
   sessionId: string | null = null
   readonly origin: string
@@ -94,18 +117,28 @@ export class WdaClient {
     return this.gesture(point, null, duration, signal)
   }
 
+  // Points are fractions of the window, or of the screen frame with space 'frame'.
   async gesture(
     from: {x: number, y: number}, to: {x: number, y: number} | null
-  , duration: number, signal?: AbortSignal
+  , duration: number, signal?: AbortSignal, {space = 'window'}: {space?: 'window' | 'frame'} = {}
   ): Promise<void> {
-    const {value: size} = await this.call('GET', '/window/size', undefined, signal)
+    // Read both at once: no extra latency, and less room for a rotation in between.
+    const [{value: size}, rotation] = await Promise.all([
+      this.call('GET', '/window/size', undefined, signal)
+    , space === 'frame' ? this.call('GET', '/rotation', undefined, signal) : null
+    ])
     if (!(size?.width > 0 && size?.height > 0)) {
       throw new Error('WDA did not return a valid window size')
     }
-    const position = (point: {x: number, y: number}) => ({
-      x: Math.round(point.x * (size.width - 1))
-    , y: Math.round(point.y * (size.height - 1))
-    })
+    const toWindow = rotation ? frameToWindow(rotation.value, size.width > size.height) :
+      (point: {x: number, y: number}) => point
+    const position = (input: {x: number, y: number}) => {
+      const point = toWindow(input)
+      return {
+        x: Math.round(point.x * (size.width - 1))
+      , y: Math.round(point.y * (size.height - 1))
+      }
+    }
     await this.call('POST', '/actions', {actions: [{
       type: 'pointer'
     , id: 'finger'
