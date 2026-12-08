@@ -87,8 +87,9 @@ class ScreenServer(screen_stream.ScreenStreamServer):
         task = self.input_task
         if task and not task.done() and task is not asyncio.current_task():
             task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
+            # Unlike awaiting the task, wait() lets a cancel aimed at this
+            # caller through, such as upstream cancelling its stream watchdog.
+            await asyncio.wait((task,))
 
     async def _stop_hid(self):
         # Upstream drops the HID handles on shutdown and before restarting the
@@ -118,10 +119,11 @@ class ScreenServer(screen_stream.ScreenStreamServer):
             await self.cancel_input()
             if not upstream_cleanup:
                 # Startup can be cancelled before serve() installs its
-                # cleanup, including after starting its audio transport.
+                # cleanup, including after starting its audio transport or
+                # opening the touch input.
                 try:
                     await asyncio.wait_for(asyncio.gather(
-                        self._stop_active_stream(), self._stop_audio_stream(),
+                        self._stop_active_stream(), self._stop_audio_stream(), self._stop_hid(),
                     ), 3)
                 except Exception:
                     logging.warning("Could not close local CoreDevice transports", exc_info=True)

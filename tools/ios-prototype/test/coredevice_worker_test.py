@@ -194,6 +194,18 @@ class ScreenCleanupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rsd.stops, [{"stop_all": False, "identifiers": [1001]}])
         self.assertIs(screen_stream.DisplayService, DisplayService)
 
+    async def test_startup_cancellation_closes_touch_input(self):
+        self.server._stream_ready.set()
+        await self.server.input_task
+        self.rsd.interrupt_startup = True
+        self.rsd.statuses = iter([[], [], []])
+        with patch.object(asyncio, "sleep", new=AsyncMock()):
+            with self.assertRaises(asyncio.CancelledError):
+                await self.server.serve()
+        self.assertEqual(len(self.rsd.hid_services), 2)
+        self.assertTrue(all(service.closed for service in self.rsd.hid_services))
+        self.assertIsNone(self.server._uhs)
+
 
 class TouchInputTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -247,6 +259,20 @@ class TouchInputTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.server.input_task.cancelled())
         self.assertIsNone(self.server._uhs)
         self.assertTrue(self.rsd.hid_services[0].closed)
+
+    async def test_cancelling_a_task_that_stops_input_still_cancels_it(self):
+        # Upstream cancels its stream watchdog and reconnect tasks on shutdown.
+        # One stopping input then must not carry on and restart the stream.
+        self.rsd.hid_gate = asyncio.Event()
+        self.server._stream_ready.set()
+        await asyncio.sleep(0)
+        stopper = asyncio.create_task(self.server._stop_hid())
+        await asyncio.sleep(0)
+        stopper.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await stopper
+        await asyncio.wait((self.server.input_task,))
+        self.assertTrue(self.server.input_task.cancelled())
 
     async def test_failed_open_is_logged_and_left_to_the_first_touch(self):
         self.rsd.hid_error = RuntimeError("HID refused")
