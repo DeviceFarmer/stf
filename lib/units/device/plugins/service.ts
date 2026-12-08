@@ -34,7 +34,10 @@ import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import sdkSyrup from '../support/sdk.js'
 import serviceSyrup from '../resources/service.js'
-import {parseRotationSettings, rotationSettingsCommand} from './util/rotation-state.js'
+import {
+  clearRotationBaselineCommand, parseRotationSettingsOutput, persistRotationBaselineCommand
+, rotationSettingsCommand
+} from './util/rotation-state.js'
 
 interface PendingCommand {
   resolve: (value: Buffer) => void
@@ -527,14 +530,32 @@ export default syrup.serial()
       )
     }
 
-    plugin.getRotationState = async function(signal) {
-      const stream = await adb.client.getDevice(options.serial)
-        .shell(rotationSettingsCommand, {signal})
+    async function rotationShell(command: string, signal: AbortSignal) {
+      const stream = await adb.client.getDevice(options.serial).shell(command, {signal})
       try {
-        return parseRotationSettings((await streamutil.readAll(stream)).toString())
+        return (await streamutil.readAll(stream)).toString()
       }
       finally {
         stream.destroy()
+      }
+    }
+
+    plugin.getRotationState = async function(signal, savedOnly = false) {
+      return parseRotationSettingsOutput(
+        await rotationShell(rotationSettingsCommand, signal), savedOnly)
+    }
+
+    plugin.persistRotationBaseline = async function(state, signal) {
+      const output = await rotationShell(persistRotationBaselineCommand(state), signal)
+      if (output.trim() !== 'ok') {
+        throw new Error(output.trim() || 'Unable to save the rotation settings')
+      }
+    }
+
+    plugin.clearRotationBaseline = async function(state, signal) {
+      const output = await rotationShell(clearRotationBaselineCommand(state), signal)
+      if (output.trim() !== 'ok') {
+        throw new Error(output.trim() || 'Unable to remove the saved rotation settings')
       }
     }
 
