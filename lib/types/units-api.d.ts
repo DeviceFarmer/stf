@@ -43,6 +43,9 @@ export type ApiParams = {
   adb: SwaggerParam<AdbKeyPayload>
   fingerprint: SwaggerParam<string>
   redirected?: SwaggerParam<boolean>
+  from?: SwaggerParam<string | Date | undefined>
+  to?: SwaggerParam<string | Date | undefined>
+  format?: SwaggerParam<string | undefined>
 }
 
 export interface SwaggerContext {

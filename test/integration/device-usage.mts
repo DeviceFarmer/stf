@@ -327,6 +327,33 @@ try {
   assert.equal(kept.name, null)
   assert.equal(kept.endReason, 'timeout')
 
+  // list: sessions overlapping [from, to), ordered by start
+  await r.table('deviceUsage').delete().run(conn)
+  const from = new Date('2026-05-01T00:00:00Z')
+  const to = new Date('2026-05-02T00:00:00Z')
+  const at = (hour: number) => new Date(from.getTime() + hour * 3600 * 1000)
+  await insertRows(
+    usageRow('ls-ends-at-from', 'ls-1', {start: at(-2), end: from, endReason: 'released'})
+  , usageRow('ls-starts-at-to', 'ls-1', {start: to})
+  , usageRow('ls-open-before', 'ls-1', {start: at(-48)})
+  , usageRow('ls-straddles-from', 'ls-2', {start: at(-1), end: at(1), endReason: 'timeout'})
+  , usageRow('ls-straddles-to', 'ls-2', {start: at(23), end: at(25), endReason: 'released'})
+  , usageRow('ls-inside', 'ls-1', {start: at(5), end: at(6), endReason: 'released'
+      , email: B.email, name: B.name})
+  , usageRow('ls-anonymized', 'ls-2', {start: at(3), end: at(4), endReason: 'released'
+      , email: null, name: null}))
+  const ids = (list: Array<{id: string}>) => list.map(session => session.id)
+  assert.deepEqual(ids(await a.listDeviceUsage({from, to})), ['ls-open-before'
+    , 'ls-straddles-from', 'ls-anonymized', 'ls-inside', 'ls-straddles-to'])
+  assert.deepEqual(ids(await a.listDeviceUsage({from, to, email: A.email}))
+    , ['ls-open-before', 'ls-straddles-from', 'ls-straddles-to'])
+  assert.deepEqual(ids(await a.listDeviceUsage({from, to, serial: 'ls-2'}))
+    , ['ls-straddles-from', 'ls-anonymized', 'ls-straddles-to'])
+  assert.deepEqual(ids(await a.listDeviceUsage({from, to, email: B.email, serial: 'ls-2'})), [])
+  const [open] = await a.listDeviceUsage({from, to, serial: 'ls-1', email: A.email})
+  assert.equal(open!.end, undefined)
+  assert.ok(open!.start instanceof Date)
+
   process.stdout.write('Device usage integration passed against real RethinkDB.\n')
 }
 finally {

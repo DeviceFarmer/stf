@@ -79,6 +79,13 @@ type AdbTunnelStatusDevice = Pick<
 , 'serial' | 'platform' | 'present' | 'ready' | 'status' | 'owner'
 >
 
+export interface DeviceUsageFilter {
+  from: Date
+  to: Date
+  email?: string | undefined
+  serial?: string | undefined
+}
+
 interface DbApi {
   DuplicateSecondaryIndexError: new() => Error
   MultipleAdbKeyOwnersError: new() => Error
@@ -90,6 +97,7 @@ interface DbApi {
   deleteUser(email: string): Promise<r.WriteResult>
   sweepDeviceUsage(now: Date, heartbeatTimeout: number): Promise<{closed: number, opened: number}>
   pruneDeviceUsage(before: Date): Promise<r.WriteResult>
+  listDeviceUsage(filter: DeviceUsageFilter): Promise<DeviceUsageDocument[]>
   getReadyGroupsOrderByIndex(index: string): Promise<GroupDocument[]>
   getGroupsByIndex(value: string, index: string): Promise<GroupDocument[]>
   getGroupByIndex(value: string, index: string): Promise<GroupDocument | undefined>
@@ -617,6 +625,29 @@ async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
 
 dbapi.pruneDeviceUsage = function(before) {
   return db.run(r.table('deviceUsage').between(rx.minval, before, {index: 'end'}).delete())
+}
+
+// The sessions that overlap [from, to): started before to, and still open or ended after from.
+// The start index bounds the scan; email and serial are filters, as one query uses one index.
+dbapi.listDeviceUsage = function(filter) {
+  return Promise.resolve(listDeviceUsage(filter))
+}
+
+async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
+  const cursor = await db.run(r.table('deviceUsage')
+    .between(rx.minval, to, {index: 'start'})
+    .orderBy({index: 'start'})
+    .filter(function(session: r.Expression<any>) {
+      let match = session.hasFields('end').not().or(session('end').gt(from))
+      if (typeof email === 'string') {
+        match = match.and(session('email').eq(email))
+      }
+      if (typeof serial === 'string') {
+        match = match.and(session('serial').eq(serial))
+      }
+      return match
+    })) as r.Cursor
+  return await cursor.toArray() as DeviceUsageDocument[]
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {

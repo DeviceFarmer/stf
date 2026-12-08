@@ -1376,6 +1376,62 @@ paths:
             $ref: "#/definitions/ErrorResponse"
       security:
         - accessTokenAuth: []
+  /user/usage:
+    x-swagger-router-controller: user
+    get:
+      summary: Gets your device usage history
+      description: Returns your device ownership sessions that overlap the time window [from, to), that is the sessions that started before to and are still open or ended after from
+      operationId: getUserUsage
+      produces:
+        - application/json
+        - text/csv
+      tags:
+        - user
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: serial
+          in: query
+          description: Selects the sessions of this device only
+          required: false
+          type: string
+        - name: format
+          in: query
+          description: Response format; csv returns a text/csv attachment with one line per session
+          required: false
+          type: string
+          enum:
+            - json
+            - csv
+          default: json
+      responses:
+        "200":
+          description: >
+            Device usage sessions, ordered by start. With format=csv the body is instead a
+            text/csv attachment with the columns id, serial, model, manufacturer, platform,
+            provider, email, name, usage, automation, start, end, durationSeconds, endReason.
+          schema:
+            $ref: "#/definitions/DeviceUsageListResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /user/devices:
     x-swagger-router-controller: user
     get:
@@ -2539,6 +2595,68 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: []
+  /usage:
+    x-swagger-router-controller: usage
+    get:
+      summary: Gets the device usage history
+      description: Returns the device ownership sessions of all users that overlap the time window [from, to), that is the sessions that started before to and are still open or ended after from; this is a privileged operation reserved to the administrator user
+      operationId: getUsage
+      produces:
+        - application/json
+        - text/csv
+      tags:
+        - admin
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: email
+          in: query
+          description: Selects the sessions of this user only
+          required: false
+          type: string
+        - name: serial
+          in: query
+          description: Selects the sessions of this device only
+          required: false
+          type: string
+        - name: format
+          in: query
+          description: Response format; csv returns a text/csv attachment with one line per session
+          required: false
+          type: string
+          enum:
+            - json
+            - csv
+          default: json
+      responses:
+        "200":
+          description: >
+            Device usage sessions, ordered by start. With format=csv the body is instead a
+            text/csv attachment with the columns id, serial, model, manufacturer, platform,
+            provider, email, name, usage, automation, start, end, durationSeconds, endReason.
+          schema:
+            $ref: "#/definitions/DeviceUsageListResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => privileged operation (admin)
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /swagger.json:
     x-swagger-pipe: swagger_raw
 definitions:
@@ -3214,6 +3332,79 @@ definitions:
         type: array
         items:
           $ref: '#/definitions/Device'
+  DeviceUsage:
+    description: >
+      A device ownership session: from the moment a user took a device until it was released,
+      expired or lost. The device fields are those of the device when the session opened and
+      may be missing when the session was closed by the reaper before its opening was recorded.
+    required:
+      - id
+      - serial
+      - email
+      - name
+      - start
+      - durationSeconds
+      - open
+    properties:
+      id:
+        type: string
+      serial:
+        type: string
+      email:
+        description: The user who held the device; null once that user has been deleted
+        type: string
+        x-nullable: true
+      name:
+        description: The name of that user; null once that user has been deleted
+        type: string
+        x-nullable: true
+      start:
+        type: string
+        format: date-time
+      end:
+        description: Absent while the session is open
+        type: string
+        format: date-time
+      endReason:
+        description: >
+          Why the session ended, such as "released", "timeout", "replaced", "device_absent",
+          "device_deleted", "device_introduced", "device_ready" or "lost"
+        type: string
+      usage:
+        description: The reservation usage, such as "automation", or null when unset
+        type: string
+        x-nullable: true
+      automation:
+        description: Whether the device was taken with an automation lease
+        type: boolean
+      model:
+        type: string
+      manufacturer:
+        type: string
+      platform:
+        type: string
+      provider:
+        description: Name of the provider the device was connected to
+        type: string
+      durationSeconds:
+        description: Length of the session, up to now while it is open; not clipped to the window
+        type: integer
+      open:
+        type: boolean
+  DeviceUsageListResponse:
+    required:
+      - success
+      - description
+      - sessions
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      sessions:
+        type: array
+        items:
+          $ref: '#/definitions/DeviceUsage'
   DeviceResponse:
     required:
       - success

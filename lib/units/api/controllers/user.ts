@@ -23,6 +23,7 @@ import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
 
 import apiutil from '../../../util/apiutil.js'
+import {getUserUsage} from './usage.js'
 import jwtutil from '../../../util/jwtutil.js'
 import type {AccessTokenDocument, DeviceDocument, UserDocument} from '../../../types/stf.js'
 import lockutil from '../../../util/lockutil.js'
@@ -973,4 +974,5 @@ export {
 , createAccessToken
 , deleteAccessToken
 , deleteAccessTokens
+, getUserUsage
 }
