@@ -16,6 +16,7 @@ import urlutil from '../../util/urlutil.js'
 import jwtutil from '../../util/jwtutil.js'
 
 import dbapi from '../../db/api.js'
+import {profileEmail} from './saml2-email.js'
 import type {VerifiedCallback, VerifyWithoutRequest} from '@node-saml/passport-saml'
 
 interface Saml2AuthOptions {
@@ -31,7 +32,22 @@ interface Saml2AuthOptions {
     wantAssertionsSigned: boolean
     wantAuthnResponseSigned: boolean
     audience?: string
+    // AuthnContextClassRef values to request instead of node-saml's PasswordProtectedTransport.
+    authnContext?: string[]
+    // Leaves RequestedAuthnContext out, so the identity provider applies its own policy.
+    disableRequestedAuthnContext?: boolean
   }
+}
+
+// The RequestedAuthnContext settings for node-saml. Without either option, its default stays.
+export function authnContextOptions(saml: Saml2AuthOptions['saml']) {
+  if (saml.disableRequestedAuthnContext) {
+    return {disableRequestedAuthnContext: true}
+  }
+  if (saml.authnContext && saml.authnContext.length > 0) {
+    return {authnContext: saml.authnContext}
+  }
+  return {}
 }
 
 export default function(options: Saml2AuthOptions) {
@@ -73,6 +89,7 @@ export default function(options: Saml2AuthOptions) {
     // the cert has to be in hand before the strategy is constructed
     // eslint-disable-next-line no-sync
   , idpCert: fs.readFileSync(options.saml.certPath).toString()
+  , ...authnContextOptions(options.saml)
   }
 
   if (options.saml.audience) {
@@ -112,12 +129,17 @@ export default function(options: Saml2AuthOptions) {
   app.post(
     '/auth/saml/callback'
   , function(req, res) {
-      if (req.user!.email) {
+      var found = profileEmail(req.user as Record<string, unknown>)
+      if (found) {
+        if (found.source !== 'email') {
+          log.info('No email attribute, took the email from the %s',
+            found.source === 'entra' ? 'Entra ID email claim' : 'NameID')
+        }
         res.redirect(urlutil.addParams(options.appUrl, {
           jwt: jwtutil.encode({
             payload: {
-              email: req.user!.email
-            , name: req.user!.email.split('@', 1).join('')
+              email: found.email
+            , name: found.email.split('@', 1).join('')
             }
           , secret: options.secret
           , header: {

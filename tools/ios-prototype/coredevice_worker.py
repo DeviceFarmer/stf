@@ -16,6 +16,20 @@ from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscove
 
 MAX_TOUCH_BYTES = 1024
 MEDIA_DRAIN_SECONDS = 20
+HID_OPEN_SECONDS = 5
+
+
+class StreamReady(asyncio.Event):
+    """Upstream's stream-ready event, also reporting each time it becomes set."""
+
+    def __init__(self, on_ready):
+        super().__init__()
+        self.on_ready = on_ready
+
+    def set(self):
+        if not self.is_set():
+            super().set()
+            self.on_ready()
 
 
 class ScreenServer(screen_stream.ScreenStreamServer):
@@ -29,6 +43,60 @@ class ScreenServer(screen_stream.ScreenStreamServer):
         self.touch_lock = asyncio.Lock()
         self.last_contact = None
         self.stopping = False
+        # Upstream sets this on the first keyframe of each stream and clears it
+        # when it restarts the stream, which also drops the HID handles.
+        self._stream_ready = StreamReady(self.prepare_input)
+        self.input_task = None
+
+    def prepare_input(self):
+        if self.stopping or (self.input_task and not self.input_task.done()):
+            return
+        self.input_task = asyncio.get_running_loop().create_task(self.open_input())
+
+    async def open_input(self):
+        # Upstream opens the HID services on the first touch, which takes up to
+        # a second. That touch's release is queued behind its contact, so the
+        # phone got both at once and saw a tap without its hold. Open them as
+        # soon as the stream is up instead: backboardd only authorizes HID
+        # surfaces attached after that, so never open them any earlier.
+        try:
+            async with self._hid_lock:
+                if self.stopping or not self._stream_ready.is_set():
+                    return
+                # Not upstream's _ensure_hid(): it also starts a HID queue
+                # worker, which serve() would replace and leave running.
+                if self._uhs is None:
+                    self._uhs = await self.open_hid(screen_stream.UniversalHIDServiceService)
+                if self._indigo is None:
+                    self._indigo = await self.open_hid(screen_stream.IndigoHIDService)
+        except Exception:
+            logging.warning("Could not prepare CoreDevice touch input; the first touch will retry",
+                            exc_info=True)
+
+    async def open_hid(self, service_type):
+        service = service_type(self._rsd)
+        try:
+            await asyncio.wait_for(service.connect(), HID_OPEN_SECONDS)
+        except BaseException:
+            with contextlib.suppress(Exception):
+                await service.close()
+            raise
+        return service
+
+    async def cancel_input(self):
+        task = self.input_task
+        if task and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+            # Unlike awaiting the task, wait() lets a cancel aimed at this
+            # caller through, such as upstream cancelling its stream watchdog.
+            await asyncio.wait((task,))
+
+    async def _stop_hid(self):
+        # Upstream drops the HID handles on shutdown and before restarting the
+        # stream. Opening them for the old stream after that would leave
+        # handles that the next stream's touches cannot use.
+        await self.cancel_input()
+        await super()._stop_hid()
 
     async def serve(self):
         upstream_cleanup = False
@@ -48,12 +116,14 @@ class ScreenServer(screen_stream.ScreenStreamServer):
             await super().serve()
         finally:
             screen_stream.DisplayService = original_display_service
+            await self.cancel_input()
             if not upstream_cleanup:
                 # Startup can be cancelled before serve() installs its
-                # cleanup, including after starting its audio transport.
+                # cleanup, including after starting its audio transport or
+                # opening the touch input.
                 try:
                     await asyncio.wait_for(asyncio.gather(
-                        self._stop_active_stream(), self._stop_audio_stream(),
+                        self._stop_active_stream(), self._stop_audio_stream(), self._stop_hid(),
                     ), 3)
                 except Exception:
                     logging.warning("Could not close local CoreDevice transports", exc_info=True)

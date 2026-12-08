@@ -40,12 +40,48 @@ class DisplayService:
         raise AssertionError("Worker attempted to stop foreign media")
 
 
+class HIDService:
+    def __init__(self, rsd):
+        self.rsd = rsd
+        self.closed = False
+
+    async def connect(self):
+        self.rsd.hid_opened.append(type(self).__name__)
+        self.rsd.hid_services.append(self)
+        if self.rsd.hid_error:
+            raise self.rsd.hid_error
+        if self.rsd.hid_gate:
+            await self.rsd.hid_gate.wait()
+
+    async def close(self):
+        self.closed = True
+
+
+class UniversalHIDServiceService(HIDService):
+    pass
+
+
+class IndigoHIDService(HIDService):
+    pass
+
+
 class UpstreamScreenServer:
     def __init__(self, rsd, **kwargs):
         self._rsd = rsd
         self._shared_session_id = uuid.uuid4()
         self._stop_active_stream = AsyncMock()
         self._stop_audio_stream = AsyncMock()
+        self._stream_ready = asyncio.Event()
+        self._hid_lock = asyncio.Lock()
+        self._uhs = None
+        self._indigo = None
+
+    async def _stop_hid(self):
+        async with self._hid_lock:
+            for service in (self._uhs, self._indigo):
+                if service:
+                    await service.close()
+            self._uhs = self._indigo = None
 
     async def serve(self):
         if self._rsd.interrupt_startup:
@@ -55,7 +91,10 @@ class UpstreamScreenServer:
         await screen_stream.DisplayService.stop_all_streams(self._rsd)
 
 
-screen_stream = SimpleNamespace(DisplayService=DisplayService, ScreenStreamServer=UpstreamScreenServer)
+screen_stream = SimpleNamespace(
+    DisplayService=DisplayService, ScreenStreamServer=UpstreamScreenServer,
+    UniversalHIDServiceService=UniversalHIDServiceService, IndigoHIDService=IndigoHIDService,
+)
 core_device = SimpleNamespace(screen_stream=screen_stream)
 with patch.dict(sys.modules, {
     "pymobiledevice3.remote.core_device": core_device,
@@ -74,7 +113,8 @@ def media_session(client_id, ssrc):
 
 class ScreenCleanupTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.rsd = SimpleNamespace(interrupt_startup=False, stops=[], stop_error=None, stop_reply=None)
+        self.rsd = SimpleNamespace(interrupt_startup=False, stops=[], stop_error=None, stop_reply=None,
+                                   hid_opened=[], hid_services=[], hid_error=None, hid_gate=None)
         reservation = SimpleNamespace(getsockname=lambda: ("127.0.0.1", 7400))
         self.server = worker["ScreenServer"](self.rsd, reservation, "password", None)
         self.owned = media_session(self.server._shared_session_id, 1001)
@@ -153,6 +193,95 @@ class ScreenCleanupTest(unittest.IsolatedAsyncioTestCase):
         self.server._stop_audio_stream.assert_awaited_once()
         self.assertEqual(self.rsd.stops, [{"stop_all": False, "identifiers": [1001]}])
         self.assertIs(screen_stream.DisplayService, DisplayService)
+
+    async def test_startup_cancellation_closes_touch_input(self):
+        self.server._stream_ready.set()
+        await self.server.input_task
+        self.rsd.interrupt_startup = True
+        self.rsd.statuses = iter([[], [], []])
+        with patch.object(asyncio, "sleep", new=AsyncMock()):
+            with self.assertRaises(asyncio.CancelledError):
+                await self.server.serve()
+        self.assertEqual(len(self.rsd.hid_services), 2)
+        self.assertTrue(all(service.closed for service in self.rsd.hid_services))
+        self.assertIsNone(self.server._uhs)
+
+
+class TouchInputTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.rsd = SimpleNamespace(hid_opened=[], hid_services=[], hid_error=None, hid_gate=None)
+        reservation = SimpleNamespace(getsockname=lambda: ("127.0.0.1", 7400))
+        self.server = worker["ScreenServer"](self.rsd, reservation, "password", None)
+
+    async def stream_up(self):
+        self.server._stream_ready.set()
+        await self.server.input_task
+
+    async def test_input_opens_once_the_stream_is_up(self):
+        # Opened on the first touch, it held that touch's contact back and the
+        # phone got the release with it, a tap without its hold.
+        await asyncio.sleep(0)
+        self.assertEqual(self.rsd.hid_opened, [])
+        await self.stream_up()
+        self.assertEqual(self.rsd.hid_opened, ["UniversalHIDServiceService", "IndigoHIDService"])
+        self.assertIsNotNone(self.server._uhs)
+        self.assertIsNotNone(self.server._indigo)
+        self.server._stream_ready.set()
+        self.assertEqual(len(self.rsd.hid_opened), 2)
+
+    async def test_input_opens_again_after_a_stream_restart(self):
+        await self.stream_up()
+        first = self.server._uhs
+        await self.server._stop_hid()
+        self.server._stream_ready.clear()
+        self.assertTrue(first.closed)
+        await self.stream_up()
+        self.assertEqual(len(self.rsd.hid_opened), 4)
+        self.assertIsNot(self.server._uhs, first)
+        self.assertFalse(self.server._uhs.closed)
+
+    async def test_input_is_not_opened_for_a_stream_that_went_away(self):
+        self.server._stream_ready.set()
+        self.server._stream_ready.clear()
+        await self.server.input_task
+        self.assertEqual(self.rsd.hid_opened, [])
+        self.assertIsNone(self.server._uhs)
+
+    async def test_stopping_input_cancels_an_unfinished_open(self):
+        # Otherwise it could finish after the handles were dropped and leave
+        # the next stream with handles for the old one.
+        self.rsd.hid_gate = asyncio.Event()
+        self.server._stream_ready.set()
+        await asyncio.sleep(0)
+        await self.server._stop_hid()
+        self.server._stream_ready.clear()
+        self.rsd.hid_gate.set()
+        self.assertTrue(self.server.input_task.cancelled())
+        self.assertIsNone(self.server._uhs)
+        self.assertTrue(self.rsd.hid_services[0].closed)
+
+    async def test_cancelling_a_task_that_stops_input_still_cancels_it(self):
+        # Upstream cancels its stream watchdog and reconnect tasks on shutdown.
+        # One stopping input then must not carry on and restart the stream.
+        self.rsd.hid_gate = asyncio.Event()
+        self.server._stream_ready.set()
+        await asyncio.sleep(0)
+        stopper = asyncio.create_task(self.server._stop_hid())
+        await asyncio.sleep(0)
+        stopper.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await stopper
+        await asyncio.wait((self.server.input_task,))
+        self.assertTrue(self.server.input_task.cancelled())
+
+    async def test_failed_open_is_logged_and_left_to_the_first_touch(self):
+        self.rsd.hid_error = RuntimeError("HID refused")
+        with self.assertLogs(level="WARNING") as logs:
+            await self.stream_up()
+        self.assertIsNone(self.server._uhs)
+        self.assertTrue(self.rsd.hid_services[0].closed)
+        self.assertEqual(len(logs.records), 1)
+        self.assertIsNotNone(logs.records[0].exc_info)
 
 
 if __name__ == "__main__":

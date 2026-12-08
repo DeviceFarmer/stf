@@ -3,7 +3,9 @@ import {describe, it} from 'node:test'
 import {AssistiveTouch} from '../assistive-touch.mts'
 import type {WdaClient} from '../wda.mts'
 
-function fixture(enabled = false, unsupported = false, ios26 = false, lock = false) {
+function fixture(
+  enabled = false, unsupported = false, ios26 = false, lock = false, lockLabel = 'Блокировка экрана'
+) {
   const commands: string[][] = []
   const taps: unknown[] = []
   const original = {defaultActiveApplication: 'auto', activeAppDetectionPoint: '80,80'}
@@ -36,7 +38,7 @@ function fixture(enabled = false, unsupported = false, ios26 = false, lock = fal
           children[0] = button(unsupported ? 'SOS' : 'Устройство')
         }
         if (stage === 2) {
-          children[0] = button(lock ? 'Блокировка экрана' : 'Еще')
+          children[0] = button(lock ? lockLabel : 'Еще')
         }
         if (stage === 3) {
           children[0] = ios26 ? button('Встряхнуть') :
@@ -75,6 +77,14 @@ describe('physical iPhone Shake', () => {
 
   it('locks via the known iOS 26 system action and restores AssistiveTouch', async() => {
     const f = fixture(false, false, true, true)
+    await f.shake.perform(f.wda, new AbortController().signal, 'lock')
+    assert.equal(f.taps.length, 3)
+    assert.deepEqual(f.settings(), f.original)
+    assert.equal(f.commands.at(-1)?.at(-1), 'disable')
+  })
+
+  it('matches the locale capitalization of the iOS 27 Lock screen action', async() => {
+    const f = fixture(false, false, false, true, 'Lock screen')
     await f.shake.perform(f.wda, new AbortController().signal, 'lock')
     assert.equal(f.taps.length, 3)
     assert.deepEqual(f.settings(), f.original)

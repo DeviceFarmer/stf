@@ -162,6 +162,8 @@ CoreDevice requires a go-ios kernel tunnel with Remote Service Discovery (RSD)
 and HEVC decoding through WebCodecs in a secure browser context. Use HTTPS for
 shared deployments or the loopback origin from the [local quick start](../docker/ios/README.md#configure-one-or-several-iphones).
 STF opens one CoreDevice screen session per phone during manual reservations.
+The session opens the phone's touch input when its video starts rather than on
+the first touch. Opening it took up to a second and cut that touch's hold short.
 Both modes enforce STF ownership and pause live viewing for automation
 reservations. STF uses WDA for screenshots and operations such as Home and
 text input in both modes.
@@ -315,10 +317,12 @@ before it lets WDA start, even once the screen is open. STF then reports
 screen lock keeps the phone present and owned while WDA remains ready. The live
 screen is available after unlock. The owner can use
 **Lock screen / Unlock screen**;
-iOS 27 uses a 200 ms IOHID Power press to avoid activating Siri. Earlier versions
-use the standard English/Russian AssistiveTouch Lock Screen action and restore
-its settings. An asleep iOS 26 phone may need the system Home command before its
-AssistiveTouch control is available. Unlock explicitly wakes the system UI
+iOS 27 uses a 200 ms IOHID Power press to avoid activating Siri. If the phone
+is still unlocked 5 seconds later, as on an iPhone Duo with iOS 27.2, STF uses
+AssistiveTouch instead. Earlier versions use the standard English/Russian
+AssistiveTouch Lock Screen action and restore its settings. An asleep iOS 26
+phone may need the system Home command before its AssistiveTouch control is
+available. Unlock explicitly wakes the system UI
 before WDA's unlock command. Both UI buttons stay available because WDA's cached
 lock flag can lag a sleeping screen. Repeating Lock on a known locked device
 does not send another Power press. Automatic unlock supports a simple lock
