@@ -68,6 +68,31 @@ var builder = function(yargs: Argv) {
     , type: 'boolean'
     , default: process.env.SAML_ID_PROVIDER_WANT_AUTHN_RESPONSE_SIGNED || true
     })
+    .option('saml-id-provider-authn-context', {
+      describe: 'SAML 2.0 authentication context classes to request, any of which the ' +
+        'identity provider may use. Separate them with commas or repeat the option. Defaults ' +
+        'to urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport.'
+    , type: 'string'
+      // A repeated option arrives as an array, a comma-separated one as a single string.
+    , coerce: (value: string | string[]) => ([] as string[]).concat(value)
+        .flatMap(item => String(item).split(',')).map(item => item.trim()).filter(Boolean)
+    })
+    .option('saml-id-provider-disable-requested-authn-context', {
+      describe: 'Do not request an authentication context, so the identity provider applies ' +
+        'its own policy. Microsoft Entra ID needs this for users who sign in with MFA or ' +
+        'without a password.'
+    , type: 'boolean'
+    })
+    .check(function(argv) {
+      // The coerce has run, but yargs does not carry its type into check().
+      var classes = argv.samlIdProviderAuthnContext as string[] | undefined
+      if (classes?.length &&
+          argv.samlIdProviderDisableRequestedAuthnContext) {
+        throw new Error('Use either --saml-id-provider-authn-context or ' +
+          '--saml-id-provider-disable-requested-authn-context, not both.')
+      }
+      return true
+    })
     .option('secret', {
       alias: 's'
     , describe: 'The secret to use for auth JSON Web Tokens. Anyone who ' +
@@ -105,6 +130,8 @@ var handler = function(argv: CommandArgv<typeof builder>) {
     , wantAssertionsSigned: argv.samlIdProviderWantAssertionsSigned
     , wantAuthnResponseSigned: argv.samlIdProviderWantAuthnResponseSigned
     , audience: argv.samlIdProviderAudience
+    , authnContext: argv.samlIdProviderAuthnContext
+    , disableRequestedAuthnContext: argv.samlIdProviderDisableRequestedAuthnContext
     }
   })
 }
