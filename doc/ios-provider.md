@@ -162,6 +162,8 @@ CoreDevice requires a go-ios kernel tunnel with Remote Service Discovery (RSD)
 and HEVC decoding through WebCodecs in a secure browser context. Use HTTPS for
 shared deployments or the loopback origin from the [local quick start](../docker/ios/README.md#configure-one-or-several-iphones).
 STF opens one CoreDevice screen session per phone during manual reservations.
+The session opens the phone's touch input when its video starts rather than on
+the first touch. Opening it took up to a second and cut that touch's hold short.
 Both modes enforce STF ownership and pause live viewing for automation
 reservations. STF uses WDA for screenshots and operations such as Home and
 text input in both modes.
