@@ -6,7 +6,9 @@ import os from 'node:os'
 import path from 'node:path'
 import sinon from 'sinon'
 import {H264Producer, killCommand} from '../../lib/units/device/plugins/screen/h264/producer.js'
-import {pushJar, resolveScrcpyJar, sha256File} from '../../lib/units/device/resources/scrcpy.js'
+import scrcpyResource, {
+  pushJar, resolveScrcpyJar, sha256File
+} from '../../lib/units/device/resources/scrcpy.js'
 
 class FakeSocket extends Duplex {
   written: Buffer[] = []
@@ -740,6 +742,45 @@ describe('scrcpy resource helpers', () => {
       assert.match(await outcome, /timed out/)
       await clock.tickAsync(5000)
       assert.equal(transfer.cancelled, 1)
+    })
+  })
+
+  describe('with --screen-codec jpeg', () => {
+    afterEach(() => {
+      sinon.restore()
+    })
+
+    const untouchedAdb = new Proxy({}, {
+      get() {
+        throw new Error('adb touched')
+      }
+    })
+
+    async function resolveWith(screenCodec: string) {
+      const read = sinon.spy(fs, 'createReadStream')
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-scrcpy-'))
+      const jar = path.join(dir, 'jar')
+      fs.writeFileSync(jar, 'not the real jar')
+      try {
+        const resource = await scrcpyResource.invoke(
+          {serial: 'emulator-5554', scrcpyServer: jar, screenCodec}, untouchedAdb, {level: 30})
+        return {resource, hashed: read.called}
+      }
+      finally {
+        fs.rmSync(dir, {recursive: true})
+      }
+    }
+
+    it('neither hashes nor pushes the jar', async() => {
+      const {resource, hashed} = await resolveWith('jpeg')
+      assert.deepEqual(resource, {path: null, available: false})
+      assert.equal(hashed, false)
+    })
+
+    it('auto still checks the jar', async() => {
+      const {resource, hashed} = await resolveWith('auto')
+      assert.equal(resource.available, false, 'wrong hash')
+      assert.equal(hashed, true)
     })
   })
 

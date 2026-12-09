@@ -105,6 +105,11 @@ export default syrup.serial()
   ): Promise<ScrcpyResource> {
     const log = logger.createLogger('device:resources:scrcpy')
     const unavailable: ScrcpyResource = {path: null, available: false}
+    if (options.screenCodec === 'jpeg') {
+      // minicap only: leave the device as it was without H.264
+      log.info('H.264 screen disabled by --screen-codec jpeg')
+      return Promise.resolve(unavailable)
+    }
     const src = resolveScrcpyJar(options.scrcpyServer)
 
     if (!src) {
