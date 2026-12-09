@@ -150,6 +150,12 @@ var builder = function(yargs: Argv) {
     , type: 'boolean'
     , default: false
     })
+    .option('usage-retention-days', {
+      describe: 'Delete device usage history older than this many days. ' +
+        '0 keeps it forever.'
+    , type: 'number'
+    , default: 365
+    })
     .option('lock-rotation', {
       describe: 'Whether to lock rotation when devices are being used. ' +
         'Otherwise changing device orientation may not always work due to ' +
@@ -435,6 +441,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
           'reaper', 'reaper001'
         , '--connect-push', argv.bindDevPull
         , '--connect-sub', argv.bindAppPub
+        , '--usage-retention-days', argv.usageRetentionDays
         ])
 
       // auth

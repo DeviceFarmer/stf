@@ -11,9 +11,12 @@ import TtlSet from '../../util/ttlset.js'
 import zmqutil from '../../util/zmqutil.js'
 import type {DeviceDocument} from '../../types/stf.js'
 
+const USAGE_SWEEP_INTERVAL = 5 * 60 * 1000
+
 interface ReaperOptions {
   name?: string
   heartbeatTimeout: number
+  usageRetentionDays?: number
   endpoints: {
     sub: string[]
     push: string[]
@@ -23,6 +26,7 @@ interface ReaperOptions {
 export default function(options: ReaperOptions) {
   var log = logger.createLogger('reaper')
   var ttlset = new TtlSet(options.heartbeatTimeout)
+  var usageTimer: NodeJS.Timeout | null = null
 
   if (options.name) {
     logger.setGlobalIdentifier(options.name)
@@ -127,9 +131,38 @@ export default function(options: ReaperOptions) {
     })
 
     ttlset.stop()
+    if (usageTimer) {
+      clearInterval(usageTimer)
+      usageTimer = null
+    }
   })
 
-  loadInitialState().then(listenToChanges).catch(function(err) {
+  // Closes usage sessions nobody ended and drops history past the retention. A failure is only
+  // logged: the next tick tries again, and the reaping above must go on.
+  function startUsageSweep() {
+    var retentionMs = (options.usageRetentionDays || 0) * 86400000
+    usageTimer = setInterval(function() {
+      var now = new Date()
+      Promise.resolve(dbapi.sweepDeviceUsage(now, options.heartbeatTimeout))
+        .then(function(counts) {
+          if (counts.closed || counts.opened) {
+            log.info('Device usage sweep closed %d and opened %d sessions'
+            , counts.closed, counts.opened)
+          }
+        })
+        .catch(function(err) {
+          log.error('Device usage sweep failed', err)
+        })
+      if (retentionMs > 0) {
+        Promise.resolve(dbapi.pruneDeviceUsage(new Date(now.getTime() - retentionMs)))
+          .catch(function(err) {
+            log.error('Device usage pruning failed', err)
+          })
+      }
+    }, USAGE_SWEEP_INTERVAL)
+  }
+
+  loadInitialState().then(listenToChanges).then(startUsageSweep).catch(function(err) {
     log.fatal('Unable to load initial state', err)
     lifecycle.fatal()
   })

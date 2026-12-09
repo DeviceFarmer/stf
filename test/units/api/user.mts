@@ -54,12 +54,14 @@ const restoreDevice = mockModule(new URL('../../../lib/util/deviceutil.js', impo
 })
 
 let getUser: (req: ApiRequest, res: Response) => void
+, getUserUsage: unknown
 , addUserDevice: (req: ApiRequest<AddUserDeviceBody>, res: Response) => void
 try {
   const controller = await importFresh(
     new URL('../../../lib/units/api/controllers/user.js', import.meta.url)
   )
   getUser = controller.getUser
+  getUserUsage = controller.getUserUsage
   addUserDevice = controller.addUserDevice
 }
 finally {
@@ -173,6 +175,11 @@ describe('API user controller', function() {
     lockRefused = false
     maintenanceAllowed = true
     maintenanceChecks.length = 0
+  })
+
+  // The handler itself is tested in usage.mts; the router finds it on the user controller
+  it('exports the /user/usage handler', function() {
+    assert.equal(typeof getUserUsage, 'function')
   })
 
   it('requires an authorized managed lease for screen lifecycle', function() {

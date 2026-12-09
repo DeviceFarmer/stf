@@ -13,6 +13,7 @@ Swagger documentation for the API is available [here](https://vbanthia.github.io
 - [Authentication](#authentication)
 - [Devices](#devices)
 - [User](#user)
+- [Usage history](#usage-history)
 
 A few [examples](#examples) are also provided. The archived [stf-appium-example](https://github.com/DeviceFarmer/stf-appium-example) repository has an older, more advanced example of using the API with Appium.
 
@@ -511,6 +512,65 @@ curl -X DELETE -H "Authorization: Bearer YOUR-TOKEN-HERE" \
 
 A removed key stops working for new adb connections right away. Connections that are already open
 stay open until they close or the device is released.
+
+### Usage history
+
+Each time a user takes a device and later releases it (or it times out, disconnects or is taken
+over), STF records a session. Both endpoints return the sessions that overlap the time window
+`[from, to)`: started before `to`, and still open or ended after `from`. Without `from` and `to`
+the window is the last 30 days. Times are RFC 3339 date-times such as `2026-12-01T00:00:00Z`; a
+`+02:00` offset has to be URL-encoded as `%2B02:00`. `from` must be before `to`, otherwise the
+answer is `400`.
+
+`durationSeconds` is the length of the whole session, not clipped to the window; an open session
+(`open: true`, no `end`) is counted up to now. `email` and `name` are `null` for a user who has
+since been deleted. Add `format=csv` to get a `text/csv` attachment (`stf-usage.csv`) with the
+columns `id,serial,model,manufacturer,platform,provider,email,name,usage,automation,start,end,durationSeconds,endReason`.
+Only the `format` parameter selects CSV: the `Accept` header is ignored. Times outside the years
+1400 to 9999 are refused with `400`, including a `to` whose default `from` (30 days earlier) would
+fall before 1400.
+
+#### GET /usage
+
+Administrators only. Returns the sessions of all users. Optional filters: `email`, `serial`.
+
+```bash
+GET /api/v1/usage
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" \
+  "https://stf.example.org/api/v1/usage?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z&email=alice@example.com"
+# {"success":true,"description":"Device Usage Sessions","sessions":[
+#   {"id":"7c1e...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
+#    "start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:30:00.000Z","endReason":"released",
+#    "usage":null,"automation":false,"model":"Pixel 8","manufacturer":"Google",
+#    "platform":"Android","provider":"provider-1","durationSeconds":1800,"open":false}]}
+
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" -o stf-usage.csv \
+  "https://stf.example.org/api/v1/usage?format=csv"
+```
+
+#### GET /user/usage
+
+Returns your own sessions. Same parameters as `GET /usage` except `email`.
+
+```bash
+GET /api/v1/user/usage
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" "https://stf.example.org/api/v1/user/usage?serial=emulator-5554"
+# {"success":true,"description":"Device Usage Sessions","sessions":[
+#   {"id":"9a02...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
+#    "start":"2026-12-08T09:12:00.000Z","usage":"automation","automation":true,
+#    "model":"Pixel 8","manufacturer":"Google","platform":"Android","provider":"provider-1",
+#    "durationSeconds":420,"open":true}]}
+```
 
 ## Examples
 

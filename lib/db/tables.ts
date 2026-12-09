@@ -82,4 +82,24 @@ export default {
         }
     }
   }
+  // One row per ownership session, see lib/db/usage.ts
+, deviceUsage: {
+    primaryKey: 'id'
+  , indexes: {
+      start: null
+    , end: null
+    , email: null
+    , serial: null
+      // Sessions still open; a closed row is left out of the index
+    , open: {
+        indexFunction: function(session) {
+          return r.branch(
+            session.hasFields('end')
+          , r.literal()
+          , session('serial')
+          )
+        }
+      }
+    }
+  }
 } as Record<string, DbTableSpec>

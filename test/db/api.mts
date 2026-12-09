@@ -14,6 +14,9 @@ type InitialState = Parameters<typeof DbApi.saveDeviceInitialState>[1]
 var lastUpdate: any = null
 var lastQuery: any = null
 var nextRows: any[] = []
+// Every query a call ran, and an optional result per query in place of the default one
+var queries: any[] = []
+var runResult: ((query: any) => unknown) | null = null
 
 function built(query: unknown): unknown {
   return (query as {build(): unknown}).build()
@@ -22,6 +25,10 @@ function built(query: unknown): unknown {
 mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
   run: function(query: {build(): any}) {
     lastQuery = query.build()
+    queries.push(lastQuery)
+    if (runResult) {
+      return Promise.resolve(runResult(lastQuery))
+    }
     // Only the first write of a call, so a function that reads the row back does not overwrite it
     if (lastUpdate === null) {
       lastUpdate = query.build()[1][1]
@@ -41,6 +48,7 @@ var OR = 66
 var AND = 67
 var FUNC = 69
 var DEFAULT = 92
+var ISO8601 = 99
 var NOW_TERM = 103
 var BRACKET = 170
 class Missing extends Error {}
@@ -56,6 +64,8 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   switch (type) {
   case VAR: return vars[args[0]]
   case NOW_TERM: return NOW
+  // A JavaScript Date in a query
+  case ISO8601: return new Date(args[0])
   case BRACKET: {
     var target = evalTerm(args[0], vars)
     if (target === null || typeof target !== 'object' || !(args[1] in target)) {
@@ -147,10 +157,40 @@ describe('dbapi owner claim', function() {
       expect(install.automationLeaseId).to.equal('lease-a')
       expect(install.ownerTimeout).to.equal(null)
       expect(install.restoreOwner).to.equal(null)
+      expect(install).to.have.property('ownerSession')
       expect(cancelled).to.deep.equal({})
       expect(pending).to.have.keys('pendingOwnerReleases', 'lastOwnerRelease')
       expect(pending).not.to.have.property('owner')
+      expect(pending).not.to.have.property('ownerSession')
       expect(lastQuery[2]).to.include({durability: 'hard', return_changes: 'always'})
+    })
+
+    // The session id and start are constants: an atomic update refuses r.uuid() and r.now()
+    it('should continue the session of the same reservation and start one otherwise', function() {
+      dbapi.setDeviceOwner('serial', {email: 'user@example.com'} as DeviceOwner, 'automation')
+      const session = {id: 'session-a', start: new Date(0), email: 'user@example.com'
+        , reservationId: null}
+      const owner = {email: 'user@example.com', reservationId: null}
+      for (const current of [owner, {...owner, reservationId: ''}]) {
+        for (const stamp of [session, {...session, reservationId: ''}]) {
+          expect(evalUpdate(lastUpdate, {owner: current, ownerSession: stamp}).ownerSession)
+            .to.deep.equal(stamp)
+        }
+      }
+      for (const row of [
+        {owner: null, ownerSession: null}
+      , {owner: {email: 'other@example.com'}, ownerSession: session}
+      , {owner: {...owner, reservationId: 'another'}, ownerSession: session}
+        // An old processor swapped the owner and left the previous owner's stamp behind
+      , {owner, ownerSession: {...session, email: 'other@example.com'}}
+      , {owner, ownerSession: {...session, reservationId: 'another'}}
+      , {owner, ownerSession: {id: 'session-a', start: new Date(0)}}
+      ]) {
+        const started = evalUpdate(lastUpdate, row).ownerSession
+        expect(started.id).to.be.a('string').and.not.equal('session-a')
+        expect(started.start).to.be.an.instanceof(Date)
+        expect(started).to.include({email: 'user@example.com', reservationId: null})
+      }
     })
 
     it('should clear stale managed usage and preserve ordinary empty-usage semantics', function() {
@@ -202,7 +242,7 @@ describe('dbapi owner claim', function() {
         ]) {
           const change = evalUpdate(lastUpdate, {owner: current})
           expect(change).to.include({owner: null, automationLeaseId: null, usage: null
-            , logs_enabled: false, usageChangedAt: NOW})
+            , logs_enabled: false, usageChangedAt: NOW, ownerSession: null})
         }
         for (const row of [
           {}, {owner: null}, {owner: {email: 'other@example.test'}}
@@ -288,7 +328,7 @@ describe('dbapi owner claim', function() {
       const update = lastUpdate[1][1]
       expect(update.ready).to.equal(true)
       expect(update).to.include({
-        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
+        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null, ownerSession: null
       })
     })
 
@@ -306,6 +346,7 @@ describe('dbapi owner claim', function() {
       const update = lastUpdate[1][1]
       expect(update.automationLeaseId).to.equal(null)
       expect(update.ownerTimeout).to.equal(null)
+      expect(update.ownerSession).to.equal(null)
       expect(update.restoreOwner).to.deep.equal(manualRestoreClaim)
     })
   })
@@ -412,5 +453,52 @@ describe('dbapi ADB tunnel status', function() {
     lastQuery = null
     expect(await dbapi.loadAdbTunnelStatusDevices(['shared-group'], [])).to.deep.equal([])
     expect(lastQuery).to.equal(null)
+  })
+})
+
+describe('dbapi device usage', function() {
+  beforeEach(function() {
+    queries = []
+  })
+
+  afterEach(function() {
+    runResult = null
+  })
+
+  // The user row goes only once their history no longer names them, so a failed anonymization
+  // leaves the user in place and a retry of the deletion does the rest
+  it('anonymizes the history before it deletes the user and stops when that fails'
+  , async function() {
+    const users = (query: any) => JSON.stringify(query).includes('"users"')
+    runResult = query => users(query) ? {deleted: 1} : {replaced: 2, errors: 0}
+    expect(await dbapi.deleteUser('user@example.com')).to.include({deleted: 1})
+    expect(queries.map(users)).to.deep.equal([false, true])
+    expect(JSON.stringify(queries[0])).to.include('deviceUsage')
+
+    queries = []
+    runResult = query => users(query) ? {deleted: 1} :
+      {replaced: 0, errors: 1, first_error: 'boom'}
+    let failure: unknown = null
+    await dbapi.deleteUser('user@example.com').catch(err => {
+      failure = err
+    })
+    expect(String(failure)).to.include('boom')
+    expect(queries.some(users)).to.equal(false)
+  })
+
+  // One query uses one index: a filter on email or serial reads that user's or device's rows,
+  // and the unfiltered list reads the rows ended after from and the open ones, never all history
+  it('bounds every history query by an index', async function() {
+    const from = new Date('2026-05-01T00:00:00Z')
+    const to = new Date('2026-05-02T00:00:00Z')
+    const indexes = () => queries.map(query => JSON.stringify(query).match(/"index":"(\w+)"/)?.[1])
+    await dbapi.listDeviceUsage({from, to, email: 'user@example.com', serial: 'serial'})
+    expect(indexes()).to.deep.equal(['email'])
+    queries = []
+    await dbapi.listDeviceUsage({from, to, serial: 'serial'})
+    expect(indexes()).to.deep.equal(['serial'])
+    queries = []
+    await dbapi.listDeviceUsage({from, to})
+    expect(indexes().sort()).to.deep.equal(['end', 'open'])
   })
 })
