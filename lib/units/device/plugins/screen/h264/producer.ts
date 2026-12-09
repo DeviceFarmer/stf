@@ -116,6 +116,8 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private attempt: Attempt | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null
+  // when recoveryTimer fires (Date.now() based)
+  private recoveryDeadline = 0
   private maxSize = 0
   private lastKeyframeAt = -Infinity
   private stopping: Promise<void> | null = null
@@ -178,11 +180,23 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   async restart(maxSize: number): Promise<void> {
+    // Viewers keep the last picture through a restart: bound it like a
+    // mid-stream failure, and never beyond a deadline that is already running.
+    let deadline: number | null = null
+    if (this.recoveryTimer) {
+      deadline = this.recoveryDeadline
+    }
+    else if (this.attempt?.streaming) {
+      deadline = Date.now() + RECOVERY_TIMEOUT
+    }
     const stopped = this.stop()
     const generation = this.generation
     await stopped
     if (generation !== this.generation) {
       return
+    }
+    if (deadline !== null) {
+      this.armRecovery(Math.max(0, deadline - Date.now()), 'restart brought no frame')
     }
     await this.start(maxSize)
   }
@@ -413,12 +427,17 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       return
     }
     if (attempt.streaming && !this.recoveryTimer) {
-      this.recoveryTimer = setTimeout(() => this.giveUp(reason), RECOVERY_TIMEOUT)
+      this.armRecovery(RECOVERY_TIMEOUT, reason)
     }
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
       this.launch()
     }, BACKOFF[this.failures - 1])
+  }
+
+  private armRecovery(ms: number, reason: string) {
+    this.recoveryDeadline = Date.now() + ms
+    this.recoveryTimer = setTimeout(() => this.giveUp(reason), ms)
   }
 
   private clearRecovery() {

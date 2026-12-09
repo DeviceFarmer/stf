@@ -378,6 +378,57 @@ describe('H264Producer', () => {
       assert.equal(p.events.unavailable.length, 0)
       assert.equal(servers(adb), 2)
     })
+
+    // restart waits for the kill, which needs the fake clock to run
+    async function restarted(maxSize: number) {
+      const done = producer!.restart(maxSize)
+      await clock!.tickAsync(0)
+      await done
+    }
+
+    it('a restart of a streaming producer keeps the 6 s bound', async() => {
+      const {adb, p} = await streaming()
+      await restarted(1280)
+      assert.equal(servers(adb), 2)
+      const scid = scidOf(adb.shells.filter(c => !Array.isArray(c)).at(-1)!)
+      const stops = p.events.stops
+      // the restarted server never sends a header
+      await clock!.tickAsync(5999)
+      assert.equal(p.events.unavailable.length, 0)
+      await clock!.tickAsync(1)
+      assert.equal(p.events.unavailable.length, 1)
+      // the give-up stops and kills the in-flight server, without a strike
+      assert.equal(p.events.stops, stops + 1)
+      assert.deepEqual(adb.shells.at(-1), killCommand(scid))
+      assert.equal(producer!.available, true)
+      await clock!.tickAsync(60000)
+      assert.equal(servers(adb), 2)
+      await producer!.start(1920)
+      assert.equal(servers(adb), 3)
+    })
+
+    it('a restart during recovery does not extend the deadline', async() => {
+      const {adb, p} = await streaming()
+      sock(adb, 0).push(null)
+      await clock!.tickAsync(2000)
+      assert.equal(servers(adb), 2, 'retried in place')
+      await restarted(1280)
+      await clock!.tickAsync(3999)
+      assert.equal(p.events.unavailable.length, 0)
+      await clock!.tickAsync(1)
+      assert.equal(p.events.unavailable.length, 1)
+    })
+
+    it('a restart before any frame keeps the cold-start rules', async() => {
+      clock = sinon.useFakeTimers()
+      const adb = fakeAdb()
+      const p = makeProducer(adb)
+      producer = p.producer
+      await producer.start(1920)
+      await restarted(1280)
+      await clock.tickAsync(6000)
+      assert.equal(p.events.unavailable.length, 0)
+    })
   })
 
   it('retries openLocal while the server socket is not listening yet', async() => {
