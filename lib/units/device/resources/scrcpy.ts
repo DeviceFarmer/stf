@@ -14,6 +14,17 @@ export const SCRCPY_SERVER_SHA256 =
   '764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'
 export const SCRCPY_SERVER_DEST = '/data/local/tmp/stf-scrcpy-server.jar'
 const MIN_SDK = 21
+const PUSH_TIMEOUT = 10000
+
+interface PushTransfer {
+  on(event: 'end', listener: () => void): unknown
+  on(event: 'error', listener: (err: Error) => void): unknown
+  cancel?(): unknown
+}
+
+interface PushAdb {
+  push(serial: string, src: string, dest: string, mode: number): PromiseLike<PushTransfer>
+}
 
 // The prebuilt package does not exist yet, its layout is an assumption.
 function findPrebuiltJar(): string | null {
@@ -28,6 +39,50 @@ export function resolveScrcpyJar(
 , prebuilt: () => string | null = findPrebuiltJar
 ): string | null {
   return configured || env.STF_SCRCPY_SERVER || prebuilt() || null
+}
+
+// The timeout covers the whole transfer, not only its start: a wedged device
+// must not hold up the device unit or a scrcpy start forever.
+export function pushJar(
+  adb: PushAdb
+, serial: string
+, src: string
+, timeoutMs = PUSH_TIMEOUT
+): globalThis.Promise<void> {
+  return new globalThis.Promise<void>((resolve, reject) => {
+    let transfer: PushTransfer | null = null
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const finish = (err?: Error) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer) {
+        clearTimeout(timer)
+      }
+      if (err) {
+        reject(err)
+      }
+      else {
+        resolve()
+      }
+    }
+    timer = setTimeout(() => {
+      finish(new Error(`Pushing "${src}" timed out after ${timeoutMs} ms`))
+      transfer?.cancel?.()
+    }, timeoutMs)
+    globalThis.Promise.resolve(adb.push(serial, src, SCRCPY_SERVER_DEST, 0o644)).then(t => {
+      transfer = t
+      // stays attached after a cancel, which may report an error
+      t.on('error', finish)
+      if (settled) {
+        t.cancel?.()
+        return
+      }
+      t.on('end', () => finish())
+    }, finish)
+  })
 }
 
 export function sha256File(file: string): globalThis.Promise<string> {
@@ -63,14 +118,7 @@ export default syrup.serial()
     const jar = src
 
     function push() {
-      return adb.push(options.serial, jar, SCRCPY_SERVER_DEST, 0o644)
-        .timeout(10000)
-        .then(function(transfer) {
-          return new Promise<void>(function(resolve, reject) {
-            transfer.on('error', reject)
-            transfer.on('end', resolve)
-          })
-        })
+      return pushJar(adb, options.serial, jar)
     }
 
     // Cheap guard before each start: something may have removed the jar

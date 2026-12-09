@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
 import {Duplex, PassThrough} from 'node:stream'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import sinon from 'sinon'
 import {H264Producer, killCommand} from '../../lib/units/device/plugins/screen/h264/producer.js'
-import {resolveScrcpyJar, sha256File} from '../../lib/units/device/resources/scrcpy.js'
+import {pushJar, resolveScrcpyJar, sha256File} from '../../lib/units/device/resources/scrcpy.js'
 
 class FakeSocket extends Duplex {
   written: Buffer[] = []
@@ -573,6 +574,72 @@ describe('scrcpy resource helpers', () => {
     assert.equal(lookups, 0, 'prebuilt looked up only when nothing is configured')
     assert.equal(resolveScrcpyJar('', {}, prebuilt), '/prebuilt.jar')
     assert.equal(resolveScrcpyJar('', {}, () => null), null)
+  })
+
+  describe('pushJar', () => {
+    let clock: sinon.SinonFakeTimers
+
+    beforeEach(() => {
+      clock = sinon.useFakeTimers()
+    })
+
+    afterEach(() => {
+      clock.restore()
+    })
+
+    class FakeTransfer extends EventEmitter {
+      cancelled = 0
+      cancel() {
+        this.cancelled++
+        // adbkit reports a cancelled transfer as an error
+        this.emit('error', new Error('cancelled'))
+        return true
+      }
+    }
+
+    function fakePushAdb(transfer: FakeTransfer, delayMs = 0) {
+      return {
+        pushed: [] as unknown[][]
+        , push(...args: unknown[]) {
+          this.pushed.push(args)
+          return new Promise<FakeTransfer>(resolve => setTimeout(() => resolve(transfer), delayMs))
+        }
+      }
+    }
+
+    it('resolves when the transfer ends', async() => {
+      const transfer = new FakeTransfer()
+      const adb = fakePushAdb(transfer)
+      const pushed = pushJar(adb, 'emulator-5554', '/a.jar')
+      await clock.tickAsync(0)
+      transfer.emit('end')
+      await pushed
+      assert.deepEqual(adb.pushed, [
+        ['emulator-5554', '/a.jar', '/data/local/tmp/stf-scrcpy-server.jar', 0o644]
+      ])
+      assert.equal(transfer.cancelled, 0)
+    })
+
+    it('times out and cancels a transfer that never ends', async() => {
+      const transfer = new FakeTransfer()
+      const pushed = pushJar(fakePushAdb(transfer), 'emulator-5554', '/a.jar')
+      const outcome = pushed.then(() => 'resolved', (err: Error) => err.message)
+      await clock.tickAsync(9999)
+      assert.equal(transfer.cancelled, 0)
+      await clock.tickAsync(1)
+      assert.match(await outcome, /timed out/)
+      assert.equal(transfer.cancelled, 1)
+    })
+
+    it('cancels a transfer that starts after the timeout', async() => {
+      const transfer = new FakeTransfer()
+      const pushed = pushJar(fakePushAdb(transfer, 15000), 'emulator-5554', '/a.jar')
+      const outcome = pushed.then(() => 'resolved', (err: Error) => err.message)
+      await clock.tickAsync(10000)
+      assert.match(await outcome, /timed out/)
+      await clock.tickAsync(5000)
+      assert.equal(transfer.cancelled, 1)
+    })
   })
 
   it('hashes the jar with sha256', async() => {
