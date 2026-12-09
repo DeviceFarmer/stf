@@ -107,6 +107,13 @@ function screenCodecOverride(): string | null {
   }
 }
 
+// Decoded frames are upright and scaled, with dimensions aligned to 8 pixels.
+function frameMatchesDisplay(frame: VideoFrame, display: AndroidDisplayTarget): boolean {
+  const width = isSideways(display.rotation) ? display.height : display.width
+  const height = isSideways(display.rotation) ? display.width : display.height
+  return Math.abs(frame.displayWidth * height - frame.displayHeight * width) <= 8 * (width + height)
+}
+
 function h264HeaderKey(header: string): string {
   try {
     const {codec, width, height} = JSON.parse(header) as {codec?: unknown; width?: unknown; height?: unknown}
@@ -776,6 +783,10 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
           return
         }
+        // `displays` precedes the encoder restart: skip old-geometry frames still in flight.
+        if (androidDisplay && !frameMatchesDisplay(frame, androidDisplay)) {
+          return
+        }
         presentAndroidFrame(frame, frame.displayWidth, frame.displayHeight)
         root.setAttribute('data-screen-codec', 'h264')
       }
@@ -800,6 +811,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (androidCodec === 'h264') {
         // An older provider ignores `h264` and keeps sending JPEG.
         androidCodec = 'jpeg'
+        closeH264()
       }
       if (canDrawJpeg()) {
         drawFrame(new Blob([data], {type: 'image/jpeg'}), socket)
@@ -1047,6 +1059,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       closeHevc()
       closeH264()
       androidCodec = 'jpeg'
+      root.removeAttribute('data-screen-codec')
       androidSubscribed = false
       transportLost = true
       reconnectingAndroid = false

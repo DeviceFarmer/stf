@@ -18,7 +18,8 @@ export function supportsAndroidH264(): Promise<boolean> {
   if (androidH264Support?.decoder !== VideoDecoder) {
     androidH264Support = {
       decoder: VideoDecoder
-    , supported: VideoDecoder.isConfigSupported({codec: 'avc1.640028', optimizeForLatency: true})
+    , supported: Promise.resolve()
+        .then(() => VideoDecoder.isConfigSupported({codec: 'avc1.640028', optimizeForLatency: true}))
         .then(support => support.supported === true, () => false)
     }
   }

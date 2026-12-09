@@ -1169,12 +1169,12 @@ describe('Android H.264 video', () => {
     return {...view, socket}
   }
 
-  async function showH264Frame(socket: Socket, header = h264Header()) {
+  async function showH264Frame(socket: Socket, header = h264Header(), size = {width: 432, height: 960}) {
     socket.message(header)
     socket.message(accessUnit(0))
     await vi.advanceTimersByTimeAsync(0)
     const decoder = Decoder.instances.at(-1)!
-    return decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    return decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, size.width, size.height)
   }
 
   it('requests h264 when supported', async() => {
@@ -1305,7 +1305,6 @@ describe('Android H.264 video', () => {
     await vi.advanceTimersByTimeAsync(30000)
     shown.mockReturnValue(true)
     stream.checkEnabled()
-    expect(socket.sent.at(-1)).not.toBe('jpeg')
     expect(socket.sent).toContain('on')
     expect(socket.sent).not.toContain('jpeg')
 
@@ -1350,21 +1349,63 @@ describe('Android H.264 video', () => {
     expect(view.socket.sent).toContain('h264')
     view.announce(view.unfolded, 'unfolded')
     view.start(view.unfolded)
-    await showH264Frame(view.socket)
+    await showH264Frame(view.socket, h264Header({width: 453, height: 544}), {width: 453, height: 544})
     expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
 
     expect(view.stream.prepareFoldSwitch('folded')).toBe(true)
     view.announce(view.folded)
     const decoder = Decoder.instances[0]!
     view.socket.message(accessUnit(1))
-    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 226, 579)
     expect(view.context.drawImage).toHaveBeenCalledOnce()
 
     view.socket.sent = []
     view.stream.acceptFoldSwitch(view.folded.revision)
     expect(view.socket.sent).toEqual(['h264 keyframe'])
     view.socket.message(accessUnit(0))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 226, 579)
+    expect(view.context.drawImage).toHaveBeenCalledTimes(2)
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
+    view.stream.stop()
+  })
+
+  it('stale-size frame after 90° rotation is not presented and input not ready', async() => {
+    const {stream, context, onAndroidInputReady} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const landscape = {...main, rotation: 90, revision: 'landscape'}
+    socket.message('displays ' + JSON.stringify({selected: landscape, singleTouch: false}))
+    const decoder = Decoder.instances[0]!
+    socket.message(accessUnit(1))
     decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(null)
+
+    // The restarted encoder sends the rotated geometry, aligned to 8 pixels.
+    const frame = await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).toHaveBeenLastCalledWith(frame, 0, 0, 960, 432)
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(landscape.revision)
+    stream.stop()
+  })
+
+  it('stale frame during fold without pending switch is not presented', async() => {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const view = foldFixture(true)
+    await vi.advanceTimersByTimeAsync(0)
+    view.announce(view.unfolded, 'unfolded')
+    view.start(view.unfolded)
+    await showH264Frame(view.socket, h264Header({width: 453, height: 544}), {width: 453, height: 544})
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
+
+    view.announce(view.folded)
+    const decoder = Decoder.instances[0]!
+    view.socket.message(accessUnit(1))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 453, 544)
+    expect(view.context.drawImage).toHaveBeenCalledOnce()
+    expect(view.onAndroidInputReady).not.toHaveBeenLastCalledWith(view.folded.revision)
+
+    await showH264Frame(view.socket, h264Header({width: 224, height: 576}), {width: 224, height: 576})
     expect(view.context.drawImage).toHaveBeenCalledTimes(2)
     expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
     view.stream.stop()
