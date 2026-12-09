@@ -108,6 +108,9 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private maxSize = 0
   private lastKeyframeAt = -Infinity
   private stopping: Promise<void> | null = null
+  // bumped by every stop(): a start() waiting for a teardown gives up when
+  // another stop() came in meanwhile
+  private generation = 0
 
   constructor(private readonly deps: H264ProducerDeps) {
     super()
@@ -125,7 +128,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     this.maxSize = maxSize
     if (this.stopping) {
+      const generation = this.generation
       await this.stopping
+      if (generation !== this.generation) {
+        return
+      }
     }
     // already launching or waiting to retry: resolves before it is connected
     if (this.attempt || this.retryTimer) {
@@ -135,6 +142,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   async stop(): Promise<void> {
+    this.generation++
     this.clearRecovery()
     if (this.retryTimer) {
       clearTimeout(this.retryTimer)
@@ -159,7 +167,12 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   async restart(maxSize: number): Promise<void> {
-    await this.stop()
+    const stopped = this.stop()
+    const generation = this.generation
+    await stopped
+    if (generation !== this.generation) {
+      return
+    }
     await this.start(maxSize)
   }
 

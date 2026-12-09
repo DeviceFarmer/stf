@@ -444,6 +444,39 @@ describe('H264Producer', () => {
     assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 2)
   })
 
+  it('a start waiting for a stop does not launch when another stop follows', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    adb.hangPkill = true
+    const firstStop = producer.stop()
+    const started = producer.start(1920)
+    const secondStop = producer.stop()
+    await clock.tickAsync(5000)
+    await Promise.all([firstStop, started, secondStop])
+    adb.hangPkill = false
+    await clock.tickAsync(10000)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 1)
+  })
+
+  it('a restart does not launch when a stop arrives while it is stopping', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    adb.hangPkill = true
+    const restarted = producer.restart(1280)
+    const stopped = producer.stop()
+    await clock.tickAsync(5000)
+    await Promise.all([restarted, stopped])
+    adb.hangPkill = false
+    await clock.tickAsync(10000)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 1)
+  })
+
   it('counts an ensure() failure and retries', async() => {
     clock = sinon.useFakeTimers()
     const adb = fakeAdb()
