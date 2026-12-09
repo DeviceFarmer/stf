@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import sinon from 'sinon'
-import {H264Producer} from '../../lib/units/device/plugins/screen/h264/producer.js'
+import {H264Producer, killCommand} from '../../lib/units/device/plugins/screen/h264/producer.js'
 import {resolveScrcpyJar, sha256File} from '../../lib/units/device/resources/scrcpy.js'
 
 class FakeSocket extends Duplex {
@@ -400,11 +400,23 @@ describe('H264Producer', () => {
     await producer.start(1920)
     const scid = scidOf(adb.shells[0]!)
     await producer.stop()
-    assert.deepEqual(adb.shells[1], ['pkill', '-f', `scid=${scid}`])
+    assert.deepEqual(adb.shells[1], killCommand(scid))
     assert.ok(adb.sockets.every(s => s.ended))
     assert.ok(adb.shellStreams[0]!.writableEnded)
     assert.equal(p.events.stops, 1)
     assert.equal(p.events.unavailable.length, 0)
+  })
+
+  it('kills with pkill, or by a /proc scan where pkill is missing (SDK 21-22)', () => {
+    const [sh, c, script] = killCommand('0abc1234')
+    assert.equal(sh, 'sh')
+    assert.equal(c, '-c')
+    // the bracket keeps the pattern from matching the script's own command line
+    assert.equal(script,
+      "pkill -f 'scid=[0]abc1234'; [ $? != 127 ] || " +
+      'for p in /proc/[0-9]*; do ' +
+      'case "$(cat $p/cmdline 2>/dev/null)" in *scid=[0]abc1234*) kill ${p#/proc/};; esac; ' +
+      'done')
   })
 
   it('stop during pending shell kills late server', async() => {
@@ -422,7 +434,7 @@ describe('H264Producer', () => {
     await flush()
     const kills = adb.shells.filter(Array.isArray)
     assert.equal(kills.length, killsBefore + 1)
-    assert.deepEqual(kills.at(-1), ['pkill', '-f', `scid=${scid}`])
+    assert.deepEqual(kills.at(-1), killCommand(scid))
     assert.ok(adb.shellStreams[0]!.destroyed)
     assert.equal(adb.opened.length, 0)
   })

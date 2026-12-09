@@ -73,6 +73,17 @@ interface Attempt {
   streaming: boolean
 }
 
+// pkill is missing from the SDK 21-22 toolbox (exit 127): scan /proc there.
+// The bracket keeps the pattern from matching this script's own command line.
+export function killCommand(scid: string): string[] {
+  const pattern = `scid=[${scid[0]}]${scid.slice(1)}`
+  const script = `pkill -f '${pattern}'; [ $? != 127 ] || ` +
+    'for p in /proc/[0-9]*; do ' +
+    `case "$(cat $p/cmdline 2>/dev/null)" in *${pattern}*) kill \${p#/proc/};; esac; ` +
+    'done'
+  return ['sh', '-c', script]
+}
+
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 function drain(stream: Readable): Promise<void> {
@@ -447,7 +458,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     await this.kill(attempt.scid)
   }
 
-  // Best-effort pkill, bounded so a wedged device cannot hang stop()
+  // Best-effort kill, bounded so a wedged device cannot hang stop()
   private async kill(scid: string): Promise<void> {
     const {adb, serial, log} = this.deps
     let out: Duplex | null = null
@@ -457,7 +468,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       timer = setTimeout(() => resolve('timeout'), KILL_TIMEOUT)
     })
     const killed = (async() => {
-      out = await adb.shell(serial, ['pkill', '-f', `scid=${scid}`])
+      out = await adb.shell(serial, killCommand(scid))
       if (timedOut) {
         discard(out)
         return
