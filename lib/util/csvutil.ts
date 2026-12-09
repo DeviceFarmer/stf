@@ -1,6 +1,7 @@
-// A cell a spreadsheet would run as a formula. Names and emails are user-controlled, so such a
-// cell gets a leading quote, which spreadsheets show as text (OWASP CSV injection).
-const FORMULA = /^[=+\-@]/
+// A cell a spreadsheet would run as a formula, also behind a leading tab or carriage return.
+// Names and emails are user-controlled, so such a cell gets a leading quote, which spreadsheets
+// show as text (OWASP CSV injection).
+const FORMULA = /^[=+\-@\t\r]/
 const QUOTED = /[",\r\n]/
 
 function cell(value: unknown): string {

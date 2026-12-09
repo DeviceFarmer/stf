@@ -19,18 +19,29 @@ function param(req: ApiRequest, name: keyof ApiParams): unknown {
   return req.swagger.params[name]?.value
 }
 
-function optionalString(req: ApiRequest, name: keyof ApiParams): string | undefined {
+// An empty or missing value is null
+function optionalString(req: ApiRequest, name: keyof ApiParams): string | null {
   const value = param(req, name)
-  return typeof value === 'string' && value.length ? value : undefined
+  return typeof value === 'string' && value.length ? value : null
 }
 
-// The middleware has already checked the date-time format; it may hand over a string or a Date
-function date(value: unknown): Date | null | undefined {
+// The middleware has already checked the date-time format; it may hand over a string or a Date.
+// A missing value is null; one that does not parse is an invalid Date.
+function date(value: unknown): Date | null {
   if (typeof value === 'undefined' || value === null || value === '') {
-    return undefined
+    return null
   }
-  const parsed = new Date(value as string | Date)
-  return isNaN(parsed.getTime()) ? null : parsed
+  return new Date(value as string | Date)
+}
+
+function invalid(value: Date | null): boolean {
+  return value !== null && isNaN(value.getTime())
+}
+
+// RethinkDB refuses a time outside the years 1400 to 9999
+function storable(value: Date): boolean {
+  const year = value.getUTCFullYear()
+  return year >= 1400 && year <= 9999
 }
 
 // Rows are picked field by field, so a column added to the table does not leak by default.
@@ -68,21 +79,26 @@ function sendCsv(res: Response, sessions: Session[]) {
     , sessions.map(row => CSV_COLUMNS.map(column => row[column]))))
 }
 
-function listUsage(req: ApiRequest, res: Response, email: string | undefined) {
+function listUsage(req: ApiRequest, res: Response, email: string | null) {
   const from = date(param(req, 'from'))
   const to = date(param(req, 'to'))
-  if (from === null || to === null) {
+  if (invalid(from) || invalid(to)) {
     apiutil.respond(res, 400, 'Bad Request (from and to must be ISO 8601 date-times)')
     return
   }
-  const end = to ?? new Date()
-  const start = from ?? new Date(end.getTime() - DEFAULT_WINDOW)
+  const end = to || new Date()
+  const start = from || new Date(end.getTime() - DEFAULT_WINDOW)
+  if (!storable(start) || !storable(end)) {
+    apiutil.respond(res, 400, 'Bad Request (from and to must be between the years 1400 and 9999)')
+    return
+  }
   if (start.getTime() >= end.getTime()) {
     apiutil.respond(res, 400, 'Bad Request (from must be before to)')
     return
   }
 
-  dbapi.listDeviceUsage({from: start, to: end, email, serial: optionalString(req, 'serial')})
+  const serial = optionalString(req, 'serial')
+  dbapi.listDeviceUsage({from: start, to: end, ...email ? {email} : {}, ...serial ? {serial} : {}})
     .then(function(rows) {
       const now = Date.now()
       const sessions = rows.map(row => session(row, now))

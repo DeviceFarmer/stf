@@ -164,8 +164,8 @@ describe('API usage', function() {
     assert.equal(db.calls[0]!.email, 'bob@example.test')
     assert.equal(db.calls[0]!.serial, 'x')
     await call(usage.getUsage, {})
-    assert.equal(db.calls[1]!.email, undefined)
-    assert.equal(db.calls[1]!.serial, undefined)
+    assert.equal(typeof db.calls[1]!.email, 'undefined')
+    assert.equal(typeof db.calls[1]!.serial, 'undefined')
   })
 
   it('defaults to the last 30 days and refuses an empty range', async function() {
@@ -186,6 +186,10 @@ describe('API usage', function() {
       {from: '2026-11-01T00:00:00Z', to: '2026-11-01T00:00:00Z'}
     , {from: '2026-11-02T00:00:00Z', to: '2026-11-01T00:00:00Z'}
     , {from: 'yesterday'}
+      // RethinkDB stores years 1400 to 9999 only; the defaulted from counts too
+    , {from: '1399-12-31T00:00:00Z', to: '2026-11-01T00:00:00Z'}
+    , {to: '1400-01-10T00:00:00Z'}
+    , {from: '2026-11-01T00:00:00Z', to: '+010000-01-01T00:00:00Z'}
     ]) {
       const response = await call(usage.getUsage, range)
       assert.equal(response.status, 400, JSON.stringify(range))
