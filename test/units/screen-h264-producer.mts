@@ -291,6 +291,68 @@ describe('H264Producer', () => {
     assert.equal(adb2.shells.filter(c => !Array.isArray(c)).length, 4)
   })
 
+  describe('recovery deadline after a mid-stream failure', () => {
+    const servers = (adb: ReturnType<typeof fakeAdb>) =>
+      adb.shells.filter(c => !Array.isArray(c)).length
+
+    async function streaming() {
+      clock = sinon.useFakeTimers()
+      const adb = fakeAdb()
+      const p = makeProducer(adb)
+      producer = p.producer
+      await producer.start(1920)
+      await clock.tickAsync(0)
+      sock(adb, 0).push(streamStart())
+      await clock.tickAsync(0)
+      assert.equal(p.events.frames.length, 1)
+      return {adb, p}
+    }
+
+    it('gives up 6 s after the failure when no restart delivers a frame', async() => {
+      const {adb, p} = await streaming()
+      sock(adb, 0).push(null)
+      await clock!.tickAsync(1000)
+      assert.equal(servers(adb), 2, 'retried in place')
+      await clock!.tickAsync(4999)
+      assert.equal(p.events.unavailable.length, 0)
+      await clock!.tickAsync(1)
+      assert.equal(p.events.unavailable.length, 1)
+      // nothing is left running or scheduled
+      await clock!.tickAsync(60000)
+      assert.equal(servers(adb), 2)
+      assert.equal(p.events.unavailable.length, 1)
+    })
+
+    it('a frame within 6 s keeps H.264, and a later failure gets a fresh deadline', async() => {
+      const {adb, p} = await streaming()
+      sock(adb, 0).push(null)
+      await clock!.tickAsync(1000)
+      sock(adb, 2).push(streamStart())
+      await clock!.tickAsync(0)
+      assert.equal(p.events.frames.length, 2)
+      await clock!.tickAsync(30000)
+      assert.equal(p.events.unavailable.length, 0)
+
+      sock(adb, 2).push(null)
+      await clock!.tickAsync(5999)
+      assert.equal(p.events.unavailable.length, 0)
+      await clock!.tickAsync(1)
+      assert.equal(p.events.unavailable.length, 1)
+    })
+
+    it('stop during recovery emits no unavailable', async() => {
+      const {adb, p} = await streaming()
+      sock(adb, 0).push(null)
+      await clock!.tickAsync(1500)
+      const stopped = producer!.stop()
+      await clock!.tickAsync(10)
+      await stopped
+      await clock!.tickAsync(60000)
+      assert.equal(p.events.unavailable.length, 0)
+      assert.equal(servers(adb), 2)
+    })
+  })
+
   it('retries openLocal while the server socket is not listening yet', async() => {
     clock = sinon.useFakeTimers()
     const adb = fakeAdb()

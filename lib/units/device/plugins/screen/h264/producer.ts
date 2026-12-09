@@ -13,6 +13,9 @@ const MAX_FAILURES = 3
 // retry delay after the 1st/2nd failure; the 3rd makes H.264 unavailable
 const BACKOFF = [1000, 5000, 30000]
 const FIRST_FRAME_TIMEOUT = 6000
+// viewers watching when the stream broke see a frozen picture: give the
+// in-place retries this long to bring a frame back, then switch to minicap
+const RECOVERY_TIMEOUT = 6000
 const KEYFRAME_MIN_INTERVAL = 1000
 const CONNECT_TRIES = 5
 const CONNECT_DELAY = 100
@@ -66,6 +69,8 @@ interface Attempt {
   control: Duplex | null
   watchdog: ReturnType<typeof setTimeout> | null
   done: boolean
+  // emitted a frame, so a failure from here on is a mid-stream one
+  streaming: boolean
 }
 
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
@@ -99,6 +104,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private failures = 0
   private attempt: Attempt | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null
   private maxSize = 0
   private lastKeyframeAt = -Infinity
   private stopping: Promise<void> | null = null
@@ -129,6 +135,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   async stop(): Promise<void> {
+    this.clearRecovery()
     if (this.retryTimer) {
       clearTimeout(this.retryTimer)
       this.retryTimer = null
@@ -216,6 +223,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     const scid = crypto.randomInt(0, 0x80000000).toString(16).padStart(8, '0')
     const attempt: Attempt = {
       scid, shell: null, video: null, control: null, watchdog: null, done: false
+    , streaming: false
     }
     this.attempt = attempt
 
@@ -332,6 +340,8 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
         clearTimeout(attempt.watchdog)
         attempt.watchdog = null
       }
+      attempt.streaming = true
+      this.clearRecovery()
       if (p.key) {
         const kind = sessionKeyPending ? 2 : 0
         sessionKeyPending = false
@@ -370,14 +380,43 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     this.teardown(attempt)
     this.emit('stop')
     if (this.failures >= MAX_FAILURES) {
+      this.clearRecovery()
       log.warn('H.264 screen unavailable on %s until the device process restarts', serial)
       this.emit('unavailable', reason)
       return
+    }
+    if (attempt.streaming && !this.recoveryTimer) {
+      this.recoveryTimer = setTimeout(() => this.giveUp(reason), RECOVERY_TIMEOUT)
     }
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
       this.launch()
     }, BACKOFF[this.failures - 1])
+  }
+
+  private clearRecovery() {
+    if (this.recoveryTimer) {
+      clearTimeout(this.recoveryTimer)
+      this.recoveryTimer = null
+    }
+  }
+
+  // The retries did not bring a frame back in time. Viewers go to minicap;
+  // the strikes stay counted, so a later start may try H.264 again.
+  private giveUp(reason: string) {
+    this.recoveryTimer = null
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
+    const attempt = this.attempt
+    if (attempt) {
+      this.attempt = null
+      this.teardown(attempt)
+      this.emit('stop')
+    }
+    this.deps.log.warn('scrcpy-server did not recover within %d ms: %s', RECOVERY_TIMEOUT, reason)
+    this.emit('unavailable', `no frame within ${RECOVERY_TIMEOUT / 1000} s after: ${reason}`)
   }
 
   private async teardown(attempt: Attempt): Promise<void> {
