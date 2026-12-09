@@ -431,6 +431,56 @@ describe('H264Producer', () => {
     })
   })
 
+  it('stop waits for the kill of a server that just failed', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    sock(adb, 0).push(streamStart())
+    await clock.tickAsync(0)
+    adb.hangPkill = true
+    sock(adb, 0).push(null)
+    await clock.tickAsync(0)
+    assert.equal(p.events.stops, 1)
+    let stopped = false
+    const stopping = producer.stop().then(() => {
+      stopped = true
+    })
+    await clock.tickAsync(4999)
+    assert.equal(stopped, false)
+    await clock.tickAsync(1)
+    await stopping
+    assert.equal(stopped, true)
+    adb.hangPkill = false
+  })
+
+  it('stop waits for the late kill of a server that started after a stop', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    adb.holdServerShell = true
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await clock.tickAsync(0)
+    const firstStop = producer.stop()
+    await clock.tickAsync(0)
+    await firstStop
+    adb.hangPkill = true
+    adb.heldShells[0]!()
+    await clock.tickAsync(0)
+    let stopped = false
+    const stopping = producer.stop().then(() => {
+      stopped = true
+    })
+    await clock.tickAsync(4999)
+    assert.equal(stopped, false)
+    await clock.tickAsync(1)
+    await Promise.all([stopping, started])
+    assert.equal(stopped, true)
+    adb.hangPkill = false
+  })
+
   it('retries openLocal while the server socket is not listening yet', async() => {
     clock = sinon.useFakeTimers()
     const adb = fakeAdb()

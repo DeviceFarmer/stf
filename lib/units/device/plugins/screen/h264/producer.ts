@@ -124,6 +124,9 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   // bumped by every stop(): a start() waiting for a teardown gives up when
   // another stop() came in meanwhile
   private generation = 0
+  // kills started outside stop() (failures, give-ups, late servers): stop()
+  // waits for them too, so a shutdown does not leave a server behind
+  private readonly kills = new Set<Promise<void>>()
 
   constructor(private readonly deps: H264ProducerDeps) {
     super()
@@ -163,9 +166,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     const attempt = this.attempt
     if (!attempt) {
-      if (this.stopping) {
-        await this.stopping
-      }
+      await Promise.all([this.stopping, ...this.kills])
       return
     }
     this.attempt = null
@@ -176,7 +177,13 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       this.emit('stop')
     })
     this.stopping = stopping
-    await stopping
+    await Promise.all([stopping, ...this.kills])
+  }
+
+  private track(kill: Promise<void>): Promise<void> {
+    this.kills.add(kill)
+    kill.then(() => this.kills.delete(kill))
+    return kill
   }
 
   async restart(maxSize: number): Promise<void> {
@@ -281,7 +288,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       if (attempt.done) {
         // teardown's pkill ran before this server existed: kill it now
         discard(shell)
-        await this.kill(scid)
+        await this.track(this.kill(scid))
         return
       }
       this.readOutput(shell)
@@ -418,7 +425,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     this.failures++
     log.warn('scrcpy-server failed (%d/%d): %s', this.failures, MAX_FAILURES, reason)
     // never rejects: teardown swallows its own errors
-    this.teardown(attempt)
+    this.track(this.teardown(attempt))
     this.emit('stop')
     if (this.failures >= MAX_FAILURES) {
       this.clearRecovery()
@@ -458,7 +465,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     const attempt = this.attempt
     if (attempt) {
       this.attempt = null
-      this.teardown(attempt)
+      this.track(this.teardown(attempt))
       this.emit('stop')
     }
     this.deps.log.warn('scrcpy-server did not recover within %d ms: %s', RECOVERY_TIMEOUT, reason)
