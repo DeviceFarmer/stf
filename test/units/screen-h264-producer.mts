@@ -30,12 +30,22 @@ function fakeAdb() {
     , opened: [] as string[]
     , sockets: [] as FakeSocket[]
     , script: [] as OpenScript[]
+    // server start held until the test resolves it; pkill never answering
+    , heldShells: [] as (() => void)[]
+    , holdServerShell: false
+    , hangPkill: false
     , shell(_serial: string, cmd: string | string[]) {
       adb.shells.push(cmd)
+      if (Array.isArray(cmd) && adb.hangPkill) {
+        return new Promise<PassThrough>(() => {})
+      }
       const out = new PassThrough()
       adb.shellStreams.push(out)
       if (Array.isArray(cmd)) {
         out.end()
+      }
+      if (!Array.isArray(cmd) && adb.holdServerShell) {
+        return new Promise<PassThrough>(resolve => adb.heldShells.push(() => resolve(out)))
       }
       return Promise.resolve(out)
     }
@@ -307,6 +317,91 @@ describe('H264Producer', () => {
     assert.ok(adb.shellStreams[0]!.writableEnded)
     assert.equal(p.events.stops, 1)
     assert.equal(p.events.unavailable.length, 0)
+  })
+
+  it('stop during pending shell kills late server', async() => {
+    const adb = fakeAdb()
+    adb.holdServerShell = true
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await flush()
+    const scid = scidOf(adb.shells[0]!)
+    await producer.stop()
+    const killsBefore = adb.shells.filter(Array.isArray).length
+    adb.heldShells[0]!()
+    await started
+    await flush()
+    const kills = adb.shells.filter(Array.isArray)
+    assert.equal(kills.length, killsBefore + 1)
+    assert.deepEqual(kills.at(-1), ['pkill', '-f', `scid=${scid}`])
+    assert.ok(adb.shellStreams[0]!.destroyed)
+    assert.equal(adb.opened.length, 0)
+  })
+
+  it('late socket error after stop does not throw', async() => {
+    const adb = fakeAdb()
+    let resolveSocket: (s: Duplex) => void = () => {}
+    adb.script.push(() => new Promise<Duplex>(resolve => {
+      resolveSocket = resolve
+    }))
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await flush()
+    await producer.stop()
+    const late = new FakeSocket()
+    resolveSocket(late)
+    await started
+    await flush()
+    assert.ok(late.destroyed)
+    assert.doesNotThrow(() => late.emit('error', new Error('ECONNRESET')))
+    assert.equal(p.events.unavailable.length, 0)
+  })
+
+  it('stop resolves when pkill hangs', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    adb.hangPkill = true
+    let stopped = false
+    const stopping = producer.stop().then(() => {
+      stopped = true
+    })
+    await clock.tickAsync(4999)
+    assert.equal(stopped, false)
+    await clock.tickAsync(1)
+    await stopping
+    assert.equal(stopped, true)
+    assert.equal(p.events.stops, 1)
+    // a start right after works again
+    adb.hangPkill = false
+    await producer.start(1920)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 2)
+  })
+
+  it('counts an ensure() failure and retries', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    let calls = 0
+    const p = makeProducer(adb, {jar: {
+      path: '/data/local/tmp/stf-scrcpy-server.jar'
+      , available: true
+      , ensure: () => {
+        calls++
+        return calls === 1 ? Promise.reject(new Error('push failed')) : Promise.resolve()
+      }
+    }})
+    producer = p.producer
+    const servers = () => adb.shells.filter(c => !Array.isArray(c)).length
+    await producer.start(1920)
+    assert.equal(servers(), 0)
+    assert.equal(p.events.stops, 1)
+    await clock.tickAsync(1000)
+    assert.equal(calls, 2)
+    assert.equal(servers(), 1)
   })
 
   it('start after stop works again', async() => {

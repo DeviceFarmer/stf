@@ -16,6 +16,7 @@ const FIRST_FRAME_TIMEOUT = 6000
 const KEYFRAME_MIN_INTERVAL = 1000
 const CONNECT_TRIES = 5
 const CONNECT_DELAY = 100
+const KILL_TIMEOUT = 5000
 
 export type H264FrameKind = 0 | 1 | 2
 
@@ -78,6 +79,17 @@ function drain(stream: Readable): Promise<void> {
   })
 }
 
+// Closes a stream we want nothing more from; a late error must not go
+// unhandled and crash the process.
+function discard(stream: Duplex | null) {
+  if (!stream) {
+    return
+  }
+  stream.on('error', () => {})
+  stream.end()
+  stream.destroy()
+}
+
 /**
  * Runs scrcpy-server on the device and emits its H.264 stream as frames:
  * kind 2 = first key of a session, 0 = other keys, 1 = deltas. Keys carry
@@ -89,6 +101,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private maxSize = 0
   private lastKeyframeAt = -Infinity
+  private stopping: Promise<void> | null = null
 
   constructor(private readonly deps: H264ProducerDeps) {
     super()
@@ -105,6 +118,10 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       return
     }
     this.maxSize = maxSize
+    if (this.stopping) {
+      await this.stopping
+    }
+    // already launching or waiting to retry: resolves before it is connected
     if (this.attempt || this.retryTimer) {
       return
     }
@@ -118,11 +135,20 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     const attempt = this.attempt
     if (!attempt) {
+      if (this.stopping) {
+        await this.stopping
+      }
       return
     }
     this.attempt = null
-    await this.teardown(attempt)
-    this.emit('stop')
+    const stopping = this.teardown(attempt).then(() => {
+      if (this.stopping === stopping) {
+        this.stopping = null
+      }
+      this.emit('stop')
+    })
+    this.stopping = stopping
+    await stopping
   }
 
   async restart(maxSize: number): Promise<void> {
@@ -192,21 +218,24 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       scid, shell: null, video: null, control: null, watchdog: null, done: false
     }
     this.attempt = attempt
-    attempt.watchdog = setTimeout(
-      () => this.fail(attempt, 'no frame within 6 s of start')
-    , FIRST_FRAME_TIMEOUT
-    )
 
     try {
       await jar.ensure?.()
       if (attempt.done) {
         return
       }
+      // the budget covers launch, connect and the first frame, not a re-push
+      attempt.watchdog = setTimeout(
+        () => this.fail(attempt, 'no frame within 6 s of start')
+      , FIRST_FRAME_TIMEOUT
+      )
       log.info('Starting scrcpy-server (scid %s, max_size %d)', scid, this.maxSize)
       const shell = await adb.shell(serial, this.command(scid))
       attempt.shell = shell
       if (attempt.done) {
-        shell.end()
+        // teardown's pkill ran before this server existed: kill it now
+        discard(shell)
+        await this.kill(scid)
         return
       }
       this.readOutput(shell)
@@ -214,7 +243,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       const video = await this.connect(attempt)
       attempt.video = video
       if (attempt.done) {
-        video.end()
+        discard(video)
         return
       }
       this.readVideo(attempt, video)
@@ -222,7 +251,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       const control = await this.connect(attempt)
       attempt.control = control
       if (attempt.done) {
-        control.end()
+        discard(control)
         return
       }
       // scrcpy sends device messages (clipboard etc.); we only drain them
@@ -316,6 +345,10 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
 
     video.on('data', (chunk: Buffer) => {
       // the first byte is the dummy byte, it may share a chunk with the stream
+      if (dummy && chunk[0] !== 0) {
+        this.fail(attempt, `unexpected first byte ${chunk[0]} instead of the dummy byte`)
+        return
+      }
       const data = dummy ? chunk.subarray(1) : chunk
       dummy = false
       if (data.length) {
@@ -348,21 +381,49 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   private async teardown(attempt: Attempt): Promise<void> {
-    const {adb, serial, log} = this.deps
     attempt.done = true
     if (attempt.watchdog) {
       clearTimeout(attempt.watchdog)
       attempt.watchdog = null
     }
-    attempt.video?.end()
-    attempt.control?.end()
-    attempt.shell?.end()
-    try {
-      const out = await adb.shell(serial, ['pkill', '-f', `scid=${attempt.scid}`])
+    discard(attempt.video)
+    discard(attempt.control)
+    discard(attempt.shell)
+    await this.kill(attempt.scid)
+  }
+
+  // Best-effort pkill, bounded so a wedged device cannot hang stop()
+  private async kill(scid: string): Promise<void> {
+    const {adb, serial, log} = this.deps
+    let out: Duplex | null = null
+    let timedOut = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const timeout = new Promise<'timeout'>(resolve => {
+      timer = setTimeout(() => resolve('timeout'), KILL_TIMEOUT)
+    })
+    const killed = (async() => {
+      out = await adb.shell(serial, ['pkill', '-f', `scid=${scid}`])
+      if (timedOut) {
+        discard(out)
+        return
+      }
       await drain(out)
+    })()
+    try {
+      if (await Promise.race([killed, timeout]) === 'timeout') {
+        timedOut = true
+        log.warn('Timed out killing scrcpy-server %s, giving up', scid)
+        killed.catch(() => {})
+        discard(out)
+      }
     }
     catch (err) {
-      log.debug('Unable to kill scrcpy-server %s: %s', attempt.scid, (err as Error).message)
+      log.debug('Unable to kill scrcpy-server %s: %s', scid, (err as Error).message)
+    }
+    finally {
+      if (timer) {
+        clearTimeout(timer)
+      }
     }
   }
 }
