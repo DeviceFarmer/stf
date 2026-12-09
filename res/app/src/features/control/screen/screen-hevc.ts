@@ -47,6 +47,9 @@ export function startHevcScreen(header: string, callbacks: {
   let lastRecovery = -Infinity
   let keyframeRetry: ReturnType<typeof setTimeout> | undefined
   let watchdog = setTimeout(unavailable, FIRST_FRAME_TIMEOUT_MS)
+  // Armed by a decoder reset, cleared by the next frame: without the idle
+  // timeout nothing else notices a decoder that stopped producing output.
+  let resetWatchdog: ReturnType<typeof setTimeout> | undefined
 
   function closeDecoder() {
     const active = decoder
@@ -59,6 +62,7 @@ export function startHevcScreen(header: string, callbacks: {
   function close() {
     closed = true
     clearTimeout(watchdog)
+    clearTimeout(resetWatchdog)
     clearTimeout(keyframeRetry)
     buffered = []
     closeDecoder()
@@ -80,6 +84,8 @@ export function startHevcScreen(header: string, callbacks: {
       if (!closed && frame.timestamp >= firstValidTimestamp) {
         submitted -= 1
         clearTimeout(watchdog)
+        clearTimeout(resetWatchdog)
+        resetWatchdog = undefined
         if (idleTimeout) {
           watchdog = setTimeout(unavailable, FRAME_TIMEOUT_MS)
         }
@@ -168,6 +174,7 @@ export function startHevcScreen(header: string, callbacks: {
         // Deltas after a drop cannot be decoded against the old reference frames.
         decoder.reset()
         decoder.configure(config)
+        resetWatchdog ??= setTimeout(unavailable, FRAME_TIMEOUT_MS)
         submitted = 0
         firstValidTimestamp = timestamp + 1
         if (!key) {

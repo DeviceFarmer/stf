@@ -1326,6 +1326,45 @@ describe('Android H.264 video', () => {
     stream.stop()
   })
 
+  it('falls back when a decoder stops producing frames after a drop', async() => {
+    const {stream} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    socket.sent = []
+    // the decoder never outputs again: every overflow resets it and asks for a key
+    for (let second = 0; second < 14; second += 1) {
+      for (let i = 0; i < 7; i += 1) {
+        socket.message(accessUnit(i === 0 ? 0 : 1))
+      }
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(socket.sent).not.toContain('jpeg')
+    for (let second = 0; second < 2; second += 1) {
+      for (let i = 0; i < 7; i += 1) {
+        socket.message(accessUnit(i === 0 ? 0 : 1))
+      }
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(socket.sent.filter(message => message !== 'h264 keyframe')).toEqual(['jpeg', 'off', 'on'])
+    stream.stop()
+  })
+
+  it('keeps h264 when frames come back after a drop', async() => {
+    const {stream} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const decoder = Decoder.instances[0]!
+    for (let i = 0; i < 7; i += 1) {
+      socket.message(accessUnit(1))
+    }
+    expect(decoder.reset).toHaveBeenCalled()
+    socket.message(accessUnit(0))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+    stream.stop()
+  })
+
   it('does not fall back while the screen is idle or hidden', async() => {
     const {stream, shown} = await h264Fixture()
     const socket = Socket.instances[0]!
