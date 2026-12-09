@@ -164,11 +164,15 @@ scrcpy-server (user decision).
   browser keeps showing the last decoded frame until the new keyframe arrives
   (no cross-fade in H.264 mode). Display revision tagging is carried in the new
   header so stale frames from the old display are discarded.
-- **Go/no-go defaults (proposal):** default-on if, on the WAN farm, bytes/s
-  drop at least 3× and median tap-to-frame latency and p95 swipe frame interval
-  are within 10% of minicap or better; LAN latency measured on the local rig
-  under the same rule. Models that fail get a minicap quirk entry rather than
-  turning the feature off for everyone, unless several do.
+- **Go/no-go (user decision):** no thresholds up front. Test first, report
+  the benchmark numbers (bytes/s, tap-to-frame latency, frame interval during
+  swipes, time to first frame; LAN and WAN), and the user decides what happens
+  next (default-on, opt-in, per-model quirks, or more work).
+- **WAN test target (user decision):** the production DoR farm
+  (stf.droidsonroids.pl) with its real devices. Rollback = redeploy stf from
+  master. Farm hosts use EHCI USB with a pinned `devicefarmer/adb:37.0.1-local`
+  image (swiotlb limits): do not touch the adb image, and watch `dmesg` for
+  swiotlb/USB errors while scrcpy runs.
 
 ## Left to the builder / open points
 
