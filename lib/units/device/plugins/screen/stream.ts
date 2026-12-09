@@ -347,6 +347,10 @@ export function handleScreenConnection(
           jpegSizePending = true
           h264.updateSize(width, height)
         }
+        else if (wantsH264 && h264 && !broadcastSet.get(id)) {
+          // not joined yet: `on` passes it to H.264, or to minicap if that is refused
+          jpegSizePending = true
+        }
         else if (!match[3] || broadcastSet.get(id)) {
           jpegSizePending = false
           frameProducer.updateProjection(width, height, match[3])

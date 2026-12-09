@@ -763,6 +763,49 @@ describe('H.264 screen negotiation', function() {
     })
   }
 
+  it('a size sent between h264 and on does not resize the shared minicap stream', function() {
+    const {producer, session, frameProducer, connect} = setup()
+    const jpegViewer = connect()
+    jpegViewer.emit('message', 'on')
+    jpegViewer.emit('message', 'size 400x800')
+    expect(frameProducer.updateProjection.calledOnceWith(400, 800)).to.be.true
+
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'size 1200x600')
+    expect(frameProducer.updateProjection.callCount).to.equal(1)
+    ws.emit('message', 'on')
+    expect(session.set.count).to.equal(1)
+    expect(producer.start.calledOnceWith(1200)).to.be.true
+  })
+
+  it('a size sent between h264 and on reaches minicap when h264 is refused on on', function() {
+    const {producer, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'size 1200x600')
+    producer.available = false
+    ws.emit('message', 'on')
+    expect(jpegSet.count).to.equal(1)
+    expect(frameProducer.updateProjection.calledOnceWith(1200, 600)).to.be.true
+  })
+
+  it('a size sent after the producer gave up reaches minicap on the fallback', function() {
+    const {producer, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    ws.emit('message', 'size primary 1200x600')
+    producer.available = false
+    producer.emit('unavailable', 'no frame within 6 s')
+    ws.emit('message', 'size primary 900x500')
+    for (const step of ['jpeg', 'off', 'on']) {
+      ws.emit('message', step)
+    }
+    expect(jpegSet.count).to.equal(1)
+    expect(frameProducer.updateProjection.lastCall.args).to.deep.equal([900, 500, 'primary'])
+  })
+
   it('answers h264 unavailable on on when the producer failed after h264', function() {
     const {producer, session, jpegSet, connect} = setup()
     const ws = connect()
