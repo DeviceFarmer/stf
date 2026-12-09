@@ -59,3 +59,26 @@ export function assertCodec(mode: string, actual: string | null): void {
     throw new Error(`requested screen codec ${mode} but the page ran ${codec}`)
   }
 }
+
+export interface NetworkConditions {
+  offline: boolean
+  latency: number
+  downloadThroughput: number
+  uploadThroughput: number
+}
+
+// '20mbps-40ms' is 20 Mbit/s each way and 40 ms added round trip, in the shape
+// of CDP Network.emulateNetworkConditions (throughput in bytes per second).
+export function parseThrottle(spec: string): NetworkConditions {
+  const match = /^(\d+(?:\.\d+)?)mbps-(\d+)ms$/.exec(spec)
+  if (!match || Number(match[1]) <= 0) {
+    throw new Error(`--throttle must look like 20mbps-40ms, got '${spec}'`)
+  }
+  const bytesPerSec = Number(match[1]) * 1000000 / 8
+  return {
+    offline: false
+  , latency: Number(match[2])
+  , downloadThroughput: bytesPerSec
+  , uploadThroughput: bytesPerSec
+  }
+}

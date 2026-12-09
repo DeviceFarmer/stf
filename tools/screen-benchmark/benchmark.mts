@@ -7,8 +7,9 @@ import {writeFileSync, existsSync} from 'node:fs'
 import {parseArgs} from 'node:util'
 import {createInterface} from 'node:readline/promises'
 
-import {assertCodec, lumaDiff, summarize} from './stats.mts'
-import type {Summary} from './stats.mts'
+import {delayWebSockets} from './latency.mts'
+import {assertCodec, lumaDiff, parseThrottle, summarize} from './stats.mts'
+import type {NetworkConditions, Summary} from './stats.mts'
 
 // Reuse the Playwright install of the end-to-end suite instead of a second one.
 const require = createRequire(new URL('../../test/playwright/package.json', import.meta.url))
@@ -39,6 +40,7 @@ const {values: args} = parseArgs({
   , swipes: {type: 'string', default: '6'}
   , login: {type: 'boolean', default: false}
   , 'mock-login': {type: 'boolean', default: false}
+  , throttle: {type: 'string'}
   }
 })
 
@@ -58,6 +60,15 @@ if (!['auto', 'jpeg', 'h264'].includes(mode)) {
 }
 if (!['chrome', 'chromium'].includes(args.browser!)) {
   fail('--browser must be chrome or chromium')
+}
+let throttle: NetworkConditions | null = null
+if (args.throttle) {
+  try {
+    throttle = parseThrottle(args.throttle)
+  }
+  catch (e) {
+    fail((e as Error).message)
+  }
 }
 
 function launch(headless: boolean) {
@@ -247,6 +258,9 @@ class Meter {
 
   async start() {
     await this.cdp.send('Network.enable')
+    if (throttle) {
+      await this.cdp.send('Network.emulateNetworkConditions', throttle)
+    }
     await this.cdp.send('Performance.enable')
     this.cdp.on('Network.webSocketCreated', e => {
       // Socket.IO carries control traffic. The screen has its own socket.
@@ -474,6 +488,11 @@ async function benchmark() {
       )
     }
     await context.addInitScript(PAGE_SCRIPT)
+    if (throttle) {
+      await context.addInitScript(
+        `(${delayWebSockets.toString()})(window, ${throttle.latency / 2})`
+      )
+    }
 
     const runs: RunResult[] = []
     let decoder: unknown = null
@@ -517,6 +536,7 @@ async function benchmark() {
     , serial: args.serial
     , mode
     , codec
+    , throttle: args.throttle ?? null
     , browser: {name: args.browser, version: browser.version(), h264Decoder: decoder}
     , screenSockets: [...sockets]
     , aggregate: {

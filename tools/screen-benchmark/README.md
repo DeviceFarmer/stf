@@ -19,7 +19,18 @@ Other options: `--browser chrome|chromium` (default `chrome`, the installed
 Chrome, because bundled Chromium may lack H.264 decoding; the tool prints
 `VideoDecoder.isConfigSupported` for avc1), `--threshold` (mean luma change that
 counts as a screen change, default 1), `--taps` (12), `--warmups` (2),
-`--swipes` (6).
+`--swipes` (6), `--throttle` (see below).
+
+### Throttling
+
+`--throttle 20mbps-40ms` limits the page to 20 Mbit/s each way and adds 40 ms
+of round trip. The rate and the HTTP latency come from Chrome network emulation
+(CDP `Network.emulateNetworkConditions`). Chrome applies the rate to WebSocket
+frames but not the latency, so the tool also wraps `WebSocket` in the page and
+holds every send and every received message back by half the round trip, on
+all sockets (the screen socket and the Socket.IO one that carries input). The
+delay is added in the page after the rate limit, not in TCP, so the server's
+send buffer sees the rate limit but not the longer round trip.
 
 ### Login
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 
-import {assertCodec, changed, percentile, summarize} from '../stats.mts'
+import {assertCodec, changed, parseThrottle, percentile, summarize} from '../stats.mts'
 
 test('percentile uses the nearest-rank method', () => {
   assert.equal(percentile([5, 1, 3, 2, 4], 50), 3)
@@ -36,4 +36,26 @@ test('assertCodec rejects a forced mode that did not run', () => {
   assert.throws(() => assertCodec('jpeg', 'h264'), /jpeg.*h264/)
   assert.doesNotThrow(() => assertCodec('auto', 'jpeg'))
   assert.doesNotThrow(() => assertCodec('h264', 'h264'))
+})
+
+test('parseThrottle reads <rate>mbps-<rtt>ms into CDP network conditions', () => {
+  assert.deepEqual(parseThrottle('20mbps-40ms'), {
+    offline: false
+  , latency: 40
+  , downloadThroughput: 2500000
+  , uploadThroughput: 2500000
+  })
+  assert.deepEqual(parseThrottle('5mbps-80ms'), {
+    offline: false
+  , latency: 80
+  , downloadThroughput: 625000
+  , uploadThroughput: 625000
+  })
+  assert.equal(parseThrottle('1.5mbps-10ms').downloadThroughput, 187500)
+})
+
+test('parseThrottle rejects anything else', () => {
+  for (const bad of ['', '20mbps', '40ms', '20-40', '0mbps-40ms', '20kbps-40ms', 'fast']) {
+    assert.throws(() => parseThrottle(bad), /--throttle/, bad)
+  }
 })
