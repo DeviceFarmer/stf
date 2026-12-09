@@ -507,7 +507,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     foldPosture = isFoldablePostureMode(state.posture) ? state.posture : null
     revisionedProjection = state.projection === true
     root.classList.toggle('revisioned-rotation', revisionedProjection || foldPosture !== null)
-    if (androidDisplay?.revision !== target.revision) {
+    const displayChanged = androidDisplay?.revision !== target.revision
+    if (displayChanged) {
       appliedDisplay = null
       clearFrame(canKeepFoldFrame())
       androidDisplay = target
@@ -522,6 +523,11 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     , ...(foldPosture ? {posture: foldPosture} : {})
     , ...(revisionedProjection ? {projection: true} : {})
     })
+    // Frames for the new display may already have been dropped, and a static
+    // screen sends no more. A panel switch asks once it is confirmed instead.
+    if (displayChanged && !foldSwitch) {
+      requestH264Keyframe()
+    }
   }
 
   function hasImageAreaChanged(width: number, height: number, scale: number): boolean {

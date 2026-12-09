@@ -1353,7 +1353,10 @@ describe('Android H.264 video', () => {
     expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
 
     expect(view.stream.prepareFoldSwitch('folded')).toBe(true)
+    view.socket.sent = []
     view.announce(view.folded)
+    // the panel switch asks for its keyframe once confirmed, not on `displays`
+    expect(view.socket.sent).not.toContain('h264 keyframe')
     const decoder = Decoder.instances[0]!
     view.socket.message(accessUnit(1))
     decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 226, 579)
@@ -1367,6 +1370,28 @@ describe('Android H.264 video', () => {
     expect(view.context.drawImage).toHaveBeenCalledTimes(2)
     expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
     view.stream.stop()
+  })
+
+  it('asks for a keyframe once per display change while on h264', async() => {
+    const {stream, socket} = await h264Fixture()
+    const keyframes = () => socket.sent.filter(message => message === 'h264 keyframe').length
+    await showH264Frame(socket)
+    const before = keyframes()
+    const rotated = {...main, rotation: 180, revision: 'rotated'}
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(keyframes()).toBe(before + 1)
+    // the same revision again is not a change
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(keyframes()).toBe(before + 1)
+    stream.stop()
+  })
+
+  it('does not ask for a keyframe on a display change while on jpeg', async() => {
+    const {stream, socket} = await h264Fixture(false)
+    const rotated = {...main, rotation: 180, revision: 'rotated'}
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(socket.sent).not.toContain('h264 keyframe')
+    stream.stop()
   })
 
   it('stale-size frame after 90° rotation is not presented and input not ready', async() => {
