@@ -20,10 +20,10 @@ For measured numbers see the [screen benchmark](android-screen-benchmark.md).
 
 The device unit looks for the jar in this order and uses the first match:
 
-1. The npm package `@devicefarmer/scrcpy-server-prebuilt` (planned, not yet
+1. The `--scrcpy-server <path>` option.
+2. The `STF_SCRCPY_SERVER` environment variable.
+3. The npm package `@devicefarmer/scrcpy-server-prebuilt` (planned, not yet
    published) at `prebuilt/scrcpy-server.jar`.
-2. The `--scrcpy-server <path>` option.
-3. The `STF_SCRCPY_SERVER` environment variable.
 
 Without a jar the device log says so and the screen uses minicap only. The jar
 is pushed to `/data/local/tmp/stf-scrcpy-server.jar` on the device when the

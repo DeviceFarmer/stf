@@ -562,10 +562,17 @@ describe('H264Producer', () => {
 })
 
 describe('scrcpy resource helpers', () => {
-  it('resolves --scrcpy-server before STF_SCRCPY_SERVER, else null', () => {
-    assert.equal(resolveScrcpyJar('/a.jar', {STF_SCRCPY_SERVER: '/b.jar'}), '/a.jar')
-    assert.equal(resolveScrcpyJar('', {STF_SCRCPY_SERVER: '/b.jar'}), '/b.jar')
-    assert.equal(resolveScrcpyJar('', {}), null)
+  it('resolves --scrcpy-server, then STF_SCRCPY_SERVER, then the prebuilt package', () => {
+    let lookups = 0
+    const prebuilt = () => {
+      lookups++
+      return '/prebuilt.jar'
+    }
+    assert.equal(resolveScrcpyJar('/a.jar', {STF_SCRCPY_SERVER: '/b.jar'}, prebuilt), '/a.jar')
+    assert.equal(resolveScrcpyJar('', {STF_SCRCPY_SERVER: '/b.jar'}, prebuilt), '/b.jar')
+    assert.equal(lookups, 0, 'prebuilt looked up only when nothing is configured')
+    assert.equal(resolveScrcpyJar('', {}, prebuilt), '/prebuilt.jar')
+    assert.equal(resolveScrcpyJar('', {}, () => null), null)
   })
 
   it('hashes the jar with sha256', async() => {

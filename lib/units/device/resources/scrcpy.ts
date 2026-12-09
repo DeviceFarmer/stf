@@ -16,13 +16,18 @@ export const SCRCPY_SERVER_DEST = '/data/local/tmp/stf-scrcpy-server.jar'
 const MIN_SDK = 21
 
 // The prebuilt package does not exist yet, its layout is an assumption.
+function findPrebuiltJar(): string | null {
+  return pathutil.match([pathutil.module(
+    '@devicefarmer/scrcpy-server-prebuilt/prebuilt/scrcpy-server.jar')]) || null
+}
+
+// An explicitly given jar wins over the prebuilt package.
 export function resolveScrcpyJar(
   configured: string | undefined
 , env: NodeJS.ProcessEnv = process.env
+, prebuilt: () => string | null = findPrebuiltJar
 ): string | null {
-  const prebuilt = pathutil.match([pathutil.module(
-    '@devicefarmer/scrcpy-server-prebuilt/prebuilt/scrcpy-server.jar')])
-  return prebuilt || configured || env.STF_SCRCPY_SERVER || null
+  return configured || env.STF_SCRCPY_SERVER || prebuilt() || null
 }
 
 export function sha256File(file: string): globalThis.Promise<string> {
