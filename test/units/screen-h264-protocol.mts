@@ -42,13 +42,13 @@ describe('ScrcpyVideoParser', () => {
     assert.deepEqual(codecs, [0x68323634])
     assert.deepEqual(sessions, [{width: 1080, height: 2400}])
     assert.equal(packets.length, 2)
-    assert.equal(packets[0].config, true)
-    assert.equal(packets[0].key, false)
-    assert.deepEqual(packets[0].data, cfg)
-    assert.equal(packets[1].config, false)
-    assert.equal(packets[1].key, true)
-    assert.equal(packets[1].pts, 0n)
-    assert.deepEqual(packets[1].data, key)
+    assert.equal(packets[0]!.config, true)
+    assert.equal(packets[0]!.key, false)
+    assert.deepEqual(packets[0]!.data, cfg)
+    assert.equal(packets[1]!.config, false)
+    assert.equal(packets[1]!.key, true)
+    assert.equal(packets[1]!.pts, 0n)
+    assert.deepEqual(packets[1]!.data, key)
   })
 
   it('masks flag bits off the pts', () => {
@@ -59,7 +59,7 @@ describe('ScrcpyVideoParser', () => {
       Buffer.from([0x68, 0x32, 0x36, 0x34])
       , header((1n << 61n) | 123456n, 1), Buffer.from([9])
     ]))
-    assert.equal(packets[0].pts, 123456n)
+    assert.equal(packets[0]!.pts, 123456n)
   })
 
   it('emits error for raw/disabled codec ids', () => {
@@ -72,6 +72,26 @@ describe('ScrcpyVideoParser', () => {
       parser.push(b)
       assert.equal(errors.length, 1)
     }
+  })
+
+  it('emits error and stops for a payload over 16 MiB', () => {
+    const codec = Buffer.from([0x68, 0x32, 0x36, 0x34])
+    const ok = new ScrcpyVideoParser()
+    const okErrors: Error[] = []
+    ok.on('error', e => okErrors.push(e))
+    ok.push(Buffer.concat([codec, header(1n << 61n, 16 * 1024 * 1024)]))
+    assert.equal(okErrors.length, 0)
+
+    const parser = new ScrcpyVideoParser()
+    const errors: Error[] = []
+    const packets: unknown[] = []
+    parser.on('error', e => errors.push(e))
+    parser.on('packet', p => packets.push(p))
+    parser.push(Buffer.concat([codec, header(1n << 61n, 16 * 1024 * 1024 + 1)]))
+    assert.equal(errors.length, 1)
+    parser.push(Buffer.concat([header(1n << 61n, 1), Buffer.from([9])]))
+    assert.equal(errors.length, 1)
+    assert.equal(packets.length, 0)
   })
 })
 

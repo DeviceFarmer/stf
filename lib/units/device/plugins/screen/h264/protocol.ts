@@ -8,6 +8,7 @@ const SESSION_BIT = 1n << 63n
 const CONFIG_BIT = 1n << 62n
 const KEY_BIT = 1n << 61n
 const PTS_MASK = (1n << 61n) - 1n
+const MAX_PAYLOAD = 16 * 1024 * 1024
 
 export interface VideoPacket {
   config: boolean
@@ -87,6 +88,11 @@ export class ScrcpyVideoParser extends EventEmitter.EventEmitter<Events> {
         this.key = (flags & KEY_BIT) !== 0n
         this.pts = flags & PTS_MASK
         this.size = h.readUInt32BE(8)
+        if (this.size > MAX_PAYLOAD) {
+          this.state = 'failed'
+          this.emit('error', new Error(`scrcpy video packet too large (${this.size} bytes)`))
+          return false
+        }
         this.state = 'payload'
         return true
       }

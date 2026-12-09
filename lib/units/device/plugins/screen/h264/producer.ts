@@ -1,0 +1,368 @@
+import crypto from 'crypto'
+import type {Duplex, Readable} from 'stream'
+
+import EventEmitter from 'eventemitter3'
+import split from 'split'
+
+import type {ScrcpyResource} from '../../../../../types/device.js'
+import {ScrcpyVideoParser, h264CodecString, RESET_VIDEO} from './protocol.js'
+
+export const SCRCPY_VERSION = '5.0.1'
+const MIN_SDK = 21
+const MAX_FAILURES = 3
+// retry delay after the 1st/2nd failure; the 3rd makes H.264 unavailable
+const BACKOFF = [1000, 5000, 30000]
+const FIRST_FRAME_TIMEOUT = 6000
+const KEYFRAME_MIN_INTERVAL = 1000
+const CONNECT_TRIES = 5
+const CONNECT_DELAY = 100
+
+export type H264FrameKind = 0 | 1 | 2
+
+export interface H264Header {
+  codec: string
+  width: number
+  height: number
+}
+
+type Events = {
+  header: (h: H264Header) => void
+  frame: (kind: H264FrameKind, data: Buffer) => void
+  unavailable: (reason: string) => void
+  stop: () => void
+}
+
+interface ProducerAdb {
+  shell(serial: string, command: string | string[]): PromiseLike<Duplex>
+  openLocal(serial: string, path: string): PromiseLike<Duplex>
+}
+
+interface ProducerLog {
+  debug(...args: unknown[]): void
+  info(...args: unknown[]): void
+  warn(...args: unknown[]): void
+  error(...args: unknown[]): void
+}
+
+export interface H264ProducerDeps {
+  adb: ProducerAdb
+  serial: string
+  jar: ScrcpyResource
+  sdk: number
+  bitRate: number
+  maxFps: number
+  // seconds between periodic keyframes
+  keyframeInterval: number
+  log: ProducerLog
+}
+
+// One scrcpy-server run. done is set once it failed or was stopped, so late
+// callbacks of that run are ignored and never counted twice.
+interface Attempt {
+  scid: string
+  shell: Duplex | null
+  video: Duplex | null
+  control: Duplex | null
+  watchdog: ReturnType<typeof setTimeout> | null
+  done: boolean
+}
+
+const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+function drain(stream: Readable): Promise<void> {
+  return new Promise(resolve => {
+    stream.on('end', resolve)
+    stream.on('close', resolve)
+    stream.on('error', () => resolve())
+    stream.resume()
+  })
+}
+
+/**
+ * Runs scrcpy-server on the device and emits its H.264 stream as frames:
+ * kind 2 = first key of a session, 0 = other keys, 1 = deltas. Keys carry
+ * the session's SPS/PPS in front so a fresh decoder can start on any key.
+ */
+export class H264Producer extends EventEmitter.EventEmitter<Events> {
+  private failures = 0
+  private attempt: Attempt | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private maxSize = 0
+  private lastKeyframeAt = -Infinity
+
+  constructor(private readonly deps: H264ProducerDeps) {
+    super()
+  }
+
+  get available(): boolean {
+    return this.unavailableReason() === null
+  }
+
+  async start(maxSize: number): Promise<void> {
+    const reason = this.unavailableReason()
+    if (reason) {
+      this.emit('unavailable', reason)
+      return
+    }
+    this.maxSize = maxSize
+    if (this.attempt || this.retryTimer) {
+      return
+    }
+    await this.launch()
+  }
+
+  async stop(): Promise<void> {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = null
+    }
+    const attempt = this.attempt
+    if (!attempt) {
+      return
+    }
+    this.attempt = null
+    await this.teardown(attempt)
+    this.emit('stop')
+  }
+
+  async restart(maxSize: number): Promise<void> {
+    await this.stop()
+    await this.start(maxSize)
+  }
+
+  requestKeyframe(): void {
+    const control = this.attempt?.control
+    if (!control) {
+      return
+    }
+    const now = Date.now()
+    if (now - this.lastKeyframeAt < KEYFRAME_MIN_INTERVAL) {
+      return
+    }
+    this.lastKeyframeAt = now
+    control.write(RESET_VIDEO)
+  }
+
+  private unavailableReason(): string | null {
+    if (!this.deps.jar.available || !this.deps.jar.path) {
+      return 'scrcpy-server jar not available'
+    }
+    if (this.deps.sdk < MIN_SDK) {
+      return `SDK ${this.deps.sdk} is below ${MIN_SDK}`
+    }
+    if (this.failures >= MAX_FAILURES) {
+      return `scrcpy-server failed ${MAX_FAILURES} times`
+    }
+    return null
+  }
+
+  private command(scid: string): string {
+    const {jar, bitRate, maxFps, keyframeInterval} = this.deps
+    const options = [
+      `scid=${scid}`
+    , 'log_level=info'
+    , 'tunnel_forward=true'
+    , 'audio=false'
+    , 'control=true'
+    , 'clipboard_autosync=false'
+      // cleanup=true makes scrcpy unlink the jar, the next start would fail
+    , 'cleanup=false'
+    , 'power_on=false'
+    , 'video_codec=h264'
+    , 'send_device_meta=false'
+    , 'send_dummy_byte=true'
+    , 'send_stream_meta=true'
+    , 'send_frame_meta=true'
+    , `max_size=${this.maxSize}`
+    , `video_bit_rate=${bitRate}`
+    , `max_fps=${maxFps}`
+    , 'display_id=0'
+    , 'show_touches=false'
+    , 'stay_awake=false'
+    , `video_codec_options=i-frame-interval:int=${keyframeInterval}`
+    ]
+    return `CLASSPATH=${jar.path} app_process / com.genymobile.scrcpy.Server ` +
+      `${SCRCPY_VERSION} ${options.join(' ')}`
+  }
+
+  private async launch(): Promise<void> {
+    const {adb, serial, jar, log} = this.deps
+    const scid = crypto.randomInt(0, 0x80000000).toString(16).padStart(8, '0')
+    const attempt: Attempt = {
+      scid, shell: null, video: null, control: null, watchdog: null, done: false
+    }
+    this.attempt = attempt
+    attempt.watchdog = setTimeout(
+      () => this.fail(attempt, 'no frame within 6 s of start')
+    , FIRST_FRAME_TIMEOUT
+    )
+
+    try {
+      await jar.ensure?.()
+      if (attempt.done) {
+        return
+      }
+      log.info('Starting scrcpy-server (scid %s, max_size %d)', scid, this.maxSize)
+      const shell = await adb.shell(serial, this.command(scid))
+      attempt.shell = shell
+      if (attempt.done) {
+        shell.end()
+        return
+      }
+      this.readOutput(shell)
+
+      const video = await this.connect(attempt)
+      attempt.video = video
+      if (attempt.done) {
+        video.end()
+        return
+      }
+      this.readVideo(attempt, video)
+
+      const control = await this.connect(attempt)
+      attempt.control = control
+      if (attempt.done) {
+        control.end()
+        return
+      }
+      // scrcpy sends device messages (clipboard etc.); we only drain them
+      control.on('data', () => {})
+      this.watchEnd(attempt, control, 'control')
+    }
+    catch (err) {
+      this.fail(attempt, (err as Error).message)
+    }
+  }
+
+  private async connect(attempt: Attempt): Promise<Duplex> {
+    const {adb, serial} = this.deps
+    let wait = CONNECT_DELAY
+    for (let tries = CONNECT_TRIES; ; tries--) {
+      try {
+        return await adb.openLocal(serial, `localabstract:scrcpy_${attempt.scid}`)
+      }
+      catch (err) {
+        if (!/closed/.test((err as Error).message) || tries <= 1 || attempt.done) {
+          throw err
+        }
+        await delay(wait)
+        wait *= 2
+      }
+    }
+  }
+
+  private readOutput(shell: Duplex) {
+    const {log} = this.deps
+    shell.on('error', err => log.debug('scrcpy-server output error: %s', err.message))
+    shell.pipe(split()).on('data', (line: string) => {
+      const trimmed = line.toString().trim()
+      if (trimmed) {
+        log.debug('scrcpy-server says: "%s"', trimmed)
+      }
+    })
+  }
+
+  private watchEnd(attempt: Attempt, socket: Duplex, name: string) {
+    socket.on('end', () => this.fail(attempt, `${name} socket ended`))
+    socket.on('close', () => this.fail(attempt, `${name} socket closed`))
+    socket.on('error', err => this.fail(attempt, `${name} socket error: ${err.message}`))
+  }
+
+  private readVideo(attempt: Attempt, video: Duplex) {
+    const parser = new ScrcpyVideoParser()
+    let dummy = true
+    let config: Buffer | null = null
+    let size: {width: number; height: number} | null = null
+    let headerPending = false
+    let sessionKeyPending = false
+
+    parser.on('session', s => {
+      size = s
+      headerPending = true
+      sessionKeyPending = true
+    })
+    parser.on('packet', p => {
+      if (attempt.done) {
+        return
+      }
+      if (p.config) {
+        config = p.data
+        if (headerPending) {
+          const codec = h264CodecString(p.data)
+          if (!codec || !size) {
+            this.fail(attempt, 'config packet without SPS or session')
+            return
+          }
+          headerPending = false
+          this.failures = 0
+          this.emit('header', {codec, width: size.width, height: size.height})
+        }
+        return
+      }
+      if (attempt.watchdog) {
+        clearTimeout(attempt.watchdog)
+        attempt.watchdog = null
+      }
+      if (p.key) {
+        const kind = sessionKeyPending ? 2 : 0
+        sessionKeyPending = false
+        this.emit('frame', kind, config ? Buffer.concat([config, p.data]) : p.data)
+      }
+      else {
+        this.emit('frame', 1, p.data)
+      }
+    })
+    parser.on('error', err => this.fail(attempt, err.message))
+
+    video.on('data', (chunk: Buffer) => {
+      // the first byte is the dummy byte, it may share a chunk with the stream
+      const data = dummy ? chunk.subarray(1) : chunk
+      dummy = false
+      if (data.length) {
+        parser.push(data)
+      }
+    })
+    this.watchEnd(attempt, video, 'video')
+  }
+
+  private fail(attempt: Attempt, reason: string) {
+    if (attempt.done || this.attempt !== attempt) {
+      return
+    }
+    const {log, serial} = this.deps
+    this.attempt = null
+    this.failures++
+    log.warn('scrcpy-server failed (%d/%d): %s', this.failures, MAX_FAILURES, reason)
+    // never rejects: teardown swallows its own errors
+    this.teardown(attempt)
+    this.emit('stop')
+    if (this.failures >= MAX_FAILURES) {
+      log.warn('H.264 screen unavailable on %s until the device process restarts', serial)
+      this.emit('unavailable', reason)
+      return
+    }
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      this.launch()
+    }, BACKOFF[this.failures - 1])
+  }
+
+  private async teardown(attempt: Attempt): Promise<void> {
+    const {adb, serial, log} = this.deps
+    attempt.done = true
+    if (attempt.watchdog) {
+      clearTimeout(attempt.watchdog)
+      attempt.watchdog = null
+    }
+    attempt.video?.end()
+    attempt.control?.end()
+    attempt.shell?.end()
+    try {
+      const out = await adb.shell(serial, ['pkill', '-f', `scid=${attempt.scid}`])
+      await drain(out)
+    }
+    catch (err) {
+      log.debug('Unable to kill scrcpy-server %s: %s', attempt.scid, (err as Error).message)
+    }
+  }
+}

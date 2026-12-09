@@ -1,0 +1,357 @@
+import assert from 'node:assert/strict'
+import {Duplex, PassThrough} from 'node:stream'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import sinon from 'sinon'
+import {H264Producer} from '../../lib/units/device/plugins/screen/h264/producer.js'
+import {resolveScrcpyJar, sha256File} from '../../lib/units/device/resources/scrcpy.js'
+
+class FakeSocket extends Duplex {
+  written: Buffer[] = []
+  ended = false
+  _read() {}
+  _write(chunk: Buffer, _enc: string, cb: () => void) {
+    this.written.push(chunk)
+    cb()
+  }
+  _final(cb: () => void) {
+    this.ended = true
+    cb()
+  }
+}
+
+type OpenScript = (path: string) => Promise<Duplex>
+
+function fakeAdb() {
+  const adb = {
+    shells: [] as (string | string[])[]
+    , shellStreams: [] as PassThrough[]
+    , opened: [] as string[]
+    , sockets: [] as FakeSocket[]
+    , script: [] as OpenScript[]
+    , shell(_serial: string, cmd: string | string[]) {
+      adb.shells.push(cmd)
+      const out = new PassThrough()
+      adb.shellStreams.push(out)
+      if (Array.isArray(cmd)) {
+        out.end()
+      }
+      return Promise.resolve(out)
+    }
+    , openLocal(_serial: string, path: string) {
+      adb.opened.push(path)
+      const next = adb.script.shift()
+      if (next) {
+        return next(path)
+      }
+      const socket = new FakeSocket()
+      adb.sockets.push(socket)
+      return Promise.resolve(socket)
+    }
+  }
+  return adb
+}
+
+const noop = () => {}
+const log = {debug: noop, info: noop, warn: noop, error: noop}
+const SPS = Buffer.from([0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac])
+const PPS = Buffer.from([0, 0, 0, 1, 0x68, 0xee])
+const CONFIG = Buffer.concat([SPS, PPS])
+
+function header(flags: bigint, size: number) {
+  const b = Buffer.alloc(12)
+  b.writeBigUInt64BE(flags)
+  b.writeUInt32BE(size, 8)
+  return b
+}
+
+function session(width: number, height: number) {
+  const b = Buffer.alloc(12)
+  b.writeUInt32BE(0x80000000, 0)
+  b.writeUInt32BE(width, 4)
+  b.writeUInt32BE(height, 8)
+  return b
+}
+
+const packet = (flags: bigint, data: Buffer) => Buffer.concat([header(flags, data.length), data])
+const configPacket = () => packet(1n << 62n, CONFIG)
+const keyPacket = (data: Buffer) => packet(1n << 61n, data)
+const deltaPacket = (data: Buffer) => packet(0n, data)
+
+// dummy byte + codec id + session + config + key, as scrcpy sends it
+function streamStart(width = 1080, height = 2400, key = Buffer.from([0, 0, 0, 1, 0x65, 1])) {
+  return Buffer.concat([
+    Buffer.from([0]), Buffer.from([0x68, 0x32, 0x36, 0x34])
+    , session(width, height), configPacket(), keyPacket(key)
+  ])
+}
+
+function sock(adb: ReturnType<typeof fakeAdb>, i: number) {
+  const socket = adb.sockets[i]
+  assert.ok(socket, `no socket ${i}`)
+  return socket
+}
+
+const flush = () => new Promise(resolve => setImmediate(resolve))
+
+function makeProducer(adb: ReturnType<typeof fakeAdb>, overrides: Record<string, unknown> = {}) {
+  const ensured = {count: 0}
+  const producer = new H264Producer({
+    adb
+    , serial: 'emulator-5554'
+    , jar: {
+      path: '/data/local/tmp/stf-scrcpy-server.jar'
+      , available: true
+      , ensure: () => {
+        ensured.count++
+        return Promise.resolve()
+      }
+    }
+    , sdk: 34
+    , bitRate: 4000000
+    , maxFps: 60
+    , keyframeInterval: 2
+    , log
+    , ...overrides
+  })
+  const events = {
+    headers: [] as {codec: string; width: number; height: number}[]
+    , frames: [] as {kind: number; data: Buffer}[]
+    , unavailable: [] as string[]
+    , stops: 0
+  }
+  producer.on('header', h => events.headers.push(h))
+  producer.on('frame', (kind, data) => events.frames.push({kind, data}))
+  producer.on('unavailable', r => events.unavailable.push(r))
+  producer.on('stop', () => events.stops++)
+  return {producer, events, ensured}
+}
+
+function scidOf(cmd: string | string[]) {
+  const m = /scid=([0-9a-f]{8}) /.exec(String(cmd))
+  assert.ok(m, `no scid in ${cmd}`)
+  return m[1]!
+}
+
+describe('H264Producer', () => {
+  let clock: sinon.SinonFakeTimers | null = null
+  let producer: H264Producer | null = null
+
+  afterEach(async() => {
+    if (producer) {
+      const stopped = producer.stop()
+      if (clock) {
+        await clock.tickAsync(10)
+      }
+      await stopped
+      producer = null
+    }
+    if (clock) {
+      clock.restore()
+      clock = null
+    }
+  })
+
+  it('prepends config to key and emits header with avc1 codec and session size', async() => {
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+
+    assert.equal(adb.shells.length, 1)
+    const cmd = String(adb.shells[0])
+    const scid = scidOf(cmd)
+    assert.ok(cmd.startsWith(
+      'CLASSPATH=/data/local/tmp/stf-scrcpy-server.jar app_process / ' +
+      'com.genymobile.scrcpy.Server 5.0.1 '))
+    assert.ok(cmd.includes(
+      `scid=${scid} log_level=info tunnel_forward=true audio=false control=true ` +
+      'clipboard_autosync=false cleanup=false power_on=false video_codec=h264 ' +
+      'send_device_meta=false send_dummy_byte=true send_stream_meta=true ' +
+      'send_frame_meta=true max_size=1920 video_bit_rate=4000000 max_fps=60 ' +
+      'display_id=0 show_touches=false stay_awake=false ' +
+      'video_codec_options=i-frame-interval:int=2'))
+    assert.deepEqual(adb.opened, [`localabstract:scrcpy_${scid}`, `localabstract:scrcpy_${scid}`])
+
+    const video = sock(adb, 0)
+    const key = Buffer.from([0, 0, 0, 1, 0x65, 1])
+    video.push(streamStart(1080, 2400, key))
+    video.push(deltaPacket(Buffer.from([7])))
+    video.push(keyPacket(Buffer.from([8])))
+    await flush()
+
+    assert.deepEqual(p.events.headers, [{codec: 'avc1.640028', width: 1080, height: 2400}])
+    assert.deepEqual(p.events.frames.map(f => f.kind), [2, 1, 0])
+    assert.deepEqual(p.events.frames[0]!.data, Buffer.concat([CONFIG, key]))
+    assert.deepEqual(p.events.frames[1]!.data, Buffer.from([7]))
+    assert.deepEqual(p.events.frames[2]!.data, Buffer.concat([CONFIG, Buffer.from([8])]))
+
+    // a new session (rotation, reset) emits a new header and a kind 2 key
+    video.push(Buffer.concat([session(2400, 1080), configPacket(), keyPacket(Buffer.from([9]))]))
+    await flush()
+    assert.deepEqual(p.events.headers[1], {codec: 'avc1.640028', width: 2400, height: 1080})
+    assert.equal(p.events.frames[3]!.kind, 2)
+  })
+
+  it('rate-limits keyframe requests to one per second', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    producer.requestKeyframe() // not started: no-op
+    await producer.start(1920)
+    const control = sock(adb, 1)
+
+    producer.requestKeyframe()
+    producer.requestKeyframe()
+    assert.deepEqual(control.written, [Buffer.from([0x11])])
+    await clock.tickAsync(999)
+    producer.requestKeyframe()
+    assert.equal(control.written.length, 1)
+    await clock.tickAsync(1)
+    producer.requestKeyframe()
+    assert.equal(control.written.length, 2)
+  })
+
+  it('no jar → unavailable without touching adb', async() => {
+    const adb = new Proxy({}, {
+      get() {
+        throw new Error('adb touched')
+      }
+    })
+    for (const overrides of [
+      {jar: {path: null, available: false}}
+      , {sdk: 20}
+    ]) {
+      const p = makeProducer(adb as ReturnType<typeof fakeAdb>, overrides)
+      assert.equal(p.producer.available, false)
+      await p.producer.start(1920)
+      assert.equal(p.events.unavailable.length, 1)
+      p.producer.requestKeyframe()
+      await p.producer.stop()
+    }
+  })
+
+  it('three failures → unavailable, two failures then success → available', async() => {
+    clock = sinon.useFakeTimers()
+
+    // three failures: no frame in 6 s, socket end, parser error
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    await clock.tickAsync(6000)
+    assert.equal(p.events.unavailable.length, 0)
+    await clock.tickAsync(1000)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 2)
+    sock(adb, 2).push(null)
+    await clock.tickAsync(0)
+    assert.equal(p.events.unavailable.length, 0)
+    await clock.tickAsync(5000)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 3)
+    sock(adb, 4).push(Buffer.from([0, 0, 0, 0, 1])) // codec id 1 → error
+    await clock.tickAsync(0)
+    assert.equal(p.events.unavailable.length, 1)
+    assert.equal(producer.available, false)
+    await clock.tickAsync(60000)
+    assert.equal(adb.shells.filter(c => !Array.isArray(c)).length, 3)
+    await producer.start(1920)
+    assert.equal(p.events.unavailable.length, 2)
+
+    // two failures (one while connecting), then success
+    const adb2 = fakeAdb()
+    adb2.script.push(() => Promise.reject(new Error('device not found')))
+    const p2 = makeProducer(adb2)
+    producer = p2.producer
+    await producer.start(1920)
+    await clock.tickAsync(1000)
+    sock(adb2, 0).push(null)
+    await clock.tickAsync(5000)
+    sock(adb2, 2).push(streamStart())
+    await clock.tickAsync(0)
+    assert.equal(p2.events.headers.length, 1)
+    assert.equal(p2.events.unavailable.length, 0)
+    assert.equal(producer.available, true)
+
+    // the header reset the count: the next failure retries after 1 s
+    sock(adb2, 2).push(null)
+    await clock.tickAsync(1000)
+    assert.equal(p2.events.unavailable.length, 0)
+    assert.equal(adb2.shells.filter(c => !Array.isArray(c)).length, 4)
+  })
+
+  it('retries openLocal while the server socket is not listening yet', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const closed = () => Promise.reject(new Error('closed'))
+    adb.script.push(closed, closed)
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await clock.tickAsync(300)
+    await started
+    assert.equal(adb.opened.length, 4)
+    assert.equal(adb.sockets.length, 2)
+  })
+
+  it('stop kills by scid', async() => {
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    const scid = scidOf(adb.shells[0]!)
+    await producer.stop()
+    assert.deepEqual(adb.shells[1], ['pkill', '-f', `scid=${scid}`])
+    assert.ok(adb.sockets.every(s => s.ended))
+    assert.ok(adb.shellStreams[0]!.writableEnded)
+    assert.equal(p.events.stops, 1)
+    assert.equal(p.events.unavailable.length, 0)
+  })
+
+  it('start after stop works again', async() => {
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    sock(adb, 0).push(streamStart())
+    await flush()
+    await producer.stop()
+    await producer.restart(1280)
+
+    const starts = adb.shells.filter(c => !Array.isArray(c)).map(String)
+    assert.equal(starts.length, 2)
+    assert.ok(starts.every(c => c.includes('cleanup=false') && !c.includes('cleanup=true')))
+    assert.ok(starts[1]!.includes('max_size=1280'))
+    assert.notEqual(scidOf(starts[0]!), scidOf(starts[1]!))
+    assert.equal(p.ensured.count, 2)
+    sock(adb, 2).push(streamStart())
+    await flush()
+    assert.equal(p.events.headers.length, 2)
+    assert.equal(p.events.unavailable.length, 0)
+    assert.equal(producer.available, true)
+  })
+})
+
+describe('scrcpy resource helpers', () => {
+  it('resolves --scrcpy-server before STF_SCRCPY_SERVER, else null', () => {
+    assert.equal(resolveScrcpyJar('/a.jar', {STF_SCRCPY_SERVER: '/b.jar'}), '/a.jar')
+    assert.equal(resolveScrcpyJar('', {STF_SCRCPY_SERVER: '/b.jar'}), '/b.jar')
+    assert.equal(resolveScrcpyJar('', {}), null)
+  })
+
+  it('hashes the jar with sha256', async() => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-scrcpy-'))
+    const file = path.join(dir, 'jar')
+    fs.writeFileSync(file, 'abc')
+    try {
+      assert.equal(
+        await sha256File(file)
+      , 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+      )
+    }
+    finally {
+      fs.rmSync(dir, {recursive: true})
+    }
+  })
+})
