@@ -344,7 +344,6 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
             return
           }
           headerPending = false
-          this.failures = 0
           this.emit('header', {codec, width: size.width, height: size.height})
         }
         return
@@ -353,7 +352,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
         clearTimeout(attempt.watchdog)
         attempt.watchdog = null
       }
-      attempt.streaming = true
+      if (!attempt.streaming) {
+        // a header alone does not prove the encoder works
+        this.failures = 0
+        attempt.streaming = true
+      }
       this.clearRecovery()
       if (p.key) {
         const kind = sessionKeyPending ? 2 : 0

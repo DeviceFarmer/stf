@@ -97,6 +97,13 @@ function streamStart(width = 1080, height = 2400, key = Buffer.from([0, 0, 0, 1,
   ])
 }
 
+// dummy byte + codec id + session + config, then the encoder stalls
+function configOnly() {
+  return Buffer.concat([
+    Buffer.from([0]), Buffer.from([0x68, 0x32, 0x36, 0x34]), session(1080, 2400), configPacket()
+  ])
+}
+
 function sock(adb: ReturnType<typeof fakeAdb>, i: number) {
   const socket = adb.sockets[i]
   assert.ok(socket, `no socket ${i}`)
@@ -284,11 +291,30 @@ describe('H264Producer', () => {
     assert.equal(p2.events.unavailable.length, 0)
     assert.equal(producer.available, true)
 
-    // the header reset the count: the next failure retries after 1 s
+    // the first frame reset the count: the next failure retries after 1 s
     sock(adb2, 2).push(null)
     await clock.tickAsync(1000)
     assert.equal(p2.events.unavailable.length, 0)
     assert.equal(adb2.shells.filter(c => !Array.isArray(c)).length, 4)
+  })
+
+  it('a header without frames does not reset the failure count', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    for (const [i, retry] of [[0, 1000], [2, 5000]] as const) {
+      sock(adb, i).push(configOnly())
+      await clock.tickAsync(6000)
+      await clock.tickAsync(retry)
+    }
+    sock(adb, 4).push(configOnly())
+    await clock.tickAsync(6000)
+    assert.equal(p.events.headers.length, 3)
+    assert.equal(p.events.frames.length, 0)
+    assert.equal(p.events.unavailable.length, 1)
+    assert.equal(producer.available, false)
   })
 
   describe('recovery deadline after a mid-stream failure', () => {
