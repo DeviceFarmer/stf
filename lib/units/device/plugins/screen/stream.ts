@@ -1242,7 +1242,8 @@ export default syrup.serial()
 
         lifecycle.observe(function() {
           frameProducer.stop()
-          h264.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
+          // returned so the shutdown waits for scrcpy-server to be killed
+          return h264.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
         })
 
         return Object.assign(frameProducer, {h264})

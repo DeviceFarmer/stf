@@ -940,6 +940,35 @@ describe('display polling with H.264 viewers', function() {
     sinon.restore()
   })
 
+  it('shutdown waits for the H.264 screen to stop', async function() {
+    let stopped!: () => void
+    ;(H264Producer.prototype.stop as sinon.SinonStub).returns(new Promise<void>(resolve => {
+      stopped = resolve
+    }))
+    const display = Object.assign(new EventEmitter(), {
+      target, properties: target, refresh: sinon.stub().resolves()
+    })
+    const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})
+    await screenPlugin.invoke({
+      serial: 'foldable', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
+    , screenCodec: 'auto', screenH264BitRate: 4000000, screenH264MaxFps: 60
+    , screenH264KeyframeInterval: 2
+    }, {}, {grabber: 'minicap-apk'}, display, {publicPort: 0}, new EventEmitter()
+    , {on: () => {}}, {}, posture, {setRotationHandler: () => {}}
+    , {path: '/data/local/tmp/stf-scrcpy-server.jar', available: true}, {level: 30})
+    const observers = observe.args.map(([fn]) => fn)
+    observe.resetHistory()
+    let settled = false
+    const settling = Promise.all(observers.map(fn => fn())).then(() => {
+      settled = true
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).to.be.false
+    stopped()
+    await settling
+    expect(settled).to.be.true
+  })
+
   it('display polling runs with only h264 viewers', async function() {
     const display = Object.assign(new EventEmitter(), {
       target, properties: target, refresh: sinon.stub().resolves()
