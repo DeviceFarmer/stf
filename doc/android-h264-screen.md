@@ -69,18 +69,20 @@ Reload the page after changing it. The screen element carries a
 The device unit:
 
 - Starts scrcpy-server only while a viewer has the device open, and stops it
-  when the last viewer leaves.
+  when the last viewer leaves. All viewers of a device share one stream; its
+  size follows the viewer that sent one last, as with minicap.
 - Waits up to 6 s for the first frame of each start. A start that fails or
   times out counts as a failure; after 3 consecutive failures H.264 is
   disabled for that device until its device process restarts, and viewers get
   minicap.
-- If the stream breaks while viewing, it retries. When no frame is back within
-  6 s, viewers move to minicap. The failures stay counted, so a later start may
+- If the stream breaks while viewing, or restarts for a new viewer size, it
+  retries. When no frame is back within 6 s, viewers move to minicap. The failures stay counted, so a later start may
   try H.264 again.
 
 The browser uses minicap when `VideoDecoder` is missing or does not support
 H.264 (`avc1`), when the page is not a secure context, when the decoder reports
-an error, or when no frame arrives within 6 s.
+an error, or when no frame is drawn within 10 s of subscribing or within 6 s
+after a stream header.
 
 ## Troubleshooting
 
@@ -90,6 +92,7 @@ plugin):
 | Log line | Meaning |
 | --- | --- |
 | `No scrcpy-server jar configured, H.264 screen unavailable` | No jar found, see above |
+| `H.264 screen disabled by --screen-codec jpeg` | JPEG forced; the jar is neither checked nor pushed |
 | `scrcpy-server jar "..." has sha256 ..., expected ...; H.264 screen unavailable` | Wrong jar version or corrupt file |
 | `SDK N is below 21, H.264 screen unavailable` | Device is too old |
 | `Unable to install scrcpy-server: ...` | The push to the device failed |

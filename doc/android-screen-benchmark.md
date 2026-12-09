@@ -100,8 +100,9 @@ unthrottled pair with `--threshold 0.3` gave these values:
 Before the H.264 work, the same tool measured minicap on `tt_repro` without
 throttling. The results were: first frame 937 ms, tap 207 / 290 / 306 ms,
 swipe first change 114 ms, frame interval 33 / 67 / 100 ms, and 667 kB/s
-during swipes. The JPEG rows above match these numbers, so the JPEG path did
-not get slower.
+during swipes. The JPEG times above match these numbers, so the JPEG path did
+not get slower. The bytes differ because they depend on how much the screen
+moves during the swipes.
 
 ## Findings
 
@@ -121,7 +122,7 @@ not get slower.
 - **H.264 starts a little later on slow links.** The first frame came 50 to
   250 ms later than JPEG in the throttled rows. This includes starting
   scrcpy-server and waiting for the first keyframe.
-- **Renderer CPU was about the same** for both codecs, between 0.13 and 0.19
+- **Renderer CPU was about the same** for both codecs, between 0.13 and 0.18
   CPU seconds per second, including the tool's sampler. The metric counts
   renderer tasks. WebCodecs probably decodes outside them, so the H.264 decode
   cost is likely missing from it.
