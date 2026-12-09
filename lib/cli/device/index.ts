@@ -149,6 +149,12 @@ var builder = function(yargs: Argv) {
       describe: 'Seconds between periodic H.264 screen keyframes.'
     , type: 'number'
     , default: 2
+    , coerce: function(val: number) {
+        if (!Number.isSafeInteger(val) || val <= 0) {
+          throw new Error('--screen-h264-keyframe-interval must be a positive integer')
+        }
+        return val
+      }
     })
     .option('screen-h264-max-fps', {
       describe: 'The highest H.264 screen frame rate.'

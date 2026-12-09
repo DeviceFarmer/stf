@@ -2,6 +2,7 @@ import {expect} from 'chai'
 import yargs from 'yargs'
 
 import * as local from '../../lib/cli/local/index.js'
+import * as device from '../../lib/cli/device/index.js'
 import * as provider from '../../lib/cli/provider/index.js'
 
 function parse(module: any, args: (string | number)[]): any {
@@ -67,4 +68,33 @@ describe('stf local provider args', function() {
       }
     }
   })
+})
+
+describe('--screen-h264-keyframe-interval', function() {
+  const units: Array<[string, any, string[]]> = [
+    ['provider', provider, [
+      'provider', '--connect-push', 'tcp://127.0.0.1:7116', '--connect-sub', 'tcp://127.0.0.1:7114'
+    , '--storage-url', 'http://localhost:7100/'
+    ]]
+  , ['device', device, [
+      'device', '--serial', 'emulator-5554', '--provider', 'p', '--public-ip', '127.0.0.1'
+    , '--connect-port', '1', '--screen-port', '2', '--vnc-port', '3'
+    , '--connect-push', 'tcp://127.0.0.1:7116', '--connect-sub', 'tcp://127.0.0.1:7114'
+    , '--storage-url', 'http://localhost:7100/'
+    ]]
+  ]
+  for (const [name, module, base] of units) {
+    it(`${name} accepts a positive integer and defaults to 2`, function() {
+      expect(parse(module, base).screenH264KeyframeInterval).to.equal(2)
+      expect(parse(module, base.concat('--screen-h264-keyframe-interval', '5'))
+        .screenH264KeyframeInterval).to.equal(5)
+    })
+
+    for (const value of ['0', '-1', '2.5', 'abc']) {
+      it(`${name} rejects ${value}`, function() {
+        expect(() => parse(module, base.concat('--screen-h264-keyframe-interval', value)))
+          .to.throw(/positive integer/)
+      })
+    }
+  }
 })
