@@ -1383,6 +1383,18 @@ describe('Android H.264 video', () => {
     stream.stop()
   })
 
+  it('falls back after 10 s when decoded frames never match the display', async() => {
+    const {stream, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    socket.sent = []
+    // landscape frames for a portrait display are decoded but never drawn
+    await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(socket.sent.filter(message => message !== 'h264 keyframe')).toEqual(['jpeg', 'off', 'on'])
+    stream.stop()
+  })
+
   it('keeps h264 when the first frame comes before the 10 s bound', async() => {
     const {stream, shown} = await h264Fixture()
     const socket = Socket.instances[0]!

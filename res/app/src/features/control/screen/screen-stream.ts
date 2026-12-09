@@ -815,7 +815,6 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         if (h264 !== session || ws !== socket || !shouldUpdateScreen()) {
           return
         }
-        clearH264StartBound()
         // Not gated on the `start` banner, which can be stale after a 180° rotation;
         // a panel switch follows the `displays` revision instead.
         if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
@@ -826,6 +825,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
           return
         }
         presentAndroidFrame(frame, frame.displayWidth, frame.displayHeight)
+        // only a drawn frame proves H.264 works for this viewer
+        clearH264StartBound()
         root.setAttribute('data-screen-codec', 'h264')
       }
       , onKeyframe: () => {
