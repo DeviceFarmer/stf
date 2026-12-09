@@ -114,8 +114,9 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   const onAndroidDisplay = vi.fn()
   const onAndroidInputReady = vi.fn()
   const screen: ScreenGeometry = {rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}}
+  const positioner = document.createElement('div')
   const stream = startScreenStream({url: 'wss://stf.test/screen', root
-    , positioner: document.createElement('div'), canvas
+    , positioner, canvas
     , screen
     , wdaScreen
     , getDevice: () => device, isShown: shown, canControl, onDisplayError, onFirstFrame
@@ -123,7 +124,7 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   return {
     device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, onStatusChange
   , canControl, onDisplayError, onFirstFrame, onInputReady, onWdaInputReady, onAndroidDisplay
-  , onAndroidInputReady, screen
+  , onAndroidInputReady, screen, positioner
   }
 }
 
@@ -1288,6 +1289,26 @@ describe('Android H.264 video', () => {
     expect(Decoder.instances[0]!.close).toHaveBeenCalled()
     expect(onDisplayError).not.toHaveBeenCalled()
     expect(onStatusChange).not.toHaveBeenCalledWith('disconnected')
+    stream.stop()
+  })
+
+  it('drops the upright counter-rotation when a rotated device falls back to jpeg', async() => {
+    const {stream, positioner, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    const flipped = {...main, rotation: 180, revision: 'flipped'}
+    socket.message('displays ' + JSON.stringify({selected: flipped, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: flipped, quirks: {alwaysUpright: true}}))
+    await showH264Frame(socket, h264Header({width: 100, height: 200}), {width: 100, height: 200})
+    expect(positioner.style.transform).toMatch(/rotate\(-?180deg\)/)
+
+    socket.message('h264 unavailable')
+    // minicap-bin frames are not upright; this one has the same size as the last
+    socket.message('start ' + JSON.stringify({display: flipped, quirks: {alwaysUpright: false}}))
+    context.drawImage.mockClear()
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, 0, 100, 200)
+    expect(positioner.style.transform).toBe('')
     stream.stop()
   })
 

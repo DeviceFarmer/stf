@@ -476,6 +476,10 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let alwaysUpright = false
 
   function applyQuirks(banner: {quirks: {alwaysUpright: boolean}}) {
+    if (alwaysUpright !== banner.quirks.alwaysUpright) {
+      // the next frame may have the same size but needs the other layout
+      cachedImageWidth = 0
+    }
     alwaysUpright = banner.quirks.alwaysUpright
     root.classList.toggle('quirk-always-upright', alwaysUpright)
   }
@@ -574,9 +578,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       root.classList.remove('rotated')
     }
 
-    if (alwaysUpright) {
-      positioner.style.transform = `rotate(${-cssRotation}deg)`
-    }
+    positioner.style.transform = alwaysUpright ? `rotate(${-cssRotation}deg)` : ''
 
     maybeFlipLetterbox()
   }
