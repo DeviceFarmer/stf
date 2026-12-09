@@ -270,8 +270,11 @@ export function handleScreenConnection(
     , header: json => viewer.header(json)
     , frame: (kind, data) => viewer.frame(kind, data)
     , unavailable: () => {
+        // the session already dropped this viewer: move it to minicap here,
+        // the browser only answers with `jpeg`
         wantsH264 = false
         sendText('h264 unavailable')
+        joinJpeg()
       }
     , displays: wsDisplaysNotifier
     })

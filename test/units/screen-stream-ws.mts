@@ -806,6 +806,59 @@ describe('H.264 screen negotiation', function() {
     expect(frameProducer.updateProjection.lastCall.args).to.deep.equal([900, 500, 'primary'])
   })
 
+  for (const withHeader of [true, false]) {
+    it(`moves the viewer to minicap itself when the producer gives up (${withHeader ?
+      'after a header' : 'before any header'})`, async function() {
+      const {producer, session, jpegSet, frameProducer, connect} = setup()
+      const ws = connect()
+      ws.emit('message', 'h264')
+      ws.emit('message', 'on')
+      ws.emit('message', 'size primary 1200x600')
+      if (withHeader) {
+        producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+        producer.emit('frame', 2, Buffer.from([1]))
+      }
+      producer.available = false
+      producer.emit('unavailable', 'scrcpy-server failed 3 times')
+      expect(texts(ws)).to.include('h264 unavailable')
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(frameProducer.updateProjection.args).to.deep.equal([[1200, 600, 'primary']])
+
+      const jpeg = Buffer.from([0xff, 0xd8, 1])
+      await jpegSet.values()[0]!.onFrame(jpeg)
+      expect(ws.sent.filter(Buffer.isBuffer).at(-1)).to.deep.equal(jpeg)
+
+      // the browser answers with `jpeg` only: minicap keeps running for it
+      let removed = 0
+      jpegSet.on('remove', () => removed++)
+      ws.emit('message', 'jpeg')
+      expect(jpegSet.count).to.equal(1)
+      expect(removed).to.equal(0)
+      expect(frameProducer.updateProjection.callCount).to.equal(1)
+    })
+  }
+
+  for (const refusedAt of ['h264', 'on']) {
+    it(`a refusal at ${refusedAt} leaves the viewer on minicap without a restart`, function() {
+      const {producer, session, jpegSet, connect} = setup()
+      let removed = 0
+      jpegSet.on('remove', () => removed++)
+      const ws = connect()
+      if (refusedAt === 'h264') {
+        producer.available = false
+      }
+      ws.emit('message', 'h264')
+      producer.available = false
+      ws.emit('message', 'on')
+      expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+      ws.emit('message', 'jpeg')
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(removed).to.equal(0)
+    })
+  }
+
   it('answers h264 unavailable on on when the producer failed after h264', function() {
     const {producer, session, jpegSet, connect} = setup()
     const ws = connect()

@@ -760,13 +760,15 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
   }
 
-  function fallBackToJpeg(socket: WebSocket) {
+  // resubscribe: the device still streams H.264 to this viewer (a decoder
+  // error here); after `h264 unavailable` it already moved it to minicap.
+  function fallBackToJpeg(socket: WebSocket, resubscribe: boolean) {
     // This socket stays on JPEG; the next connection negotiates again.
     closeH264()
     androidCodec = 'jpeg'
     if (ws === socket && isOpen()) {
       socket.send('jpeg')
-      if (androidSubscribed) {
+      if (resubscribe && androidSubscribed) {
         // Re-subscribe so the device moves this viewer to minicap.
         socket.send('off')
         socket.send('on')
@@ -805,7 +807,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       , onError: () => {
         if (h264 === session && ws === socket) {
-          fallBackToJpeg(socket)
+          fallBackToJpeg(socket, true)
         }
       }
     }, {idleTimeout: false})
@@ -994,7 +996,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       else if (message.data === 'h264 unavailable' && !iphone) {
         if (androidCodec === 'h264') {
-          fallBackToJpeg(socket)
+          fallBackToJpeg(socket, false)
         }
       }
       else if (typeof message.data === 'string' && message.data.startsWith('h264 ') && !iphone) {

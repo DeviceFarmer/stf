@@ -1285,7 +1285,8 @@ describe('Android H.264 video', () => {
     await showH264Frame(socket)
     socket.sent = []
     socket.message('h264 unavailable')
-    expect(socket.sent).toEqual(['jpeg', 'off', 'on'])
+    // the device already moved this viewer to minicap
+    expect(socket.sent).toEqual(['jpeg'])
     expect(Decoder.instances[0]!.close).toHaveBeenCalled()
     expect(onDisplayError).not.toHaveBeenCalled()
     expect(onStatusChange).not.toHaveBeenCalledWith('disconnected')
@@ -1309,6 +1310,19 @@ describe('Android H.264 video', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, 0, 100, 200)
     expect(positioner.style.transform).toBe('')
+    stream.stop()
+  })
+
+  it('answers a refusal during negotiation with jpeg only', async() => {
+    const {stream, root, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    socket.sent = []
+    socket.message('h264 unavailable')
+    expect(socket.sent).toEqual(['jpeg'])
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
     stream.stop()
   })
 
