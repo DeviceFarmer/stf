@@ -641,13 +641,13 @@ describe('H.264 screen negotiation', function() {
     requestKeyframe = sinon.spy()
   }
 
-  function setup({enabled = true} = {}) {
+  function setup({enabled = true, log = {info: () => {}, warn: () => {}}} = {}) {
     const producer = new FakeProducer()
     const session = createH264Session({
       producer: producer as any
     , display: {target}
     , enabled
-    , log: {info: () => {}, warn: () => {}}
+    , log
     })
     const jpegSet = new BroadcastSet<ScreenClient>()
     const frameProducer = {banner: {jpeg: true}, updateProjection: sinon.spy()}
@@ -872,7 +872,8 @@ describe('H.264 screen negotiation', function() {
   })
 
   it('stops the producer when the last h264 viewer leaves', function() {
-    const {producer, session, connect} = setup()
+    const log = {info: sinon.spy(), warn: sinon.spy()}
+    const {producer, session, connect} = setup({log})
     const first = connect()
     const second = connect()
     for (const ws of [first, second]) {
@@ -887,6 +888,8 @@ describe('H.264 screen negotiation', function() {
     expect(session.set.count).to.equal(1)
     second.emit('close')
     expect(producer.stop.calledOnce).to.be.true
+    // operators read start and stop of scrcpy-server from the provider log
+    expect(log.info.calledWith('Stopping H.264 screen, no viewers left')).to.be.true
   })
 })
 

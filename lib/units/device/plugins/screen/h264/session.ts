@@ -166,6 +166,7 @@ export function createH264Session({producer, display, enabled, log}: H264Session
     runningSize = null
     banner = null
     header = null
+    log.info('Stopping H.264 screen, no viewers left')
     producer.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
   })
 
