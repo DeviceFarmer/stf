@@ -124,8 +124,9 @@ export interface DeviceDocument {
   pendingOwnerReleases?: Array<{reservationId: string, email: string, leaseId: string | null}>
   lastOwnerRelease?: {email: string, reservationId: string, leaseId: string | null} | null
   usageChangedAt?: Date
-  // The current ownership session, recorded in deviceUsage; internal, see datautil.normalize
-  ownerSession?: {id: string, start: Date} | null
+  // The current ownership session, recorded in deviceUsage, and the owner that opened it;
+  // internal, see datautil.normalize
+  ownerSession?: {id: string, start: Date, email: string, reservationId: string | null} | null
   logs_enabled: boolean
   restoreOwner?: DeviceRestoreOwner | null
   // Set by an administrator: nobody may take the device, see doc/device-states.md

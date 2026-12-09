@@ -137,7 +137,8 @@ try {
   assert.equal((await openRows('duplicate')).length, 1)
   // An email-only (legacy) duplicate keeps its session too, also with an empty stored ID
   await seed('duplicate-legacy', {owner: {email: A.email, name: A.name, reservationId: ''}
-    , ownerSession: {id: 'legacy-session', start: new Date()}})
+    , ownerSession: {id: 'legacy-session', start: new Date(), email: A.email
+      , reservationId: null}})
   applied(await a.setDeviceOwner('duplicate-legacy', {email: A.email, name: A.name
     , group: A.group}))
   assert.equal((await device('duplicate-legacy')).ownerSession.id, 'legacy-session')
@@ -229,7 +230,8 @@ try {
   await r.table('deviceUsage').delete().run(conn)
   const now = new Date('2026-06-01T12:00:00Z')
   const timeout = 30000
-  const ses = (id: string, start = t1) => ({id, start})
+  const ses = (id: string, start = t1) => ({id, start, email: A.email
+    , reservationId: A.reservationId})
   const usageRow = (id: string, serial: string, extra = {}) => ({id, serial, email: A.email
     , name: A.name, start: t1, usage: null, automation: false, model: 'Pixel'
     , manufacturer: 'Google', platform: 'Android', provider: 'provider-1', ...extra})
@@ -272,8 +274,8 @@ try {
   const absent = await usageRows('sw-absent-s')
   assert.equal(absent.endReason, 'device_absent')
   assert.deepEqual(absent.end, absentAt)
-  assert.equal((await usageRows('sw-recent-s')).end, undefined)
-  assert.equal((await usageRows('sw-keep-s')).end, undefined)
+  assert.ok(!('end' in await usageRows('sw-recent-s')))
+  assert.ok(!('end' in await usageRows('sw-keep-s')))
   const filled = await usageRows('sw-backfill-s')
   assert.equal((await usageRows('sw-new')).serial, 'sw-lost-other')
   assert.deepEqual(filled, {id: 'sw-backfill-s', serial: 'sw-backfill', email: A.email
@@ -285,6 +287,93 @@ try {
   // A real reason recorded meanwhile is not overwritten by lost
   await write({...closed('sw-s1', t3, 'device_deleted')})
   assert.equal((await usageRows('sw-s1')).endReason, 'device_deleted')
+
+  // Rolling upgrade: an old processor changes the owner and leaves ownerSession as it was.
+  // Releasing A and installing B that way leaves B holding A's stamp.
+  await r.table('devices').delete().run(conn)
+  await r.table('deviceUsage').delete().run(conn)
+  async function oldProcessorSwap(serial: string) {
+    await seed(serial)
+    applied(await a.setDeviceOwner(serial, A))
+    const stamp = (await device(serial)).ownerSession
+    assert.equal(stamp.email, A.email)
+    assert.equal(stamp.reservationId, A.reservationId)
+    await r.table('devices').get(serial).update({owner: null, usage: null
+      , usageChangedAt: new Date()}).run(conn)
+    await r.table('devices').get(serial).update({owner: B}).run(conn)
+    return stamp
+  }
+  // A duplicate Join of B on a new processor starts B's own session, and B's release ends
+  // only that one
+  const swapped = await oldProcessorSwap('up-join')
+  applied(await b.setDeviceOwner('up-join', B))
+  const stampB = (await device('up-join')).ownerSession
+  assert.notEqual(stampB.id, swapped.id)
+  assert.equal(stampB.email, B.email)
+  applied(await b.releaseDeviceOwner('up-join', B, null, 'timeout'))
+  assert.ok(!('end' in await usageRows(swapped.id)), 'left to the sweep')
+  await a.sweepDeviceUsage(new Date(), timeout)
+  const upA = await usageRows(swapped.id)
+  assert.equal(upA.endReason, 'lost')
+  assert.equal(upA.email, A.email)
+  const upB = await usageRows(stampB.id)
+  assert.equal(upB.email, B.email)
+  assert.equal(upB.endReason, 'timeout')
+  assert.equal((await rows('up-join')).length, 2)
+  // The sweep closes A's session while B still holds the stamp, and opens nothing in A's name
+  const held = await oldProcessorSwap('up-sweep')
+  const heldCounts = await a.sweepDeviceUsage(new Date(), timeout)
+  assert.deepEqual(heldCounts, {closed: 1, opened: 0})
+  assert.equal((await usageRows(held.id)).endReason, 'lost')
+  applied(await b.releaseDeviceOwner('up-sweep', B, null, 'released'))
+  const heldRows = await rows('up-sweep')
+  assert.equal(heldRows.length, 1)
+  assert.equal(heldRows[0].endReason, 'lost')
+  assert.equal(heldRows[0].email, A.email)
+  // Nor does the backfill reopen A's session in B's name when its open write was lost
+  const unrecorded = await oldProcessorSwap('up-missing')
+  await r.table('deviceUsage').get(unrecorded.id).delete().run(conn)
+  assert.deepEqual(await a.sweepDeviceUsage(new Date(), timeout), {closed: 0, opened: 0})
+  assert.deepEqual(await rows('up-missing'), [])
+
+  // Sweep ends: an absent device never ends a session before it started; a stale stamp on an
+  // unowned device ends when the old processor released it, if that is known
+  await r.table('devices').delete().run(conn)
+  await r.table('deviceUsage').delete().run(conn)
+  await seed('sw-absent-early', {owner: own, ownerSession: ses('sw-ae-s', t2)
+    , present: false, presenceChangedAt: t1})
+  await insertRows(usageRow('sw-ae-s', 'sw-absent-early', {start: t2}))
+  await seed('sw-stale-known', {owner: null, ownerSession: ses('sw-sk-s'), usageChangedAt: t2})
+  await insertRows(usageRow('sw-sk-s', 'sw-stale-known'))
+  await seed('sw-stale-early', {owner: null, ownerSession: ses('sw-se-s', t2)
+    , usageChangedAt: t1})
+  await insertRows(usageRow('sw-se-s', 'sw-stale-early', {start: t2}))
+  assert.deepEqual(await a.sweepDeviceUsage(now, timeout), {closed: 3, opened: 0})
+  const early = await usageRows('sw-ae-s')
+  assert.equal(early.endReason, 'device_absent')
+  assert.deepEqual(early.end, t2)
+  const staleKnown = await usageRows('sw-sk-s')
+  assert.equal(staleKnown.endReason, 'lost')
+  assert.deepEqual(staleKnown.end, t2)
+  const staleEarly = await usageRows('sw-se-s')
+  assert.equal(staleEarly.endReason, 'lost')
+  assert.deepEqual(staleEarly.end, now)
+
+  // A close fills in what a failed open write left out
+  await seed('close-fills', {usage: null})
+  applied(await a.setDeviceOwner('close-fills', A, 'automation', 'lease-a'))
+  const fillId = (await device('close-fills')).ownerSession.id
+  await r.table('deviceUsage').get(fillId).delete().run(conn)
+  applied(await a.releaseDeviceOwner('close-fills', A, 'lease-a', 'released'))
+  const fill = await usageRows(fillId)
+  assert.equal(fill.endReason, 'released')
+  assert.equal(fill.email, A.email)
+  assert.equal(fill.usage, 'automation')
+  assert.equal(fill.automation, true)
+  assert.equal(fill.model, 'Pixel')
+  assert.equal(fill.manufacturer, 'Google')
+  assert.equal(fill.platform, 'Android')
+  assert.equal(fill.provider, 'provider-1')
 
   // prune
   await r.table('deviceUsage').delete().run(conn)
@@ -351,7 +440,7 @@ try {
     , ['ls-straddles-from', 'ls-anonymized', 'ls-straddles-to'])
   assert.deepEqual(ids(await a.listDeviceUsage({from, to, email: B.email, serial: 'ls-2'})), [])
   const [open] = await a.listDeviceUsage({from, to, serial: 'ls-1', email: A.email})
-  assert.equal(open!.end, undefined)
+  assert.ok(!('end' in open!))
   assert.ok(open!.start instanceof Date)
 
   process.stdout.write('Device usage integration passed against real RethinkDB.\n')

@@ -138,7 +138,8 @@ describe('datautil', function() {
       released.lastOwnerRelease = {
         email: 'runner@example.test', reservationId: 'a', leaseId: 'lease-a'
       }
-      released.ownerSession = {id: 'session-a', start: new Date()}
+      released.ownerSession = {id: 'session-a', start: new Date(), email: 'a@example.test'
+        , reservationId: null}
       datautil.normalize(released, user)
       expect(released).to.not.have.property('automationRelease')
       expect(released).to.not.have.property('pendingOwnerReleases')

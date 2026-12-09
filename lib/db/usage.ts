@@ -46,6 +46,30 @@ async function save(docs: object[]): Promise<void> {
   }
 }
 
+// Whether the session stamped on a device belongs to the owner the same row names. An older
+// processor changes the owner without touching the stamp, so during a rolling upgrade a device
+// can name one owner and carry another's session. Reservation IDs compare like sameReservation.
+function stampMatches(
+  stamp: DeviceDocument['ownerSession'] | undefined
+, owner: DeviceDocument['owner'] | undefined
+): boolean {
+  return Boolean(stamp && owner) && stamp!.email === owner!.email &&
+    (stamp!.reservationId || null) === (owner!.reservationId || null)
+}
+
+// What the device says about the session: a close carries it as well as the open, so a session
+// whose open write failed still ends up complete
+function details(device: Partial<DeviceDocument>) {
+  return {
+    usage: device.usage ?? null
+  , automation: Boolean(device.automationLeaseId)
+  , model: device.model
+  , manufacturer: device.manufacturer
+  , platform: device.platform
+  , provider: device.provider?.name
+  }
+}
+
 function closed(device: Partial<DeviceDocument>, reason: string, at: Date) {
   return {
     id: device.ownerSession!.id
@@ -53,6 +77,7 @@ function closed(device: Partial<DeviceDocument>, reason: string, at: Date) {
   , email: device.owner?.email ?? null
   , name: device.owner?.name ?? null
   , start: device.ownerSession!.start
+  , ...details(device)
   , end: at
   , endReason: reason
   }
@@ -65,12 +90,7 @@ function opened(device: Partial<DeviceDocument>) {
   , email: device.owner?.email ?? null
   , name: device.owner?.name ?? null
   , start: device.ownerSession!.start
-  , usage: device.usage ?? null
-  , automation: Boolean(device.automationLeaseId)
-  , model: device.model
-  , manufacturer: device.manufacturer
-  , platform: device.platform
-  , provider: device.provider?.name
+  , ...details(device)
   }
 }
 
@@ -85,10 +105,12 @@ async function recordTransitions(
       const before = change.old_val?.ownerSession?.id ?? null
       const after = change.new_val?.ownerSession?.id ?? null
       if (before !== after) {
-        if (before) {
+        // A stamp another owner left behind is not closed in this owner's name; the sweep
+        // closes it as lost
+        if (before && stampMatches(change.old_val.ownerSession, change.old_val.owner)) {
           docs.push(closed(change.old_val, reason, at))
         }
-        if (after) {
+        if (after && stampMatches(change.new_val.ownerSession, change.new_val.owner)) {
           docs.push(opened(change.new_val))
         }
       }
@@ -106,6 +128,7 @@ async function recordTransitions(
 export default {
   upsert
 , save
+, stampMatches
 , closed
 , opened
 , recordTransitions

@@ -556,26 +556,50 @@ dbapi.deleteDevice = function(serial) {
     })
 }
 
+// The history stays for the totals, but no longer says whose it was. That happens first: if it
+// fails, the user is still there, the deletion reports the failure and a retry does it all.
 dbapi.deleteUser = function(email) {
-  return db.run(r.table('users').get<UserDocument>(email).delete())
-    .then(async function(result) {
-      // The history stays for the totals, but no longer says whose it was
-      await db.run(r.table('deviceUsage').getAll(email, {index: 'email'})
-        .update({email: null, name: null}))
-      return result
+  return db.run(r.table('deviceUsage').getAll(email, {index: 'email'})
+    .update({email: null, name: null}))
+    .then(function(anonymized) {
+      if (anonymized.errors) {
+        throw new Error(`Failed to anonymize device usage: ${anonymized.first_error}`)
+      }
+      return db.run(r.table('users').get<UserDocument>(email).delete())
     })
-}
-
-// Closes the sessions nobody ended (a processor that was down, a device that never came back)
-// and opens the ones a failed recording left out. Uses the same idempotent writes as the live
-// recording, so it is safe to run next to it and from several reapers.
-dbapi.sweepDeviceUsage = function(now, heartbeatTimeout) {
-  return Promise.resolve(sweepDeviceUsage(now, heartbeatTimeout))
 }
 
 // The typings lack minval, maxval and args
 const rx = r as unknown as {minval: r.Expression<any>, maxval: r.Expression<any>
   , args: (values: unknown[]) => r.Expression<any>}
+
+function later(a: Date, b: Date): Date {
+  return a.getTime() >= b.getTime() ? a : b
+}
+
+// Why the sweep closes an open session, and when it ended; null leaves it open
+function sweptEnd(session: DeviceUsageDocument, device: DeviceDocument | undefined, now: Date
+  , absentBefore: number): {end: Date, endReason: string} | null {
+  if (!device || device.ownerSession?.id !== session.id) {
+    return {end: now, endReason: 'lost'}
+  }
+  if (!device.owner) {
+    // A stale stamp an older processor left when it released the device: that release moved
+    // usageChangedAt, so it says when the session ended unless it predates the session
+    const released = device.usageChangedAt
+    return {end: released && released.getTime() >= session.start.getTime() ? released : now
+      , endReason: 'lost'}
+  }
+  if (!deviceUsage.stampMatches(device.ownerSession, device.owner)) {
+    // An older processor gave the device to someone else and left this session's stamp
+    return {end: now, endReason: 'lost'}
+  }
+  if (device.present === false && device.presenceChangedAt &&
+      device.presenceChangedAt.getTime() < absentBefore) {
+    return {end: later(session.start, device.presenceChangedAt), endReason: 'device_absent'}
+  }
+  return null
+}
 
 async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
   const open = await db.run(r.table('deviceUsage')
@@ -590,24 +614,24 @@ async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
   const docs: object[] = []
   for (const session of sessions) {
     const device = devices[session.serial]
-    if (!device || device.ownerSession?.id !== session.id || !device.owner) {
-      docs.push({id: session.id, serial: session.serial, start: session.start, end: now
-        , endReason: 'lost'})
+    const ended = sweptEnd(session, device, now, absentBefore)
+    if (ended?.endReason === 'device_absent') {
+      docs.push(deviceUsage.closed(device!, ended.endReason, ended.end))
     }
-    else if (device.present === false && device.presenceChangedAt &&
-        device.presenceChangedAt.getTime() < absentBefore) {
-      docs.push(deviceUsage.closed(device, 'device_absent', device.presenceChangedAt))
+    else if (ended) {
+      docs.push({id: session.id, serial: session.serial, start: session.start, ...ended})
     }
   }
   const closedCount = docs.length
 
+  // A stamp another owner left behind is not opened in the current owner's name
   const held = await db.run(r.table('devices').filter(
     function(device) {
       return device.hasFields('ownerSession')
     }
   )) as r.Cursor
   const owned = (await held.toArray() as DeviceDocument[])
-    .filter(device => device.ownerSession && device.owner)
+    .filter(device => deviceUsage.stampMatches(device.ownerSession, device.owner))
   const ids = owned.map(device => device.ownerSession!.id)
   const known = ids.length ?
     await (await db.run(r.table('deviceUsage').getAll(rx.args(ids)).pluck('id')) as r.Cursor)
@@ -623,31 +647,54 @@ async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
   return {closed: closedCount, opened: missing.length}
 }
 
+// Closes the sessions nobody ended (a processor that was down, a device that never came back)
+// and opens the ones a failed recording left out. Uses the same idempotent writes as the live
+// recording, so it is safe to run next to it and from several reapers.
+dbapi.sweepDeviceUsage = function(now, heartbeatTimeout) {
+  return Promise.resolve(sweepDeviceUsage(now, heartbeatTimeout))
+}
+
 dbapi.pruneDeviceUsage = function(before) {
   return db.run(r.table('deviceUsage').between(rx.minval, before, {index: 'end'}).delete())
 }
 
-// The sessions that overlap [from, to): started before to, and still open or ended after from.
-// The start index bounds the scan; email and serial are filters, as one query uses one index.
-dbapi.listDeviceUsage = function(filter) {
-  return Promise.resolve(listDeviceUsage(filter))
+async function rowsOf(query: r.Sequence) {
+  return await (await db.run(query) as r.Cursor).toArray() as DeviceUsageDocument[]
 }
 
+// The sessions that overlap [from, to): started before to, and still open or ended after from.
+// One query uses one index, so each is bounded by the narrowest one it has: the user's or the
+// device's rows, or else the rows that ended after from plus the open ones. Never all history,
+// and sorted here: an orderBy without an index stops at 100,000 rows.
 async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
-  const cursor = await db.run(r.table('deviceUsage')
-    .between(rx.minval, to, {index: 'start'})
-    .orderBy({index: 'start'})
-    .filter(function(session: r.Expression<any>) {
-      let match = session.hasFields('end').not().or(session('end').gt(from))
-      if (typeof email === 'string') {
-        match = match.and(session('email').eq(email))
-      }
-      if (typeof serial === 'string') {
-        match = match.and(session('serial').eq(serial))
-      }
-      return match
-    })) as r.Cursor
-  return await cursor.toArray() as DeviceUsageDocument[]
+  const overlaps = function(session: r.Expression<any>) {
+    let match = session('start').lt(to)
+      .and(session.hasFields('end').not().or(session('end').gt(from)))
+    if (typeof email === 'string' && typeof serial === 'string') {
+      match = match.and(session('serial').eq(serial))
+    }
+    return match
+  }
+  const table = r.table('deviceUsage')
+  let lists: DeviceUsageDocument[][]
+  if (typeof email === 'string') {
+    lists = [await rowsOf(table.getAll(email, {index: 'email'}).filter(overlaps))]
+  }
+  else if (typeof serial === 'string') {
+    lists = [await rowsOf(table.getAll(serial, {index: 'serial'}).filter(overlaps))]
+  }
+  else {
+    lists = await Promise.all([
+      rowsOf(table.between(from, rx.maxval, {index: 'end', left_bound: 'open'}).filter(overlaps))
+    , rowsOf(table.between(rx.minval, rx.maxval, {index: 'open'}).filter(overlaps))
+    ])
+  }
+  // A session that closed between the two reads is in both
+  return _.sortBy(_.uniqBy(lists.flat(), 'id'), session => session.start.getTime(), 'id')
+}
+
+dbapi.listDeviceUsage = function(filter) {
+  return Promise.resolve(listDeviceUsage(filter))
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {
@@ -1815,10 +1862,15 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
     device: r.Expression<DeviceDocument>
   ) {
-    // A duplicate Join of the current reservation continues its session; anything else starts one
+    // A duplicate Join of the current reservation continues its session; anything else starts one.
+    // The stamp has to be this owner's too: an older processor swaps the owner without touching
+    // it, and continuing then would hand this owner the previous owner's session.
     const current = device('owner').default({})
+    const stamp = device('ownerSession').default({})
     const sameOwner = current('email').default(null).eq(owner.email)
       .and(current('reservationId').default('').eq(reservationId || ''))
+      .and(stamp('email').default(null).eq(owner.email))
+      .and(stamp('reservationId').default('').eq(reservationId || ''))
     // A new reservation supersedes an older reboot/restore claim in the same write.
     const ownership = {
       owner: {...owner, reservationId}
@@ -1826,7 +1878,7 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
     , ownerTimeout: timeout || null
     , restoreOwner: null
     , ownerSession: r.branch(sameOwner, device('ownerSession').default(null)
-      , {id: sessionId, start: at})
+      , {id: sessionId, start: at, email: owner.email, reservationId})
     }
     const install = usage ? {...ownership, usage, usageChangedAt: r.now()} :
       r.branch(device('automationLeaseId').default(null).ne(null)
