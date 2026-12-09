@@ -275,6 +275,14 @@ export function handleScreenConnection(
       }
     , displays: wsDisplaysNotifier
     })
+    // every way out (off, jpeg, close, unavailable) removes the viewer from the set
+    const onRemove = (removed: string) => {
+      if (removed === id) {
+        session.set.off('remove', onRemove)
+        viewer.dispose()
+      }
+    }
+    session.set.on('remove', onRemove)
     if (lastSize && session.set.get(id)) {
       session.updateSize(lastSize.width, lastSize.height)
     }

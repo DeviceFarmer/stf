@@ -775,6 +775,33 @@ describe('H.264 screen negotiation', function() {
     expect(producer.start.called).to.be.false
   })
 
+  const tick = (ms: number) => clock.tickAsync(ms)
+  for (const leave of ['none', 'off', 'jpeg', 'close']) {
+    it(`a backpressure drop asks for a keyframe 2.5 s later unless the viewer left (${leave})`,
+      async function() {
+        const {producer, connect} = setup()
+        const ws = connect()
+        ws.emit('message', 'h264')
+        ws.emit('message', 'on')
+        ws.emit('message', 'size primary 1200x600')
+        producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+        producer.emit('frame', 2, Buffer.from([1]))
+        Object.assign(ws, {bufferedAmount: 2 * 1024 * 1024})
+        producer.emit('frame', 1, Buffer.from([2]))
+        expect(ws.sent.filter(Buffer.isBuffer)).to.have.length(1)
+        const requests = producer.requestKeyframe.callCount
+        if (leave === 'close') {
+          ws.terminate()
+        }
+        else if (leave !== 'none') {
+          ws.emit('message', leave)
+        }
+        Object.assign(ws, {bufferedAmount: 0})
+        await tick(2500)
+        expect(producer.requestKeyframe.callCount).to.equal(requests + (leave === 'none' ? 1 : 0))
+      })
+  }
+
   it('ignores h264 keyframe from a client not on h264', function() {
     const {producer, connect} = setup()
     const ws = connect()

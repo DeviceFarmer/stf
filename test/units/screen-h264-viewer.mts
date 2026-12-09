@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import sinon from 'sinon'
 import {createH264Viewer} from '../../lib/units/device/plugins/screen/h264/viewer.js'
 
 type Sent = string | Buffer
@@ -27,6 +28,16 @@ const kinds = (sent: Sent[]) => sent.filter(Buffer.isBuffer).map(b => b[0])
 const frame = (b: number) => Buffer.from([b])
 
 describe('createH264Viewer', () => {
+  let clock: sinon.SinonFakeTimers
+
+  beforeEach(() => {
+    clock = sinon.useFakeTimers()
+  })
+
+  afterEach(() => {
+    clock.restore()
+  })
+
   it('drops deltas before first key and requests one', () => {
     const f = fakeIo()
     const v = createH264Viewer(f.io)
@@ -120,5 +131,78 @@ describe('createH264Viewer', () => {
     v.frame(0, frame(3))
     assert.deepEqual(kinds(f.sent), [2])
     assert.equal(f.state.keyframes, 1)
+  })
+
+  describe('keyframe after a backpressure drop', () => {
+    // a key goes out, then the link congests and a delta is dropped
+    function congestedDrop() {
+      const f = fakeIo()
+      f.state.auto = false
+      const v = createH264Viewer(f.io)
+      v.frame(0, frame(1))
+      f.state.buffered = 2 * 1024 * 1024
+      v.frame(1, frame(2))
+      assert.deepEqual(kinds(f.sent), [2])
+      assert.equal(f.state.keyframes, 1, 'not requested at drop time')
+      return {f, v}
+    }
+
+    async function drain(f: ReturnType<typeof fakeIo>) {
+      f.state.buffered = 0
+      f.pending.splice(0).forEach(p => p.resolve())
+      await Promise.resolve()
+    }
+
+    it('requests one keyframe 2.5 s later when the screen stays static', async() => {
+      const {f} = congestedDrop()
+      await drain(f)
+      await clock.tickAsync(2499)
+      assert.equal(f.state.keyframes, 1)
+      await clock.tickAsync(1)
+      assert.equal(f.state.keyframes, 2)
+      await clock.tickAsync(60000)
+      assert.equal(f.state.keyframes, 2)
+    })
+
+    it('does not request when a key gets through first', async() => {
+      const {f, v} = congestedDrop()
+      await drain(f)
+      v.frame(0, frame(3))
+      assert.deepEqual(kinds(f.sent), [2, 2])
+      await clock.tickAsync(60000)
+      assert.equal(f.state.keyframes, 1)
+    })
+
+    it('a key dropped while still congested keeps the check', async() => {
+      const {f, v} = congestedDrop()
+      v.frame(0, frame(3))
+      assert.deepEqual(kinds(f.sent), [2])
+      await drain(f)
+      await clock.tickAsync(2500)
+      assert.equal(f.state.keyframes, 2)
+    })
+
+    it('waits while still congested and requests once the link drains', async() => {
+      const {f} = congestedDrop()
+      await clock.tickAsync(2500)
+      assert.equal(f.state.keyframes, 1)
+      await drain(f)
+      await clock.tickAsync(2499)
+      assert.equal(f.state.keyframes, 1)
+      await clock.tickAsync(1)
+      assert.equal(f.state.keyframes, 2)
+      await clock.tickAsync(60000)
+      assert.equal(f.state.keyframes, 2)
+    })
+
+    it('does not request after reset or dispose', async() => {
+      for (const end of ['reset', 'dispose'] as const) {
+        const {f, v} = congestedDrop()
+        await drain(f)
+        v[end]()
+        await clock.tickAsync(60000)
+        assert.equal(f.state.keyframes, 1, end)
+      }
+    })
   })
 })

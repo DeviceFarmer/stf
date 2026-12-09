@@ -1,5 +1,8 @@
 const MAX_BUFFERED = 1024 * 1024
 const MAX_IN_FLIGHT = 3
+// Longer than the 2 s periodic keyframe interval: a moving screen brings a
+// key by itself, a static one needs a request.
+const KEY_CHECK_DELAY = 2500
 
 export type H264ViewerIo = {
   send(data: string | Buffer): Promise<void>
@@ -14,6 +17,7 @@ export type H264FrameKind = 0 | 1 | 2
 export function createH264Viewer(io: H264ViewerIo) {
   let waitingForKey = true
   let inFlight = 0
+  let keyCheck: ReturnType<typeof setTimeout> | null = null
 
   function send(data: string | Buffer) {
     inFlight++
@@ -26,6 +30,37 @@ export function createH264Viewer(io: H264ViewerIo) {
     catch {
       settled()
     }
+  }
+
+  function congested() {
+    return io.bufferedAmount() > MAX_BUFFERED || inFlight > MAX_IN_FLIGHT
+  }
+
+  function clearKeyCheck() {
+    if (keyCheck) {
+      clearTimeout(keyCheck)
+      keyCheck = null
+    }
+  }
+
+  // After a backpressure drop the viewer waits for the next key. Ask for one
+  // only if none came and the link has drained; while it is still congested
+  // check again later, so a request never adds to a full link.
+  function scheduleKeyCheck() {
+    if (keyCheck) {
+      return
+    }
+    keyCheck = setTimeout(() => {
+      keyCheck = null
+      if (!waitingForKey) {
+        return
+      }
+      if (congested()) {
+        scheduleKeyCheck()
+        return
+      }
+      io.requestKeyframe()
+    }, KEY_CHECK_DELAY)
   }
 
   io.requestKeyframe()
@@ -41,14 +76,21 @@ export function createH264Viewer(io: H264ViewerIo) {
       }
       if ((inFlight > 0 && io.bufferedAmount() > MAX_BUFFERED) || inFlight > MAX_IN_FLIGHT) {
         waitingForKey = true
+        scheduleKeyCheck()
         return
       }
       const sendKind = waitingForKey ? 2 : kind
       waitingForKey = false
+      clearKeyCheck()
       send(Buffer.concat([Buffer.from([sendKind]), data]))
     }
     , reset() {
       waitingForKey = true
+      clearKeyCheck()
+    }
+    // the viewer left: nothing may fire for it any more
+    , dispose() {
+      clearKeyCheck()
     }
   }
 }
