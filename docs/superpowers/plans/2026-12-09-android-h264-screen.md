@@ -21,14 +21,14 @@
   - Control message `TYPE_RESET_VIDEO = 17` is the single byte `0x11`. It restarts capture, which produces a new session and a keyframe.
   - Rotation/fold produces a new session packet.
   - Encoder default: keyframe every 10 s; the previous frame is repeated after 100 ms.
-- Server options used: `scid=<hex> log_level=info tunnel_forward=true audio=false control=true clipboard_autosync=false cleanup=true power_on=false video_codec=h264 send_device_meta=false send_dummy_byte=true send_stream_meta=true send_frame_meta=true max_size=<n> video_bit_rate=<bps> max_fps=<n> display_id=0 show_touches=false stay_awake=false`.
+- Server options used: `scid=<hex> log_level=info tunnel_forward=true audio=false control=true clipboard_autosync=false cleanup=false power_on=false video_codec=h264 send_device_meta=false send_dummy_byte=true send_stream_meta=true send_frame_meta=true max_size=<n> video_bit_rate=<bps> max_fps=<n> display_id=0 show_touches=false stay_awake=false video_codec_options=i-frame-interval:int=<n>`. `cleanup=false` is required: with `cleanup=true` the scrcpy cleanup process unlinks the jar (`CleanUp.main` → `unlinkSelf`), so the next start would fail. There is nothing to restore because we never change show_touches, stay_awake or power. Codec options are applied after scrcpy's 10 s default (`SurfaceEncoder.createFormat`), so `i-frame-interval` (default 2 s, flag `--screen-h264-keyframe-interval`) overrides it.
 - H.264 is the default when the browser supports it. `--screen-codec jpeg` (device/provider/local CLI) forces minicap on that device. Browser override: `localStorage['stf.screenCodec']` = `jpeg` | `h264` (unset = auto).
 - Fallback scope:
   - A viewer that fell back stays on minicap until it reconnects.
   - After an encoder failure, the next start retries with backoff of 1 s, 5 s, 30 s.
   - After 3 consecutive failures, the device is H.264-unavailable until the device process restarts, logged at warn.
-- Keyframe requests are rate-limited to one per 1000 ms per device.
-- Viewer backpressure: when a send is in flight and `ws.bufferedAmount > 1 MiB` (or more than 3 frames are queued), drop frames until the next keyframe and request one.
+- `RESET_VIDEO` restarts capture for *every* viewer. It is sent only when a viewer joins an already-running stream or reports a decoder error, rate-limited to one per 1000 ms per device. A viewer dropped for backpressure never triggers it: it waits for the next periodic keyframe (≤ keyframe interval). The browser must accept a repeated identical header without closing its decoder.
+- Viewer backpressure: when a send is in flight and `ws.bufferedAmount > 1 MiB` (or more than 3 frames are queued), drop frames until the next keyframe (no reset request).
 - Compile before mocha: `node build.mts compile && npx mocha ...`.
 - Local E2E uses emulators, `stf local` and docker RethinkDB. Check `docker ps` / `ps` for other sessions' stf providers first and don't kill them. Never run a bare `adb disconnect`.
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Work stays on branch `feat/android-h264-screen`. No push or PR until the user has done the manual tests.
@@ -51,7 +51,7 @@
 
 **Interfaces:**
 - Produces: CLI `node tools/screen-benchmark/benchmark.mts --url <stf origin> --serial <serial> --storage-state <file> [--mode auto|jpeg|h264] [--runs 3] [--out <json>]`, plus `--login` (headed, saves storage state after a manual login, for the WAN farm).
-- `stats.mts`: `percentile(values: number[], p: number): number` (nearest-rank), `summarize(values) => {median, p95, max, count}`, `changed(prev: Uint8ClampedArray, next: Uint8ClampedArray, threshold: number): boolean` (mean luma diff over the central 60% region).
+- `stats.mts`: `percentile(values: number[], p: number): number` (nearest-rank), `summarize(values) => {median, p95, max, count}`, `changed(prev: Uint8ClampedArray, next: Uint8ClampedArray, threshold: number): boolean` (mean luma diff over the central 60% region), `assertCodec(mode: string, actual: string | null): void`.
 
 Method (Playwright Chromium from `test/playwright` deps, CDP session):
 - Set `localStorage['stf.screenCodec']` from `--mode` before navigation (ignored by builds before Task 6).
@@ -61,6 +61,8 @@ Method (Playwright Chromium from `test/playwright` deps, CDP session):
 - **Tap latency:** dispatch mouse down/up on the canvas over a Settings list row, then sample the canvas every `requestAnimationFrame` until `changed()`. Run 2 warmups + 12 taps, each followed by `adb`-free recovery (Back key via the STF keyboard path).
 - **Swipe:** a 400 ms drag of 20 moves + 500 ms hold. Report first change after contact, and frame intervals (canvas changes) during motion: median/p95/max.
 - **CPU:** `Performance.getMetrics` TaskDuration delta per second.
+- After the first frame, read `data-screen-codec` from the root. If `--mode` is `jpeg`/`h264` and it differs, exit with an error. Record the codec that actually ran in the JSON (before Task 6 lands, the attribute is absent → record `jpeg`).
+- Use `channel: 'chrome'` (installed Chrome) unless `--browser chromium` is given. Bundled Chromium may lack H.264 decoding; verify with `VideoDecoder.isConfigSupported` and print it.
 - Output JSON + a markdown table row per mode.
 
 - [ ] **Step 1:** Write `stats.test.mts`:
@@ -68,6 +70,7 @@ Method (Playwright Chromium from `test/playwright` deps, CDP session):
   - `percentile([...Array(20).keys()].map(i=>i+1), 95) === 19`
   - `summarize([]).count === 0`
   - `changed()` true for a 10-unit shift, false for ±1 noise.
+  - `assertCodec('h264', 'jpeg')` throws; `assertCodec('auto', 'jpeg')` does not.
 - [ ] **Step 2:** `node --test tools/screen-benchmark/test/stats.test.mts` → FAIL (module missing).
 - [ ] **Step 3:** Implement `stats.mts`, then `benchmark.mts` and the README (usage, metrics definitions, `--login` flow).
 - [ ] **Step 4:** Tests PASS. Then run the tool against a local `stf local` with the existing `tt_repro` emulator on master code (minicap). Expected: JSON with non-zero bytes/s and tap latencies. Save to the scratchpad as `baseline-local.json`.
@@ -109,13 +112,15 @@ Method (Playwright Chromium from `test/playwright` deps, CDP session):
   - The viewer starts `waitingForKey`.
   - A `header()` is always sent and puts the viewer in `waitingForKey`.
   - While waiting, deltas are dropped. The first key is sent as kind 2.
-  - Backpressure rule per Global Constraints: drop → `waitingForKey` + `requestKeyframe()`.
+  - A new viewer calls `requestKeyframe()` once on creation (the producer rate-limits it).
+  - Backpressure rule per Global Constraints: drop → `waitingForKey`, **no** `requestKeyframe()`.
 
 - [ ] **Step 1:** Tests:
   - `drops deltas before first key and requests one`.
   - `sends key as kind 2 after header`.
-  - `slow viewer does not stall others`: two viewers on one fan-out, one with `bufferedAmount` 2 MiB. The other gets all frames; the slow one drops until key.
+  - `slow viewer does not stall others`: two viewers on one fan-out, one with `bufferedAmount` 2 MiB. The other gets all frames; the slow one drops until the next key, and `requestKeyframe` is not called for it.
   - `header resets sync`.
+  - `identical header is resent without forcing the decoder reopen` (viewer still sends it; browser test covers no-reopen).
 - [ ] **Step 2:** Compile + mocha → FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** PASS.
@@ -157,6 +162,7 @@ Behavior:
   - `no jar → unavailable without touching adb`.
   - `three failures → unavailable, two failures then success → available`.
   - `stop kills by scid`.
+  - `start after stop works again` (jar still present: no `cleanup=true` in args; second start succeeds without counting a failure).
 - [ ] **Step 2:** Compile + mocha → FAIL.
 - [ ] **Step 3:** Implement `scrcpy.ts`, then `producer.ts`.
 - [ ] **Step 4:** PASS.
@@ -177,6 +183,7 @@ Behavior:
   - `--screen-codec auto|jpeg` (default `auto`).
   - `--screen-h264-bit-rate` (default `4000000`).
   - `--screen-h264-max-fps` (default `60`).
+  - `--screen-h264-keyframe-interval` seconds (default `2`).
   - `--scrcpy-server <path>` (default env `STF_SCRCPY_SERVER`).
 - WebSocket protocol additions (client → device):
   - `h264`: preference, valid before `on`. If the device has `screenCodec=jpeg` or the producer is unavailable, the device replies `h264 unavailable` and keeps the client on JPEG.
@@ -190,7 +197,7 @@ Behavior:
   - `nonempty` → `producer.start(maxSize)`; `empty` → `producer.stop()`.
   - `maxSize` = long side of the latest `size` projection. Restart only if it differs by more than 20%, debounced 1000 ms.
   - Producer `unavailable` → send `h264 unavailable` to every H.264 client and remove them from `h264Set` (the browser then sends `jpeg`, `on`).
-  - The minicap set and producer are untouched.
+  - The minicap producer is untouched, but display/posture tracking (`waitForProjection`, `display.refresh()` and the 2 s poll, now in the minicap `nonempty`/`empty` handlers) must run while **either** set has viewers: move it into a shared `viewersChanged()` that runs on both sets' `nonempty`/`empty`.
 
 - [ ] **Step 1:** Tests in `screen-stream-ws.mts`:
   - `h264 before on joins h264 set`.
@@ -199,6 +206,7 @@ Behavior:
   - `h264 unavailable falls back`: producer emits `unavailable`, then client receives `h264 unavailable` and leaves the set.
   - `legacy client without h264 unchanged`.
   - `size change under 20% does not restart`.
+  - `display polling runs with only h264 viewers` (foldable fake: `display.refresh` called while `h264Set` is non-empty and the minicap set is empty; stops when both are empty).
 - [ ] **Step 2:** Compile + mocha → FAIL.
 - [ ] **Step 3:** Implement. Keep `handleScreenConnection`'s regex for existing messages, and add the new exact-match messages.
 - [ ] **Step 4:** `node build.mts compile && npm run test:unit` → PASS. `npx tsc --noEmit -p .` clean.
@@ -220,7 +228,7 @@ Behavior:
 
 Behavior (Android only):
 - `binaryType = 'arraybuffer'`. On open, if the override isn't `jpeg` and `supportsAndroidH264()`, send `h264` before the first `on`.
-- `h264 <json>` → `startHevcScreen(json, …)`. On a header change, close and reopen.
+- `h264 <json>` → `startHevcScreen(json, …)`. Close and reopen only when codec/width/height change. An identical header (e.g. after a capture reset) keeps the decoder: the following kind-2 keyframe resynchronizes it.
 - Binary data:
   - With an active decoder and first byte 0/1/2 → `receive()`.
   - Starting `0xFF 0xD8` → `new Blob([data], {type: 'image/jpeg'})` → existing `drawFrame`.
@@ -236,6 +244,7 @@ Behavior (Android only):
   - `renders JPEG when provider ignores h264`.
   - `falls back to jpeg on decoder error and stays on jpeg until reconnect`.
   - `reopens decoder on header change`.
+  - `keeps decoder on identical header`.
   - `avc1 header without description is accepted, hev1 without description is rejected`.
 - [ ] **Step 2:** `npm run test:component -- screen` → FAIL.
 - [ ] **Step 3:** Implement.
@@ -258,6 +267,8 @@ Steps:
   - Browser window resize.
   - Two viewers (a second browser), one throttled by DevTools "Slow 3G": the other stays smooth.
   - Kill `app_process` on the device mid-stream → falls back to minicap within ~6 s.
+  - Close all viewers, reopen → H.264 again (jar not deleted).
+  - Throttled viewer does not cause visible restarts for the other viewer (no `Video capture reset` storm in scrcpy logs).
   - `--screen-codec jpeg` → minicap.
   - Firefox and Safari (WebCodecs H.264 support) where available.
 
