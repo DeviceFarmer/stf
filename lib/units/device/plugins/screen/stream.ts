@@ -37,6 +37,11 @@ import foldablePostureSyrup, {type PostureTransition} from '../foldable-posture.
 import serviceSyrup from '../service.js'
 import {requiresDisplayInput} from '../touch/display-geometry.js'
 import optionsSyrup from './options.js'
+import scrcpySyrup from '../../resources/scrcpy.js'
+import sdkSyrup from '../../support/sdk.js'
+import {H264Producer} from './h264/producer.js'
+import {createH264Session, type H264Session} from './h264/session.js'
+import {createH264Viewer} from './h264/viewer.js'
 
 type SyrupValue<S> = S extends syrup.Syrup<infer T> ? T : never
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
@@ -48,6 +53,10 @@ interface ScreenStreamOptions {
   screenFrameRate: number
   screenJpegQuality: number
   screenPingInterval: number
+  screenCodec: string
+  screenH264BitRate: number
+  screenH264MaxFps: number
+  screenH264KeyframeInterval: number
 }
 
 interface Minicap {
@@ -100,16 +109,23 @@ export function handleScreenConnection(
 , broadcastSet: BroadcastSet<ScreenClient>
 , frameProducer: ScreenFrameProducer
 , pingInterval: number
+, h264?: H264Session
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
   let pendingFrame: {data: Buffer; banner: unknown} | null = null
   let sendingFrame = false
+  // set by `h264`, cleared by `jpeg` or when H.264 becomes unavailable
+  let wantsH264 = false
+  // the projection last asked for, replayed when switching streams
+  let lastSize: {width: number; height: number; revision: string | undefined} | null = null
+  let leftH264 = false
 
   function cleanup() {
     pendingFrame = null
     clearInterval(pingTimer)
     broadcastSet.remove(id)
+    h264?.set.remove(id)
   }
 
   function send(message: string | Buffer, options?: {binary: boolean}) {
@@ -210,6 +226,61 @@ export function handleScreenConnection(
     cleanup()
   }
 
+  function sendText(message: string) {
+    send(message).catch(function(err) {
+      log.warn('Failed to send "%s" to client "%s": %s', message.split(' ')[0], id, err.message)
+    })
+  }
+
+  function joinH264(session: H264Session) {
+    // `h264` is a preference given before `on`: an `on` client stays on JPEG.
+    if (session.set.get(id) || broadcastSet.get(id)) {
+      return
+    }
+    const viewer = createH264Viewer({
+      send: data => globalThis.Promise.resolve(
+        typeof data === 'string' ? send(data) : send(data, {binary: true}))
+    , bufferedAmount: () => ws.bufferedAmount ?? 0
+    , requestKeyframe: () => session.requestKeyframe()
+    })
+    session.set.insert(id, {
+      start: banner => sendText('start ' + banner)
+    , header: json => viewer.header(json)
+    , frame: (kind, data) => viewer.frame(kind, data)
+    , unavailable: () => {
+        wantsH264 = false
+        leftH264 = true
+        sendText('h264 unavailable')
+      }
+    , displays: wsDisplaysNotifier
+    })
+    if (lastSize && session.set.get(id)) {
+      session.updateSize(lastSize.width, lastSize.height)
+    }
+  }
+
+  function leaveH264() {
+    if (h264?.set.get(id)) {
+      leftH264 = true
+      h264.set.remove(id)
+    }
+  }
+
+  function joinJpeg() {
+    broadcastSet.insert(id, {
+      onStart: wsStartNotifier
+    , onFrame: wsFrameNotifier
+    , isSendingFrame: () => sendingFrame
+    , onDisplays: wsDisplaysNotifier
+    , onCaptureUnavailable: wsCaptureUnavailableNotifier
+    })
+    if (leftH264 && lastSize) {
+      // Sizes sent while on H.264 never reached the JPEG projection.
+      leftH264 = false
+      frameProducer.updateProjection(lastSize.width, lastSize.height, lastSize.revision)
+    }
+  }
+
   // Sending a ping message every now and then makes sure that
   // reverse proxies like nginx don't time out the connection [1].
   //
@@ -220,29 +291,53 @@ export function handleScreenConnection(
     if (ws.readyState !== WebSocket.OPEN) {
       return
     }
-    const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/
-      .exec(data as unknown as string)
+    const text = String(data)
+    switch (text) {
+    case 'h264':
+      if (h264?.available()) {
+        wantsH264 = true
+      }
+      else {
+        sendText('h264 unavailable')
+      }
+      return
+    case 'h264 keyframe':
+      h264?.requestKeyframe()
+      return
+    case 'jpeg':
+      wantsH264 = false
+      leaveH264()
+      return
+    }
+    const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/.exec(text)
     if (match) {
       switch (match[2] || match[1]) {
       case 'on':
-        broadcastSet.insert(id, {
-          onStart: wsStartNotifier
-        , onFrame: wsFrameNotifier
-        , isSendingFrame: () => sendingFrame
-        , onDisplays: wsDisplaysNotifier
-        , onCaptureUnavailable: wsCaptureUnavailableNotifier
-        })
+        if (wantsH264 && h264) {
+          joinH264(h264)
+        }
+        else {
+          joinJpeg()
+        }
         break
       case 'off':
         pendingFrame = null
         broadcastSet.remove(id)
+        h264?.set.remove(id)
         // Keep pinging even when the screen is off.
         break
-      case 'size':
-        if (!match[3] || broadcastSet.get(id)) {
-          frameProducer.updateProjection(Number(match[4]), Number(match[5]), match[3])
+      case 'size': {
+        const width = Number(match[4])
+        const height = Number(match[5])
+        lastSize = {width, height, revision: match[3]}
+        if (h264?.set.get(id)) {
+          h264.updateSize(width, height)
+        }
+        else if (!match[3] || broadcastSet.get(id)) {
+          frameProducer.updateProjection(width, height, match[3])
         }
         break
+      }
       }
     }
   })
@@ -257,6 +352,33 @@ export function handleScreenConnection(
   })
 }
 
+// Polls the display while either stream has viewers, so fold and rotation
+// changes are seen whichever codec is in use.
+function watchDisplayWhileViewed(sets: Array<BroadcastSet<unknown>>, refresh: () => unknown) {
+  let poll: ReturnType<typeof setInterval> | null = null
+  function viewersChanged() {
+    const viewed = sets.some(set => set.count > 0)
+    if (viewed && !poll) {
+      refresh()
+      poll = setInterval(refresh, 2000)
+    }
+    else if (!viewed && poll) {
+      clearInterval(poll)
+      poll = null
+    }
+  }
+  for (const set of sets) {
+    set.on('nonempty', viewersChanged)
+    set.on('empty', viewersChanged)
+  }
+  return function stop() {
+    if (poll) {
+      clearInterval(poll)
+      poll = null
+    }
+  }
+}
+
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(minicapSyrup)
@@ -267,6 +389,8 @@ export default syrup.serial()
   .dependency(pushSyrup)
   .dependency(foldablePostureSyrup)
   .dependency(serviceSyrup)
+  .dependency(scrcpySyrup)
+  .dependency(sdkSyrup)
   .define(function(
     options: ScreenStreamOptions
   , adb: Adb
@@ -278,6 +402,8 @@ export default syrup.serial()
   , push: SyrupValue<typeof pushSyrup>
   , foldablePosture: SyrupValue<typeof foldablePostureSyrup>
   , service: SyrupValue<typeof serviceSyrup>
+  , scrcpy: SyrupValue<typeof scrcpySyrup>
+  , sdk: SyrupValue<typeof sdkSyrup>
   ) {
     log.info('ScreenGrabber set to %s', minicap.grabber)
     log.info('ScreenFrameRate option set to %d', options.screenFrameRate)
@@ -899,19 +1025,38 @@ export default syrup.serial()
         var frameProducer = new FrameProducer(
           new FrameConfig(display.target, display.target))
         var broadcastSet = frameProducer.broadcastSet = new BroadcastSet()
-        let displayPoll: ReturnType<typeof setInterval> | undefined
+        const h264Producer = new H264Producer({
+          adb
+        , serial: options.serial
+        , jar: scrcpy
+        , sdk: sdk.level
+        , bitRate: options.screenH264BitRate
+        , maxFps: options.screenH264MaxFps
+        , keyframeInterval: options.screenH264KeyframeInterval
+        , log: logger.createLogger('device:plugins:screen:h264')
+        })
+        const h264 = createH264Session({
+          producer: h264Producer
+        , display
+        , enabled: options.screenCodec !== 'jpeg'
+        , log
+        })
 
+        // Registered first: the projection wait must gate minicap's start.
         broadcastSet.on('nonempty', function() {
           if (trackPosture) {
             frameProducer.waitForProjection(display.target.revision)
-            display.refresh()
-            displayPoll = setInterval(() => display.refresh(), 2000)
           }
+        })
+        const stopDisplayPoll = trackPosture ?
+          watchDisplayWhileViewed([broadcastSet, h264.set], () => display.refresh()) :
+          () => {}
+
+        broadcastSet.on('nonempty', function() {
           frameProducer.start()
         })
 
         broadcastSet.on('empty', function() {
-          clearInterval(displayPoll)
           frameProducer.stop()
         })
 
@@ -937,6 +1082,7 @@ export default syrup.serial()
 
         function notifyDisplays() {
           broadcastSet.values().forEach(client => client?.onDisplays?.())
+          h264.set.values().forEach(client => client?.displays?.())
         }
         display.on('change', target => {
           frameProducer.updateDisplay(target)
@@ -981,7 +1127,7 @@ export default syrup.serial()
         })
 
         wss.on('connection', function(ws) {
-          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval)
+          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval, h264)
         })
 
         wss.on('error', function(err) {
@@ -1072,7 +1218,7 @@ export default syrup.serial()
         })
 
         lifecycle.observe(function() {
-          clearInterval(displayPoll)
+          stopDisplayPoll()
           for (var client of wss.clients) {
             client.terminate()
           }
@@ -1081,8 +1227,9 @@ export default syrup.serial()
 
         lifecycle.observe(function() {
           frameProducer.stop()
+          h264.stop()
         })
 
-        return frameProducer
+        return Object.assign(frameProducer, {h264})
       })
   })

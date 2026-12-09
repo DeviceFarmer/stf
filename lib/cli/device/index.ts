@@ -129,6 +129,32 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
     })
+    .option('screen-codec', {
+      describe: 'The codec of the Android screen stream: auto (default) uses ' +
+        'H.264 from scrcpy-server where the browser and device support it ' +
+        'and minicap JPEG elsewhere, jpeg always uses minicap.'
+    , type: 'string'
+    , choices: ['auto', 'jpeg']
+    , coerce: function(val: string) {
+        return String(val).trim().toLowerCase()
+      }
+    , default: 'auto'
+    })
+    .option('screen-h264-bit-rate', {
+      describe: 'The H.264 screen bit rate (bits/s).'
+    , type: 'number'
+    , default: 4000000
+    })
+    .option('screen-h264-keyframe-interval', {
+      describe: 'Seconds between periodic H.264 screen keyframes.'
+    , type: 'number'
+    , default: 2
+    })
+    .option('screen-h264-max-fps', {
+      describe: 'The highest H.264 screen frame rate.'
+    , type: 'number'
+    , default: 60
+    })
     .option('screen-grabber', {
       describe: 'The tool to be used for screen capture: auto (default), ' +
         'minicap-bin or minicap-apk. auto uses minicap-bin where a native ' +
@@ -162,6 +188,12 @@ var builder = function(yargs: Argv) {
       describe: 'The URL pattern to use for the screen WebSocket.'
     , type: 'string'
     , default: 'ws://${publicIp}:${publicPort}'
+    })
+    .option('scrcpy-server', {
+      describe: 'Path to scrcpy-server v5.0.1 for the H.264 screen. ' +
+        'Without it the screen uses minicap only.'
+    , type: 'string'
+    , default: process.env.STF_SCRCPY_SERVER
     })
     .option('serial', {
       describe: 'The USB serial number of the device.'
@@ -219,6 +251,11 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , screenFrameRate: argv.screenFrameRate
   , screenJpegQuality: argv.screenJpegQuality
   , screenGrabber: argv.screenGrabber
+  , screenCodec: argv.screenCodec
+  , screenH264BitRate: argv.screenH264BitRate
+  , screenH264MaxFps: argv.screenH264MaxFps
+  , screenH264KeyframeInterval: argv.screenH264KeyframeInterval
+  , scrcpyServer: argv.scrcpyServer
   , screenPingInterval: argv.screenPingInterval
   , screenPort: argv.screenPort
   , screenWsUrlPattern: argv.screenWsUrlPattern

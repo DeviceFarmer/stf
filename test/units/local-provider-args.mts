@@ -18,9 +18,13 @@ function parse(module: any, args: (string | number)[]): any {
   return parsed
 }
 
-function providerSerials(localArgs: string[]): (string | number)[] {
+function providerArgv(localArgs: string[]): any {
   const args = local.providerArgs(parse(local, ['local'].concat(localArgs)))
-  return parse(provider, args).serial
+  return parse(provider, args)
+}
+
+function providerSerials(localArgs: string[]): (string | number)[] {
+  return providerArgv(localArgs).serial
 }
 
 describe('stf local provider args', function() {
@@ -35,5 +39,32 @@ describe('stf local provider args', function() {
 
   it('should handle every device when no serial is given', function() {
     expect(providerSerials(['--no-screen-reset'])).to.deep.equal([])
+  })
+
+  it('should pass the screen codec and scrcpy-server through', function() {
+    const argv = providerArgv([
+      'emulator-5554', '--screen-codec', 'jpeg', '--scrcpy-server', '/opt/scrcpy-server'
+    ])
+    expect(argv.serial).to.deep.equal(['emulator-5554'])
+    expect(argv.screenCodec).to.equal('jpeg')
+    expect(argv.scrcpyServer).to.equal('/opt/scrcpy-server')
+  })
+
+  it('should default to auto codec without a scrcpy-server', function() {
+    const saved = process.env.STF_SCRCPY_SERVER
+    delete process.env.STF_SCRCPY_SERVER
+    try {
+      const argv = providerArgv(['emulator-5554'])
+      expect(argv.screenCodec).to.equal('auto')
+      expect(argv.scrcpyServer).to.be.undefined
+      expect(argv.screenH264BitRate).to.equal(4000000)
+      expect(argv.screenH264MaxFps).to.equal(60)
+      expect(argv.screenH264KeyframeInterval).to.equal(2)
+    }
+    finally {
+      if (typeof saved === 'string') {
+        process.env.STF_SCRCPY_SERVER = saved
+      }
+    }
   })
 })

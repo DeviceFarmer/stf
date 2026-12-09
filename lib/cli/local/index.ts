@@ -214,6 +214,17 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     , default: 'localhost'
     })
+    .option('screen-codec', {
+      describe: 'The codec of the Android screen stream: auto (default) uses ' +
+        'H.264 from scrcpy-server where the browser and device support it ' +
+        'and minicap JPEG elsewhere, jpeg always uses minicap.'
+    , type: 'string'
+    , choices: ['auto', 'jpeg']
+    , coerce: function(val: string) {
+        return String(val).trim().toLowerCase()
+      }
+    , default: 'auto'
+    })
     .option('screen-reset', {
       describe: 'Go back to home screen and reset screen rotation ' +
         'when user releases device. Negate with --no-screen-reset.'
@@ -224,6 +235,12 @@ var builder = function(yargs: Argv) {
       describe: 'Publicly accessible URL pattern to use for the screen WebSocket.'
     , type: 'string'
     , default: 'ws://${publicIp}:${publicPort}'
+    })
+    .option('scrcpy-server', {
+      describe: 'Path to scrcpy-server v5.0.1 for the H.264 screen. ' +
+        'Without it the screen uses minicap only.'
+    , type: 'string'
+    , default: process.env.STF_SCRCPY_SERVER
     })
     .option('serial', {
       describe: 'Only use devices with these serial numbers.'
@@ -317,6 +334,7 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     , '--vnc-initial-size', argv.vncInitialSize.join('x')
     , '--mute-master', argv.muteMaster
     , '--screen-ws-url-pattern', argv.screenWsUrlPattern
+    , '--screen-codec', argv.screenCodec
     ])
     .concat(argv.allowRemote ? ['--allow-remote'] : [])
     .concat(argv.lockRotation ? ['--lock-rotation'] : [])
@@ -326,6 +344,7 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     .concat(argv.cleanupFolder.length ?
       ['--cleanup-folder' as CliArg].concat(argv.cleanupFolder) : [])
     .concat(!argv.screenReset ? ['--no-screen-reset'] : [])
+    .concat(argv.scrcpyServer ? ['--scrcpy-server', argv.scrcpyServer] : [])
 }
 
 var authArgs = function(
