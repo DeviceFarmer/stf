@@ -148,11 +148,8 @@ export function createH264Session({producer, display, enabled, log}: H264Session
     }
   })
 
+  // Viewers send their size after joining (`on`, then `size`).
   set.on('nonempty', () => {
-    if (wantedSize) {
-      launch(wantedSize)
-      return
-    }
     timer = setTimeout(() => {
       timer = null
       if (set.count && runningSize === null) {
@@ -182,10 +179,10 @@ export function createH264Session({producer, display, enabled, log}: H264Session
           !Number.isSafeInteger(height) || height <= 0) {
         return
       }
-      wantedSize = longSide(width, height)
       if (!set.count) {
         return
       }
+      wantedSize = longSide(width, height)
       if (runningSize === null) {
         launch(wantedSize)
         return

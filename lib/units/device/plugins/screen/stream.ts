@@ -119,7 +119,8 @@ export function handleScreenConnection(
   let wantsH264 = false
   // the projection last asked for, replayed when switching streams
   let lastSize: {width: number; height: number; revision: string | undefined} | null = null
-  let leftH264 = false
+  // lastSize went to H.264 only: minicap still needs it when this client joins JPEG
+  let jpegSizePending = false
 
   function cleanup() {
     pendingFrame = null
@@ -232,9 +233,30 @@ export function handleScreenConnection(
     })
   }
 
+  function joinJpeg() {
+    broadcastSet.insert(id, {
+      onStart: wsStartNotifier
+    , onFrame: wsFrameNotifier
+    , isSendingFrame: () => sendingFrame
+    , onDisplays: wsDisplaysNotifier
+    , onCaptureUnavailable: wsCaptureUnavailableNotifier
+    })
+    if (jpegSizePending && lastSize) {
+      // Sizes sent while on H.264 never reached the JPEG projection.
+      jpegSizePending = false
+      frameProducer.updateProjection(lastSize.width, lastSize.height, lastSize.revision)
+    }
+  }
+
   function joinH264(session: H264Session) {
-    // `h264` is a preference given before `on`: an `on` client stays on JPEG.
     if (session.set.get(id) || broadcastSet.get(id)) {
+      return
+    }
+    if (!session.available()) {
+      // became unavailable after `h264`: answer now rather than after a start attempt
+      wantsH264 = false
+      sendText('h264 unavailable')
+      joinJpeg()
       return
     }
     const viewer = createH264Viewer({
@@ -249,35 +271,12 @@ export function handleScreenConnection(
     , frame: (kind, data) => viewer.frame(kind, data)
     , unavailable: () => {
         wantsH264 = false
-        leftH264 = true
         sendText('h264 unavailable')
       }
     , displays: wsDisplaysNotifier
     })
     if (lastSize && session.set.get(id)) {
       session.updateSize(lastSize.width, lastSize.height)
-    }
-  }
-
-  function leaveH264() {
-    if (h264?.set.get(id)) {
-      leftH264 = true
-      h264.set.remove(id)
-    }
-  }
-
-  function joinJpeg() {
-    broadcastSet.insert(id, {
-      onStart: wsStartNotifier
-    , onFrame: wsFrameNotifier
-    , isSendingFrame: () => sendingFrame
-    , onDisplays: wsDisplaysNotifier
-    , onCaptureUnavailable: wsCaptureUnavailableNotifier
-    })
-    if (leftH264 && lastSize) {
-      // Sizes sent while on H.264 never reached the JPEG projection.
-      leftH264 = false
-      frameProducer.updateProjection(lastSize.width, lastSize.height, lastSize.revision)
     }
   }
 
@@ -294,6 +293,10 @@ export function handleScreenConnection(
     const text = String(data)
     switch (text) {
     case 'h264':
+      // a preference given before `on`: ignored while on JPEG
+      if (broadcastSet.get(id)) {
+        return
+      }
       if (h264?.available()) {
         wantsH264 = true
       }
@@ -302,11 +305,13 @@ export function handleScreenConnection(
       }
       return
     case 'h264 keyframe':
-      h264?.requestKeyframe()
+      if (h264?.set.get(id)) {
+        h264.requestKeyframe()
+      }
       return
     case 'jpeg':
       wantsH264 = false
-      leaveH264()
+      h264?.set.remove(id)
       return
     }
     const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/.exec(text)
@@ -331,9 +336,11 @@ export function handleScreenConnection(
         const height = Number(match[5])
         lastSize = {width, height, revision: match[3]}
         if (h264?.set.get(id)) {
+          jpegSizePending = true
           h264.updateSize(width, height)
         }
         else if (!match[3] || broadcastSet.get(id)) {
+          jpegSizePending = false
           frameProducer.updateProjection(width, height, match[3])
         }
         break
@@ -1227,7 +1234,7 @@ export default syrup.serial()
 
         lifecycle.observe(function() {
           frameProducer.stop()
-          h264.stop()
+          h264.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
         })
 
         return Object.assign(frameProducer, {h264})

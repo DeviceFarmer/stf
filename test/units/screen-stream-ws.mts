@@ -733,6 +733,56 @@ describe('H.264 screen negotiation', function() {
     expect(frameProducer.updateProjection.calledOnceWith(1200, 600, 'primary')).to.be.true
   })
 
+  const fallbacks: Array<[string, string[]]> = [
+    ['off, jpeg, on', ['off', 'jpeg', 'on']]
+  , ['jpeg, off, on', ['jpeg', 'off', 'on']]
+  , ['producer unavailable, jpeg, off, on', ['unavailable', 'jpeg', 'off', 'on']]
+  ]
+  for (const [name, steps] of fallbacks) {
+    it(`replays the last size to minicap once after h264, on, size, ${name}`, function() {
+      const {producer, session, jpegSet, frameProducer, connect} = setup()
+      const ws = connect()
+      ws.emit('message', 'h264')
+      ws.emit('message', 'on')
+      ws.emit('message', 'size primary 1200x600')
+      for (const step of steps) {
+        if (step === 'unavailable') {
+          producer.available = false
+          producer.emit('unavailable', 'scrcpy-server failed 3 times')
+        }
+        else {
+          ws.emit('message', step)
+        }
+      }
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(frameProducer.updateProjection.args).to.deep.equal([[1200, 600, 'primary']])
+      ws.emit('message', 'off')
+      ws.emit('message', 'on')
+      expect(frameProducer.updateProjection.callCount).to.equal(1)
+    })
+  }
+
+  it('answers h264 unavailable on on when the producer failed after h264', function() {
+    const {producer, session, jpegSet, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    producer.available = false
+    ws.emit('message', 'on')
+    expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+    expect(session.set.count).to.equal(0)
+    expect(jpegSet.count).to.equal(1)
+    expect(producer.start.called).to.be.false
+  })
+
+  it('ignores h264 keyframe from a client not on h264', function() {
+    const {producer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'on')
+    ws.emit('message', 'h264 keyframe')
+    expect(producer.requestKeyframe.called).to.be.false
+  })
+
   it('h264 with screenCodec=jpeg replies unavailable', function() {
     const {producer, session, jpegSet, connect} = setup({enabled: false})
     const ws = connect()
@@ -777,10 +827,14 @@ describe('H.264 screen negotiation', function() {
     producer.emit('frame', 2, Buffer.from([1]))
     expect(ws.sent).to.be.empty
     expect(producer.start.called).to.be.false
-    // h264 after on does not move a JPEG viewer
+    // h264 after on is ignored, also for later reconnections
     ws.emit('message', 'h264')
     ws.emit('message', 'on')
     expect(session.set.count).to.equal(0)
+    ws.emit('message', 'off')
+    ws.emit('message', 'on')
+    expect(session.set.count).to.equal(0)
+    expect(jpegSet.count).to.equal(1)
     ws.emit('message', 'off')
     expect(jpegSet.count).to.equal(0)
   })
