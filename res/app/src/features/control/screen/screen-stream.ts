@@ -2,7 +2,7 @@ import type {Device} from '@/core/devices/types'
 import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhance'
 import {scalingCoordinator, type ScalingCoordinator} from '@/core/scaling'
 import {rotator} from './rotator'
-import {startHevcScreen, supportsHevcScreen} from './screen-hevc'
+import {startHevcScreen, supportsAndroidH264, supportsHevcScreen} from './screen-hevc'
 import type {AndroidDisplayTarget, FoldablePostureMode} from '../../../../../../lib/types/android-display'
 import {isFoldablePostureMode} from '../../../../../../lib/util/displayutil'
 
@@ -98,6 +98,25 @@ function isSideways(rotation: number): boolean {
   return rotation === 90 || rotation === 270
 }
 
+function screenCodecOverride(): string | null {
+  try {
+    return localStorage.getItem('stf.screenCodec')
+  }
+  catch {
+    return null
+  }
+}
+
+function h264HeaderKey(header: string): string {
+  try {
+    const {codec, width, height} = JSON.parse(header) as {codec?: unknown; width?: unknown; height?: unknown}
+    return JSON.stringify([codec, width, height])
+  }
+  catch {
+    return header
+  }
+}
+
 function isDisplayTarget(target: AndroidDisplayTarget | null | undefined): target is AndroidDisplayTarget {
   return !!target && target.id === 0 &&
     Number.isSafeInteger(target.width) && target.width > 0 &&
@@ -132,6 +151,10 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   // Legacy Android providers send frames without a display revision.
   let appliedDisplay: string | null | undefined
   let androidInputReady: string | null = null
+  // The Android codec of the current socket; 'pending' while browser support is checked.
+  let androidCodec: 'pending' | 'h264' | 'jpeg' = 'jpeg'
+  let h264: ReturnType<typeof startHevcScreen> | null = null
+  let h264Header: string | null = null
 
   let adjustedBoundSize: BoundSize | null = null
   let lastSize: string | null = null
@@ -412,7 +435,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       updateBounds()
     }
     else if (newEnabled) {
-      if (!updateBounds() || !ws) {
+      // `h264` must reach the device before the first `on`.
+      if (!updateBounds() || !ws || androidCodec === 'pending') {
         return
       }
       ws.send('on')
@@ -424,6 +448,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (revisionedProjection) {
         lastSize = null
       }
+      // The device replays the header on the next `on`.
+      closeH264()
       clearFrame()
       if (ws && isOpen()) {
         ws.send('off')
@@ -657,6 +683,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     if (frame?.revision === acceptedRevision) {
       drawBufferedFoldFrame(frame)
     }
+    // Decoded frames are not buffered, and a static screen sends no more.
+    requestH264Keyframe()
   }
 
   function cancelFoldSwitch() {
@@ -671,6 +699,133 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       setAndroidInputReady(appliedDisplay)
     }
     drawBufferedFoldFrame(frame)
+    requestH264Keyframe()
+  }
+
+  function presentAndroidFrame(image: CanvasImageSource, width: number, height: number) {
+    const generation = frameGeneration
+    const display = androidDisplay && androidInputReady !== androidDisplay.revision && !cancelFoldTransition ?
+      androidDisplay : null
+    const snapshot = display ? snapshotFoldFrame(display) : null
+    drawImage(image, width, height)
+    if (display) {
+      const reservationId = getDevice().owner?.reservationId
+      drawnFoldFrame = foldPosture && reservationId ? {display, reservationId} : null
+      const ready = () => {
+        if (generation === frameGeneration && shouldUpdateScreen() &&
+          reservationId === getDevice().owner?.reservationId) {
+          foldSwitch = null
+          setAndroidInputReady(display.revision)
+        }
+      }
+      if (snapshot) {
+        fadeFoldFrame(snapshot, ready)
+      }
+      else {
+        ready()
+      }
+    }
+  }
+
+  function canDrawJpeg(): boolean {
+    // Legacy Android providers send frames without a display revision.
+    return shouldUpdateScreen() &&
+      (typeof appliedDisplay === 'undefined' || appliedDisplay === androidDisplay?.revision)
+  }
+
+  function closeH264() {
+    h264?.close()
+    h264 = null
+    h264Header = null
+  }
+
+  function requestH264Keyframe() {
+    if (h264 && ws && isOpen()) {
+      ws.send('h264 keyframe')
+    }
+  }
+
+  function fallBackToJpeg(socket: WebSocket) {
+    // This socket stays on JPEG; the next connection negotiates again.
+    closeH264()
+    androidCodec = 'jpeg'
+    if (ws === socket && isOpen()) {
+      socket.send('jpeg')
+      if (androidSubscribed) {
+        // Re-subscribe so the device moves this viewer to minicap.
+        socket.send('off')
+        socket.send('on')
+      }
+    }
+  }
+
+  function openH264(header: string, socket: WebSocket) {
+    const key = h264HeaderKey(header)
+    // An identical header follows a capture reset; its keyframe resynchronizes the decoder.
+    if (androidCodec !== 'h264' || !androidSubscribed || (h264 && h264Header === key)) {
+      return
+    }
+    closeH264()
+    const session = startHevcScreen(header, {
+      onFrame: (frame) => {
+        if (h264 !== session || ws !== socket || !shouldUpdateScreen()) {
+          return
+        }
+        // Not gated on the `start` banner, which can be stale after a 180° rotation;
+        // a panel switch follows the `displays` revision instead.
+        if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
+          return
+        }
+        presentAndroidFrame(frame, frame.displayWidth, frame.displayHeight)
+        root.setAttribute('data-screen-codec', 'h264')
+      }
+      , onKeyframe: () => {
+        if (h264 === session && ws === socket && isOpen()) {
+          socket.send('h264 keyframe')
+        }
+      }
+      , onError: () => {
+        if (h264 === session && ws === socket) {
+          fallBackToJpeg(socket)
+        }
+      }
+    }, {idleTimeout: false})
+    h264 = session
+    h264Header = key
+  }
+
+  function receiveAndroidData(data: ArrayBuffer, socket: WebSocket) {
+    const bytes = new Uint8Array(data, 0, Math.min(2, data.byteLength))
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+      if (androidCodec === 'h264') {
+        // An older provider ignores `h264` and keeps sending JPEG.
+        androidCodec = 'jpeg'
+      }
+      if (canDrawJpeg()) {
+        drawFrame(new Blob([data], {type: 'image/jpeg'}), socket)
+      }
+    }
+    else if (h264 && shouldUpdateScreen()) {
+      h264.receive(data)
+    }
+  }
+
+  function negotiateAndroidCodec(socket: WebSocket) {
+    if (screenCodecOverride() === 'jpeg' || !supportsHevcScreen()) {
+      checkEnabled()
+      return
+    }
+    androidCodec = 'pending'
+    supportsAndroidH264().then((supported) => {
+      if (ws !== socket || stopped || !isOpen()) {
+        return
+      }
+      androidCodec = supported ? 'h264' : 'jpeg'
+      if (supported) {
+        socket.send('h264')
+      }
+      checkEnabled()
+    })
   }
 
   function drawFrame(data: Blob, socket: WebSocket) {
@@ -693,26 +848,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         }
         newestDrawnFrame = frame
         try {
-          const display = androidDisplay && androidInputReady !== androidDisplay.revision && !cancelFoldTransition ?
-            androidDisplay : null
-          const snapshot = display ? snapshotFoldFrame(display) : null
-          drawImage(bitmap, bitmap.width, bitmap.height)
-          if (display) {
-            const reservationId = getDevice().owner?.reservationId
-            drawnFoldFrame = foldPosture && reservationId ? {display, reservationId} : null
-            const ready = () => {
-              if (generation === frameGeneration && shouldUpdateScreen() &&
-                reservationId === getDevice().owner?.reservationId) {
-                foldSwitch = null
-                setAndroidInputReady(display.revision)
-              }
-            }
-            if (snapshot) {
-              fadeFoldFrame(snapshot, ready)
-            }
-            else {
-              ready()
-            }
+          presentAndroidFrame(bitmap, bitmap.width, bitmap.height)
+          if (!isIPhone()) {
+            root.setAttribute('data-screen-codec', 'jpeg')
           }
           if (wdaScreen && !wdaInputReady) {
             retryAttempt = 0
@@ -785,10 +923,12 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     const socket = new WebSocket(options.url)
     const iphone = isIPhone()
     const native = iphone && !wdaScreen
-    socket.binaryType = native ? 'arraybuffer' : 'blob'
+    socket.binaryType = native || !iphone ? 'arraybuffer' : 'blob'
     ws = socket
     lastSize = null
     androidSubscribed = false
+    androidCodec = 'jpeg'
+    closeH264()
     socket.onmessage = (message: MessageEvent) => {
       if (ws !== socket || stopped) {
         return
@@ -797,13 +937,15 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       screen.rotation = native ? 0 : (androidDisplay?.rotation ?? display?.rotation ?? 0)
 
       if (message.data instanceof ArrayBuffer) {
-        if (hevc && shouldUpdateScreen()) {
+        if (!iphone) {
+          receiveAndroidData(message.data, socket)
+        }
+        else if (hevc && shouldUpdateScreen()) {
           hevc.receive(message.data)
         }
       }
       else if (message.data instanceof Blob) {
-        if (!native && shouldUpdateScreen() &&
-          (typeof appliedDisplay === 'undefined' || appliedDisplay === androidDisplay?.revision)) {
+        if (!native && canDrawJpeg()) {
           drawFrame(message.data, socket)
         }
       }
@@ -830,6 +972,14 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       else if (typeof message.data === 'string' && message.data.startsWith('hevc ')) {
         openHevc(message.data.slice('hevc '.length), socket)
       }
+      else if (message.data === 'h264 unavailable' && !iphone) {
+        if (androidCodec === 'h264') {
+          fallBackToJpeg(socket)
+        }
+      }
+      else if (typeof message.data === 'string' && message.data.startsWith('h264 ') && !iphone) {
+        openH264(message.data.slice('h264 '.length), socket)
+      }
       else if (typeof message.data === 'string' && message.data.startsWith('displays ') && !iphone) {
         try {
           updateAndroidDisplay(JSON.parse(message.data.slice('displays '.length)))
@@ -847,6 +997,12 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
           if (androidDisplay) {
             if (!isDisplayTarget(banner.display) || banner.display.revision !== androidDisplay.revision) {
               appliedDisplay = null
+              if (androidCodec === 'h264') {
+                // Decoded frames are not gated on the banner, which can be stale
+                // after a same-size 180° rotation.
+                applyQuirks(banner)
+                return
+              }
               clearFrame(canKeepFoldFrame())
               return
             }
@@ -881,7 +1037,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         }
         return
       }
-      checkEnabled()
+      negotiateAndroidCodec(socket)
     }
     socket.onclose = () => {
       if (ws !== socket || stopped) {
@@ -889,6 +1045,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       ws = null
       closeHevc()
+      closeH264()
+      androidCodec = 'jpeg'
       androidSubscribed = false
       transportLost = true
       reconnectingAndroid = false
@@ -908,6 +1066,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     socket.onerror = () => {
       if (ws === socket && !stopped) {
         closeHevc()
+        closeH264()
         transportLost = true
         reconnectingAndroid = false
         clearFrame()
@@ -953,7 +1112,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   function stop() {
     stopped = true
     root.classList.remove('revisioned-rotation')
+    root.removeAttribute('data-screen-codec')
     closeHevc()
+    closeH264()
     clearFrame()
     updateStatus()
     cancelRetry()

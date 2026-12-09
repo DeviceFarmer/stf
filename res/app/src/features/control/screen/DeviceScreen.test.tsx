@@ -8,6 +8,7 @@ import {DeviceScreen} from './DeviceScreen'
 
 vi.mock('./screen-hevc', () => ({
   supportsHevcScreen: () => true
+, supportsAndroidH264: async() => false
 , startHevcScreen: (_header: string, callbacks: {onFrame: (frame: Partial<VideoFrame>) => void}) => ({
     receive: () => callbacks.onFrame({displayWidth: 100, displayHeight: 200})
   , close: () => {}

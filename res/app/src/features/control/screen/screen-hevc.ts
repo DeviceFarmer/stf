@@ -8,11 +8,32 @@ export function supportsHevcScreen(): boolean {
   return typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function'
 }
 
+let androidH264Support: {decoder: typeof VideoDecoder; supported: Promise<boolean>} | null = null
+
+export function supportsAndroidH264(): Promise<boolean> {
+  if (!supportsHevcScreen()) {
+    return Promise.resolve(false)
+  }
+  // Cached per decoder implementation.
+  if (androidH264Support?.decoder !== VideoDecoder) {
+    androidH264Support = {
+      decoder: VideoDecoder
+    , supported: VideoDecoder.isConfigSupported({codec: 'avc1.640028', optimizeForLatency: true})
+        .then(support => support.supported === true, () => false)
+    }
+  }
+  return androidH264Support.supported
+}
+
 export function startHevcScreen(header: string, callbacks: {
   onFrame: (frame: VideoFrame) => void
   onKeyframe: () => void
   onError: (reason: 'unsupported' | 'unavailable') => void
-}): {receive: (data: ArrayBuffer) => void; close: () => void} {
+}, options: {
+  // Android H.264 sends no frames while the screen is static.
+  idleTimeout?: boolean
+} = {}): {receive: (data: ArrayBuffer) => void; close: () => void} {
+  const idleTimeout = options.idleTimeout !== false
   let decoder: VideoDecoder | null = null
   let config: VideoDecoderConfig | null = null
   let closed = false
@@ -58,7 +79,9 @@ export function startHevcScreen(header: string, callbacks: {
       if (!closed && frame.timestamp >= firstValidTimestamp) {
         submitted -= 1
         clearTimeout(watchdog)
-        watchdog = setTimeout(unavailable, FRAME_TIMEOUT_MS)
+        if (idleTimeout) {
+          watchdog = setTimeout(unavailable, FRAME_TIMEOUT_MS)
+        }
         callbacks.onFrame(frame)
       }
     }
@@ -197,12 +220,15 @@ export function startHevcScreen(header: string, callbacks: {
       return
     }
     const {codec, description} = JSON.parse(header) as {codec?: unknown; description?: unknown}
-    if (typeof codec !== 'string' || !/^(hev1|hvc1)\./.test(codec) ||
-      typeof description !== 'string' || !description || description.length > 4096) {
+    // An avc1 stream without a description carries its parameter sets in Annex B.
+    const annexB = typeof codec === 'string' && /^avc1\./.test(codec) && typeof description === 'undefined'
+    if (typeof codec !== 'string' || !/^(hev1|hvc1|avc1)\./.test(codec) || (!annexB &&
+      (typeof description !== 'string' || !description || description.length > 4096))) {
       unavailable()
       return
     }
-    config = {codec, description: Uint8Array.from(atob(description), byte => byte.charCodeAt(0))
+    config = annexB ? {codec, optimizeForLatency: true} : {codec
+      , description: Uint8Array.from(atob(description as string), byte => byte.charCodeAt(0))
       , optimizeForLatency: true}
     const support = await VideoDecoder.isConfigSupported(config)
     if (closed) {
