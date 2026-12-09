@@ -376,6 +376,14 @@ This unit migrates the database to the latest version, which pretty much means c
 
 This is a oneshot unit, meaning that it shuts down after it's done.
 
+Run it after every upgrade, before the new version of the other units starts. Only this unit (and `stf local`, which runs it on start) creates tables and indexes; the other units expect them to exist. For example, the device usage history needs the `deviceUsage` table, so processors and the reaper of a version that records it fail to record anything until `stf migrate` has run.
+
+#### Upgrading to a version with device usage history
+
+* Stop all units, run `stf migrate`, then start the new version everywhere (a full-stop upgrade). A rolling upgrade works too, but while old and new processors run side by side some sessions are recorded late, cut short or not at all; a session that an older processor hands to someone else is closed as `lost` rather than continued in the new owner's name.
+* History starts at the upgrade. A device that is held while you upgrade is not recorded until it is next taken or its owner's join is repeated, and then only from that point.
+* The reaper deletes sessions that ended more than 365 days ago; see `--usage-retention-days` in [`stf-reaper.service`](#stf-reaperservice).
+
 ```ini
 [Unit]
 Description=STF migrate
@@ -519,6 +527,8 @@ The reaper unit receives heartbeat events from device workers, and marks lost de
 
 Note that it doesn't make sense to have more than one reaper running at once, as they would just duplicate the events.
 
+The reaper also looks after the device usage history every 5 minutes: it closes sessions nobody ended (a processor that was down, a device that never came back) and deletes sessions that ended more than `--usage-retention-days` days ago (365 by default; `0` keeps the history forever). `stf local` takes the same option.
+
 ```ini
 [Unit]
 Description=STF reaper
@@ -540,7 +550,8 @@ ExecStart=/usr/bin/docker run --rm \
   stf reaper dev \
     --connect-push tcp://devside.stf.example.org:7270 \
     --connect-sub tcp://appside.stf.example.org:7150 \
-    --heartbeat-timeout 30000
+    --heartbeat-timeout 30000 \
+    --usage-retention-days 365
 ExecStop=-/usr/bin/docker stop -t 10 %p
 ```
 

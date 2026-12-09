@@ -526,6 +526,9 @@ answer is `400`.
 (`open: true`, no `end`) is counted up to now. `email` and `name` are `null` for a user who has
 since been deleted. Add `format=csv` to get a `text/csv` attachment (`stf-usage.csv`) with the
 columns `id,serial,model,manufacturer,platform,provider,email,name,usage,automation,start,end,durationSeconds,endReason`.
+Only the `format` parameter selects CSV: the `Accept` header is ignored. Times outside the years
+1400 to 9999 are refused with `400`, including a `to` whose default `from` (30 days earlier) would
+fall before 1400.
 
 #### GET /usage
 
