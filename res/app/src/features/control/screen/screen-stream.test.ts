@@ -1365,6 +1365,44 @@ describe('Android H.264 video', () => {
     stream.stop()
   })
 
+  it('falls back to jpeg when no h264 frame is decoded within 10 s of subscribing', async() => {
+    const {stream, root, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    expect(socket.sent).toContain('on')
+    socket.sent = []
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(socket.sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    // the device still has this viewer on H.264: re-subscribe to reach minicap
+    expect(socket.sent).toEqual(['jpeg', 'off', 'on'])
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: false}}))
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
+    stream.stop()
+  })
+
+  it('keeps h264 when the first frame comes before the 10 s bound', async() => {
+    const {stream, shown} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await vi.advanceTimersByTimeAsync(5000)
+    await showH264Frame(socket)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+
+    // a new subscription gets its own bound, a hidden screen none
+    shown.mockReturnValue(false)
+    stream.checkEnabled()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+    shown.mockReturnValue(true)
+    stream.checkEnabled()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(socket.sent).toContain('jpeg')
+    stream.stop()
+  })
+
   it('does not fall back while the screen is idle or hidden', async() => {
     const {stream, shown} = await h264Fixture()
     const socket = Socket.instances[0]!

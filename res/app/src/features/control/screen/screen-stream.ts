@@ -78,6 +78,8 @@ interface FoldSwitch {
 
 const MAX_HEVC_RETRIES = 3
 const FOLD_TRANSITION_MS = 250
+// outer bound from `on` to the first decoded H.264 frame
+const H264_START_TIMEOUT_MS = 10000
 
 const streamOptions = {
   autoScaleForRetina: true
@@ -162,6 +164,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let androidCodec: 'pending' | 'h264' | 'jpeg' = 'jpeg'
   let h264: ReturnType<typeof startHevcScreen> | null = null
   let h264Header: string | null = null
+  let h264StartBound: ReturnType<typeof setTimeout> | undefined
 
   let adjustedBoundSize: BoundSize | null = null
   let lastSize: string | null = null
@@ -448,6 +451,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       ws.send('on')
       androidSubscribed = true
+      armH264StartBound(ws)
       sendSize()
     }
     else {
@@ -749,9 +753,31 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
 
   function closeH264() {
+    clearH264StartBound()
     h264?.close()
     h264 = null
     h264Header = null
+  }
+
+  // A device that never sends a header (scrcpy keeps failing to start) would
+  // leave the screen black until it gives up. Bound the wait for the first
+  // decoded frame; the 6 s decoder watchdog only starts with a header.
+  function armH264StartBound(socket: WebSocket) {
+    clearH264StartBound()
+    if (androidCodec !== 'h264') {
+      return
+    }
+    h264StartBound = setTimeout(() => {
+      h264StartBound = undefined
+      if (ws === socket && androidCodec === 'h264' && androidSubscribed) {
+        fallBackToJpeg(socket, true)
+      }
+    }, H264_START_TIMEOUT_MS)
+  }
+
+  function clearH264StartBound() {
+    clearTimeout(h264StartBound)
+    h264StartBound = undefined
   }
 
   function requestH264Keyframe() {
@@ -782,12 +808,14 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     if (androidCodec !== 'h264' || !androidSubscribed || (h264 && h264Header === key)) {
       return
     }
-    closeH264()
+    // not closeH264(): the bound for the first frame keeps running
+    h264?.close()
     const session = startHevcScreen(header, {
       onFrame: (frame) => {
         if (h264 !== session || ws !== socket || !shouldUpdateScreen()) {
           return
         }
+        clearH264StartBound()
         // Not gated on the `start` banner, which can be stale after a 180° rotation;
         // a panel switch follows the `displays` revision instead.
         if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
