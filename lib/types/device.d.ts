@@ -27,7 +27,7 @@ export interface DeviceOptions {
   screenCodec: 'auto' | 'jpeg'
   screenH264BitRate: number
   screenH264MaxFps: number
-  screenH264KeyframeInterval: number
+  screenH264KeyframeInterval?: number
   screenPingInterval: number
   screenPort: number
   screenWsUrlPattern: string

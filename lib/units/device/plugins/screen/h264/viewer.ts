@@ -1,7 +1,7 @@
 const MAX_BUFFERED = 1024 * 1024
 const MAX_IN_FLIGHT = 3
-// Longer than the 2 s periodic keyframe interval: a moving screen brings a
-// key by itself, a static one needs a request.
+// Periodic keys come only every 10 s (scrcpy default), so a viewer that
+// dropped frames asks for one once the link has drained.
 const KEY_CHECK_DELAY = 2500
 
 export type H264ViewerIo = {

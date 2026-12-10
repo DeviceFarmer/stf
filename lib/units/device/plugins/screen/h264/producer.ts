@@ -55,8 +55,8 @@ export interface H264ProducerDeps {
   sdk: number
   bitRate: number
   maxFps: number
-  // seconds between periodic keyframes
-  keyframeInterval: number
+  // seconds between periodic keyframes; undefined keeps scrcpy's default (10 s)
+  keyframeInterval?: number
   log: ProducerLog
 }
 
@@ -257,8 +257,12 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     , 'display_id=0'
     , 'show_touches=false'
     , 'stay_awake=false'
-    , `video_codec_options=i-frame-interval:int=${keyframeInterval}`
     ]
+    // Opt-in: any video_codec_options crashes the Exynos encoder setup of
+    // some Samsung Android 9 phones (SM-A530F). Keyframes come on demand.
+    if (typeof keyframeInterval === 'number') {
+      options.push(`video_codec_options=i-frame-interval:int=${keyframeInterval}`)
+    }
     return `CLASSPATH=${jar.path} app_process / com.genymobile.scrcpy.Server ` +
       `${SCRCPY_VERSION} ${options.join(' ')}`
   }

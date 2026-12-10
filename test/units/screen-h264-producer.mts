@@ -131,7 +131,6 @@ function makeProducer(adb: ReturnType<typeof fakeAdb>, overrides: Record<string,
     , sdk: 34
     , bitRate: 4000000
     , maxFps: 60
-    , keyframeInterval: 2
     , log
     , ...overrides
   })
@@ -190,8 +189,8 @@ describe('H264Producer', () => {
       'clipboard_autosync=false cleanup=false power_on=false video_codec=h264 ' +
       'send_device_meta=false send_dummy_byte=true send_stream_meta=true ' +
       'send_frame_meta=true max_size=1920 video_bit_rate=4000000 max_fps=60 ' +
-      'display_id=0 show_touches=false stay_awake=false ' +
-      'video_codec_options=i-frame-interval:int=2'))
+      'display_id=0 show_touches=false stay_awake=false'))
+    assert.ok(cmd.endsWith('stay_awake=false'), 'no codec options unless asked for')
     assert.deepEqual(adb.opened, [`localabstract:scrcpy_${scid}`, `localabstract:scrcpy_${scid}`])
 
     const video = sock(adb, 0)
@@ -212,6 +211,15 @@ describe('H264Producer', () => {
     await flush()
     assert.deepEqual(p.events.headers[1], {codec: 'avc1.640028', width: 2400, height: 1080})
     assert.equal(p.events.frames[3]!.kind, 2)
+  })
+
+  it('passes the keyframe interval as a codec option only when set', async() => {
+    const adb = fakeAdb()
+    const p = makeProducer(adb, {keyframeInterval: 2})
+    producer = p.producer
+    await producer.start(1920)
+    assert.ok(String(adb.shells[0]).endsWith(
+      'stay_awake=false video_codec_options=i-frame-interval:int=2'))
   })
 
   it('rate-limits keyframe requests to one per second', async() => {

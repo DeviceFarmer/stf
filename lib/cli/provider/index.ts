@@ -171,9 +171,10 @@ var builder = function(yargs: Argv) {
     , default: 4000000
     })
     .option('screen-h264-keyframe-interval', {
-      describe: 'Seconds between periodic H.264 screen keyframes.'
+      describe: 'Seconds between periodic H.264 screen keyframes. Unset keeps ' +
+        'the scrcpy default (10 s); keyframes are also sent on demand. Setting it ' +
+        'breaks H.264 on some Samsung Android 9 phones.'
     , type: 'number'
-    , default: 2
     , coerce: function(val: number) {
         if (!Number.isSafeInteger(val) || val <= 0) {
           throw new Error('--screen-h264-keyframe-interval must be a positive integer')
@@ -304,7 +305,6 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       , '--screen-codec', argv.screenCodec
       , '--screen-h264-bit-rate', argv.screenH264BitRate
       , '--screen-h264-max-fps', argv.screenH264MaxFps
-      , '--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval
       , '--screen-ping-interval', argv.screenPingInterval
       , '--screen-ws-url-pattern', argv.screenWsUrlPattern
       , '--connect-url-pattern', argv.connectUrlPattern
@@ -321,6 +321,8 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
         return all.concat(['--connect-push', val])
       }, []))
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
+      .concat(typeof argv.screenH264KeyframeInterval === 'number' ?
+        ['--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval] : [])
       .concat(!argv.cleanup ? ['--no-cleanup'] : [])
       .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
       .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])

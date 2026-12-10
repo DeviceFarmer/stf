@@ -60,7 +60,7 @@ describe('stf local provider args', function() {
       expect(argv.scrcpyServer).to.be.undefined
       expect(argv.screenH264BitRate).to.equal(4000000)
       expect(argv.screenH264MaxFps).to.equal(60)
-      expect(argv.screenH264KeyframeInterval).to.equal(2)
+      expect(argv.screenH264KeyframeInterval).to.be.undefined
     }
     finally {
       if (typeof saved === 'string') {
@@ -84,8 +84,8 @@ describe('--screen-h264-keyframe-interval', function() {
     ]]
   ]
   for (const [name, module, base] of units) {
-    it(`${name} accepts a positive integer and defaults to 2`, function() {
-      expect(parse(module, base).screenH264KeyframeInterval).to.equal(2)
+    it(`${name} accepts a positive integer and is unset by default`, function() {
+      expect(parse(module, base).screenH264KeyframeInterval).to.be.undefined
       expect(parse(module, base.concat('--screen-h264-keyframe-interval', '5'))
         .screenH264KeyframeInterval).to.equal(5)
     })

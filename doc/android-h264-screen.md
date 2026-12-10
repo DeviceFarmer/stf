@@ -43,7 +43,7 @@ Available on `stf provider` (passed on to every device unit) and `stf device`.
 | `--screen-codec` | `auto` | `auto` uses H.264 where the browser and device support it, `jpeg` always uses minicap |
 | `--screen-h264-bit-rate` | `4000000` | H.264 bit rate in bits/s |
 | `--screen-h264-max-fps` | `60` | Highest H.264 frame rate |
-| `--screen-h264-keyframe-interval` | `2` | Seconds between periodic keyframes |
+| `--screen-h264-keyframe-interval` | unset | Seconds between periodic keyframes. Unset keeps the scrcpy default of 10 s; viewers get keyframes on demand anyway. Setting it passes `video_codec_options` to scrcpy-server, which crashes the encoder setup on some Samsung Android 9 phones (seen on SM-A530F) |
 | `--scrcpy-server` | `$STF_SCRCPY_SERVER` | Path to the scrcpy-server v5.0.1 jar |
 
 ## Choosing a mode

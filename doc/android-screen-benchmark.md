@@ -15,8 +15,8 @@ limits.
   Android 12 (API 31, AOSP image). Both were booted with `-no-snapshot`.
 - STF: `stf local` from branch `feat/android-h264-screen` with
   `--scrcpy-server <scrcpy-server-v5.0.1> --lock-rotation`. The H.264
-  settings were the defaults: 4 Mbit/s, 60 fps at most, and a keyframe every
-  2 s. The emulators encode with `c2.android.avc.encoder`, Android's software
+  settings were the defaults then: 4 Mbit/s, 60 fps at most, and a keyframe
+  every 2 s. The emulators encode with `c2.android.avc.encoder`, Android's software
   AVC encoder.
 - Browser: Chrome 159.0.8154.59, headless, in a 1600x1000 viewport. At that
   size the screen canvas is 388x864, so scrcpy ran with `max_size` 864 and
