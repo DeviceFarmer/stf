@@ -83,19 +83,21 @@ function checkService(payload: Buffer): void {
     throw new Error('ADB server commands are forbidden in a device tunnel')
   }
   if (service.startsWith('reverse:')) {
-    throw new Error('ADB reverse is unsupported: this bridge connects to the farm, not the developer computer')
+    throw new Error(
+      'ADB reverse is unsupported: this bridge connects to the farm, not the developer computer')
   }
 
-  if (/^shell(?:,[A-Za-z0-9_=./-]+(?:,[A-Za-z0-9_=./-]+)*)?:/.test(service)
-      || service.startsWith('exec:')
-      || service === 'sync:'
-      || service === 'jdwp'
-      || service === 'track-jdwp'
-      || service === 'track-app'
-      || /^log:[A-Za-z0-9_-]+$/.test(service)
-      || /^(?:localabstract|localreserved|localfilesystem):[^\x00-\x1f\x7f]+$/.test(service)
-      || /^(?:root|unroot|framebuffer):$/.test(service)
-      || /^(?:reboot|remount):[A-Za-z0-9_,=-]*$/.test(service)) {
+  if (/^shell(?:,[A-Za-z0-9_=./-]+(?:,[A-Za-z0-9_=./-]+)*)?:/.test(service) ||
+      service.startsWith('exec:') ||
+      service === 'sync:' ||
+      service === 'jdwp' ||
+      service === 'track-jdwp' ||
+      service === 'track-app' ||
+      /^log:[A-Za-z0-9_-]+$/.test(service) ||
+      // eslint-disable-next-line no-control-regex -- rejects control characters in socket names
+      /^(?:localabstract|localreserved|localfilesystem):[^\x00-\x1f\x7f]+$/.test(service) ||
+      /^(?:root|unroot|framebuffer):$/.test(service) ||
+      /^(?:reboot|remount):[A-Za-z0-9_,=-]*$/.test(service)) {
     return
   }
 

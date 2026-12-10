@@ -3,23 +3,27 @@ import http from 'node:http'
 import {test} from 'node:test'
 import type {TestContext} from 'node:test'
 
-import {StfAccess} from '../access.mts'
-import {createGateway} from '../gateway.mts'
-import {HttpError, originUrl} from '../types.mts'
+import {StfAccess} from '../../lib/units/adb-gateway/access.js'
+import {createGateway} from '../../lib/units/adb-gateway/gateway.js'
+import {HttpError, originUrl} from '../../lib/units/adb-gateway/types.js'
 
 const fingerprint = Array(16).fill('ab').join(':')
 const unrelatedKey = Array(16).fill('cd').join(':')
 
 async function fixture(t: TestContext) {
-  const owner = {email: 'developer@example.test', group: 'user-channel', reservationId: 'reservation-1'}
+  const owner = {email: 'developer@example.test', group: 'user-channel'
+    , reservationId: 'reservation-1'}
   const state = {
     email: 'developer@example.test', token: 'private-stf-token', status: 200, redirect: false
   , publishAfterMs: 0, pauseProfile: false, inventory: [] as unknown
-  , started: false, address: 'public.example.test:12011', requests: [] as string[], bridgeStatus: 200
-  , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0, reserveReceipt: undefined as Promise<void> | undefined
-  , deferPublication: false, replaceReservation: false
+  , started: false, address: 'public.example.test:12011', requests: [] as string[]
+  , bridgeStatus: 200
+  , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0
+  , reserveReceipt: undefined as Promise<void> | undefined
+  , deferPublication: false, replaceReservation: false, stopStatus: 200
   , device: {
-      serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true, remoteConnect: true
+      serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true
+    , remoteConnect: true
     , owner: {...owner} as typeof owner | null
     , provider: {name: 'provider-1', channel: 'provider-channel'}, channel: 'device-channel'
     , remoteConnectUrl: 'public.example.test:12011', automationLeaseId: null as string | null
@@ -41,7 +45,9 @@ async function fixture(t: TestContext) {
     }
     let data: object
     if (request.url === '/api/v1/user') {
-      if (state.pauseProfile) return
+      if (state.pauseProfile) {
+        return
+      }
       data = {user: {email: state.email, privilege: 'admin', adbKeys: state.adbKeys}}
     }
     else if (request.method === 'GET' && request.url?.startsWith('/api/v1/devices?fields=')) {
@@ -52,47 +58,71 @@ async function fixture(t: TestContext) {
     }
     else if (request.method === 'GET' && request.url === '/api/v1/user/devices/PHONE-123') {
       if (!state.device.owner) {
-        if (scheduledOwner) state.device.owner = scheduledOwner
+        if (scheduledOwner) {
+          state.device.owner = scheduledOwner
+        }
         response.writeHead(403).end(JSON.stringify({success: false}))
         return
       }
       data = {device: state.device}
     }
-    else if (request.url === '/api/v1/user/devices/PHONE-123/adbReservation' && request.method === 'POST') {
+    else if (request.url === '/api/v1/user/devices/PHONE-123/adbReservation' &&
+        request.method === 'POST') {
       if (state.reserveStatus !== 200) {
         response.writeHead(state.reserveStatus).end(JSON.stringify({success: false}))
         return
       }
       const claim = {...owner, reservationId: 'new-adb-reservation'}
-      const published = state.replaceReservation ? {...claim, reservationId: 'other-reservation'} : claim
-      if (state.deferPublication) scheduledOwner = published
-      else state.device.owner = published
+      const published = state.replaceReservation ?
+        {...claim, reservationId: 'other-reservation'} : claim
+      if (state.deferPublication) {
+        scheduledOwner = published
+      }
+      else {
+        state.device.owner = published
+      }
       data = {owner: claim, deviceChannel: state.device.channel}
       if (state.reserveReceipt) {
         response.flushHeaders()
-        void state.reserveReceipt.then(() => {
-          if (!response.destroyed) response.end(JSON.stringify({success: true, ...data}))
-        })
+        state.reserveReceipt.then(() => {
+          if (!response.destroyed) {
+            response.end(JSON.stringify({success: true, ...data}))
+          }
+        }).catch(() => {})
         return
       }
       if (state.reserveDelayMs) {
-        const timer = setTimeout(() => response.end(JSON.stringify({success: true, ...data})), state.reserveDelayMs)
+        const timer = setTimeout(() => response.end(JSON.stringify({success: true, ...data})),
+          state.reserveDelayMs)
         response.once('close', () => clearTimeout(timer))
         return
       }
     }
-    else if (request.url === '/api/v1/user/devices/PHONE-123/remoteConnect' && request.method === 'POST') {
+    else if (request.url === '/api/v1/user/devices/PHONE-123/remoteConnect' &&
+        request.method === 'POST') {
       if (state.bridgeStatus !== 200) {
         response.writeHead(state.bridgeStatus).end(JSON.stringify({success: false}))
         return
       }
       state.started = true
       if (state.publishAfterMs) {
-        setTimeout(() => { state.device.remoteConnect = true }, state.publishAfterMs)
+        setTimeout(() => {
+          state.device.remoteConnect = true
+        }, state.publishAfterMs)
       }
       data = {remoteConnectUrl: state.address}
     }
-    else if (request.method === 'DELETE' && request.url?.startsWith('/api/v1/user/devices/PHONE-123?')) {
+    else if (request.url === '/api/v1/user/devices/PHONE-123/remoteConnect' &&
+        request.method === 'DELETE') {
+      if (state.stopStatus !== 200) {
+        response.writeHead(state.stopStatus).end(JSON.stringify({success: false}))
+        return
+      }
+      state.device.remoteConnect = false
+      data = {}
+    }
+    else if (request.method === 'DELETE' &&
+        request.url?.startsWith('/api/v1/user/devices/PHONE-123?')) {
       const {searchParams} = new URL(request.url, 'http://127.0.0.1')
       if (state.device.owner?.reservationId !== searchParams.get('reservationId') ||
           state.device.channel !== searchParams.get('deviceChannel')) {
@@ -122,7 +152,8 @@ async function fixture(t: TestContext) {
   return {state, options, access: new StfAccess(options)}
 }
 
-test('maps the owned device to a configured internal provider and revalidates its binding', async t => {
+test('maps the owned device to a configured internal provider and revalidates its binding',
+  async t => {
   const {state, access} = await fixture(t)
   const target = await access.open(state.token, 'PHONE-123')
   assert.equal(state.started, true)
@@ -151,7 +182,8 @@ test('requires a current reservation ID before starting or reusing a bridge', as
   assert.equal(state.started, false)
 })
 
-test('rejects administrators accessing someone else\'s device, unavailable devices and iOS', async t => {
+test('rejects administrators accessing someone else\'s device, unavailable devices and iOS',
+  async t => {
   const {state, access} = await fixture(t)
   state.device.owner!.email = 'someone-else@example.test'
   await assert.rejects(access.open(state.token, 'PHONE-123'), /your own STF account/)
@@ -170,42 +202,45 @@ test('rejects administrators accessing someone else\'s device, unavailable devic
   await assert.rejects(access.open(state.token, 'PHONE-123'), /Android device/)
 })
 
-test('lists only authorized, ready Android devices with usable routes and never starts a bridge', async t => {
+test('lists only authorized, ready Android devices with usable routes and never starts a bridge',
+  async t => {
   const {state, access} = await fixture(t)
   const {device} = state
   state.inventory = [
-    {...device, marketName: 'Galaxy S25', name: 'catalogue name'},
-    {...device, serial: 'PHONE-456', model: 'SM-F936B', remoteConnect: false, remoteConnectUrl: null},
-    {...device, serial: 'PHONE-789', name: '\u001b\n', model: '  '},
-    {...device, serial: 'OTHER-OWNER', owner: {...device.owner, email: 'someone-else@example.test'}},
-    {...device, serial: 'OLDER-RESERVATION', owner: {...device.owner, reservationId: undefined}},
-    {...device, serial: 'UNRESERVED', owner: null, remoteConnect: false},
-    {...device, serial: 'CLAIMED', owner: null, claimed: true},
-    {...device, serial: 'ABSENT', present: false},
-    {...device, serial: 'OFFLINE', status: 1},
-    {...device, serial: 'UNAUTHORIZED', status: 2},
-    {...device, serial: 'CONNECTING', status: 4},
-    {...device, serial: 'AUTHORIZING', status: 5},
-    {...device, serial: 'NOT-READY', ready: false},
-    {...device, serial: 'IPHONE', platform: 'iOS'},
-    {...device, serial: 'AUTOMATION-LEASE', automationLeaseId: 'lease-1'},
-    {...device, serial: 'MAINTENANCE', owner: null, maintenance: {reason: 'cracked'}},
-    {...device, serial: 'OTHERS-IN-MAINTENANCE', maintenance: {reason: 'cracked'}
-    , owner: {...device.owner, email: 'someone-else@example.test'}},
-    {...device, serial: 'HELD-IN-MAINTENANCE', maintenance: {reason: 'cracked'}},
-    {...device, serial: 'UNKNOWN-PROVIDER', provider: {...device.provider, name: 'unconfigured'}},
-    {...device, serial: 'UNKNOWN-WORKER', channel: ''},
-    {...device, serial: 'INVALID-ADB-PORT', remoteConnectUrl: 'public.example.test:5037'},
-    {...device, serial: 'INVALID-ADB-ADDRESS', remoteConnectUrl: 'public.example.test'},
-    {...device, serial: '..'},
-    'not a device'
+    {...device, marketName: 'Galaxy S25', name: 'catalogue name'}
+    , {...device, serial: 'PHONE-456', model: 'SM-F936B', remoteConnect: false
+    , remoteConnectUrl: null}
+    , {...device, serial: 'PHONE-789', name: '\u001b\n', model: '  '}
+    , {...device, serial: 'OTHER-OWNER'
+    , owner: {...device.owner, email: 'someone-else@example.test'}}
+    , {...device, serial: 'OLDER-RESERVATION', owner: {...device.owner, reservationId: undefined}}
+    , {...device, serial: 'UNRESERVED', owner: null, remoteConnect: false}
+    , {...device, serial: 'CLAIMED', owner: null, claimed: true}
+    , {...device, serial: 'ABSENT', present: false}
+    , {...device, serial: 'OFFLINE', status: 1}
+    , {...device, serial: 'UNAUTHORIZED', status: 2}
+    , {...device, serial: 'CONNECTING', status: 4}
+    , {...device, serial: 'AUTHORIZING', status: 5}
+    , {...device, serial: 'NOT-READY', ready: false}
+    , {...device, serial: 'IPHONE', platform: 'iOS'}
+    , {...device, serial: 'AUTOMATION-LEASE', automationLeaseId: 'lease-1'}
+    , {...device, serial: 'MAINTENANCE', owner: null, maintenance: {reason: 'cracked'}}
+    , {...device, serial: 'OTHERS-IN-MAINTENANCE', maintenance: {reason: 'cracked'}
+    , owner: {...device.owner, email: 'someone-else@example.test'}}
+    , {...device, serial: 'HELD-IN-MAINTENANCE', maintenance: {reason: 'cracked'}}
+    , {...device, serial: 'UNKNOWN-PROVIDER', provider: {...device.provider, name: 'unconfigured'}}
+    , {...device, serial: 'UNKNOWN-WORKER', channel: ''}
+    , {...device, serial: 'INVALID-ADB-PORT', remoteConnectUrl: 'public.example.test:5037'}
+    , {...device, serial: 'INVALID-ADB-ADDRESS', remoteConnectUrl: 'public.example.test'}
+    , {...device, serial: '..'}
+    , 'not a device'
   ]
   assert.deepEqual(await access.list(state.token), [
-    {serial: 'PHONE-123', name: 'Galaxy S25', state: 'reserved'},
-    {serial: 'PHONE-456', name: 'SM-F936B', state: 'reserved'},
-    {serial: 'PHONE-789', name: 'PHONE-789', state: 'reserved'},
-    {serial: 'UNRESERVED', name: 'UNRESERVED', state: 'available'},
-    {serial: 'HELD-IN-MAINTENANCE', name: 'HELD-IN-MAINTENANCE', state: 'reserved'}
+    {serial: 'PHONE-123', name: 'Galaxy S25', state: 'reserved'}
+    , {serial: 'PHONE-456', name: 'SM-F936B', state: 'reserved'}
+    , {serial: 'PHONE-789', name: 'PHONE-789', state: 'reserved'}
+    , {serial: 'UNRESERVED', name: 'UNRESERVED', state: 'available'}
+    , {serial: 'HELD-IN-MAINTENANCE', name: 'HELD-IN-MAINTENANCE', state: 'reserved'}
   ])
   assert.match(state.requests[1]!, /,maintenance,/)
   assert.equal(state.started, false)
@@ -219,12 +254,14 @@ test('refuses a free device in maintenance without asking STF to reserve it', as
   const {state, access} = await fixture(t)
   state.device.owner = null
   Object.assign(state.device, {maintenance: {reason: 'cracked'}})
-  await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 403, code: 'device_unavailable'})
+  await assert.rejects(access.open(state.token, 'PHONE-123'),
+    {status: 403, code: 'device_unavailable'})
   assert.ok(!state.requests.some(request => /^(POST|DELETE) /.test(request)))
   assert.equal(state.started, false)
 })
 
-test('reserves one free Android for ADB and waits until its exact ownership is visible', async t => {
+test('reserves one free Android for ADB and waits until its exact ownership is visible',
+  async t => {
   const {state, access} = await fixture(t)
   state.device.owner = null
   state.deferPublication = true
@@ -239,7 +276,8 @@ test('reserves one free Android for ADB and waits until its exact ownership is v
   assert.equal(state.device.owner, null)
 })
 
-test('uses a longer timeout for reservation acknowledgements while keeping the ordinary limit', {timeout: 3000}, async t => {
+test('uses a longer timeout for reservation acknowledgements while keeping the ordinary limit',
+  {timeout: 3000}, async t => {
   const {state, options} = await fixture(t)
   const access = new StfAccess({...options, timeoutMs: 250})
   state.device.owner = null
@@ -248,26 +286,32 @@ test('uses a longer timeout for reservation acknowledgements while keeping the o
   const target = await open()
   assert.equal(target.reservationId, 'new-adb-reservation')
   const capture = state.requests.indexOf('POST /api/v1/user/devices/PHONE-123/adbReservation')
-  assert.equal(state.requests.slice(0, capture).filter(request => request === 'GET /api/v1/user').length, 1)
+  assert.equal(state.requests.slice(0, capture)
+    .filter(request => request === 'GET /api/v1/user').length, 1)
   await target.releaseReservation!()
 
   state.pauseProfile = true
   await assert.rejects(access.authenticate(state.token), /STF API request failed/)
 })
 
-test('releases the exact reservation when its receipt arrives after the gateway deadline', {timeout: 4000}, async t => {
+test('releases the exact reservation when its receipt arrives after the gateway deadline',
+  {timeout: 4000}, async t => {
   const {state, access} = await fixture(t)
   const gateway = createGateway({access, publicUrl: 'http://127.0.0.1', reservationTimeoutMs: 350})
   await new Promise<void>(resolve => gateway.server.listen(0, '127.0.0.1', resolve))
   const port = (gateway.server.address() as import('node:net').AddressInfo).port
   let sendReceipt!: () => void
-  state.reserveReceipt = new Promise<void>(resolve => { sendReceipt = resolve })
+  state.reserveReceipt = new Promise<void>(resolve => {
+    sendReceipt = resolve
+  })
   state.device.owner = null
   const reservePath = '/api/v1/user/devices/PHONE-123/adbReservation'
-  const releasePath = '/api/v1/user/devices/PHONE-123?reservationId=new-adb-reservation&deviceChannel=device-channel'
+  const releasePath = '/api/v1/user/devices/PHONE-123' +
+    '?reservationId=new-adb-reservation&deviceChannel=device-channel'
   const sessionRequest = () => fetch(`http://127.0.0.1:${port}/adb-tunnel/v1/sessions`, {
-    method: 'POST', headers: {Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json'},
-    body: JSON.stringify({serial: 'PHONE-123'})
+    method: 'POST'
+    , headers: {Authorization: `Bearer ${state.token}`, 'Content-Type': 'application/json'}
+    , body: JSON.stringify({serial: 'PHONE-123'})
   })
   try {
     // The upstream API has reserved the phone, but the client gets its own
@@ -305,7 +349,8 @@ test('does not send an automatic reservation if the prepared opening was cancell
   assert.ok(!state.requests.some(request => /^(POST|DELETE) /.test(request)))
 })
 
-test('does not open a bridge when the reservation fails or changes before being observed', async t => {
+test('does not open a bridge when the reservation fails or changes before being observed',
+  async t => {
   const {state, access} = await fixture(t)
   state.device.owner = null
   for (const [status, code] of [
@@ -321,7 +366,8 @@ test('does not open a bridge when the reservation fails or changes before being 
   assert.equal(state.started, false)
   assert.equal(state.device.owner!.reservationId, 'other-reservation')
   assert.ok(state.requests.includes(
-    'DELETE /api/v1/user/devices/PHONE-123?reservationId=new-adb-reservation&deviceChannel=device-channel'
+    'DELETE /api/v1/user/devices/PHONE-123' +
+      '?reservationId=new-adb-reservation&deviceChannel=device-channel'
   ))
   assert.ok(!state.requests.some(request => request === 'POST /api/v1/user/devices'))
 })
@@ -359,7 +405,8 @@ test('rejects automation leases before starting a manual bridge', async t => {
   const {state, access} = await fixture(t)
   state.device.automationLeaseId = 'lease-1'
   await assert.rejects(access.open(state.token, 'PHONE-123'), error =>
-    error instanceof HttpError && error.status === 409 && error.message.includes('automation lease'))
+    error instanceof HttpError && error.status === 409 &&
+      error.message.includes('automation lease'))
   assert.equal(state.started, false)
 })
 
@@ -386,7 +433,8 @@ test('never follows an API-supplied hostname or unconfigured remote port', async
   assert.equal(target.host, 'provider.internal')
 })
 
-test('rejects a provider before starting Remote ADB, and closes on token revocation or stop', async t => {
+test('rejects a provider before starting Remote ADB, and closes on token revocation or stop',
+  async t => {
   const {state, access} = await fixture(t)
   state.device.provider.name = 'unconfigured'
   await assert.rejects(access.open(state.token, 'PHONE-123'), /not configured/)
@@ -404,7 +452,8 @@ test('rejects a provider before starting Remote ADB, and closes on token revocat
     error instanceof HttpError && error.status === 401 && !error.message.includes(state.token))
 })
 
-test('rejects redirects, invalid credentials and invalid serials without leaking upstream text', async t => {
+test('rejects redirects, invalid credentials and invalid serials without leaking upstream text',
+  async t => {
   const {state, access} = await fixture(t)
   await assert.rejects(access.open('wrong-token', 'PHONE-123'), /token was rejected/)
   await assert.rejects(access.open('bad\nheader', 'PHONE-123'), /valid STF access token/)
@@ -416,17 +465,25 @@ test('rejects redirects, invalid credentials and invalid serials without leaking
 })
 
 test('configuration requires HTTPS away from loopback and excludes the shared ADB server', () => {
-  for (const url of ['http://stf.example.test', 'https://user:password@stf.example.test',
-    'https://stf.example.test/prefix', 'https://stf.example.test/?token=secret']) {
+  for (const url of ['http://stf.example.test', 'https://user:password@stf.example.test'
+    , 'https://stf.example.test/prefix', 'https://stf.example.test/?token=secret']) {
     assert.throws(() => originUrl(url, 'server'))
   }
   assert.equal(originUrl('https://stf.example.test', 'server').origin, 'https://stf.example.test')
+  // Plain HTTP to a private host needs the explicit opt-in, and still only as a bare origin.
+  const providers = {provider: {host: 'internal', adbPorts: [7401]}}
+  assert.throws(() => new StfAccess({stfUrl: 'http://proxy:7100', providers}), /HTTPS/)
+  assert.throws(() => new StfAccess({stfUrl: 'http://proxy:7100', providers, allowHttpStfUrl: false}), /HTTPS/)
+  assert.doesNotThrow(() => new StfAccess({stfUrl: 'http://proxy:7100', providers, allowHttpStfUrl: true}))
+  assert.throws(() => new StfAccess({stfUrl: 'http://proxy:7100/api', providers, allowHttpStfUrl: true}))
+  assert.throws(() => originUrl('ftp://proxy:7100', 'server', true))
   assert.throws(() => new StfAccess({
     stfUrl: 'https://stf.example.test', providers: {provider: {host: 'internal', adbPorts: [5037]}}
   }), /not 5037/)
 })
 
-test('waits briefly for STF to publish a newly started bridge without ignoring ownership checks', async t => {
+test('waits briefly for STF to publish a newly started bridge without ignoring ownership checks',
+  async t => {
   const {state, access} = await fixture(t)
   state.device.remoteConnect = false
   state.publishAfterMs = 25
@@ -444,4 +501,62 @@ test('cancels an authorization deadline before making later STF mutations', asyn
   await assert.rejects(operation, /STF API request failed/)
   assert.equal(state.started, false)
   assert.deepEqual(state.requests, ['GET /api/v1/user'])
+})
+
+test('rechecks a tunnel without reading the user profile and still rejects a revoked token',
+  async t => {
+  const {state, access} = await fixture(t)
+  const target = await access.open(state.token, 'PHONE-123')
+  state.requests = []
+  await access.check(state.token, target)
+  assert.deepEqual(state.requests, ['GET /api/v1/user/devices/PHONE-123'])
+  state.token = 'rotated-token'
+  await assert.rejects(access.check('private-stf-token', target), {status: 401})
+})
+
+test('turns off only the Remote ADB that the gateway turned on', async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.publishAfterMs = 1
+  const started = await access.open(state.token, 'PHONE-123')
+  assert.equal(started.remoteStartedHere, true)
+  state.requests = []
+  await access.stopRemote(state.token, started)
+  assert.deepEqual(state.requests, ['DELETE /api/v1/user/devices/PHONE-123/remoteConnect'])
+  assert.equal(state.device.remoteConnect, false)
+
+  state.device.remoteConnect = true
+  const reused = await access.open(state.token, 'PHONE-123')
+  assert.equal(reused.remoteStartedHere, false)
+  state.requests = []
+  await access.stopRemote(state.token, reused)
+  assert.deepEqual(state.requests, [])
+  assert.equal(state.device.remoteConnect, true)
+})
+
+test('treats a device that already left its owner as having Remote ADB off', async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.publishAfterMs = 1
+  const target = await access.open(state.token, 'PHONE-123')
+  state.stopStatus = 403
+  await access.stopRemote(state.token, target)
+})
+
+test('turns Remote ADB off again when starting it fails on a device that was already reserved',
+  async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.bridgeStatus = 504
+  await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 502})
+  assert.equal(state.requests.at(-1), 'DELETE /api/v1/user/devices/PHONE-123/remoteConnect')
+  assert.ok(state.device.owner)
+})
+
+test('turns Remote ADB off again when STF answers with an address outside the routes', async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.address = 'public.example.test:9999'
+  await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 403})
+  assert.equal(state.requests.at(-1), 'DELETE /api/v1/user/devices/PHONE-123/remoteConnect')
 })

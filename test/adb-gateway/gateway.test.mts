@@ -4,8 +4,8 @@ import net from 'node:net'
 import {test, type TestContext} from 'node:test'
 import {setTimeout as delay} from 'node:timers/promises'
 import {WebSocket} from 'ws'
-import {createGateway} from '../gateway.mts'
-import {HttpError, type Access, type Target} from '../types.mts'
+import {createGateway} from '../../lib/units/adb-gateway/gateway.js'
+import {HttpError, type Access, type Target} from '../../lib/units/adb-gateway/types.js'
 
 interface IssuedSession {
   id: string
@@ -22,7 +22,9 @@ const statusToken = 'gateway-status-service'
 
 function deferred() {
   let resolve!: () => void
-  const promise = new Promise<void>(done => { resolve = done })
+  const promise = new Promise<void>(done => {
+    resolve = done
+  })
   return {promise, resolve}
 }
 
@@ -39,7 +41,9 @@ function adbPacket(command: string, data = '', arg0 = 0, arg1 = 0) {
   return Buffer.concat([header, payload])
 }
 
-async function fixture(t: TestContext, overrides: Partial<Parameters<typeof createGateway>[0]> = {}) {
+async function fixture(
+  t: TestContext, overrides: Partial<Parameters<typeof createGateway>[0]> = {}
+) {
   const targetSockets = new Set<net.Socket>()
   const received: Buffer[] = []
   let connections = 0
@@ -54,8 +58,9 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
   echo.listen(0, '127.0.0.1')
   await once(echo, 'listening')
   const target: Target = {
-    serial: 'phone-1', email: 'developer@example.test', reservationId: 'reservation-1', host: '127.0.0.1',
-    port: (echo.address() as net.AddressInfo).port, provider: 'test-provider', binding: 'lease-1'
+    serial: 'phone-1', email: 'developer@example.test', reservationId: 'reservation-1'
+    , host: '127.0.0.1'
+    , port: (echo.address() as net.AddressInfo).port, provider: 'test-provider', binding: 'lease-1'
   }
   let valid = true
   let checks = 0
@@ -63,18 +68,24 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
     open(token: string, serial: string, signal?: AbortSignal, keys?: string[]): Promise<Target>
   } = {
     async list(token) {
-      if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
+      if (token !== 'stf-user-token') {
+        throw new HttpError(401, 'Invalid STF token')
+      }
       return [{serial: target.serial, name: 'Test phone'}]
-    },
-    async prepare(token, serial, _signal, keys) {
-      if (token !== 'stf-user-token') throw new HttpError(401, 'Invalid STF token')
-      if (serial !== target.serial) throw new HttpError(403, 'Device is not owned by you')
+    }
+    , async prepare(token, serial, _signal, keys) {
+      if (token !== 'stf-user-token') {
+        throw new HttpError(401, 'Invalid STF token')
+      }
+      if (serial !== target.serial) {
+        throw new HttpError(403, 'Device is not owned by you')
+      }
       return signal => this.open(token, serial, signal, keys)
-    },
-    async open() {
+    }
+    , async open() {
       return {...target}
-    },
-    async check(token, binding) {
+    }
+    , async check(token, binding) {
       checks++
       if (!valid || token !== 'stf-user-token' || binding.binding !== target.binding) {
         throw new HttpError(403, 'Device lease has ended')
@@ -87,52 +98,72 @@ async function fixture(t: TestContext, overrides: Partial<Parameters<typeof crea
   gateway.server.listen(0, '127.0.0.1')
   await once(gateway.server, 'listening')
   const base = `http://127.0.0.1:${(gateway.server.address() as net.AddressInfo).port}`
-  t.after(async () => {
+  t.after(async() => {
     await gateway.close()
-    for (const socket of targetSockets) socket.destroy()
-    await new Promise<void>((resolve, reject) => echo.close(error => error ? reject(error) : resolve()))
+    for (const socket of targetSockets) {
+      socket.destroy()
+    }
+    await new Promise<void>((resolve, reject) =>
+      echo.close(error => error ? reject(error) : resolve()))
   })
   return {
-    access, target, base, gateway,
-    get connections() { return connections },
-    get checks() { return checks },
-    get received() { return Buffer.concat(received) },
-    disconnectTarget() { for (const socket of targetSockets) socket.destroy() },
-    revoke() { valid = false },
-    async active() {
+    access, target, base, gateway
+    , get connections() {
+      return connections
+    }
+    , get checks() {
+      return checks
+    }
+    , get received() {
+      return Buffer.concat(received)
+    }
+    , disconnectTarget() {
+      for (const socket of targetSockets) {
+      socket.destroy()
+    }
+}
+    , revoke() {
+      valid = false
+    }
+    , async active() {
       const response = await fetch(`${base}/internal/v1/active`, {
         headers: {Authorization: `Bearer ${statusToken}`}
       })
       assert.equal(response.status, 200)
       assert.equal(response.headers.get('cache-control'), 'no-store')
       return await response.json()
-    },
-    async request(body: unknown = {serial: target.serial}, token = 'stf-user-token', headers: Record<string, string> = {}) {
+    }
+    , async request(
+      body: unknown = {serial: target.serial}, token = 'stf-user-token',
+      headers: Record<string, string> = {}
+    ) {
       return fetch(`${base}/adb-tunnel/v1/sessions`, {
-        method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers},
-        body: JSON.stringify(body)
+        method: 'POST'
+        , headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`
+          , ...headers}
+        , body: JSON.stringify(body)
       })
-    },
-    async issue(startupConfirmation = false) {
+    }
+    , async issue(startupConfirmation = false) {
       const response = await this.request({serial: target.serial, startupConfirmation})
       assert.equal(response.status, 201)
       assert.equal(response.headers.get('cache-control'), 'no-store')
       return await response.json() as IssuedSession
-    },
-    connect(session: IssuedSession, credential = session.ticket, origin?: string) {
+    }
+    , connect(session: IssuedSession, credential = session.ticket, origin?: string) {
       const path = new URL(session.websocketUrl).pathname
       const ws = new WebSocket(`${base.replace('http:', 'ws:')}${path}`, {
         headers: {Authorization: `Bearer ${credential}`}, origin, handshakeTimeout: 1500
       })
       ws.on('error', () => {})
       return once(ws, 'open').then(() => ws)
-    },
-    async remove(session: IssuedSession, credential = session.controlToken) {
+    }
+    , async remove(session: IssuedSession, credential = session.controlToken) {
       return fetch(`${base}/adb-tunnel/v1/sessions/${session.id}`, {
         method: 'DELETE', headers: {Authorization: `Bearer ${credential}`}
       })
-    },
-    async ready(session: IssuedSession, credential = session.controlToken) {
+    }
+    , async ready(session: IssuedSession, credential = session.controlToken) {
       return fetch(`${base}/adb-tunnel/v1/sessions/${session.id}/ready`, {
         method: 'POST', headers: {Authorization: `Bearer ${credential}`}
       })
@@ -150,7 +181,8 @@ test('lists ADB devices for a STF bearer token without opening a tunnel', async 
   const response = await fetch(route, {headers})
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await response.json(), {devices: [{serial: f.target.serial, name: 'Test phone'}]})
+  assert.deepEqual(await response.json(),
+    {devices: [{serial: f.target.serial, name: 'Test phone'}]})
   assert.equal(f.connections, 0)
 })
 
@@ -158,7 +190,7 @@ test('forwards valid ADB fingerprints and returns a structured registration erro
   const f = await fixture(t)
   const fingerprint = Array(16).fill('ab').join(':')
   let requests = 0
-  f.access.prepare = async (_token, _serial, _signal, keys) => {
+  f.access.prepare = async(_token, _serial, _signal, keys) => {
     requests++
     assert.deepEqual(keys, [fingerprint])
     throw new HttpError(403, 'Register an ADB key in STF', 'adb_key_unregistered')
@@ -168,7 +200,8 @@ test('forwards valid ADB fingerprints and returns a structured registration erro
   assert.equal(requests, 0)
   const response = await f.request({serial: f.target.serial, adbKeyFingerprints: [fingerprint]})
   assert.equal(response.status, 403)
-  assert.deepEqual(await response.json(), {error: 'Register an ADB key in STF', code: 'adb_key_unregistered'})
+  assert.deepEqual(await response.json(),
+    {error: 'Register an ADB key in STF', code: 'adb_key_unregistered'})
   assert.equal(requests, 1)
 })
 
@@ -228,12 +261,13 @@ test('requires STF authorization and rejects foreign browser origins', async t =
   ws.terminate()
 })
 
-test('keeps authenticated session capacity available while another request checks its credential', async t => {
+test('keeps authenticated session capacity available while another request checks its credential',
+  async t => {
   const f = await fixture(t, {maxSessions: 1})
   const checking = deferred()
   const proceed = deferred()
   const prepare = f.access.prepare.bind(f.access)
-  f.access.prepare = async (token, serial, signal, keys) => {
+  f.access.prepare = async(token, serial, signal, keys) => {
     if (token !== 'stf-user-token') {
       checking.resolve()
       await proceed.promise
@@ -256,7 +290,7 @@ test('keeps session and device slots available until STF eligibility has been ch
   const checking = deferred()
   const proceed = deferred()
   const prepare = f.access.prepare.bind(f.access)
-  f.access.prepare = async (token, serial, signal, keys) => {
+  f.access.prepare = async(token, serial, signal, keys) => {
     if (token === 'account-without-device-access') {
       checking.resolve()
       await proceed.promise
@@ -275,15 +309,16 @@ test('keeps session and device slots available until STF eligibility has been ch
   assert.equal((await pending).status, 403)
 })
 
-test('shares the startup deadline between authentication and reservation', {timeout: 3000}, async t => {
+test('shares the startup deadline between authentication and reservation',
+  {timeout: 3000}, async t => {
   const f = await fixture(t, {reservationTimeoutMs: 650})
   const prepare = f.access.prepare.bind(f.access)
   let reservationStarted = false
-  f.access.prepare = async (token, serial, signal, keys) => {
+  f.access.prepare = async(token, serial, signal, keys) => {
     await delay(400, undefined, {signal})
     return prepare(token, serial, signal, keys)
   }
-  f.access.open = async (_token, _serial, signal) => {
+  f.access.open = async(_token, _serial, signal) => {
     reservationStarted = true
     await delay(400, undefined, {signal})
     return f.target
@@ -303,10 +338,13 @@ test('tickets and control credentials have distinct permissions', async t => {
   ws.terminate()
 })
 
-test('only authenticated SDK confirmation makes a new tunnel active and commits its auto-reservation', async t => {
+test('only authenticated SDK confirmation makes a new tunnel active and commits its ' +
+  'auto-reservation', async t => {
   const f = await fixture(t)
   let releases = 0
-  f.target.releaseReservation = async () => { releases++ }
+  f.target.releaseReservation = async() => {
+    releases++
+  }
   const session = await f.issue(true)
   assert.equal(session.startupConfirmation, true)
   assert.equal((await f.ready(session)).status, 409)
@@ -329,10 +367,13 @@ test('only authenticated SDK confirmation makes a new tunnel active and commits 
   assert.equal(releases, 0)
 })
 
-test('rolls back both an unused ticket and a stream whose SDK never confirms readiness', async t => {
+test('rolls back both an unused ticket and a stream whose SDK never confirms readiness',
+  async t => {
   const f = await fixture(t, {ticketTtlMs: 200, startupTtlMs: 50})
   let released = deferred()
-  f.target.releaseReservation = async () => { released.resolve() }
+  f.target.releaseReservation = async() => {
+    released.resolve()
+  }
   await f.issue(true)
   await released.promise
   released = deferred()
@@ -344,7 +385,8 @@ test('rolls back both an unused ticket and a stream whose SDK never confirms rea
   assert.deepEqual(await f.active(), {devices: []})
 })
 
-test('cancels the auto-reservation if the client drops the response during STF booking', {timeout: 2000}, async t => {
+test('cancels the auto-reservation if the client drops the response during STF booking',
+  {timeout: 2000}, async t => {
   const f = await fixture(t)
   const reserving = deferred()
   const reserved = deferred()
@@ -353,15 +395,19 @@ test('cancels the auto-reservation if the client drops the response during STF b
   f.gateway.server.prependOnceListener('request', (_request, response) => {
     response.once('close', () => disconnected.resolve())
   })
-  f.access.open = async () => {
+  f.access.open = async() => {
     reserving.resolve()
     await reserved.promise
-    return {...f.target, releaseReservation: async () => { released.resolve() }}
+    return {...f.target, releaseReservation: async() => {
+      released.resolve()
+    }}
   }
   const controller = new AbortController()
   const request = fetch(`${f.base}/adb-tunnel/v1/sessions`, {
-    method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer stf-user-token'},
-    body: JSON.stringify({serial: f.target.serial, startupConfirmation: true}), signal: controller.signal
+    method: 'POST'
+    , headers: {'Content-Type': 'application/json', Authorization: 'Bearer stf-user-token'}
+    , body: JSON.stringify({serial: f.target.serial, startupConfirmation: true})
+    , signal: controller.signal
   })
   const aborted = assert.rejects(request, {name: 'AbortError'})
   await reserving.promise
@@ -372,13 +418,14 @@ test('cancels the auto-reservation if the client drops the response during STF b
   assert.deepEqual(await f.active(), {devices: []})
 })
 
-test('holds the startup slot after a timeout until the underlying reservation is rolled back', async t => {
+test('holds the startup slot after a timeout until the underlying reservation is rolled back',
+  async t => {
   const f = await fixture(t, {reservationTimeoutMs: 100})
   const reserved = deferred()
   const rollingBack = deferred()
   const rolledBack = deferred()
   const originalOpen = f.access.open
-  f.access.open = async () => {
+  f.access.open = async() => {
     await reserved.promise
     return {...f.target, async releaseReservation() {
       rollingBack.resolve()
@@ -401,14 +448,19 @@ test('holds the startup slot after a timeout until the underlying reservation is
   assert.equal((await f.request()).status, 201)
 })
 
-test('claims one-use tickets before asynchronous authorization and preserves the winning stream', async t => {
+test('claims one-use tickets before asynchronous authorization and preserves the winning stream',
+  async t => {
   const f = await fixture(t)
   let release!: () => void
-  let entered!: () => void
-  const checkEntered = new Promise<void>(resolve => { entered = resolve })
-  f.access.check = async () => {
+   , entered!: () => void
+  const checkEntered = new Promise<void>(resolve => {
+    entered = resolve
+  })
+  f.access.check = async() => {
     entered()
-    await new Promise<void>(resolve => { release = resolve })
+    await new Promise<void>(resolve => {
+      release = resolve
+    })
   }
   const session = await f.issue()
   const first = f.connect(session)
@@ -491,11 +543,15 @@ test('TCP disconnect ends the session without allowing reuse of the ticket', asy
 test('DELETE cancels a claimed ticket while its authorization check is still pending', async t => {
   const f = await fixture(t)
   let release!: () => void
-  let entered!: () => void
-  const checkEntered = new Promise<void>(resolve => { entered = resolve })
-  f.access.check = async () => {
+   , entered!: () => void
+  const checkEntered = new Promise<void>(resolve => {
+    entered = resolve
+  })
+  f.access.check = async() => {
     entered()
-    await new Promise<void>(resolve => { release = resolve })
+    await new Promise<void>(resolve => {
+      release = resolve
+    })
   }
   const session = await f.issue()
   const refused = assert.rejects(f.connect(session))
@@ -533,4 +589,138 @@ test('gateway shutdown closes active clients', async t => {
   const closed = once(ws, 'close')
   await f.gateway.close()
   await closed
+})
+
+function stopRecorder(f: Awaited<ReturnType<typeof fixture>>, startedHere = true) {
+  const stops: {token: string, serial: string}[] = []
+  let pending: ReturnType<typeof deferred> | undefined
+  f.access.open = async() => ({...f.target, remoteStartedHere: startedHere})
+  f.access.stopRemote = async(token, target) => {
+    stops.push({token, serial: target.serial})
+    await pending?.promise
+  }
+  return {
+    stops
+    , hold() {
+      pending = deferred()
+      return pending
+    }
+  }
+}
+
+test('turns off the Remote ADB it started once the tunnel closes', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const session = await f.issue()
+  const ws = await f.connect(session)
+  assert.equal((await f.remove(session)).status, 200)
+  await once(ws, 'close')
+  assert.deepEqual(recorder.stops, [{token: 'stf-user-token', serial: f.target.serial}])
+})
+
+test('keeps Remote ADB on while another tunnel to the device is still open', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const first = await f.issue()
+  await f.connect(first)
+  // The second tunnel finds Remote ADB already on, but the gateway still owns it.
+  f.access.open = async() => ({...f.target, remoteStartedHere: false})
+  const second = await f.issue()
+  await f.connect(second)
+  assert.equal((await f.remove(first)).status, 200)
+  assert.deepEqual(recorder.stops, [])
+  assert.equal((await f.remove(second)).status, 200)
+  assert.equal(recorder.stops.length, 1)
+})
+
+test('leaves Remote ADB on when it was already on before the tunnel', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f, false)
+  const session = await f.issue()
+  await f.connect(session)
+  assert.equal((await f.remove(session)).status, 200)
+  assert.deepEqual(recorder.stops, [])
+})
+
+test('turns off Remote ADB when a tunnel is never connected', async t => {
+  const f = await fixture(t, {ticketTtlMs: 50})
+  const recorder = stopRecorder(f)
+  await f.issue()
+  await delay(150)
+  assert.equal(recorder.stops.length, 1)
+})
+
+test('refuses a new tunnel to the device until Remote ADB has been turned off', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const stop = recorder.hold()
+  const session = await f.issue()
+  await f.connect(session)
+  const removal = f.remove(session)
+  while (recorder.stops.length === 0) {
+    await delay(5)
+  }
+  const refused = await f.request()
+  assert.equal(refused.status, 409)
+  assert.equal((await refused.json() as {code?: string}).code, 'device_busy')
+  stop.resolve()
+  assert.equal((await removal).status, 200)
+  const reopened = await f.request()
+  assert.equal(reopened.status, 201)
+})
+
+test('gateway shutdown waits for Remote ADB to be turned off', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const stop = recorder.hold()
+  const session = await f.issue()
+  await f.connect(session)
+  let closed = false
+  const closing = f.gateway.close().then(() => {
+    closed = true
+  })
+  while (recorder.stops.length === 0) {
+    await delay(5)
+  }
+  await delay(20)
+  assert.equal(closed, false)
+  stop.resolve()
+  await closing
+  assert.equal(closed, true)
+})
+
+test('turns Remote ADB off with the token of the tunnel that turned it on', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const prepare = f.access.prepare.bind(f.access)
+  f.access.prepare = async(token, serial, signal, keys) =>
+    prepare(token === 'second-token' ? 'stf-user-token' : token, serial, signal, keys)
+  f.access.check = async() => {}
+  const first = await f.issue()
+  await f.connect(first)
+  f.access.open = async() => ({...f.target, remoteStartedHere: false})
+  const response = await f.request({serial: f.target.serial}, 'second-token')
+  assert.equal(response.status, 201)
+  const second = await response.json() as {controlToken: string, id: string}
+  assert.equal((await f.remove(first)).status, 200)
+  assert.equal((await fetch(`${f.base}/adb-tunnel/v1/sessions/${second.id}`, {
+    method: 'DELETE', headers: {Authorization: `Bearer ${second.controlToken}`}
+  })).status, 200)
+  assert.deepEqual(recorder.stops, [{token: 'stf-user-token', serial: f.target.serial}])
+})
+
+test('leaves Remote ADB alone once a newer reservation found it already on', async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  f.access.check = async() => {}
+  const first = await f.issue()
+  await f.connect(first)
+  // The device was released and reserved again, and its new owner turned Remote ADB on.
+  f.access.open = async() => ({
+    ...f.target, reservationId: 'reservation-2', remoteStartedHere: false
+  })
+  const second = await f.issue()
+  assert.equal((await f.remove(first)).status, 200)
+  assert.equal((await f.remove(second)).status, 200)
+  assert.deepEqual(recorder.stops, [])
 })

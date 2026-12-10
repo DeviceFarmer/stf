@@ -16,7 +16,6 @@
 # Track the root lockfile and the standalone ADB gateway lockfile.
 package-lock.json
 !/package-lock.json
-!/tools/adb-tunnel/package-lock.json
 yarn.lock
 /test-results/
 /lib/**/*.js

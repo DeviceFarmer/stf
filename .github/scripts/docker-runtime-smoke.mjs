@@ -129,6 +129,7 @@ try {
     const help = await command(path.join(root, 'bin/stf'), ['--help'])
     assert.match(help.stdout, /ios-provider/)
     assert.match(help.stdout, /storage-plugin-image/)
+    assert.match(help.stdout, /adb-gateway/)
     return {version: manifest.version}
   })
 
