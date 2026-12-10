@@ -337,5 +337,9 @@ test.describe('STF against a real device', function() {
       await page.click(h.SEL.stopUsing)
       await page.waitForURL(/#\/devices/, {timeout: 60000})
       await expect(page.locator(h.SEL.deviceList)).toBeVisible()
+      // Search used to take focus whenever the list mounted, including here (#1246).
+      const search = page.locator(h.SEL.deviceSearch)
+      await expect(search).toBeVisible()
+      await expect(search).not.toBeFocused()
     })
 })
