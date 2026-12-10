@@ -214,6 +214,16 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     , default: 'localhost'
     })
+    .option('android-screen-video', {
+      describe: 'Enable authenticated H.264 Android screen video. Requires FFmpeg on the provider.'
+    , type: 'boolean'
+    , default: false
+    })
+    .option('screen-video-delivery', {
+      describe: 'Android video delivery: realtime skips to a keyframe; all ends a slow session.'
+    , choices: ['realtime', 'all'] as const
+    , default: 'realtime'
+    })
     .option('screen-reset', {
       describe: 'Go back to home screen and reset screen rotation ' +
         'when user releases device. Negate with --no-screen-reset.'
@@ -319,6 +329,11 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     , '--screen-ws-url-pattern', argv.screenWsUrlPattern
     ])
     .concat(argv.allowRemote ? ['--allow-remote'] : [])
+    .concat(argv.androidScreenVideo ? [
+      '--screen-video-api-url', `http://127.0.0.1:${argv.apiPort}`
+    , '--screen-video-origin', new URL(argv.appUrl || `http://${argv.publicIp}:${argv.port}`).origin
+    , '--screen-video-delivery', argv.screenVideoDelivery
+    ] : [])
     .concat(argv.lockRotation ? ['--lock-rotation'] : [])
     .concat(!argv.cleanup ? ['--no-cleanup'] : [])
     .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])

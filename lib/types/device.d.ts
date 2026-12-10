@@ -23,6 +23,9 @@ export interface DeviceOptions {
   screenFrameRate: number
   screenJpegQuality: number
   screenGrabber: string
+  screenVideoApiUrl?: string | undefined
+  screenVideoOrigin?: string | undefined
+  screenVideoDelivery?: 'realtime' | 'all' | undefined
   screenPingInterval: number
   screenPort: number
   screenWsUrlPattern: string
