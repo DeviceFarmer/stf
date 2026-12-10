@@ -173,7 +173,7 @@ var builder = function(yargs: Argv) {
     .option('screen-h264-keyframe-interval', {
       describe: 'Seconds between periodic H.264 screen keyframes. Unset keeps ' +
         'the scrcpy default (10 s); keyframes are also sent on demand. Setting it ' +
-        'breaks H.264 on some Samsung Android 9 phones.'
+        'can break H.264 on some Samsung Android 9 phones.'
     , type: 'number'
     , coerce: function(val: number) {
         if (!Number.isSafeInteger(val) || val <= 0) {

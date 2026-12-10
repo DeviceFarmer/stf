@@ -236,30 +236,27 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
 
   private command(scid: string): string {
     const {jar, bitRate, maxFps, keyframeInterval} = this.deps
+    // Keep the command line short: Samsung's Android 9 encoder setup copies
+    // /proc/self/cmdline into a stack buffer and aborts ("stack corruption
+    // detected") past about 250 bytes (SM-A530F). So only options that differ
+    // from the scrcpy 5.0.1 defaults: control, video_codec=h264, display_id=0,
+    // send_dummy_byte, send_stream_meta and send_frame_meta are defaults, and
+    // show_touches and stay_awake are off by default.
     const options = [
       `scid=${scid}`
     , 'log_level=info'
     , 'tunnel_forward=true'
     , 'audio=false'
-    , 'control=true'
     , 'clipboard_autosync=false'
       // cleanup=true makes scrcpy unlink the jar, the next start would fail
     , 'cleanup=false'
     , 'power_on=false'
-    , 'video_codec=h264'
     , 'send_device_meta=false'
-    , 'send_dummy_byte=true'
-    , 'send_stream_meta=true'
-    , 'send_frame_meta=true'
     , `max_size=${this.maxSize}`
     , `video_bit_rate=${bitRate}`
     , `max_fps=${maxFps}`
-    , 'display_id=0'
-    , 'show_touches=false'
-    , 'stay_awake=false'
     ]
-    // Opt-in: any video_codec_options crashes the Exynos encoder setup of
-    // some Samsung Android 9 phones (SM-A530F). Keyframes come on demand.
+    // Opt-in: it lengthens the command line past that limit.
     if (typeof keyframeInterval === 'number') {
       options.push(`video_codec_options=i-frame-interval:int=${keyframeInterval}`)
     }

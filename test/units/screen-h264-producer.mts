@@ -184,13 +184,10 @@ describe('H264Producer', () => {
     assert.ok(cmd.startsWith(
       'CLASSPATH=/data/local/tmp/stf-scrcpy-server.jar app_process / ' +
       'com.genymobile.scrcpy.Server 5.0.1 '))
-    assert.ok(cmd.includes(
-      `scid=${scid} log_level=info tunnel_forward=true audio=false control=true ` +
-      'clipboard_autosync=false cleanup=false power_on=false video_codec=h264 ' +
-      'send_device_meta=false send_dummy_byte=true send_stream_meta=true ' +
-      'send_frame_meta=true max_size=1920 video_bit_rate=4000000 max_fps=60 ' +
-      'display_id=0 show_touches=false stay_awake=false'))
-    assert.ok(cmd.endsWith('stay_awake=false'), 'no codec options unless asked for')
+    assert.ok(cmd.endsWith(
+      `scid=${scid} log_level=info tunnel_forward=true audio=false ` +
+      'clipboard_autosync=false cleanup=false power_on=false ' +
+      'send_device_meta=false max_size=1920 video_bit_rate=4000000 max_fps=60'))
     assert.deepEqual(adb.opened, [`localabstract:scrcpy_${scid}`, `localabstract:scrcpy_${scid}`])
 
     const video = sock(adb, 0)
@@ -219,7 +216,18 @@ describe('H264Producer', () => {
     producer = p.producer
     await producer.start(1920)
     assert.ok(String(adb.shells[0]).endsWith(
-      'stay_awake=false video_codec_options=i-frame-interval:int=2'))
+      'max_fps=60 video_codec_options=i-frame-interval:int=2'))
+  })
+
+  // SM-A530F (Android 9) aborts in ACodec::setupVideoEncoder when
+  // /proc/self/cmdline is longer than about 250 bytes; 234 measured fine.
+  it('keeps the scrcpy-server command line within 240 bytes', async() => {
+    const adb = fakeAdb()
+    const p = makeProducer(adb, {bitRate: 99999999, maxFps: 120})
+    producer = p.producer
+    await producer.start(9999)
+    const cmdline = String(adb.shells[0]).replace(/^CLASSPATH=\S+ /, '')
+    assert.ok(cmdline.length <= 240, `${cmdline.length} bytes: ${cmdline}`)
   })
 
   it('rate-limits keyframe requests to one per second', async() => {

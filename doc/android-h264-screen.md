@@ -43,7 +43,7 @@ Available on `stf provider` (passed on to every device unit) and `stf device`.
 | `--screen-codec` | `auto` | `auto` uses H.264 where the browser and device support it, `jpeg` always uses minicap |
 | `--screen-h264-bit-rate` | `4000000` | H.264 bit rate in bits/s |
 | `--screen-h264-max-fps` | `60` | Highest H.264 frame rate |
-| `--screen-h264-keyframe-interval` | unset | Seconds between periodic keyframes. Unset keeps the scrcpy default of 10 s; viewers get keyframes on demand anyway. Setting it passes `video_codec_options` to scrcpy-server, which crashes the encoder setup on some Samsung Android 9 phones (seen on SM-A530F) |
+| `--screen-h264-keyframe-interval` | unset | Seconds between periodic keyframes. Unset keeps the scrcpy default of 10 s; viewers get keyframes on demand anyway. Setting it lengthens the scrcpy-server command line, which crashes the encoder setup on some Samsung Android 9 phones (seen on SM-A530F, see below) |
 | `--scrcpy-server` | `$STF_SCRCPY_SERVER` | Path to the scrcpy-server v5.0.1 jar |
 
 ## Choosing a mode
@@ -100,6 +100,13 @@ plugin):
 | `H.264 screen unavailable on <serial> until the device process restarts` | Three failures in a row |
 | `scrcpy-server did not recover within 6000 ms: ...` | Mid-stream failure, viewers moved to minicap |
 | `H.264 screen unavailable: ...` | Viewers were told to use minicap |
+
+`scrcpy-server says: "stack corruption detected (-fstack-protector)"` before a
+failure is a native crash in the device's encoder setup. Samsung's Android 9
+firmware on the Galaxy A8 2018 (SM-A530F) aborts when the scrcpy-server command
+line is longer than about 250 bytes, so STF passes only the options that differ
+from the scrcpy defaults. Setting `--screen-h264-keyframe-interval` adds one
+more option and crosses that limit on such phones.
 
 If a browser shows JPEG while the device log shows H.264 starting, check that
 the page uses HTTPS or `localhost` and that the browser supports H.264 in
