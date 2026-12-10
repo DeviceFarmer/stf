@@ -44,6 +44,10 @@ interface Session {
 
 const ACCESS_TIMEOUT_MS = 5000
 const RESERVATION_TIMEOUT_MS = 12000
+// Node fires a timer with a longer delay after 1 ms.
+export const MAX_DELAY_MS = 2147483647
+// The poll ends a tunnel once its token, reservation or device is gone, so it stays frequent.
+export const MAX_POLL_MS = 60000
 const CONNECT_TIMEOUT_MS = 5000
 const AUTHORIZATION_HEADER_LIMIT = 4096
 const BEARER_PREFIX = 'Bearer '
@@ -200,14 +204,23 @@ export function createGateway(options: GatewayOptions) {
     .every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new Error('Gateway limits must be positive integers')
   }
+  if (![reservationTimeoutMs, ticketTtlMs, startupTtlMs, sessionTtlMs]
+    .every(value => value <= MAX_DELAY_MS) || pollMs > MAX_POLL_MS) {
+    throw new Error(`Gateway timers must be at most ${MAX_DELAY_MS} ms, ` +
+      `and the poll interval at most ${MAX_POLL_MS} ms`)
+  }
   const sessionsPath = `${prefix}/v1/sessions`
   const sessions = new Map<string, Session>()
   const starting = new Set<string>()
   const sessionRequests = new Set<Promise<void>>()
   const cleanups = new Set<Promise<void>>()
-  // Opening and open sessions per device serial, and the Remote ADB this gateway turned on for
-  // it with the token of the tunnel that did, which STF accepts as the device owner's
-  const uses = new Map<string, {refs: number, started?: {target: Target, token: string}}>()
+  // Per device serial: sessions still starting, open sessions per reservation, and the Remote
+  // ADB this gateway turned on. Access turns Remote ADB off only while the device is still under
+  // the reservation it was turned on for. A token outlives its session only while the turn-off
+  // waits for a starting session, which takes it over or fails within the startup timeout.
+  const uses = new Map<string, {
+    opening: number, holders: Map<string, number>, started?: Target, waitingToken?: string
+  }>()
   const stopping = new Set<string>()
   const sockets = new Set<Socket>()
   const wss = new WebSocketServer({noServer: true, maxPayload: MAX_WS_PAYLOAD
@@ -226,39 +239,71 @@ export function createGateway(options: GatewayOptions) {
   }
 
   function acquire(serial: string) {
-    const use = uses.get(serial) ?? {refs: 0}
-    use.refs++
+    const use = uses.get(serial) ?? {opening: 0, holders: new Map<string, number>()}
+    use.opening++
     uses.set(serial, use)
   }
 
-  function adopt(target: Target, token: string) {
+  function adopt(target: Target) {
     const use = uses.get(target.serial)
     if (!use) {
       return
     }
+    use.opening--
+    use.holders.set(target.reservationId, (use.holders.get(target.reservationId) ?? 0) + 1)
+    // This session now holds the reservation, or the waiting turn-off belongs to an ended one.
+    delete use.waitingToken
     if (target.remoteStartedHere) {
-      use.started = {target, token}
+      use.started = target
     }
     // Remote ADB that is already on under a newer reservation belongs to its owner, even while a
     // tunnel of the previous reservation has not noticed the release yet.
-    else if (use.started && use.started.target.reservationId !== target.reservationId) {
+    else if (use.started && use.started.reservationId !== target.reservationId) {
       delete use.started
     }
   }
 
-  // Turns Remote ADB off once the last session that could use it has ended. The serial stays
-  // busy until STF answers, so a new tunnel cannot start Remote ADB only to lose it to this call.
-  function release(serial: string): Promise<void> | undefined {
+  // Ends a session's use of its device: `target` is the one it adopted, if it got that far.
+  // Remote ADB goes off once no session of the reservation it was turned on for is open or
+  // starting, with the token of the session that ended last; tunnels of an older reservation
+  // that have not noticed its release yet do not keep it on. The serial stays busy until STF
+  // answers, so a new tunnel cannot start Remote ADB only to lose it to this call.
+  function release(serial: string, token: string, target?: Target): Promise<void> | undefined {
     const use = uses.get(serial)
-    if (!use || --use.refs > 0) {
+    if (!use) {
       return undefined
     }
-    uses.delete(serial)
-    if (!use.started || !options.access.stopRemote) {
+    if (target) {
+      const left = (use.holders.get(target.reservationId) ?? 1) - 1
+      if (left > 0) {
+        use.holders.set(target.reservationId, left)
+      }
+      else {
+        use.holders.delete(target.reservationId)
+      }
+    }
+    else {
+      use.opening--
+    }
+    const {started, waitingToken} = use
+    const owned = started && target?.reservationId === started.reservationId
+    const idle = use.opening === 0 && (!started || !use.holders.has(started.reservationId))
+    if (idle) {
+      delete use.started
+      delete use.waitingToken
+    }
+    // A starting session may still adopt this Remote ADB, or fail with a token that cannot stop it.
+    else if (owned && !use.holders.has(started.reservationId)) {
+      use.waitingToken = token
+    }
+    if (use.opening === 0 && use.holders.size === 0) {
+      uses.delete(serial)
+    }
+    if (!idle || !started || !options.access.stopRemote) {
       return undefined
     }
     stopping.add(serial)
-    const cleanup = options.access.stopRemote(use.started.token, use.started.target)
+    const cleanup = options.access.stopRemote(owned ? token : waitingToken ?? token, started)
       .catch(() => log.warn('STF did not confirm that Remote ADB was turned off'))
       .finally(() => {
         stopping.delete(serial)
@@ -274,6 +319,7 @@ export function createGateway(options: GatewayOptions) {
     }
     session.state = 'closed'
     sessions.delete(session.id)
+    const {token} = session
     session.token = ''
     session.ticket = ''
     session.controlToken = ''
@@ -287,13 +333,13 @@ export function createGateway(options: GatewayOptions) {
     }
     if (!session.releaseReservation) {
       finishStartup(session)
-      return release(session.target.serial)
+      return release(session.target.serial, token, session.target)
     }
     const cleanup = session.releaseReservation()
       .catch(() => log.warn('STF did not confirm release of an unconfirmed ADB reservation'))
       .then(() => {
         finishStartup(session)
-        return release(session.target.serial)
+        return release(session.target.serial, token, session.target)
       })
       .finally(() => {
         cleanups.delete(cleanup)
@@ -329,6 +375,7 @@ export function createGateway(options: GatewayOptions) {
      , open: PreparedOpen
      , session: Session | undefined
      , reservation: Promise<Target> | undefined
+     , adopted: Target | undefined
     try {
       details = await readBody(req, Math.min(REQUEST_BODY_TIMEOUT_MS, remaining()))
       if (closing || req.aborted || res.destroyed) {
@@ -366,7 +413,8 @@ export function createGateway(options: GatewayOptions) {
       // exact reservation must be known before it can be rolled back.
       const {releaseReservation, ...target} = await authorize(signal => {
         reservation = open(signal).then(async acquired => {
-          adopt(acquired, token)
+          adopted = acquired
+          adopt(acquired)
           if (signal.aborted) {
             await acquired.releaseReservation?.()
             signal.throwIfAborted()
@@ -420,7 +468,7 @@ export function createGateway(options: GatewayOptions) {
         const cleanup = reservation.catch(() => {}).then(() => {
           starting.delete(serial)
           openingSessions--
-          return release(serial)
+          return release(serial, token, adopted)
         })
           .finally(() => {
             cleanups.delete(cleanup)
@@ -429,7 +477,7 @@ export function createGateway(options: GatewayOptions) {
       }
       else {
         starting.delete(serial)
-        release(serial)
+        release(serial, token, adopted)
       }
       throw error
     }

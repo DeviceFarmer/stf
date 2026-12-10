@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import lifecycle from '../../util/lifecycle.js'
 import logger from '../../util/logger.js'
 import {StfAccess, type ProviderRoute} from './access.js'
-import {createGateway} from './gateway.js'
+import {createGateway, MAX_DELAY_MS, MAX_POLL_MS} from './gateway.js'
 
 export interface GatewaySettings {
   stfUrl: string
@@ -45,12 +45,14 @@ function port(value: unknown, label: string): number {
   return value as number
 }
 
-function limit(value: unknown, label: string): number | undefined {
+function limit(
+  value: unknown, label: string, max = Number.MAX_SAFE_INTEGER
+): number | undefined {
   if (typeof value === 'undefined') {
     return undefined
   }
-  if (!Number.isSafeInteger(value) || (value as number) < 1) {
-    throw new Error(`${label} must be a positive integer`)
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > max) {
+    throw new Error(`${label} must be a positive integer up to ${max}`)
   }
   return value as number
 }
@@ -147,9 +149,9 @@ export function parseConfig(value: unknown): Partial<GatewaySettings> {
       .map(([name, route]) => [providerName(name), providerRoute(route, name)]))
   }
   return Object.assign(settings, limits({
-    sessionTtlMs: limit(data.sessionTtlMs, 'sessionTtlMs')
+    sessionTtlMs: limit(data.sessionTtlMs, 'sessionTtlMs', MAX_DELAY_MS)
   , maxSessions: limit(data.maxSessions, 'maxSessions')
-  , pollMs: limit(data.pollMs, 'pollMs')
+  , pollMs: limit(data.pollMs, 'pollMs', MAX_POLL_MS)
   }))
 }
 
@@ -176,9 +178,10 @@ export async function resolveSettings(
   , providers
   , allowHttpStfUrl: options.allowHttpStfUrl ?? file.allowHttpStfUrl ?? false
   , ...limits({
-      sessionTtlMs: limit(options.sessionTtlMs, 'Session lifetime') ?? file.sessionTtlMs
+      sessionTtlMs: limit(options.sessionTtlMs, 'Session lifetime', MAX_DELAY_MS) ??
+        file.sessionTtlMs
     , maxSessions: limit(options.maxSessions, 'Session limit') ?? file.maxSessions
-    , pollMs: limit(options.pollMs, 'Poll interval') ?? file.pollMs
+    , pollMs: limit(options.pollMs, 'Poll interval', MAX_POLL_MS) ?? file.pollMs
     })
   }
 }

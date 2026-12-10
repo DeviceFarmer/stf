@@ -42,7 +42,7 @@ var builder = function(yargs: Argv) {
     , type: 'boolean'
     })
     .option('session-ttl', {
-      describe: 'Longest tunnel lifetime in milliseconds.'
+      describe: 'Longest tunnel lifetime in milliseconds, at most 2147483647 (24.8 days).'
     , type: 'number'
     })
     .option('max-sessions', {
@@ -50,7 +50,8 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     })
     .option('poll-interval', {
-      describe: 'How often an open tunnel rechecks the device with STF, in milliseconds.'
+      describe: 'How often an open tunnel rechecks the device with STF, in milliseconds, ' +
+        'at most 60000.'
     , type: 'number'
     })
     .epilog('Each option can be be overwritten with an environment variable ' +

@@ -21,6 +21,7 @@ async function fixture(t: TestContext) {
   , adbKeys: [{fingerprint}], reserveStatus: 200, reserveDelayMs: 0
   , reserveReceipt: undefined as Promise<void> | undefined
   , deferPublication: false, replaceReservation: false, stopStatus: 200
+  , afterStart: undefined as (() => void) | undefined
   , device: {
       serial: 'PHONE-123', platform: 'Android', present: true, status: 3, ready: true
     , remoteConnect: true
@@ -105,6 +106,7 @@ async function fixture(t: TestContext) {
         return
       }
       state.started = true
+      state.afterStart?.()
       if (state.publishAfterMs) {
         setTimeout(() => {
           state.device.remoteConnect = true
@@ -522,7 +524,9 @@ test('turns off only the Remote ADB that the gateway turned on', async t => {
   assert.equal(started.remoteStartedHere, true)
   state.requests = []
   await access.stopRemote(state.token, started)
-  assert.deepEqual(state.requests, ['DELETE /api/v1/user/devices/PHONE-123/remoteConnect'])
+  assert.deepEqual(state.requests, [
+    'GET /api/v1/user/devices/PHONE-123', 'DELETE /api/v1/user/devices/PHONE-123/remoteConnect'
+  ])
   assert.equal(state.device.remoteConnect, false)
 
   state.device.remoteConnect = true
@@ -543,6 +547,32 @@ test('treats a device that already left its owner as having Remote ADB off', asy
   await access.stopRemote(state.token, target)
 })
 
+test('leaves Remote ADB on once the same account holds the device under a newer reservation',
+  async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.publishAfterMs = 1
+  const target = await access.open(state.token, 'PHONE-123')
+  // The user released the device, used it again and turned Remote ADB on from the UI.
+  state.device.owner!.reservationId = 'newer-reservation'
+  state.requests = []
+  await access.stopRemote(state.token, target)
+  assert.deepEqual(state.requests, ['GET /api/v1/user/devices/PHONE-123'])
+  assert.equal(state.device.remoteConnect, true)
+})
+
+test('cannot turn Remote ADB off with a revoked token', async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.publishAfterMs = 1
+  const target = await access.open(state.token, 'PHONE-123')
+  state.token = 'rotated-token'
+  state.requests = []
+  await access.stopRemote('private-stf-token', target)
+  assert.deepEqual(state.requests, ['GET /api/v1/user/devices/PHONE-123'])
+  assert.equal(state.device.remoteConnect, true)
+})
+
 test('turns Remote ADB off again when starting it fails on a device that was already reserved',
   async t => {
   const {state, access} = await fixture(t)
@@ -551,6 +581,20 @@ test('turns Remote ADB off again when starting it fails on a device that was alr
   await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 502})
   assert.equal(state.requests.at(-1), 'DELETE /api/v1/user/devices/PHONE-123/remoteConnect')
   assert.ok(state.device.owner)
+})
+
+test('leaves Remote ADB of a newer reservation on when starting it fails', async t => {
+  const {state, access} = await fixture(t)
+  state.device.remoteConnect = false
+  state.address = 'public.example.test:9999'
+  // The user released the device, used it again and turned Remote ADB on from the UI.
+  state.afterStart = () => {
+    state.device.owner!.reservationId = 'newer-reservation'
+    state.device.remoteConnect = true
+  }
+  await assert.rejects(access.open(state.token, 'PHONE-123'), {status: 403})
+  assert.equal(state.requests.at(-1), 'GET /api/v1/user/devices/PHONE-123')
+  assert.equal(state.device.remoteConnect, true)
 })
 
 test('turns Remote ADB off again when STF answers with an address outside the routes', async t => {

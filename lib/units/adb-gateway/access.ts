@@ -118,6 +118,17 @@ function routePort(address: unknown): number {
   return Number(address.slice(address.lastIndexOf(':') + 1))
 }
 
+function stopFailed(error: unknown) {
+  if (error instanceof HttpError && error.status === 401) {
+    // Revoking an access token leaves Remote ADB on, and the gateway holds no other credential.
+    log.warn('STF rejected the access token, so Remote ADB stays on until the device is released')
+  }
+  // 403 and 404 mean the device left its owner or STF, and STF stopped Remote ADB with that.
+  else if (!(error instanceof HttpError) || ![403, 404].includes(error.status)) {
+    log.warn('STF did not confirm that Remote ADB was turned off')
+  }
+}
+
 function rejectionMessage(status: number): string {
   if (status === 401) {
     return 'STF access token was rejected'
@@ -428,7 +439,7 @@ export class StfAccess implements Access {
     const releaseReservation = reservation ?
       () => this.#releaseReservation(token, serial, reservation) : undefined
     // Set once this call may have turned Remote ADB on for a reservation it did not make
-    let stopOnFailure = false
+    let stopUnder: string | undefined
     try {
       signal?.throwIfAborted()
       const initial = reservation ? await this.#waitForReservation(
@@ -443,7 +454,7 @@ export class StfAccess implements Access {
       const remoteStartedHere = initial.remoteConnect !== true
       // The device may start Remote ADB even when the request fails, times out or returns an
       // address outside the configured routes.
-      stopOnFailure = remoteStartedHere
+      stopUnder = remoteStartedHere ? currentReservation(initial) : undefined
       const response = await this.#request(token,
         `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'POST', signal)
       const target = {...this.#target(email, initial, response.remoteConnectUrl), remoteStartedHere}
@@ -469,31 +480,31 @@ export class StfAccess implements Access {
       if (releaseReservation) {
         await releaseReservation()
       }
-      else if (stopOnFailure) {
-        await this.#stopRemote(token, serial)
+      else if (stopUnder) {
+        await this.#stopRemote(token, serial, email, stopUnder)
       }
       throw error
     }
   }
 
-  async #stopRemote(token: string, serial: string) {
+  // Under a newer reservation of the same account, Remote ADB is that reservation's.
+  async #stopRemote(token: string, serial: string, email: string, reservationId: string) {
+    const signal = AbortSignal.timeout(this.#timeoutMs)
     try {
-      await this.#request(token,
-        `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'DELETE',
-        AbortSignal.timeout(this.#timeoutMs))
+      const device = await this.#owned(token, serial, email, signal)
+      if (object(device.owner).reservationId === reservationId) {
+        await this.#request(token,
+          `/api/v1/user/devices/${encodeURIComponent(serial)}/remoteConnect`, 'DELETE', signal)
+      }
     }
     catch (error) {
-      // 401, 403 and 404 mean the token, the ownership or the device is gone, and Remote ADB
-      // with it: STF stops Remote ADB when a device leaves its owner.
-      if (!(error instanceof HttpError) || ![401, 403, 404].includes(error.status)) {
-        log.warn('STF did not confirm that Remote ADB was turned off')
-      }
+      stopFailed(error)
     }
   }
 
   async stopRemote(token: string, target: Target): Promise<void> {
     if (target.remoteStartedHere) {
-      await this.#stopRemote(token, target.serial)
+      await this.#stopRemote(token, target.serial, target.email, target.reservationId)
     }
   }
 

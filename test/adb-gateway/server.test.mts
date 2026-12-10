@@ -50,6 +50,8 @@ test('accepts a port range or explicit ports per provider in the config file', (
   }), /either/)
   assert.throws(() => parseConfig({providers: {none: {host: 'a'}}}), /either/)
   assert.throws(() => parseConfig({maxSessions: 0}), /positive integer/)
+  assert.throws(() => parseConfig({sessionTtlMs: 2 ** 31}), /up to 2147483647/)
+  assert.throws(() => parseConfig({pollMs: 60001}), /up to 60000/)
   assert.throws(() => parseConfig({allowHttpStfUrl: 'yes'}), /true or false/)
   assert.throws(() => parseConfig([]), /object/)
 })

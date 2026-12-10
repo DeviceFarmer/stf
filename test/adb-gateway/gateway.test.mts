@@ -689,7 +689,7 @@ test('gateway shutdown waits for Remote ADB to be turned off', async t => {
   assert.equal(closed, true)
 })
 
-test('turns Remote ADB off with the token of the tunnel that turned it on', async t => {
+test('turns Remote ADB off with the token of the last tunnel to close', async t => {
   const f = await fixture(t)
   const recorder = stopRecorder(f)
   const prepare = f.access.prepare.bind(f.access)
@@ -706,7 +706,69 @@ test('turns Remote ADB off with the token of the tunnel that turned it on', asyn
   assert.equal((await fetch(`${f.base}/adb-tunnel/v1/sessions/${second.id}`, {
     method: 'DELETE', headers: {Authorization: `Bearer ${second.controlToken}`}
   })).status, 200)
+  assert.deepEqual(recorder.stops, [{token: 'second-token', serial: f.target.serial}])
+})
+
+test('turns Remote ADB off for a newer reservation while an older tunnel is still open',
+  async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const prepare = f.access.prepare.bind(f.access)
+  f.access.prepare = async(token, serial, signal, keys) =>
+    prepare(token === 'second-token' ? 'stf-user-token' : token, serial, signal, keys)
+  f.access.check = async() => {}
+  // The first tunnel's reservation has ended, but its next poll has not noticed yet.
+  f.access.open = async() => ({...f.target, remoteStartedHere: false})
+  const first = await f.issue()
+  await f.connect(first)
+  f.access.open = async() => ({
+    ...f.target, reservationId: 'reservation-2', remoteStartedHere: true
+  })
+  const response = await f.request({serial: f.target.serial}, 'second-token')
+  assert.equal(response.status, 201)
+  const second = await response.json() as {controlToken: string, id: string}
+  assert.equal((await fetch(`${f.base}/adb-tunnel/v1/sessions/${second.id}`, {
+    method: 'DELETE', headers: {Authorization: `Bearer ${second.controlToken}`}
+  })).status, 200)
+  assert.deepEqual(recorder.stops, [{token: 'second-token', serial: f.target.serial}])
+  assert.equal((await f.remove(first)).status, 200)
+  assert.equal(recorder.stops.length, 1)
+})
+
+test('keeps the last tunnel\'s token for its Remote ADB while another tunnel starts and fails',
+  async t => {
+  const f = await fixture(t)
+  const recorder = stopRecorder(f)
+  const prepare = f.access.prepare.bind(f.access)
+  f.access.prepare = async(token, serial, signal, keys) =>
+    prepare(token === 'second-token' ? 'stf-user-token' : token, serial, signal, keys)
+  f.access.check = async() => {}
+  const first = await f.issue()
+  await f.connect(first)
+  const called = deferred()
+  const failing = deferred()
+  f.access.open = async() => {
+    called.resolve()
+    await failing.promise
+    throw new HttpError(403, 'Device is not owned by you')
+  }
+  const second = f.request({serial: f.target.serial}, 'second-token')
+  await called.promise
+  assert.equal((await f.remove(first)).status, 200)
+  assert.deepEqual(recorder.stops, [])
+  failing.resolve()
+  assert.equal((await second).status, 403)
+  for (let attempt = 0; recorder.stops.length === 0 && attempt < 100; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
   assert.deepEqual(recorder.stops, [{token: 'stf-user-token', serial: f.target.serial}])
+})
+
+test('rejects timers that Node would fire after 1 ms and a poll slower than a minute', () => {
+  const options = {access: {} as never, publicUrl: 'http://127.0.0.1'}
+  for (const limits of [{sessionTtlMs: 2 ** 31}, {ticketTtlMs: 2 ** 31}, {pollMs: 60001}]) {
+    assert.throws(() => createGateway({...options, ...limits}), /at most/)
+  }
 })
 
 test('leaves Remote ADB alone once a newer reservation found it already on', async t => {

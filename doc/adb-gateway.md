@@ -13,7 +13,7 @@
 
 ## Purpose
 
-The gateway lets developers use farm devices with their own Android Debug Bridge (ADB), Android Studio and Gradle. The standalone [`stc` CLI](https://github.com/DeviceFarmer/stc) lists Android devices, reserves a free one and connects the local ADB to it through the STF origin over HTTPS and WebSocket. Only the HTTPS origin is public: provider ADB ports stay on the private network, and every tunnel runs with the caller's STF access token and permissions. STF shows an **ADB** badge on the device while the tunnel is active.
+The gateway lets developers use farm devices with their own Android Debug Bridge (ADB), Android Studio and Gradle. The standalone [`stc` CLI](https://github.com/DeviceFarmer/stc) lists Android devices, reserves a free one and connects the local ADB to it through the STF origin over HTTPS and WebSocket. Developers need only the HTTPS origin, not access to the provider ports, and every tunnel runs with the caller's STF access token and permissions. STF shows an **ADB** badge on the device while the tunnel is active.
 
 ## How a tunnel works
 
@@ -21,7 +21,7 @@ The gateway lets developers use farm devices with their own Android Debug Bridge
 2. The gateway checks the device and the user's registered ADB keys with the STF API, reserves the device if it is free and turns on its Remote ADB.
 3. The gateway bridges a WebSocket stream to the provider's Remote ADB port for that device, and `stc` connects the local ADB to a port on the developer's machine.
 4. While the tunnel is open, the gateway rechecks every few seconds that the user still holds the device. **Stop Using** in STF, an expired reservation or a revoked token ends the tunnel.
-5. When the device's last tunnel ends, the gateway turns Remote ADB off again if it turned it on. The reservation stays until the user releases it with **Stop Using**.
+5. When the last tunnel of the reservation ends, the gateway turns Remote ADB off again if it turned it on for that reservation. The reservation stays until the user releases it with **Stop Using**. A revoked token is the exception: the tunnel ends, but STF no longer accepts that token to turn Remote ADB off, so it stays on until **Stop Using**.
 
 Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer and debugging work through the tunnel. `adb reverse` does not.
 
@@ -56,6 +56,15 @@ echo "STF_ADB_GATEWAY_PUBLIC_URL=https://stf.example.org/" >> .env
 Add `~^/adb-tunnel/ adb-gateway:8080;` to the `$stf_backend` map of your TLS Nginx configuration, as in [`nginx.conf`](../docker/compose/nginx.conf). The gateway keeps calling the API over the private port 7100 of the `proxy` service. Users then sign in with `stc auth login --server https://stf.example.org`.
 
 The service knows the stock `compose` provider and its ports 7400 to 7500. For providers on other hosts, override its command in `docker-compose.override.yaml` and list every provider. Keep the provider ports reachable from the gateway, and keep port 8080 of the gateway private.
+
+The stock Compose file also publishes the provider ports 7400 to 7500 on every host interface, because browsers load screen streams from them. The Remote ADB ports that the gateway turns on are in the same range. Remote ADB accepts only the ADB keys of the device's current user, but the gateway does not hide these ports. To limit who can reach them, publish the range only on the interface your users' browsers use, or firewall it.
+
+```yaml
+services:
+  provider:
+    ports: !override
+      - "10.0.0.5:7400-7500:7400-7500"
+```
 
 ```yaml
 services:
@@ -96,9 +105,9 @@ Every option can also come from an environment variable with the `STF_ADB_GATEWA
 | `--allow-http-stf-url` | `allowHttpStfUrl` | `false` | Accept a plain HTTP `--stf-url` on a private network |
 | `--public-url` | `publicUrl` | | Public origin that `stc` connects to, HTTPS or loopback HTTP |
 | `--provider` | `providers` | | `NAME=HOST:MIN_PORT-MAX_PORT`, once per provider |
-| `--session-ttl` | `sessionTtlMs` | `3600000` | Longest tunnel lifetime in milliseconds |
+| `--session-ttl` | `sessionTtlMs` | `3600000` | Longest tunnel lifetime in milliseconds, at most 2147483647 (24.8 days) |
 | `--max-sessions` | `maxSessions` | `128` | Most tunnels open at once |
-| `--poll-interval` | `pollMs` | `2000` | How often an open tunnel rechecks the device, in milliseconds |
+| `--poll-interval` | `pollMs` | `2000` | How often an open tunnel rechecks the device, in milliseconds, at most 60000 |
 
 In the file, a provider has a `host` and either `minPort` and `maxPort` or an explicit `adbPorts` list.
 
