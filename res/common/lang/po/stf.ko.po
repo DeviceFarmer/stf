@@ -137,6 +137,10 @@ msgstr "알림 메시지 활성화"
 msgid "Alert message level"
 msgstr "알림 메시지 수준"
 
+#: res/app/src/ui/AdbTunnelBadge.tsx
+msgid "An stc ADB tunnel is open to this device"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "메모 있음"
