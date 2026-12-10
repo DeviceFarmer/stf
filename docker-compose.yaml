@@ -1,7 +1,7 @@
 x-stf: &stf
   image: ${STF_IMAGE:-devicefarmer/stf:latest}
   restart: ${STF_RESTART_POLICY:-unless-stopped}
-  environment:
+  environment: &stf-environment
     TZ: ${TZ:-UTC}
     PORT: 7100
     RETHINKDB_PORT_28015_TCP: tcp://rethinkdb:28015
@@ -103,6 +103,11 @@ services:
 
   app:
     <<: *http
+    environment:
+      <<: *stf-environment
+      # Shows the ADB badge for tunnels of the adb-gateway profile once the token is set
+      STF_ADB_TUNNEL_GATEWAY_URL: ${STF_ADB_TUNNEL_GATEWAY_URL:-${STF_ADB_TUNNEL_GATEWAY_TOKEN:+http://adb-gateway:8080}}
+      STF_ADB_TUNNEL_GATEWAY_TOKEN: ${STF_ADB_TUNNEL_GATEWAY_TOKEN:-}
     command: >-
       stf app
       --auth-url http://${STF_PUBLIC_IP:-127.0.0.1}:7100/auth/mock/
@@ -159,6 +164,31 @@ services:
         condition: service_started
     ports:
       - "7400-7500:7400-7500"
+
+  # Optional: `docker compose --profile adb-gateway up -d` lets the stc CLI tunnel ADB to the
+  # devices through the proxy. Plain HTTP works only for stc on this host; see
+  # doc/adb-gateway.md for HTTPS.
+  adb-gateway:
+    <<: *stf
+    profiles: [adb-gateway]
+    environment:
+      TZ: ${TZ:-UTC}
+      STF_ADB_TUNNEL_GATEWAY_TOKEN: ${STF_ADB_TUNNEL_GATEWAY_TOKEN:-}
+    command: >-
+      stf adb-gateway --listen 0.0.0.0:8080
+      --stf-url http://proxy:7100/ --allow-http-stf-url
+      --public-url ${STF_ADB_GATEWAY_PUBLIC_URL:-http://127.0.0.1:7100/}
+      --provider compose=provider:7400-7500
+    depends_on:
+      proxy:
+        condition: service_healthy
+      provider:
+        condition: service_started
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
 
   proxy:
     image: nginx:stable-alpine
