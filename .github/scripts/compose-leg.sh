@@ -117,7 +117,8 @@ node .github/scripts/playwright-checks.mts \
 node -e '
   const report = require("./test-results/compose/playwright-checks.json")
   const required = ["stf_device_present", "stf_device_usable", "screen_stream",
-    "touch_roundtrip", "device_shell", "playwright_ui", "compose_api", "compose_storage"]
+    "touch_roundtrip", "device_shell", "playwright_ui", "compose_api", "compose_storage",
+    "compose_adb_gateway"]
   if (!report.total || report.skipped || report.suite_errors || report.failed.length ||
       required.some(key => report.checks[key] !== "pass")) {
     throw new Error("Compose coverage is incomplete: " + JSON.stringify(report))

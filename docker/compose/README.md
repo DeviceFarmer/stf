@@ -13,6 +13,7 @@ and waits for HTTP and ZeroMQ listeners before starting their dependents.
 | `auth`, `app`, `api`, `websocket` | Login, web UI, API and browser events |
 | `storage`, `storage-image`, `storage-apk` | Temporary uploads, image transforms and APK metadata |
 | `proxy` | Nginx entry point for HTTP and WebSocket traffic |
+| `adb-gateway` | Optional, with `--profile adb-gateway`: ADB tunnels for the `stc` CLI, see [ADB gateway](../../doc/adb-gateway.md) |
 
 On a Linux host with Docker Compose and USB-connected Android devices, create a
 `.env` file in the repository root. Compose reads it for every command, so

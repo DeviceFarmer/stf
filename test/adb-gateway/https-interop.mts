@@ -12,8 +12,8 @@ import {test} from 'node:test'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 
-import {StfAccess} from '../access.mts'
-import {createGateway} from '../gateway.mts'
+import {StfAccess} from '../../lib/units/adb-gateway/access.js'
+import {createGateway} from '../../lib/units/adb-gateway/gateway.js'
 
 const cliPath = process.env.STC_CLI_PATH
 
@@ -39,7 +39,9 @@ async function waitFor<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> 
   const deadline = Date.now() + 5000
   for (;;) {
     const result = await check()
-    if (result) return result
+    if (result) {
+      return result
+    }
     assert.ok(Date.now() < deadline, 'Timed out waiting for the CLI or ADB fixture')
     await delay(20)
   }
@@ -53,14 +55,17 @@ test('standalone stc connects through the gateway and rolls back a failed startu
     const {listAdbDevices, connectTunnel} = await import(new URL('./client.mjs', entry).href)
     const directory = await mkdtemp(join(tmpdir(), 'stf-adb-https-'))
     t.after(() => rm(directory, {recursive: true, force: true}))
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-      '-subj', '/CN=STF gateway interop', '-addext', 'subjectAltName=IP:127.0.0.1',
-      '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')], {stdio: 'ignore'})
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'
+      , '-subj', '/CN=STF gateway interop', '-addext', 'subjectAltName=IP:127.0.0.1'
+      , '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')
+    ], {stdio: 'ignore'})
 
     const token = 'isolated-stf-user-credential'
     const internalToken = randomBytes(32).toString('hex')
-    const state = {reserved: false, started: false, keyRegistered: false, apiChecks: 0, rollbacks: 0}
-    const owner = {email: 'developer@example.test', group: 'user-group', reservationId: 'adb-reservation'}
+    const state = {reserved: false, started: false, keyRegistered: false, apiChecks: 0
+      , rollbacks: 0}
+    const owner = {email: 'developer@example.test', group: 'user-group'
+      , reservationId: 'adb-reservation'}
     const backendPackets: string[] = []
     const peers = new Set<net.Socket>()
     const backend = net.createServer(socket => {
@@ -72,7 +77,9 @@ test('standalone stc connects through the gateway and rolls back a failed startu
         buffer = Buffer.concat([buffer, chunk])
         while (buffer.length >= 24) {
           const length = buffer.readUInt32LE(12)
-          if (buffer.length < 24 + length) return
+          if (buffer.length < 24 + length) {
+            return
+          }
           const frame = buffer.subarray(0, 24 + length)
           buffer = buffer.subarray(24 + length)
           const command = frame.toString('ascii', 0, 4)
@@ -89,8 +96,10 @@ test('standalone stc connects through the gateway and rolls back a failed startu
       })
     })
     const backendPort = await listen(backend)
-    t.after(async () => {
-      for (const socket of peers) socket.destroy()
+    t.after(async() => {
+      for (const socket of peers) {
+        socket.destroy()
+      }
       await new Promise<void>(resolve => backend.close(() => resolve()))
     })
 
@@ -99,15 +108,16 @@ test('standalone stc connects through the gateway and rolls back a failed startu
       state.apiChecks++
       response.setHeader('Content-Type', 'application/json')
       const device = {
-        serial: 'ANDROID-FIXTURE', marketName: 'Fixture phone', platform: 'Android', present: true, status: 3, ready: true
+        serial: 'ANDROID-FIXTURE', marketName: 'Fixture phone', platform: 'Android', present: true
+      , status: 3, ready: true
       , owner: state.reserved ? owner : null
       , channel: 'device-worker', provider: {name: 'fixture-provider', channel: 'provider-worker'}
       , remoteConnect: state.started, remoteConnectUrl: `stf.example.test:${backendPort}`
       }
       let data: object
       if (request.url === '/api/v1/user') {
-        data = {user: {email: owner.email,
-          adbKeys: state.keyRegistered ? [{fingerprint: Array(16).fill('01').join(':')}] : []}}
+        data = {user: {email: owner.email
+          , adbKeys: state.keyRegistered ? [{fingerprint: Array(16).fill('01').join(':')}] : []}}
       }
       else if (request.url?.startsWith('/api/v1/devices?fields=')) {
         data = {devices: [device]}
@@ -122,7 +132,8 @@ test('standalone stc connects through the gateway and rolls back a failed startu
         state.started = true
         data = {remoteConnectUrl: device.remoteConnectUrl}
       }
-      else if (request.method === 'DELETE' && request.url?.startsWith(`/api/v1/user/devices/${device.serial}?`)) {
+      else if (request.method === 'DELETE' &&
+          request.url?.startsWith(`/api/v1/user/devices/${device.serial}?`)) {
         const {searchParams} = new URL(request.url, 'http://127.0.0.1')
         assert.equal(searchParams.get('reservationId'), owner.reservationId)
         assert.equal(searchParams.get('deviceChannel'), device.channel)
@@ -172,12 +183,12 @@ test('standalone stc connects through the gateway and rolls back a failed startu
     const port = await listen(frontend)
     const server = `https://127.0.0.1:${port}`
     gateway = createGateway({
-      access: new StfAccess({stfUrl: `http://127.0.0.1:${apiPort}`,
-        providers: {'fixture-provider': {host: '127.0.0.1', adbPorts: [backendPort]}}})
+      access: new StfAccess({stfUrl: `http://127.0.0.1:${apiPort}`
+        , providers: {'fixture-provider': {host: '127.0.0.1', adbPorts: [backendPort]}}})
     , publicUrl: server, internalToken, pollMs: 25
     })
     const privatePort = await listen(gateway.server)
-    t.after(async () => {
+    t.after(async() => {
       await gateway!.close()
       frontend.closeAllConnections()
       await new Promise<void>(resolve => frontend.close(() => resolve()))
@@ -206,30 +217,41 @@ case "$1" in
 esac
 `, {mode: 0o700})
 
-    const cliArgs = [cliPath, 'adb', 'connect', serial, '--server', server, '--token-file', tokenFile,
-      '--ca-file', caFile, '--adb', adb]
-    const env = {...process.env, STF_TEST_ADB_ENDPOINT_FILE: endpointFile, ANDROID_USER_HOME: directory}
+    const cliArgs = [cliPath, 'adb', 'connect', serial, '--server', server
+      , '--token-file', tokenFile
+      , '--ca-file', caFile, '--adb', adb]
+    const env = {...process.env, STF_TEST_ADB_ENDPOINT_FILE: endpointFile
+      , ANDROID_USER_HOME: directory}
     function connect(extraArgs: string[] = []) {
-      const child = spawn(process.execPath, [...cliArgs, ...extraArgs], {env, stdio: ['ignore', 'pipe', 'pipe']})
+      const child = spawn(process.execPath, [...cliArgs, ...extraArgs],
+        {env, stdio: ['ignore', 'pipe', 'pipe']})
       let stdout = ''
       let stderr = ''
-      child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
-      child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+      child.stdout.setEncoding('utf8').on('data', chunk => {
+        stdout += chunk
+      })
+      child.stderr.setEncoding('utf8').on('data', chunk => {
+        stderr += chunk
+      })
       const result = once(child, 'close').then(([code]) => ({code, stdout, stderr}))
-      t.after(async () => {
+      t.after(async() => {
         child.kill('SIGTERM')
         await result
       })
-      return {result, get stdout() { return stdout }}
+      return {result, get stdout() {
+        return stdout
+      }}
     }
 
-    const devices = async () => {
+    const devices = async() => {
       let output = ''
       await main(['adb', 'list', '--ca-file', caFile], {
-        readLogin: async () => ({server, token, email: owner.email}),
-        listAdbDevices,
-        connectTunnel,
-        print: (message: string) => { output += message }
+        readLogin: async() => ({server, token, email: owner.email})
+        , listAdbDevices
+        , connectTunnel
+        , print: (message: string) => {
+          output += message
+        }
       })
       return output
     }
@@ -246,11 +268,15 @@ esac
 
     const cli = connect()
     const endpoint = await Promise.race([
-      waitFor(async () => (await readFile(endpointFile, 'utf8').catch(error => {
-        if (error.code === 'ENOENT') return ''
+      waitFor(async() => (await readFile(endpointFile, 'utf8').catch(error => {
+        if (error.code === 'ENOENT') {
+          return ''
+        }
         throw error
       })).trim())
-    , cli.result.then(result => { throw new Error(`stc exited early: ${result.stderr}`) })
+    , cli.result.then(result => {
+      throw new Error(`stc exited early: ${result.stderr}`)
+    })
     ])
     assert.match(endpoint, /^127\.0\.0\.1:[1-9]\d{0,4}$/)
     const local = net.createConnection({host: '127.0.0.1', port: Number(endpoint.split(':')[1])})
@@ -268,21 +294,23 @@ esac
     assert.deepEqual(backendPackets, ['CNXN', 'OPEN'])
     assert.equal(state.started, true)
     assert.ok(state.apiChecks >= 9)
-    assert.equal(await devices(), `SERIAL\tDEVICE\tSTATUS\n${serial}\tFixture phone\tReserved by you\n`)
+    assert.equal(await devices(),
+      `SERIAL\tDEVICE\tSTATUS\n${serial}\tFixture phone\tReserved by you\n`)
     const statusUrl = `http://127.0.0.1:${privatePort}/internal/v1/active`
     const userStatus = await fetch(statusUrl, {headers: {Authorization: `Bearer ${token}`}})
     assert.equal(userStatus.status, 401)
     assert.doesNotMatch(await userStatus.text(), /developer@example\.test|adb-reservation/)
-    const active = async () => {
+    const active = async() => {
       const response = await fetch(statusUrl, {headers: {Authorization: `Bearer ${internalToken}`}})
       assert.equal(response.status, 200)
       return response.json()
     }
-    assert.deepEqual(await active(), {devices: [{serial, ownerEmail: owner.email, reservationId: owner.reservationId}]})
+    assert.deepEqual(await active(),
+      {devices: [{serial, ownerEmail: owner.email, reservationId: owner.reservationId}]})
     const publicStatus = await new Promise<number | undefined>((resolve, reject) => {
       https.get(new URL('/internal/v1/active', server), {
-        ca: certificate,
-        headers: {Authorization: `Bearer ${internalToken}`}
+        ca: certificate
+        , headers: {Authorization: `Bearer ${internalToken}`}
       }, response => {
         response.resume()
         resolve(response.statusCode)

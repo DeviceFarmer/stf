@@ -32,6 +32,11 @@ var units: Record<string, string> = {
 , provider: 'provider'
 }
 
+// The ADB gateway runs only with its Compose profile.
+if ((process.env.COMPOSE_PROFILES ?? '').split(',').includes('adb-gateway')) {
+  units['adb-gateway'] = 'adb-gateway'
+}
+
 var containers = JSON.parse(fs.readFileSync(process.argv[2]!, 'utf8')) as Container[]
 var expected = Object.keys(units).concat(['rethinkdb', 'adb', 'proxy']).sort()
 var services = containers.map(function(container) {
@@ -60,4 +65,5 @@ containers.forEach(function(container) {
   }
 })
 
-console.log('16 services running without restarts; database migration completed')
+console.log((expected.length - 1) +
+  ' services running without restarts; database migration completed')

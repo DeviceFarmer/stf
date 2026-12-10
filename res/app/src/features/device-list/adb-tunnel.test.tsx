@@ -1,4 +1,4 @@
-import {act, cleanup, render, screen, within} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {MantineProvider} from '@mantine/core'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {appState} from '@/core/app-state'
@@ -81,6 +81,16 @@ describe('device card ADB tunnel badge', () => {
 
     await advance(2000)
     expect(adbBadge('tunnel')).toBeNull()
+  })
+
+  it('explains the badge on hover', async() => {
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({devices: [{serial: 'tunnel', reservationId: 'reservation-tunnel'}]})))
+    render(<DeviceCards devices={[phone('tunnel')]} />)
+    await advance()
+    fireEvent.mouseEnter(adbBadge('tunnel')!.closest('.mantine-Badge-root')!)
+    await advance()
+    expect(screen.getByText('An stc ADB tunnel is open to this device')).toBeTruthy()
   })
 
   it('clears a stale badge on a failed poll and hides it as soon as the device is released', async() => {

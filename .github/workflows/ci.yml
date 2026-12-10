@@ -850,6 +850,11 @@ jobs:
       STF_SECRET: stf-compose-test-secret
       STF_ADMIN_EMAIL: ci_user@ci.local
       STF_ADMIN_NAME: ci_user
+      # Runs the ADB gateway too, with the badge status token, for the stc tunnel check
+      COMPOSE_PROFILES: adb-gateway
+      STF_ADB_TUNNEL_GATEWAY_TOKEN: stf-compose-adb-gateway-status
+      # The released stc CLI that the tunnel check drives
+      STC_VERSION: 0.1.0
     steps:
       - uses: actions/checkout@v7
 
@@ -896,11 +901,15 @@ jobs:
           restore-keys: |
             playwright-${{ env.CACHE_EPOCH }}-${{ runner.os }}-
 
-      - name: Install the ADB relay and Playwright
+      - name: Install the ADB relay, Playwright and stc
         timeout-minutes: 15
         run: |
           bash .github/scripts/apt-install.sh socat
           bash .github/scripts/install-playwright.sh
+          bash .github/scripts/retry.sh 3 npm install --prefix "$RUNNER_TEMP/stc" \
+            --no-audit --no-fund "@devicefarmer/stc@$STC_VERSION"
+          echo "STC_BIN=$RUNNER_TEMP/stc/node_modules/.bin/stc" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/stc/node_modules/.bin/stc" --version
 
       - name: Validate and pull the Compose services
         run: |

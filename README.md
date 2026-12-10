@@ -49,7 +49,7 @@ Thank you to all the people who have already contributed to STF!
   - Execute shell commands and see real-time output
   - Display and filter device logs
   - Use `adb connect` to connect to a remote device as if it was plugged in to your computer, regardless of [ADB](http://developer.android.com/tools/help/adb.html) mode and whether you're connected to the same network
-    * [Configure the optional ADB gateway](tools/adb-tunnel/README.md) for device reservations and ADB tunneling over HTTPS with the standalone `stc` CLI
+    * [Configure the optional ADB gateway](doc/adb-gateway.md) for device reservations and ADB tunneling over HTTPS with the standalone `stc` CLI
     * Run any `adb` command locally, including shell access
     * [Android Studio](http://developer.android.com/tools/studio/index.html) and other IDE support, debug your app while watching the device screen on your browser
     * Supports [Chrome remote debug tools](https://developer.chrome.com/devtools/docs/remote-debugging)
