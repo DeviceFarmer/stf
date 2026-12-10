@@ -9,6 +9,22 @@ import * as h from './helpers.ts'
 
 const execFileAsync = promisify(execFile)
 
+// The host adb server signs in to devices with its user key, and creates one when it starts.
+async function hostAdbPublicKey(env: NodeJS.ProcessEnv) {
+  await execFileAsync('adb', ['start-server'], {env})
+  const userKey = path.join(os.homedir(), '.android', 'adbkey')
+  try {
+    return fs.readFileSync(userKey + '.pub', 'utf8').trim()
+  }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+    // Some installations, such as the CI runner, keep only the private half.
+    return (await execFileAsync('adb', ['pubkey', userKey], {env})).stdout.trim()
+  }
+}
+
 test('[check:compose_api] Nginx routes an authenticated request to the API',
   async function({page}) {
     await h.login(page)
@@ -102,20 +118,17 @@ test('[check:compose_adb_gateway] stc tunnels ADB through the gateway and then t
     const created = await api.post('/api/v1/user/accessTokens?title=compose-adb-gateway', {headers})
     expect(created.status()).toBe(201)
     const token = (await created.json()).token.id as string
-    // The host adb server, which stc drives, signs in to the device with this key.
-    const publickey = fs.readFileSync(
-      path.join(os.homedir(), '.android', 'adbkey.pub'), 'utf8'
-    ).trim()
+    // Playwright reaches the device through the Compose adb container; stc and its adb client
+    // must use the host's own adb server, which can reach the local tunnel port.
+    const env = {...process.env}
+    delete env.ADB_SERVER_SOCKET
+    const publickey = await hostAdbPublicKey(env)
     const key = await api.post('/api/v1/user/adbPublicKeys', {headers, data: {publickey}})
     expect(key.status(), await key.text()).toBe(200)
 
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stc-'))
     const tokenFile = path.join(directory, 'token')
     fs.writeFileSync(tokenFile, token + '\n', {mode: 0o600})
-    // Playwright reaches the device through the Compose adb container; stc and its adb client
-    // must use the host's own adb server, which can reach the local tunnel port.
-    const env = {...process.env}
-    delete env.ADB_SERVER_SOCKET
     const stc = spawn(stcBin!, [
       'adb', 'connect', serial!, '--server', baseURL!, '--token-file', tokenFile
     ], {env})
