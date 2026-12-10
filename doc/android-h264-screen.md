@@ -100,6 +100,7 @@ plugin):
 | `H.264 screen unavailable on <serial> until the device process restarts` | Three failures in a row |
 | `scrcpy-server did not recover within 6000 ms: ...` | Mid-stream failure, viewers moved to minicap |
 | `H.264 screen unavailable: ...` | Viewers were told to use minicap |
+| `Added a no-reordering VUI to the H.264 SPS` | The encoder's SPS had no VUI (seen on SM-A530F); without one, Chrome's hardware decoders hold frames back and a still screen never shows. Informational |
 
 `scrcpy-server says: "stack corruption detected (-fstack-protector)"` before a
 failure is a native crash in the device's encoder setup. Samsung's Android 9

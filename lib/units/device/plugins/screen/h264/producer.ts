@@ -6,6 +6,7 @@ import split from 'split'
 
 import type {ScrcpyResource} from '../../../../../types/device.js'
 import {ScrcpyVideoParser, h264CodecString, RESET_VIDEO} from './protocol.js'
+import {withNoReorderVui} from './sps.js'
 
 export const SCRCPY_VERSION = '5.0.1'
 const MIN_SDK = 21
@@ -369,7 +370,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
         return
       }
       if (p.config) {
-        config = p.data
+        // an SPS without VUI makes Chrome's hardware decoders hold frames back
+        config = withNoReorderVui(p.data)
+        if (headerPending && config !== p.data) {
+          this.deps.log.info('Added a no-reordering VUI to the H.264 SPS')
+        }
         if (headerPending) {
           const codec = h264CodecString(p.data)
           if (!codec || !size) {
