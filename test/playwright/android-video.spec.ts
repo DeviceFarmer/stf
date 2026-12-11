@@ -28,7 +28,8 @@ test('decodes Android H.264 in the browser and falls back without MediaSource', 
     const draw = CanvasRenderingContext2D.prototype.drawImage
     CanvasRenderingContext2D.prototype.drawImage = function(image, ...args: number[]) {
       if (this.canvas.matches('.device-screen canvas.screen')) {
-        if (image instanceof HTMLVideoElement || (typeof VideoFrame === 'function' && image instanceof VideoFrame)) {
+        const isVideoFrame = typeof VideoFrame === 'function' && image instanceof VideoFrame
+        if (image instanceof HTMLVideoElement || isVideoFrame) {
           root.stfVideoFrames! += 1
         }
         else if (image instanceof ImageBitmap) {

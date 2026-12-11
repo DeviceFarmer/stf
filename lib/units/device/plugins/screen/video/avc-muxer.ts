@@ -54,7 +54,8 @@ function initSegment(width: number, height: number, avcC: Buffer) {
   const tkhd = box('tkhd', u32(7, 0, 0, 1, 0, 0, 0, 0, 0, 0),
     matrix, u32(width * 65536, height * 65536))
   const mdhd = box('mdhd', u32(0, 0, 0, TIMESCALE, 0, 0x55c40000))
-  const hdlr = box('hdlr', u32(0, 0), Buffer.from('vide'), Buffer.alloc(12), Buffer.from('VideoHandler\0'))
+  const hdlr = box('hdlr', u32(0, 0), Buffer.from('vide'), Buffer.alloc(12),
+    Buffer.from('VideoHandler\0'))
   const vmhd = box('vmhd', u32(1, 0, 0))
   const dinf = box('dinf', box('dref', u32(0, 1), box('url ', u32(1))))
   const sampleEntry = Buffer.alloc(78)
@@ -119,7 +120,8 @@ export class AvcMp4Muxer {
     timestamp.writeBigUInt64BE(time, 4)
     const tfhd = box('tfhd', u32(0x020000, 1))
     const tfdt = box('tfdt', timestamp)
-    const trun = box('trun', u32(0x701, 1, 0, duration, mdat.length - 8, key ? SYNC_SAMPLE : DELTA_SAMPLE))
+    const trun = box('trun',
+      u32(0x701, 1, 0, duration, mdat.length - 8, key ? SYNC_SAMPLE : DELTA_SAMPLE))
     const mfhd = box('mfhd', u32(0, ++this.sequence))
     const moof = box('moof', mfhd, box('traf', tfhd, tfdt, trun))
     // trun is the last child of moof. Its third field is the media data offset.

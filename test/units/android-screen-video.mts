@@ -128,7 +128,8 @@ describe('Android screen video', function() {
     const key = muxer.frame(2000n, true, Buffer.from('00000165ab', 'hex'))!
     const delta = muxer.frame(20000n, false, Buffer.from('00000141cd', 'hex'))!
     const parser = new FragmentedMp4()
-    assert.deepEqual([...parser.push(Buffer.concat([init!.data, key.data, delta.data]))], [init, key, delta])
+    const stream = Buffer.concat([init!.data, key.data, delta.data])
+    assert.deepEqual([...parser.push(stream)], [init, key, delta])
     const moofLength = key.data.readUInt32BE()
     const offset = key.data.readUInt32BE(moofLength - 16)
     assert.equal(offset, moofLength + 8)
@@ -274,7 +275,7 @@ describe('Android screen video', function() {
     }
   })
 
-  it('waits for a sync frame when the capture switches sources in the same session', async function() {
+  it('waits for a sync frame when the capture switches sources', async function() {
     const f = fixture('realtime')
     try {
       const peer = f.viewer()
@@ -284,7 +285,8 @@ describe('Android screen video', function() {
       await f.send(false, 'unsynced delta')
       await f.send(true, 'second key')
       assert.equal(peer.sent.filter(data => typeof data === 'string').length, 2)
-      assert.deepEqual(peer.sent.filter(Buffer.isBuffer).map(String), ['init', 'first key', 'init', 'second key'])
+      const binaryMessages = peer.sent.filter(Buffer.isBuffer).map(String)
+      assert.deepEqual(binaryMessages, ['init', 'first key', 'init', 'second key'])
       assert.deepEqual(f.failures, [])
     }
     finally {

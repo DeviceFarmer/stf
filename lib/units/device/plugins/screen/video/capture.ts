@@ -164,8 +164,8 @@ export async function* readScrcpyVideo(
 
 async function* captureScrcpy(options: CaptureOptions, jar: string, signal: AbortSignal) {
   const configuredEdge = Number(process.env.STF_ANDROID_SCREEN_SCRCPY_MAX_EDGE)
-  const maxEdge = Number.isSafeInteger(configuredEdge) && configuredEdge >= 256 && configuredEdge <= MAX_EDGE ?
-    configuredEdge : MAX_EDGE
+  const maxEdge = Number.isSafeInteger(configuredEdge) && configuredEdge >= 256 &&
+    configuredEdge <= MAX_EDGE ? configuredEdge : MAX_EDGE
   const configuredBitRate = Number(process.env.STF_ANDROID_SCREEN_SCRCPY_BIT_RATE)
   const bitRate = Number.isSafeInteger(configuredBitRate) && configuredBitRate >= 300_000 &&
     configuredBitRate <= 6_000_000 ? configuredBitRate : BIT_RATE
@@ -174,10 +174,11 @@ async function* captureScrcpy(options: CaptureOptions, jar: string, signal: Abor
     (lowLatency ? ',priority=0,latency=0,operating-rate:float=60' : '')
   const id = randomInt(0x80000000).toString(16).padStart(8, '0')
   const remote = `/data/local/tmp/stf-screen-${id}.jar`
-  const adb = adbkit.Adb.createClient({host: options.adbHost, port: options.adbPort}).getDevice(options.serial)
+  const adb = adbkit.Adb.createClient({host: options.adbHost, port: options.adbPort})
+    .getDevice(options.serial)
   const startup = AbortSignal.any([signal, AbortSignal.timeout(STARTUP_TIMEOUT_MS)])
   let output: Duplex | undefined
-  let input: Duplex | undefined
+    , input: Duplex | undefined
   try {
     startup.throwIfAborted()
     const transfer = await adb.push(jar, remote, 0o644)
@@ -242,10 +243,12 @@ export async function* captureVideo(
       log.warn('scrcpy capture unavailable, retrying MP4 with screenrecord: %s', error)
     }
   }
-  const capture = AbortSignal.any([signal, AbortSignal.timeout((RECORDING_LIMIT_SECONDS + 15) * 1000)])
+  const recordingTimeout = AbortSignal.timeout((RECORDING_LIMIT_SECONDS + 15) * 1000)
+  const capture = AbortSignal.any([signal, recordingTimeout])
   const startup = AbortSignal.any([capture, AbortSignal.timeout(STARTUP_TIMEOUT_MS)])
-  const input = await openAdbStream(options, 'exec:screenrecord --output-format=h264 --bit-rate ' +
-    BIT_RATE + ' --size ' + size + ' --time-limit ' + RECORDING_LIMIT_SECONDS + ' -', capture, startup)
+  const command = 'exec:screenrecord --output-format=h264 --bit-rate ' + BIT_RATE +
+    ' --size ' + size + ' --time-limit ' + RECORDING_LIMIT_SECONDS + ' -'
+  const input = await openAdbStream(options, command, capture, startup)
   try {
     yield* muxVideo(input, 30, capture)
   }

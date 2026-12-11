@@ -82,8 +82,10 @@ export function readAvcFragment(data: ArrayBuffer, timescale: number) {
       flags = tfhd.getUint32(flagsOffset)
     }
     const decodeTime = tfdt.getUint8(0) === 1 ? Number(tfdt.getBigUint64(4)) : tfdt.getUint32(4)
-    const compositionOffset = !(runFlags & 0x800) ? 0 :
-      trun.getUint8(0) === 1 ? trun.getInt32(offset) : trun.getUint32(offset)
+    let compositionOffset = 0
+    if (runFlags & 0x800) {
+      compositionOffset = trun.getUint8(0) === 1 ? trun.getInt32(offset) : trun.getUint32(offset)
+    }
     return {
       key: !(flags & 0x10000)
     , time: (decodeTime + compositionOffset) / timescale
