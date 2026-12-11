@@ -17,12 +17,13 @@ export const RECORDING_LIMIT_SECONDS = 180
 const MAX_EDGE = 1280
 const BIT_RATE = 2_000_000
 const STARTUP_TIMEOUT_MS = 8000
-const SCRCPY_VERSION = '3.2'
+const SCRCPY_VERSION = '5.0.1'
 const BUNDLED_SCRCPY_SERVER = fileURLToPath(new URL(
-  '../../../../../../tools/android-video/scrcpy-server-v3.2.jar', import.meta.url
+  `../../../../../../tools/android-video/scrcpy-server-v${SCRCPY_VERSION}.jar`, import.meta.url
 ))
-const SCRCPY_CONFIG_FLAG = 1n << 63n
-const SCRCPY_KEY_FLAG = 1n << 62n
+const SCRCPY_SESSION_FLAG = 1n << 63n
+const SCRCPY_CONFIG_FLAG = 1n << 62n
+const SCRCPY_KEY_FLAG = 1n << 61n
 const log = logger.createLogger('device:plugins:screen:avc')
 
 interface CaptureOptions {
@@ -119,6 +120,46 @@ async function* muxVideo(input: Duplex, frameRate: number, signal: AbortSignal):
   }
 }
 
+export async function* readScrcpyVideo(
+  input: Duplex, signal: AbortSignal, startup = signal
+): AsyncGenerator<VideoPacket> {
+  const parser = new adbkit.Parser(input)
+  const codec = await parser.readBytes(4, startup)
+  if (codec.toString('ascii') !== 'h264') {
+    throw new Error('scrcpy did not open an AVC video stream')
+  }
+
+  let muxer: AvcMp4Muxer | undefined
+  while (!signal.aborted) {
+    // scrcpy 5 sends a video session header at startup and when capture restarts.
+    const header = await parser.readBytes(12, muxer ? signal : startup)
+    const ptsFlags = header.readBigUInt64BE()
+    if (ptsFlags & SCRCPY_SESSION_FLAG) {
+      const width = header.readUInt32BE(4)
+      const height = header.readUInt32BE(8)
+      if (width < 2 || width > MAX_EDGE || height < 2 || height > MAX_EDGE) {
+        throw new Error('Invalid scrcpy video dimensions')
+      }
+      muxer = new AvcMp4Muxer(width, height)
+      continue
+    }
+    if (!muxer) {
+      throw new Error('Missing scrcpy video session header')
+    }
+
+    const length = header.readUInt32BE(8)
+    if (!length || length > MAX_VIDEO_MESSAGE_BYTES) {
+      throw new Error('Invalid scrcpy packet length')
+    }
+    const data = await parser.readBytes(length, signal)
+    const packet = ptsFlags & SCRCPY_CONFIG_FLAG ? muxer.config(data) :
+      muxer.frame(ptsFlags & (SCRCPY_KEY_FLAG - 1n), !!(ptsFlags & SCRCPY_KEY_FLAG), data)
+    if (packet) {
+      yield packet
+    }
+  }
+}
+
 async function* captureScrcpy(options: CaptureOptions, jar: string, signal: AbortSignal) {
   const configuredEdge = Number(process.env.STF_ANDROID_SCREEN_SCRCPY_MAX_EDGE)
   const maxEdge = Number.isSafeInteger(configuredEdge) && configuredEdge >= 256 && configuredEdge <= MAX_EDGE ?
@@ -167,33 +208,8 @@ async function* captureScrcpy(options: CaptureOptions, jar: string, signal: Abor
         await delay(50, undefined, {signal: startup})
       }
     }
-    const parser = new adbkit.Parser(input)
-    const codec = await parser.readBytes(4, startup)
-    if (codec.toString('ascii') !== 'h264') {
-      throw new Error('scrcpy did not open an AVC video stream')
-    }
-    const size = await parser.readBytes(8, startup)
-    const width = size.readUInt32BE()
-    const height = size.readUInt32BE(4)
-    if (width < 2 || width > MAX_EDGE || height < 2 || height > MAX_EDGE) {
-      throw new Error('Invalid scrcpy video dimensions')
-    }
-    const muxer = new AvcMp4Muxer(width, height)
-    log.info('Capturing Android screen with scrcpy (%dx%d at %d bit/s)', width, height, bitRate)
-    while (!signal.aborted) {
-      const header = await parser.readBytes(12, signal)
-      const ptsFlags = header.readBigUInt64BE()
-      const length = header.readUInt32BE(8)
-      if (!length || length > MAX_VIDEO_MESSAGE_BYTES) {
-        throw new Error('Invalid scrcpy packet length')
-      }
-      const data = await parser.readBytes(length, signal)
-      const packet = ptsFlags & SCRCPY_CONFIG_FLAG ? muxer.config(data) :
-        muxer.frame(ptsFlags & (SCRCPY_KEY_FLAG - 1n), !!(ptsFlags & SCRCPY_KEY_FLAG), data)
-      if (packet) {
-        yield packet
-      }
-    }
+    log.info('Capturing Android screen with scrcpy %s at %d bit/s', SCRCPY_VERSION, bitRate)
+    yield* readScrcpyVideo(input, signal, startup)
   }
   finally {
     input?.destroy()

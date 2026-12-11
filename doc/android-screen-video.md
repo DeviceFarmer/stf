@@ -1,7 +1,7 @@
 # Android screen video
 
 STF can stream the primary Android display as H.264 in fragmented MP4 without
-re-encoding or recording to disk. When scrcpy server v3.2 is available, the
+re-encoding or recording to disk. When scrcpy server v5.0.1 is available, the
 provider packages each encoded frame as soon as it arrives over ADB. Otherwise
 the provider uses Android `screenrecord` with FFmpeg.
 
@@ -16,8 +16,8 @@ docker build --build-arg STF_INCLUDE_FFMPEG=true --build-arg STF_INCLUDE_SCRCPY=
 ```
 
 For a provider outside Docker, set `STF_ANDROID_SCREEN_SCRCPY_SERVER` to the
-local path of the official scrcpy server v3.2 release. Set
-`STF_ANDROID_SCREEN_SCRCPY_MAX_EDGE` to trade capture resolution for latency.
+local path of the [official scrcpy server v5.0.1 release][scrcpy-release].
+Set `STF_ANDROID_SCREEN_SCRCPY_MAX_EDGE` to trade capture resolution for latency.
 The default is 1280 pixels on the longest edge.
 Set `STF_ANDROID_SCREEN_SCRCPY_BIT_RATE` to change the encoder's target
 bitrate in bits per second. The default is 2000000.
@@ -70,3 +70,5 @@ Set `STF_SCREEN_VIDEO=all` when testing a provider configured for that delivery
 mode. Set `STF_VIDEO_TEST_ROTATION=1` to also open Android Settings and verify
 rotation. The rotation test requires `adb` to reach the same emulator. See
 [TESTING.md](../TESTING.md) for the mock login test setup.
+
+[scrcpy-release]: https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1

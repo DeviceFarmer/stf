@@ -92,9 +92,9 @@ ARG STF_INCLUDE_SCRCPY=false
 RUN set -eu; \
     mkdir -p /opt/stf-android-video; \
     if [ "$STF_INCLUDE_SCRCPY" = true ]; then \
-      curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v3.2/scrcpy-server-v3.2 \
-        -o /opt/stf-android-video/scrcpy-server-v3.2.jar; \
-      echo "b920e0ea01936bf2482f4ba2fa985c22c13c621999e3d33b45baa5acfc1ea3d0  /opt/stf-android-video/scrcpy-server-v3.2.jar" \
+      curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-server-v5.0.1 \
+        -o /opt/stf-android-video/scrcpy-server-v5.0.1.jar; \
+      echo "764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536  /opt/stf-android-video/scrcpy-server-v5.0.1.jar" \
         | sha256sum -c -; \
     fi
 

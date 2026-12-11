@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {PassThrough} from 'node:stream'
 import {setImmediate as tick} from 'node:timers/promises'
 import sinon from 'sinon'
-import {captureSize} from '../../lib/units/device/plugins/screen/video/capture.js'
+import {captureSize, readScrcpyVideo} from '../../lib/units/device/plugins/screen/video/capture.js'
 import {AvcMp4Muxer} from '../../lib/units/device/plugins/screen/video/avc-muxer.js'
 import {FragmentedMp4, MAX_VIDEO_MESSAGE_BYTES, type VideoPacket}
   from '../../lib/units/device/plugins/screen/video/mp4.js'
@@ -49,6 +49,51 @@ describe('Android screen video', function() {
     assert.equal(captureSize(display), '606x1280')
     assert.equal(captureSize({...display, rotation: 90}), '1280x606')
     assert.throws(() => captureSize({...display, width: NaN}), /Invalid video capture dimensions/)
+  })
+
+  it('starts a new MP4 timeline for each scrcpy 5 video session', async function() {
+    const input = new PassThrough()
+    const controller = new AbortController()
+    const packets = readScrcpyVideo(input, controller.signal)
+    const session = (width: number, height: number) => {
+      const header = Buffer.alloc(12)
+      header.writeUInt32BE(0x80000000)
+      header.writeUInt32BE(width, 4)
+      header.writeUInt32BE(height, 8)
+      return header
+    }
+    const media = (ptsFlags: bigint, data: Buffer) => {
+      const header = Buffer.alloc(12)
+      header.writeBigUInt64BE(ptsFlags)
+      header.writeUInt32BE(data.length, 8)
+      return Buffer.concat([header, data])
+    }
+    const config = Buffer.from('000000016742c029aa00000168bb', 'hex')
+    const key = Buffer.from('00000165ab', 'hex')
+    const delta = Buffer.from('00000141cd', 'hex')
+    input.end(Buffer.concat([
+      Buffer.from('h264'), session(360, 800), media(1n << 62n, config)
+    , media((1n << 61n) | 1000n, key), media(18000n, delta)
+    , session(800, 360), media(1n << 62n, config)
+    , media(20000n, delta), media((1n << 61n) | 30000n, key)
+    ]))
+
+    const portrait = new AvcMp4Muxer(360, 800)
+    const landscape = new AvcMp4Muxer(800, 360)
+    assert.deepEqual((await packets.next()).value, portrait.config(config))
+    assert.deepEqual((await packets.next()).value, portrait.frame(1000n, true, key))
+    assert.deepEqual((await packets.next()).value, portrait.frame(18000n, false, delta))
+    assert.deepEqual((await packets.next()).value, landscape.config(config))
+    assert.deepEqual((await packets.next()).value, landscape.frame(30000n, true, key))
+    controller.abort()
+    assert.equal((await packets.next()).done, true)
+  })
+
+  it('rejects scrcpy media packets before the first session header', async function() {
+    const input = new PassThrough()
+    input.end(Buffer.concat([Buffer.from('h264'), Buffer.alloc(12)]))
+    const packets = readScrcpyVideo(input, AbortSignal.timeout(1000))
+    await assert.rejects(packets.next(), /Missing scrcpy video session header/)
   })
 
   it('reassembles fragmented MP4 across reads and identifies sync samples', function() {
