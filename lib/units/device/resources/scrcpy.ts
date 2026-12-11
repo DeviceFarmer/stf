@@ -26,13 +26,16 @@ interface PushAdb {
   push(serial: string, src: string, dest: string, mode: number): PromiseLike<PushTransfer>
 }
 
+// Docker images built with STF_INCLUDE_SCRCPY=true carry the jar in scrcpy/.
 // The prebuilt package does not exist yet, its layout is an assumption.
 function findPrebuiltJar(): string | null {
-  return pathutil.match([pathutil.module(
-    '@devicefarmer/scrcpy-server-prebuilt/prebuilt/scrcpy-server.jar')]) || null
+  return pathutil.match([
+    pathutil.root('scrcpy/scrcpy-server.jar')
+  , pathutil.module('@devicefarmer/scrcpy-server-prebuilt/prebuilt/scrcpy-server.jar')
+  ]) || null
 }
 
-// An explicitly given jar wins over the prebuilt package.
+// An explicitly given jar wins over a bundled or prebuilt one.
 export function resolveScrcpyJar(
   configured: string | undefined
 , env: NodeJS.ProcessEnv = process.env

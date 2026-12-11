@@ -9,8 +9,9 @@ For measured numbers see the [screen benchmark](android-screen-benchmark.md).
 
 ## Requirements
 
-- The scrcpy-server v5.0.1 jar. STF does not bundle it. The device unit checks
-  its SHA-256 and refuses any other file:
+- The scrcpy-server v5.0.1 jar. STF does not bundle it unless a Docker image is
+  built to include it (see [Docker](#docker)). The device unit checks its
+  SHA-256 and refuses any other file:
   `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`
 - Android 5.0 or later (API 21). Older devices use minicap only.
 - A browser with WebCodecs `VideoDecoder` and H.264 (`avc1`) support, opened
@@ -22,7 +23,9 @@ The device unit looks for the jar in this order and uses the first match:
 
 1. The `--scrcpy-server <path>` option.
 2. The `STF_SCRCPY_SERVER` environment variable.
-3. The npm package `@devicefarmer/scrcpy-server-prebuilt` (planned, not yet
+3. `scrcpy/scrcpy-server.jar` in the STF directory, where a Docker image built
+   with `STF_INCLUDE_SCRCPY=true` puts it.
+4. The npm package `@devicefarmer/scrcpy-server-prebuilt` (planned, not yet
    published) at `prebuilt/scrcpy-server.jar`.
 
 Without a jar the device log says so and the screen uses minicap only. The jar
@@ -115,7 +118,15 @@ WebCodecs.
 
 ## Docker
 
-Mount the jar read-only and point the provider at it:
+The published image does not contain the jar. Either build an image that
+includes it, downloaded from the scrcpy release and checked against the
+SHA-256 above:
+
+```
+docker build --build-arg STF_INCLUDE_SCRCPY=true -t stf-scrcpy .
+```
+
+or mount the jar read-only and point the provider at it:
 
 ```
 docker run --rm \
@@ -132,4 +143,5 @@ The provider passes the path to its device units.
 scrcpy-server is part of [scrcpy](https://github.com/Genymobile/scrcpy),
 licensed under the Apache License 2.0. Copyright (C) 2018 Genymobile,
 Copyright (C) 2018-2026 Romain Vimont. STF does not include the jar in this
-repository; it is provided by the operator.
+repository or in the published image; it is provided by the operator, or
+downloaded when an image is built with `STF_INCLUDE_SCRCPY=true`.

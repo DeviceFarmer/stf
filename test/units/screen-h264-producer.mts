@@ -682,7 +682,7 @@ describe('H264Producer', () => {
 })
 
 describe('scrcpy resource helpers', () => {
-  it('resolves --scrcpy-server, then STF_SCRCPY_SERVER, then the prebuilt package', () => {
+  it('resolves --scrcpy-server, then STF_SCRCPY_SERVER, then a bundled or prebuilt jar', () => {
     let lookups = 0
     const prebuilt = () => {
       lookups++

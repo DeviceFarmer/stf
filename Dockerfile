@@ -87,6 +87,22 @@ RUN mkdir -p /opt/bundletool \
       -o /opt/bundletool/bundletool.jar \
     && echo "${BUNDLETOOL_SHA256}  /opt/bundletool/bundletool.jar" | sha256sum -c -
 
+FROM node-base AS scrcpy
+# The scrcpy-server jar for the H.264 screen is left out by default; see
+# doc/android-h264-screen.md. Build with --build-arg STF_INCLUDE_SCRCPY=true
+# to bundle the checksum-verified official release.
+ARG STF_INCLUDE_SCRCPY=false
+ARG SCRCPY_VERSION=5.0.1
+ARG SCRCPY_SHA256=764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536
+RUN set -eu; \
+    mkdir -p /opt/scrcpy; \
+    if [ "$STF_INCLUDE_SCRCPY" = true ]; then \
+      curl -fsSL --retry 3 \
+        "https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}/scrcpy-server-v${SCRCPY_VERSION}" \
+        -o /opt/scrcpy/scrcpy-server.jar; \
+      echo "${SCRCPY_SHA256}  /opt/scrcpy/scrcpy-server.jar" | sha256sum -c -; \
+    fi
+
 FROM ${UBUNTU_IMAGE} AS runtime-base
 ARG TARGETARCH
 # CI supplies a new value for each run attempt to refresh Ubuntu packages.
@@ -119,3 +135,4 @@ FROM runtime-base AS runtime
 COPY --from=production-dependencies --chown=root:root --chmod=u=rwX,go=rX /build/node_modules/ /app/node_modules/
 COPY --from=bundletool --chown=root:root --chmod=u=rwX,go=rX /opt/bundletool/ /app/bundletool/
 COPY --from=build --chown=root:root --chmod=u=rwX,go=rX /tmp/app/ /app/
+COPY --from=scrcpy --chown=root:root --chmod=u=rwX,go=rX /opt/scrcpy/ /app/scrcpy/
