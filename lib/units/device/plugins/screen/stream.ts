@@ -2,6 +2,7 @@
 * Copyright © 2022-2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import http from 'http'
 import util from 'util'
 
 import Promise from 'bluebird'
@@ -42,6 +43,7 @@ import sdkSyrup from '../../support/sdk.js'
 import {H264Producer} from './h264/producer.js'
 import {createH264Session, type H264Session} from './h264/session.js'
 import {createH264Viewer} from './h264/viewer.js'
+import {gateScreenSockets} from './access.js'
 
 type SyrupValue<S> = S extends syrup.Syrup<infer T> ? T : never
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
@@ -57,6 +59,8 @@ interface ScreenStreamOptions {
   screenH264BitRate: number
   screenH264MaxFps: number
   screenH264KeyframeInterval: number
+  screenAccessApiUrl?: string | undefined
+  screenAccessOrigin?: string | undefined
 }
 
 interface Minicap {
@@ -1017,14 +1021,36 @@ export default syrup.serial()
     function createServer() {
       log.info('Starting WebSocket server on port %d', screenOptions.publicPort)
 
-      var wss = new WebSocketServer({
-        port: screenOptions.publicPort
-      , perMessageDeflate: false
+      const server = http.createServer((_req, res) => {
+        res.writeHead(426).end()
       })
+      const wss = new WebSocketServer({noServer: true, perMessageDeflate: false})
+      const {screenAccessApiUrl: apiUrl, screenAccessOrigin: origin} = options
+      if (apiUrl && origin) {
+        log.info('Screen viewers are authorized by %s for %s', apiUrl, origin)
+        let owner: {email: string, reservationId?: string | null} | null = null
+        const gate = gateScreenSockets(server, wss, {
+          apiUrl, origin, serial: options.serial, owner: () => owner, log
+        })
+        group.on('join', joined => {
+          owner = joined
+          gate.revoke()
+        })
+        group.on('leave', () => {
+          owner = null
+          gate.revoke()
+        })
+      }
+      else {
+        server.on('upgrade', (req, socket, head) => {
+          wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req))
+        })
+      }
 
       var listeningListener: () => void, errorListener: (err: Error) => void
       return new Promise<typeof wss>(function(resolve, reject) {
           listeningListener = function() {
+            server.on('error', err => wss.emit('error', err))
             return resolve(wss)
           }
 
@@ -1032,13 +1058,15 @@ export default syrup.serial()
             return reject(err)
           }
 
-          wss.on('listening', listeningListener)
-          wss.on('error', errorListener)
+          server.on('listening', listeningListener)
+          server.on('error', errorListener)
+          server.listen(screenOptions.publicPort)
         })
         .finally(function() {
-          wss.removeListener('listening', listeningListener)
-          wss.removeListener('error', errorListener)
+          server.removeListener('listening', listeningListener)
+          server.removeListener('error', errorListener)
         })
+        .then(() => Object.assign(wss, {httpServer: server}))
     }
 
     return createServer()
@@ -1245,6 +1273,7 @@ export default syrup.serial()
             client.terminate()
           }
           wss.close()
+          wss.httpServer.close()
         })
 
         lifecycle.observe(function() {

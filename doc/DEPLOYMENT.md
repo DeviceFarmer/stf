@@ -521,6 +521,30 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 
 Optional: to stream Android screens as H.264, add the scrcpy-server jar and the `--screen-codec`, `--screen-h264-*` and `--scrcpy-server` options. See [Android H.264 screen](android-h264-screen.md).
 
+#### Screen access
+
+By default the provider streams a device's screen to anyone who can reach its screen WebSocket port, in JPEG or H.264. To let only STF users who may see the device open it, add both options:
+
+```
+    --screen-access-api-url http://stf-api.internal:3700 \
+    --screen-access-origin https://stf.example.org \
+```
+
+* `--screen-access-api-url` is an STF API address the provider can reach. The provider asks it who the viewer is and who owns the device.
+* `--screen-access-origin` is the web origin users open STF at, without a path. A browser must open the screen from that origin.
+
+A viewer then needs the STF session cookie or an access token (`Authorization: Bearer`, without an `Origin` header), and one of:
+
+* it owns the device;
+* it is an administrator, who may control a device someone else owns;
+* the device is used by automation, which anyone may watch.
+
+Nobody sees a device that nobody owns. When the owner releases the device or another user takes it, every screen opened under the previous owner closes with code 1008.
+
+The browser sends its session cookie to the screen WebSocket only when the screen is served from the same host as STF, on any port. This holds for screens proxied under the STF origin, as with the `--screen-ws-url-pattern` above, and for `stf local`. A provider that serves its screen from a host of its own gets no cookie, and every browser viewer is refused.
+
+`stf local` sets both options for its own API and app URL; turn the check off with `--no-screen-access`. The Docker Compose file sets them too. The Helm chart sets them unless `android.screenAccess` is `false`.
+
 ### `stf-reaper.service`
 
 **Requires** the `rethinkdb-proxy-28015.service` unit on the same host.

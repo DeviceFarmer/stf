@@ -225,6 +225,12 @@ var builder = function(yargs: Argv) {
       }
     , default: 'auto'
     })
+    .option('screen-access', {
+      describe: 'Let only viewers with an STF session or token that may see the ' +
+        'device open its screen. Negate with --no-screen-access.'
+    , type: 'boolean'
+    , default: true
+    })
     .option('screen-reset', {
       describe: 'Go back to home screen and reset screen rotation ' +
         'when user releases device. Negate with --no-screen-reset.'
@@ -337,6 +343,10 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     , '--screen-codec', argv.screenCodec
     ])
     .concat(argv.allowRemote ? ['--allow-remote'] : [])
+    .concat(argv.screenAccess ? [
+      '--screen-access-api-url', util.format('http://127.0.0.1:%d', argv.apiPort)
+    , '--screen-access-origin', new URL(argv.appUrl || util.format('http://%s:%d', argv.publicIp, argv.port)).origin
+    ] : [])
     .concat(argv.lockRotation ? ['--lock-rotation'] : [])
     .concat(!argv.cleanup ? ['--no-cleanup'] : [])
     .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])

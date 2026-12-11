@@ -98,6 +98,7 @@ Keep installation values in an environment-specific file outside the STF checkou
 | `database.external` | External host, port and optional existing authentication Secret |
 | `database.persistence` | Database claim, StorageClass and size |
 | `storage.persistence` | Optional persistent upload volume; temporary storage metadata remains process-local |
+| `android.screenAccess` | Lets only STF users who may see a device open its screen, and closes it when the owner changes; on by default |
 | `networkPolicy` | Ingress isolation of internal units, allowed proxy sources and remote providers |
 | `proxy.ingress` | Optional Ingress, controller class, annotations and existing TLS Secret references |
 | `core.nodeSelector`, `core.units` | Core scheduling and per-unit overrides |

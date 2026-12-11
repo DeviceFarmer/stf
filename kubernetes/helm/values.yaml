@@ -139,6 +139,8 @@ coordinator:
     limits: {cpu: '1', memory: 512Mi}
 android:
   adbImage: devicefarmer/adb:latest
+  # Only STF users who may see a device open its screen; it closes when the owner changes.
+  screenAccess: true
   # One entry per USB host/ADB pool. No USB access is enabled by default.
   providers: []
   # - name: android-a

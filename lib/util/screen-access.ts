@@ -1,17 +1,20 @@
 import type {IncomingHttpHeaders} from 'node:http'
 
-interface ScreenOwner {
+export interface ScreenOwner {
   email: string
   reservationId?: string | null
 }
 
+// status: the owner, or anyone while automation holds the device
+// view: as status, and administrators, who may control someone else's device
+// control: only the owner of a manual reservation
 export async function authorizeScreen(
   apiUrl: string
 , publicOrigin: string
 , serial: string
 , owner: ScreenOwner | null
 , headers: IncomingHttpHeaders
-, mode: 'status' | 'control' = 'status'
+, mode: 'status' | 'view' | 'control' = 'status'
 ): Promise<boolean> {
   if (!owner || (headers.origin !== publicOrigin &&
       !(headers.origin === undefined && headers.authorization?.startsWith('Bearer ')))) {
@@ -35,11 +38,14 @@ export async function authorizeScreen(
       await identity.body?.cancel()
       return false
     }
-    const viewer = await identity.json() as {success?: boolean, user?: {email?: string}}
+    const viewer = await identity.json() as {
+      success?: boolean, user?: {email?: string, privilege?: string}
+    }
     if (viewer.success !== true || !viewer.user?.email) {
       return false
     }
     const isOwner = viewer.user.email === owner.email
+    const isAdmin = mode === 'view' && viewer.user.privilege === 'admin'
     if (mode === 'control' && (!isOwner || !owner.reservationId)) {
       return false
     }
@@ -67,7 +73,7 @@ export async function authorizeScreen(
     return body.success === true && body.device?.serial === serial &&
       body.device.owner?.email === owner.email &&
       (!owner.reservationId || body.device.owner.reservationId === owner.reservationId) &&
-      (isOwner || automated) &&
+      (isOwner || automated || isAdmin) &&
       (mode !== 'control' || !automated)
   }
   catch {
