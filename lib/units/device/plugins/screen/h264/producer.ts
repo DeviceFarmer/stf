@@ -405,7 +405,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
         // an SPS without VUI makes Chrome's hardware decoders hold frames back
         config = withNoReorderVui(p.data)
         if (headerPending && config !== p.data) {
-          this.deps.log.info('Added a no-reordering VUI to the H.264 SPS')
+          this.deps.log.info('Added a no-reordering bitstream restriction to the H.264 SPS')
         }
         if (headerPending) {
           const codec = h264CodecString(p.data)

@@ -3,7 +3,8 @@
 // may be reordered, and Chrome's hardware decoders hold back output until
 // their picture buffer fills: a static screen is never shown. A VUI with
 // bitstream_restriction and max_num_reorder_frames = 0 lets them output each
-// frame as soon as it is decoded, so it is added where the SPS has no VUI.
+// frame as soon as it is decoded. It is added where the SPS has no VUI, and
+// appended where the VUI has no bitstream_restriction, the same case.
 
 // profile_idc values whose SPS carries chroma format, bit depth and scaling lists
 const HIGH_PROFILES = new Set([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135])
@@ -109,6 +110,62 @@ function escape(rbsp: Uint8Array): Uint8Array {
   return Uint8Array.from(out)
 }
 
+function skipHrdParameters(r: BitReader) {
+  const count = r.ue() + 1 // cpb_cnt_minus1
+  if (count > 32) {
+    throw new Error('bad cpb_cnt_minus1 in SPS')
+  }
+  r.bits(8) // bit_rate_scale, cpb_size_scale
+  for (let i = 0; i < count; i++) {
+    r.ue() // bit_rate_value_minus1
+    r.ue() // cpb_size_value_minus1
+    r.bit() // cbr_flag
+  }
+  // initial_cpb_removal_delay_length_minus1, cpb_removal_delay_length_minus1,
+  // dpb_output_delay_length_minus1, time_offset_length
+  r.bits(20)
+}
+
+// Reads a VUI up to bitstream_restriction_flag and returns that flag.
+function skipVuiToRestriction(r: BitReader): number {
+  if (r.bit()) { // aspect_ratio_info_present_flag
+    if (r.bits(8) === 255) { // Extended_SAR
+      r.bits(32) // sar_width, sar_height
+    }
+  }
+  if (r.bit()) { // overscan_info_present_flag
+    r.bit()
+  }
+  if (r.bit()) { // video_signal_type_present_flag
+    r.bits(4) // video_format, video_full_range_flag
+    if (r.bit()) { // colour_description_present_flag
+      r.bits(24)
+    }
+  }
+  if (r.bit()) { // chroma_loc_info_present_flag
+    r.ue()
+    r.ue()
+  }
+  if (r.bit()) { // timing_info_present_flag
+    r.bits(32) // num_units_in_tick
+    r.bits(32) // time_scale
+    r.bit() // fixed_frame_rate_flag
+  }
+  const nalHrd = r.bit()
+  if (nalHrd) {
+    skipHrdParameters(r)
+  }
+  const vclHrd = r.bit()
+  if (vclHrd) {
+    skipHrdParameters(r)
+  }
+  if (nalHrd || vclHrd) {
+    r.bit() // low_delay_hrd_flag
+  }
+  r.bit() // pic_struct_present_flag
+  return r.bit()
+}
+
 function skipScalingList(r: BitReader, size: number) {
   let last = 8
   let next = 8
@@ -122,8 +179,8 @@ function skipScalingList(r: BitReader, size: number) {
 
 /**
  * Returns the SPS NAL (header byte included, emulation prevention applied)
- * with a VUI that declares no frame reordering, or null if it already has a
- * VUI or cannot be parsed.
+ * with a VUI that declares no frame reordering, or null if its VUI already
+ * has a bitstream_restriction or it cannot be parsed.
  */
 export function addNoReorderVui(nal: Uint8Array): Uint8Array | null {
   if (nal.length < 4 || (nal[0]! & 0x1f) !== 7) {
@@ -131,7 +188,9 @@ export function addNoReorderVui(nal: Uint8Array): Uint8Array | null {
   }
   const rbsp = unescape(nal.subarray(1))
   const r = new BitReader(rbsp)
-  let maxRefFrames: number
+  // keep: the bits copied as they are, up to the VUI flag or, inside an
+  // existing VUI, up to bitstream_restriction_flag
+  let maxRefFrames: number, keep: number, hasVui: boolean
   try {
     const profile = r.bits(8)
     r.bits(16) // constraint flags, level_idc
@@ -180,9 +239,12 @@ export function addNoReorderVui(nal: Uint8Array): Uint8Array | null {
       r.ue()
       r.ue()
     }
-    if (r.bit()) { // vui_parameters_present_flag
+    hasVui = r.bit() === 1 // vui_parameters_present_flag
+    if (hasVui && skipVuiToRestriction(r)) {
+      // the encoder declared its reordering: trust it
       return null
     }
+    keep = r.position - 1
   }
   catch {
     return null
@@ -190,14 +252,16 @@ export function addNoReorderVui(nal: Uint8Array): Uint8Array | null {
 
   const w = new BitWriter()
   const head = new BitReader(rbsp)
-  for (let i = 0; i < r.position - 1; i++) {
+  for (let i = 0; i < keep; i++) {
     w.bit(head.bit())
   }
-  w.bit(1) // vui_parameters_present_flag
-  for (let i = 0; i < 8; i++) {
-    // aspect ratio, overscan, video signal type, chroma location, timing,
-    // NAL HRD, VCL HRD and pic_struct: all absent
-    w.bit(0)
+  if (!hasVui) {
+    w.bit(1) // vui_parameters_present_flag
+    for (let i = 0; i < 8; i++) {
+      // aspect ratio, overscan, video signal type, chroma location, timing,
+      // NAL HRD, VCL HRD and pic_struct: all absent
+      w.bit(0)
+    }
   }
   w.bit(1) // bitstream_restriction_flag
   w.bit(1) // motion_vectors_over_pic_boundaries_flag
