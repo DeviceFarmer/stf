@@ -1228,6 +1228,92 @@ describe('Android H.264 video', () => {
     stream.stop()
   })
 
+  function stubMediaSource() {
+    const appended: Uint8Array[] = []
+    const sources: EventTarget[] = []
+    class Buffer extends EventTarget {
+      updating = false
+      mode = 'segments'
+      appendBuffer = vi.fn((data: Uint8Array) => {
+        appended.push(data)
+      })
+      remove = vi.fn()
+      changeType = vi.fn()
+      get buffered() {
+        return {length: appended.length > 1 ? 1 : 0, start: () => 0, end: () => 0.017}
+      }
+    }
+    class Source extends EventTarget {
+      static isTypeSupported = vi.fn(() => true)
+      readyState = 'open'
+      buffer = new Buffer()
+      addSourceBuffer = vi.fn(() => this.buffer)
+      constructor() {
+        super()
+        sources.push(this)
+      }
+    }
+    vi.stubGlobal('MediaSource', Source)
+    vi.stubGlobal('URL', {createObjectURL: () => 'blob:screen', revokeObjectURL: vi.fn()})
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(2)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(432)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(960)
+    let drawNext: VideoFrameRequestCallback | undefined
+    for (const [name, value] of [
+      ['requestVideoFrameCallback', (callback: VideoFrameRequestCallback) => {
+        drawNext = callback
+        return 1
+      }]
+    , ['cancelVideoFrameCallback', vi.fn()]
+    ] as const) {
+      Object.defineProperty(HTMLVideoElement.prototype, name, {configurable: true, value})
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLVideoElement.prototype, name)
+      })
+    }
+    const draw = () => drawNext?.(0, {} as VideoFrameCallbackMetadata)
+    return {sources, appended, draw}
+  }
+
+  // [kind][Annex B]: SPS, PPS and an IDR slice.
+  const mseKeyframe = () => Uint8Array.of(0, 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac, 0, 0, 0, 1, 0x68, 0xee,
+    0, 0, 0, 1, 0x65, 0x88).buffer
+
+  it('plays h264 through Media Source Extensions where WebCodecs is missing', async() => {
+    const {sources, appended, draw} = stubMediaSource()
+    const {stream, root, context} = fixture('Android')
+    const socket = Socket.instances[0]!
+    socket.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(socket.sent.filter(message => !message.startsWith('size '))).toEqual(['h264', 'on'])
+    socket.message('displays ' + JSON.stringify({selected: main, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: true}}))
+    socket.message(h264Header())
+    socket.message(mseKeyframe())
+    expect(sources).toHaveLength(1)
+    expect(appended).toHaveLength(1)
+    const buffer = (sources[0] as unknown as {buffer: EventTarget}).buffer
+    buffer.dispatchEvent(new Event('updateend'))
+    buffer.dispatchEvent(new Event('updateend'))
+    expect(appended).toHaveLength(2)
+    draw()
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLVideoElement), 0, 0, 432, 960)
+    expect(root.getAttribute('data-screen-codec')).toBe('h264')
+    stream.stop()
+  })
+
+  it('prefers WebCodecs to Media Source Extensions', async() => {
+    const {sources} = stubMediaSource()
+    const {stream, socket} = await h264Fixture()
+    await showH264Frame(socket)
+    expect(Decoder.instances).toHaveLength(1)
+    expect(sources).toHaveLength(0)
+    stream.stop()
+  })
+
   it('renders JPEG when provider ignores h264', async() => {
     const {stream, root, decode, context, onAndroidInputReady} = await h264Fixture()
     const socket = Socket.instances[0]!

@@ -3,6 +3,7 @@ import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhan
 import {scalingCoordinator, type ScalingCoordinator} from '@/core/scaling'
 import {rotator} from './rotator'
 import {startHevcScreen, supportsAndroidH264, supportsHevcScreen} from './screen-hevc'
+import {startMseH264Screen, supportsMseH264} from './screen-h264-mse'
 import type {AndroidDisplayTarget, FoldablePostureMode} from '../../../../../../lib/types/android-display'
 import {isFoldablePostureMode} from '../../../../../../lib/util/displayutil'
 
@@ -110,10 +111,10 @@ function screenCodecOverride(): string | null {
 }
 
 // Decoded frames are upright and scaled, with dimensions aligned to 8 pixels.
-function frameMatchesDisplay(frame: VideoFrame, display: AndroidDisplayTarget): boolean {
+function frameMatchesDisplay(frameWidth: number, frameHeight: number, display: AndroidDisplayTarget): boolean {
   const width = isSideways(display.rotation) ? display.height : display.width
   const height = isSideways(display.rotation) ? display.width : display.height
-  return Math.abs(frame.displayWidth * height - frame.displayHeight * width) <= 8 * (width + height)
+  return Math.abs(frameWidth * height - frameHeight * width) <= 8 * (width + height)
 }
 
 function h264HeaderKey(header: string): string {
@@ -164,6 +165,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let androidCodec: 'pending' | 'h264' | 'jpeg' = 'jpeg'
   let h264: ReturnType<typeof startHevcScreen> | null = null
   let h264Header: string | null = null
+  // Media Source Extensions play H.264 where WebCodecs is missing (a non-secure context).
+  let h264Mse = false
   let h264StartBound: ReturnType<typeof setTimeout> | undefined
 
   let adjustedBoundSize: BoundSize | null = null
@@ -810,36 +813,41 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
     // not closeH264(): the bound for the first frame keeps running
     h264?.close()
-    const session = startHevcScreen(header, {
-      onFrame: (frame) => {
-        if (h264 !== session || ws !== socket || !shouldUpdateScreen()) {
-          return
-        }
-        // Not gated on the `start` banner, which can be stale after a 180° rotation;
-        // a panel switch follows the `displays` revision instead.
-        if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
-          return
-        }
-        // `displays` precedes the encoder restart: skip old-geometry frames still in flight.
-        if (androidDisplay && !frameMatchesDisplay(frame, androidDisplay)) {
-          return
-        }
-        presentAndroidFrame(frame, frame.displayWidth, frame.displayHeight)
-        // only a drawn frame proves H.264 works for this viewer
-        clearH264StartBound()
-        root.setAttribute('data-screen-codec', 'h264')
+    const present = (image: CanvasImageSource, width: number, height: number) => {
+      if (h264 !== session || ws !== socket || !shouldUpdateScreen()) {
+        return
       }
-      , onKeyframe: () => {
-        if (h264 === session && ws === socket && isOpen()) {
-          socket.send('h264 keyframe')
-        }
+      // Not gated on the `start` banner, which can be stale after a 180° rotation;
+      // a panel switch follows the `displays` revision instead.
+      if (foldSwitch && (!androidDisplay || acceptedFoldRevision(foldSwitch) !== androidDisplay.revision)) {
+        return
       }
-      , onError: () => {
-        if (h264 === session && ws === socket) {
-          fallBackToJpeg(socket, true)
-        }
+      // `displays` precedes the encoder restart: skip old-geometry frames still in flight.
+      if (androidDisplay && !frameMatchesDisplay(width, height, androidDisplay)) {
+        return
       }
-    }, {idleTimeout: false})
+      presentAndroidFrame(image, width, height)
+      // only a drawn frame proves H.264 works for this viewer
+      clearH264StartBound()
+      root.setAttribute('data-screen-codec', 'h264')
+    }
+    const onKeyframe = () => {
+      if (h264 === session && ws === socket && isOpen()) {
+        socket.send('h264 keyframe')
+      }
+    }
+    const onError = () => {
+      if (h264 === session && ws === socket) {
+        fallBackToJpeg(socket, true)
+      }
+    }
+    const session = h264Mse ?
+      startMseH264Screen(header, {
+        onFrame: video => present(video, video.videoWidth, video.videoHeight), onKeyframe, onError
+      }) :
+      startHevcScreen(header, {
+        onFrame: frame => present(frame, frame.displayWidth, frame.displayHeight), onKeyframe, onError
+      }, {idleTimeout: false})
     h264 = session
     h264Header = key
   }
@@ -862,15 +870,18 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
 
   function negotiateAndroidCodec(socket: WebSocket) {
-    if (screenCodecOverride() === 'jpeg' || !supportsHevcScreen()) {
+    if (screenCodecOverride() === 'jpeg' || (!supportsHevcScreen() && !supportsMseH264())) {
       checkEnabled()
       return
     }
     androidCodec = 'pending'
-    supportsAndroidH264().then((supported) => {
+    supportsAndroidH264().then((webCodecs) => {
       if (ws !== socket || stopped || !isOpen()) {
         return
       }
+      // WebCodecs draws with less delay; MSE is the fallback.
+      h264Mse = !webCodecs && supportsMseH264()
+      const supported = webCodecs || h264Mse
       androidCodec = supported ? 'h264' : 'jpeg'
       if (supported) {
         socket.send('h264')

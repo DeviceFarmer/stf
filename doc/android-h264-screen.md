@@ -2,8 +2,9 @@
 
 Android screens can stream as H.264 from scrcpy-server instead of the minicap
 JPEG stream. H.264 uses much less bandwidth at a similar or better frame rate.
-The browser decodes it with WebCodecs. Where H.264 cannot be used, the screen
-falls back to minicap JPEG without any action from the user.
+The browser decodes it with WebCodecs, or plays it through Media Source
+Extensions (MSE) where WebCodecs is unavailable. Where H.264 cannot be used,
+the screen falls back to minicap JPEG without any action from the user.
 
 For measured numbers see the [screen benchmark](android-screen-benchmark.md).
 
@@ -14,8 +15,10 @@ For measured numbers see the [screen benchmark](android-screen-benchmark.md).
   SHA-256 and refuses any other file:
   `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`
 - Android 5.0 or later (API 21). Older devices use minicap only.
-- A browser with WebCodecs `VideoDecoder` and H.264 (`avc1`) support, opened
-  over HTTPS or on `localhost` (WebCodecs needs a secure context).
+- A browser that decodes H.264 (`avc1`) with WebCodecs `VideoDecoder` or with
+  Media Source Extensions. WebCodecs needs a secure context (HTTPS or
+  `localhost`) and is preferred: it shows frames sooner. On a plain-HTTP page
+  the browser uses MSE.
 
 ### Providing the jar
 
@@ -82,10 +85,10 @@ The device unit:
   retries. When no frame is back within 6 s, viewers move to minicap. The failures stay counted, so a later start may
   try H.264 again.
 
-The browser uses minicap when `VideoDecoder` is missing or does not support
-H.264 (`avc1`), when the page is not a secure context, when the decoder reports
-an error, or when no frame is drawn within 10 s of subscribing or within 6 s
-after a stream header.
+The browser uses minicap when neither WebCodecs nor MSE supports H.264
+(`avc1`), when the decoder reports an error, or when no frame is drawn within
+10 s of subscribing or within 6 s after a stream header. With MSE it also
+uses minicap when frames keep arriving but none is shown for 3.5 s.
 
 ## Troubleshooting
 
@@ -113,8 +116,8 @@ from the scrcpy defaults. Setting `--screen-h264-keyframe-interval` adds one
 more option and crosses that limit on such phones.
 
 If a browser shows JPEG while the device log shows H.264 starting, check that
-the page uses HTTPS or `localhost` and that the browser supports H.264 in
-WebCodecs.
+the browser supports H.264 in WebCodecs or MSE. On a plain-HTTP page only MSE
+is available.
 
 ## Docker
 
