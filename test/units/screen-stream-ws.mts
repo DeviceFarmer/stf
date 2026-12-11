@@ -12,6 +12,8 @@ import screenPlugin, {
   handleScreenConnection
 , type ScreenClient
 } from '../../lib/units/device/plugins/screen/stream.js'
+import {H264Producer} from '../../lib/units/device/plugins/screen/h264/producer.js'
+import {createH264Session} from '../../lib/units/device/plugins/screen/h264/session.js'
 
 class MockWebSocket extends EventEmitter {
   readyState: number = WebSocket.OPEN
@@ -346,7 +348,7 @@ describe('Foldable capture recovery', function() {
     const producer = await screenPlugin.invoke({
       serial: 'foldable', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
     }, adb, minicap, display, {publicPort: 0}, new EventEmitter(), {on: () => {}}, {}, posture,
-    {setRotationHandler: () => {}})
+    {setRotationHandler: () => {}}, {path: null, available: false}, {level: 30})
 
     function subscribe(ws = new MockWebSocket()) {
       clients.push(ws)
@@ -617,4 +619,483 @@ describe('Foldable capture recovery', function() {
       expect(ws.sent.filter(Buffer.isBuffer)).to.be.empty
     })
   }
+})
+
+describe('H.264 screen negotiation', function() {
+  const target = {id: 0, width: 1080, height: 2400, rotation: 90, revision: 'primary'}
+  let clock: sinon.SinonFakeTimers
+
+  beforeEach(function() {
+    clock = sinon.useFakeTimers()
+  })
+
+  afterEach(function() {
+    clock.restore()
+  })
+
+  class FakeProducer extends EventEmitter {
+    available = true
+    start = sinon.stub().resolves()
+    stop = sinon.stub().resolves()
+    restart = sinon.stub().resolves()
+    requestKeyframe = sinon.spy()
+  }
+
+  function setup({enabled = true, log = {info: () => {}, warn: () => {}}} = {}) {
+    const producer = new FakeProducer()
+    const session = createH264Session({
+      producer: producer as any
+    , display: {target}
+    , enabled
+    , log
+    })
+    const jpegSet = new BroadcastSet<ScreenClient>()
+    const frameProducer = {banner: {jpeg: true}, updateProjection: sinon.spy()}
+    function connect() {
+      const ws = new MockWebSocket()
+      handleScreenConnection(ws as unknown as WebSocket, jpegSet, frameProducer, 60000, session)
+      return ws
+    }
+    return {producer, session, jpegSet, frameProducer, connect}
+  }
+
+  function texts(ws: MockWebSocket) {
+    return ws.sent.filter((data): data is string => typeof data === 'string')
+  }
+
+  it('h264 before on joins h264 set', function() {
+    const {producer, session, jpegSet, connect} = setup()
+    const ws = connect()
+    // ws delivers messages as Buffers
+    ws.emit('message', Buffer.from('h264'))
+    ws.emit('message', Buffer.from('on'))
+    expect(session.set.count).to.equal(1)
+    expect(jpegSet.count).to.equal(0)
+    expect(producer.start.called).to.be.false
+
+    ws.emit('message', Buffer.from('size primary 1200x600'))
+    expect(producer.start.calledOnceWith(1200)).to.be.true
+
+    producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+    const [start, header] = texts(ws)
+    expect(start).to.match(/^start /)
+    expect(JSON.parse(start!.slice(6))).to.deep.equal({
+      version: 1, realWidth: 1200, realHeight: 540, virtualWidth: 1200, virtualHeight: 540
+    , orientation: 90, quirks: {dumb: false, alwaysUpright: true, tear: false}, display: target
+    })
+    expect(header).to.equal('h264 {"codec":"avc1.640028","width":1200,"height":540}')
+
+    producer.emit('frame', 2, Buffer.from([0, 0, 0, 1, 0x65]))
+    expect(ws.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([2, 0, 0, 0, 1, 0x65])])
+
+    ws.emit('message', 'h264 keyframe')
+    expect(producer.requestKeyframe.callCount).to.equal(2)
+  })
+
+  it('replays banner and header to a viewer joining a running stream', function() {
+    const {producer, connect} = setup()
+    const first = connect()
+    first.emit('message', 'h264')
+    first.emit('message', 'on')
+    first.emit('message', 'size 1200x600')
+    producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+    producer.emit('frame', 2, Buffer.from([1]))
+
+    const second = connect()
+    second.emit('message', 'h264')
+    second.emit('message', 'on')
+    expect(texts(second).map(text => text.split(' ')[0])).to.deep.equal(['start', 'h264'])
+    expect(producer.requestKeyframe.callCount).to.equal(2)
+    producer.emit('frame', 1, Buffer.from([2]))
+    expect(second.sent.filter(Buffer.isBuffer)).to.be.empty
+    producer.emit('frame', 0, Buffer.from([3]))
+    expect(second.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([2, 3])])
+    expect(producer.start.callCount).to.equal(1)
+  })
+
+  it('jpeg after h264 moves client to jpeg set', function() {
+    const {producer, session, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    ws.emit('message', 'size primary 1200x600')
+    expect(frameProducer.updateProjection.called).to.be.false
+
+    ws.emit('message', 'jpeg')
+    expect(session.set.count).to.equal(0)
+    expect(producer.stop.calledOnce).to.be.true
+    expect(jpegSet.count).to.equal(0)
+
+    ws.emit('message', 'on')
+    expect(jpegSet.count).to.equal(1)
+    expect(session.set.count).to.equal(0)
+    // the size given while on H.264 now shapes the JPEG projection
+    expect(frameProducer.updateProjection.calledOnceWith(1200, 600, 'primary')).to.be.true
+  })
+
+  const fallbacks: Array<[string, string[]]> = [
+    ['off, jpeg, on', ['off', 'jpeg', 'on']]
+  , ['jpeg, off, on', ['jpeg', 'off', 'on']]
+  , ['producer unavailable, jpeg, off, on', ['unavailable', 'jpeg', 'off', 'on']]
+  ]
+  for (const [name, steps] of fallbacks) {
+    it(`replays the last size to minicap once after h264, on, size, ${name}`, function() {
+      const {producer, session, jpegSet, frameProducer, connect} = setup()
+      const ws = connect()
+      ws.emit('message', 'h264')
+      ws.emit('message', 'on')
+      ws.emit('message', 'size primary 1200x600')
+      for (const step of steps) {
+        if (step === 'unavailable') {
+          producer.available = false
+          producer.emit('unavailable', 'scrcpy-server failed 3 times')
+        }
+        else {
+          ws.emit('message', step)
+        }
+      }
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(frameProducer.updateProjection.args).to.deep.equal([[1200, 600, 'primary']])
+      ws.emit('message', 'off')
+      ws.emit('message', 'on')
+      expect(frameProducer.updateProjection.callCount).to.equal(1)
+    })
+  }
+
+  it('a size sent between h264 and on does not resize the shared minicap stream', function() {
+    const {producer, session, frameProducer, connect} = setup()
+    const jpegViewer = connect()
+    jpegViewer.emit('message', 'on')
+    jpegViewer.emit('message', 'size 400x800')
+    expect(frameProducer.updateProjection.calledOnceWith(400, 800)).to.be.true
+
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'size 1200x600')
+    expect(frameProducer.updateProjection.callCount).to.equal(1)
+    ws.emit('message', 'on')
+    expect(session.set.count).to.equal(1)
+    expect(producer.start.calledOnceWith(1200)).to.be.true
+  })
+
+  it('a size sent between h264 and on reaches minicap when h264 is refused on on', function() {
+    const {producer, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'size 1200x600')
+    producer.available = false
+    ws.emit('message', 'on')
+    expect(jpegSet.count).to.equal(1)
+    expect(frameProducer.updateProjection.calledOnceWith(1200, 600)).to.be.true
+  })
+
+  it('a size sent after the producer gave up reaches minicap on the fallback', function() {
+    const {producer, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    ws.emit('message', 'size primary 1200x600')
+    producer.available = false
+    producer.emit('unavailable', 'no frame within 6 s')
+    ws.emit('message', 'size primary 900x500')
+    for (const step of ['jpeg', 'off', 'on']) {
+      ws.emit('message', step)
+    }
+    expect(jpegSet.count).to.equal(1)
+    expect(frameProducer.updateProjection.lastCall.args).to.deep.equal([900, 500, 'primary'])
+  })
+
+  for (const withHeader of [true, false]) {
+    it(`moves the viewer to minicap itself when the producer gives up (${withHeader ?
+      'after a header' : 'before any header'})`, async function() {
+      const {producer, session, jpegSet, frameProducer, connect} = setup()
+      const ws = connect()
+      ws.emit('message', 'h264')
+      ws.emit('message', 'on')
+      ws.emit('message', 'size primary 1200x600')
+      if (withHeader) {
+        producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+        producer.emit('frame', 2, Buffer.from([1]))
+      }
+      producer.available = false
+      producer.emit('unavailable', 'scrcpy-server failed 3 times')
+      expect(texts(ws)).to.include('h264 unavailable')
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(frameProducer.updateProjection.args).to.deep.equal([[1200, 600, 'primary']])
+
+      const jpeg = Buffer.from([0xff, 0xd8, 1])
+      await jpegSet.values()[0]!.onFrame(jpeg)
+      expect(ws.sent.filter(Buffer.isBuffer).at(-1)).to.deep.equal(jpeg)
+
+      // the browser answers with `jpeg` only: minicap keeps running for it
+      let removed = 0
+      jpegSet.on('remove', () => removed++)
+      ws.emit('message', 'jpeg')
+      expect(jpegSet.count).to.equal(1)
+      expect(removed).to.equal(0)
+      expect(frameProducer.updateProjection.callCount).to.equal(1)
+    })
+  }
+
+  for (const refusedAt of ['h264', 'on']) {
+    it(`a refusal at ${refusedAt} leaves the viewer on minicap without a restart`, function() {
+      const {producer, session, jpegSet, connect} = setup()
+      let removed = 0
+      jpegSet.on('remove', () => removed++)
+      const ws = connect()
+      if (refusedAt === 'h264') {
+        producer.available = false
+      }
+      ws.emit('message', 'h264')
+      producer.available = false
+      ws.emit('message', 'on')
+      expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+      ws.emit('message', 'jpeg')
+      expect(session.set.count).to.equal(0)
+      expect(jpegSet.count).to.equal(1)
+      expect(removed).to.equal(0)
+    })
+  }
+
+  it('answers h264 unavailable on on when the producer failed after h264', function() {
+    const {producer, session, jpegSet, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    producer.available = false
+    ws.emit('message', 'on')
+    expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+    expect(session.set.count).to.equal(0)
+    expect(jpegSet.count).to.equal(1)
+    expect(producer.start.called).to.be.false
+  })
+
+  const tick = (ms: number) => clock.tickAsync(ms)
+  for (const leave of ['none', 'off', 'jpeg', 'close']) {
+    it(`a backpressure drop asks for a keyframe 2.5 s later unless the viewer left (${leave})`,
+      async function() {
+        const {producer, connect} = setup()
+        const ws = connect()
+        ws.emit('message', 'h264')
+        ws.emit('message', 'on')
+        ws.emit('message', 'size primary 1200x600')
+        producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+        producer.emit('frame', 2, Buffer.from([1]))
+        Object.assign(ws, {bufferedAmount: 2 * 1024 * 1024})
+        producer.emit('frame', 1, Buffer.from([2]))
+        expect(ws.sent.filter(Buffer.isBuffer)).to.have.length(1)
+        const requests = producer.requestKeyframe.callCount
+        if (leave === 'close') {
+          ws.terminate()
+        }
+        else if (leave !== 'none') {
+          ws.emit('message', leave)
+        }
+        Object.assign(ws, {bufferedAmount: 0})
+        await tick(2500)
+        expect(producer.requestKeyframe.callCount).to.equal(requests + (leave === 'none' ? 1 : 0))
+      })
+  }
+
+  it('ignores h264 keyframe from a client not on h264', function() {
+    const {producer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'on')
+    ws.emit('message', 'h264 keyframe')
+    expect(producer.requestKeyframe.called).to.be.false
+  })
+
+  it('h264 with screenCodec=jpeg replies unavailable', function() {
+    const {producer, session, jpegSet, connect} = setup({enabled: false})
+    const ws = connect()
+    ws.emit('message', 'h264')
+    expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+    ws.emit('message', 'on')
+    expect(jpegSet.count).to.equal(1)
+    expect(session.set.count).to.equal(0)
+    expect(producer.start.called).to.be.false
+  })
+
+  it('h264 unavailable falls back', function() {
+    const {producer, session, jpegSet, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    ws.emit('message', 'size 1200x600')
+
+    producer.available = false
+    producer.emit('unavailable', 'scrcpy-server failed 3 times')
+    expect(texts(ws)).to.deep.equal(['h264 unavailable'])
+    expect(session.set.count).to.equal(0)
+
+    ws.emit('message', 'jpeg')
+    ws.emit('message', 'on')
+    expect(jpegSet.count).to.equal(1)
+
+    const next = connect()
+    next.emit('message', 'h264')
+    expect(texts(next)).to.deep.equal(['h264 unavailable'])
+  })
+
+  it('legacy client without h264 unchanged', function() {
+    const {producer, session, jpegSet, frameProducer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'on')
+    ws.emit('message', 'size primary 1200x600')
+    expect(jpegSet.count).to.equal(1)
+    expect(session.set.count).to.equal(0)
+    expect(frameProducer.updateProjection.calledOnceWith(1200, 600, 'primary')).to.be.true
+    producer.emit('header', {codec: 'avc1.640028', width: 1200, height: 540})
+    producer.emit('frame', 2, Buffer.from([1]))
+    expect(ws.sent).to.be.empty
+    expect(producer.start.called).to.be.false
+    // h264 after on is ignored, also for later reconnections
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    expect(session.set.count).to.equal(0)
+    ws.emit('message', 'off')
+    ws.emit('message', 'on')
+    expect(session.set.count).to.equal(0)
+    expect(jpegSet.count).to.equal(1)
+    ws.emit('message', 'off')
+    expect(jpegSet.count).to.equal(0)
+  })
+
+  it('size change under 20% does not restart', function() {
+    const {producer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    ws.emit('message', 'size 1000x500')
+    expect(producer.start.calledOnceWith(1000)).to.be.true
+
+    ws.emit('message', 'size 1150x500')
+    clock.tick(2000)
+    expect(producer.restart.called).to.be.false
+
+    ws.emit('message', 'size 1300x500')
+    clock.tick(500)
+    ws.emit('message', 'size 1400x500')
+    clock.tick(999)
+    expect(producer.restart.called).to.be.false
+    clock.tick(1)
+    expect(producer.restart.calledOnceWith(1400)).to.be.true
+  })
+
+  it('starts with the display size when the viewer sends none', function() {
+    const {producer, connect} = setup()
+    const ws = connect()
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    clock.tick(999)
+    expect(producer.start.called).to.be.false
+    clock.tick(1)
+    expect(producer.start.calledOnceWith(2400)).to.be.true
+  })
+
+  it('stops the producer when the last h264 viewer leaves', function() {
+    const log = {info: sinon.spy(), warn: sinon.spy()}
+    const {producer, session, connect} = setup({log})
+    const first = connect()
+    const second = connect()
+    for (const ws of [first, second]) {
+      ws.emit('message', 'h264')
+      ws.emit('message', 'on')
+      ws.emit('message', 'size 1000x500')
+    }
+    first.emit('message', 'off')
+    expect(producer.stop.called).to.be.false
+    // a retry teardown emits stop without removing viewers
+    producer.emit('stop')
+    expect(session.set.count).to.equal(1)
+    second.emit('close')
+    expect(producer.stop.calledOnce).to.be.true
+    // operators read start and stop of scrcpy-server from the provider log
+    expect(log.info.calledWith('Stopping H.264 screen, no viewers left')).to.be.true
+  })
+})
+
+describe('display polling with H.264 viewers', function() {
+  const target = {id: 0, width: 904, height: 2316, rotation: 0, revision: 'cover'}
+  let clock: sinon.SinonFakeTimers
+    , observe: sinon.SinonStub
+
+  beforeEach(function() {
+    observe = sinon.stub(lifecycle, 'observe')
+    sinon.stub(H264Producer.prototype, 'start').resolves()
+    sinon.stub(H264Producer.prototype, 'stop').resolves()
+    sinon.stub(H264Producer.prototype, 'available').get(() => true)
+  })
+
+  afterEach(function() {
+    for (const [stop] of observe.args) {
+      stop()
+    }
+    clock?.restore()
+    sinon.restore()
+  })
+
+  it('shutdown waits for the H.264 screen to stop', async function() {
+    let stopped!: () => void
+    ;(H264Producer.prototype.stop as sinon.SinonStub).returns(new Promise<void>(resolve => {
+      stopped = resolve
+    }))
+    const display = Object.assign(new EventEmitter(), {
+      target, properties: target, refresh: sinon.stub().resolves()
+    })
+    const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})
+    await screenPlugin.invoke({
+      serial: 'foldable', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
+    , screenCodec: 'auto', screenH264BitRate: 4000000, screenH264MaxFps: 60
+    , screenH264KeyframeInterval: 2
+    }, {}, {grabber: 'minicap-apk'}, display, {publicPort: 0}, new EventEmitter()
+    , {on: () => {}}, {}, posture, {setRotationHandler: () => {}}
+    , {path: '/data/local/tmp/stf-scrcpy-server.jar', available: true}, {level: 30})
+    const observers = observe.args.map(([fn]) => fn)
+    observe.resetHistory()
+    let settled = false
+    const settling = Promise.all(observers.map(fn => fn())).then(() => {
+      settled = true
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).to.be.false
+    stopped()
+    await settling
+    expect(settled).to.be.true
+  })
+
+  it('display polling runs with only h264 viewers', async function() {
+    const display = Object.assign(new EventEmitter(), {
+      target, properties: target, refresh: sinon.stub().resolves()
+    })
+    const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})
+    const producer = await screenPlugin.invoke({
+      serial: 'foldable', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
+    , screenCodec: 'auto', screenH264BitRate: 4000000, screenH264MaxFps: 60
+    , screenH264KeyframeInterval: 2
+    }, {}, {grabber: 'minicap-apk'}, display, {publicPort: 0}, new EventEmitter()
+    , {on: () => {}}, {}, posture, {setRotationHandler: () => {}}
+    , {path: '/data/local/tmp/stf-scrcpy-server.jar', available: true}, {level: 30})
+    const startMinicap = sinon.stub(producer, 'start')
+    // after invoke: the server and syrup need real timers to come up
+    clock = sinon.useFakeTimers()
+
+    const ws = new MockWebSocket()
+    handleScreenConnection(ws as unknown as WebSocket, producer.broadcastSet, producer, 60000
+    , producer.h264)
+    ws.emit('message', 'h264')
+    ws.emit('message', 'on')
+    expect(producer.h264.set.count).to.equal(1)
+    expect(producer.broadcastSet.count).to.equal(0)
+    expect(startMinicap.called).to.be.false
+    expect(display.refresh.callCount).to.equal(1)
+    clock.tick(4000)
+    expect(display.refresh.callCount).to.equal(3)
+
+    ws.emit('message', 'off')
+    clock.tick(4000)
+    expect(display.refresh.callCount).to.equal(3)
+    ws.terminate()
+  })
 })

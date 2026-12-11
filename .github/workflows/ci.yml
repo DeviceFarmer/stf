@@ -878,6 +878,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: stf-compose:ci
+          # bundle scrcpy-server so the H.264 screen check runs, not skips
+          build-args: STF_INCLUDE_SCRCPY=true
           cache-from: type=gha,scope=compose-amd64
           cache-to: type=gha,mode=max,scope=compose-amd64
 

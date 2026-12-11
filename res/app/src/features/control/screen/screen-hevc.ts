@@ -8,11 +8,33 @@ export function supportsHevcScreen(): boolean {
   return typeof VideoDecoder === 'function' && typeof EncodedVideoChunk === 'function'
 }
 
+let androidH264Support: {decoder: typeof VideoDecoder; supported: Promise<boolean>} | null = null
+
+export function supportsAndroidH264(): Promise<boolean> {
+  if (!supportsHevcScreen()) {
+    return Promise.resolve(false)
+  }
+  // Cached per decoder implementation.
+  if (androidH264Support?.decoder !== VideoDecoder) {
+    androidH264Support = {
+      decoder: VideoDecoder
+    , supported: Promise.resolve()
+        .then(() => VideoDecoder.isConfigSupported({codec: 'avc1.640028', optimizeForLatency: true}))
+        .then(support => support.supported === true, () => false)
+    }
+  }
+  return androidH264Support.supported
+}
+
 export function startHevcScreen(header: string, callbacks: {
   onFrame: (frame: VideoFrame) => void
   onKeyframe: () => void
   onError: (reason: 'unsupported' | 'unavailable') => void
-}): {receive: (data: ArrayBuffer) => void; close: () => void} {
+}, options: {
+  // Android H.264 sends no frames while the screen is static.
+  idleTimeout?: boolean
+} = {}): {receive: (data: ArrayBuffer) => void; close: () => void} {
+  const idleTimeout = options.idleTimeout !== false
   let decoder: VideoDecoder | null = null
   let config: VideoDecoderConfig | null = null
   let closed = false
@@ -25,6 +47,9 @@ export function startHevcScreen(header: string, callbacks: {
   let lastRecovery = -Infinity
   let keyframeRetry: ReturnType<typeof setTimeout> | undefined
   let watchdog = setTimeout(unavailable, FIRST_FRAME_TIMEOUT_MS)
+  // Armed by a decoder reset, cleared by the next frame: without the idle
+  // timeout nothing else notices a decoder that stopped producing output.
+  let resetWatchdog: ReturnType<typeof setTimeout> | undefined
 
   function closeDecoder() {
     const active = decoder
@@ -37,6 +62,7 @@ export function startHevcScreen(header: string, callbacks: {
   function close() {
     closed = true
     clearTimeout(watchdog)
+    clearTimeout(resetWatchdog)
     clearTimeout(keyframeRetry)
     buffered = []
     closeDecoder()
@@ -58,7 +84,11 @@ export function startHevcScreen(header: string, callbacks: {
       if (!closed && frame.timestamp >= firstValidTimestamp) {
         submitted -= 1
         clearTimeout(watchdog)
-        watchdog = setTimeout(unavailable, FRAME_TIMEOUT_MS)
+        clearTimeout(resetWatchdog)
+        resetWatchdog = undefined
+        if (idleTimeout) {
+          watchdog = setTimeout(unavailable, FRAME_TIMEOUT_MS)
+        }
         callbacks.onFrame(frame)
       }
     }
@@ -144,6 +174,7 @@ export function startHevcScreen(header: string, callbacks: {
         // Deltas after a drop cannot be decoded against the old reference frames.
         decoder.reset()
         decoder.configure(config)
+        resetWatchdog ??= setTimeout(unavailable, FRAME_TIMEOUT_MS)
         submitted = 0
         firstValidTimestamp = timestamp + 1
         if (!key) {
@@ -197,12 +228,15 @@ export function startHevcScreen(header: string, callbacks: {
       return
     }
     const {codec, description} = JSON.parse(header) as {codec?: unknown; description?: unknown}
-    if (typeof codec !== 'string' || !/^(hev1|hvc1)\./.test(codec) ||
-      typeof description !== 'string' || !description || description.length > 4096) {
+    // An avc1 stream without a description carries its parameter sets in Annex B.
+    const annexB = typeof codec === 'string' && /^avc1\./.test(codec) && typeof description === 'undefined'
+    if (typeof codec !== 'string' || !/^(hev1|hvc1|avc1)\./.test(codec) || (!annexB &&
+      (typeof description !== 'string' || !description || description.length > 4096))) {
       unavailable()
       return
     }
-    config = {codec, description: Uint8Array.from(atob(description), byte => byte.charCodeAt(0))
+    config = annexB ? {codec, optimizeForLatency: true} : {codec
+      , description: Uint8Array.from(atob(description as string), byte => byte.charCodeAt(0))
       , optimizeForLatency: true}
     const support = await VideoDecoder.isConfigSupported(config)
     if (closed) {

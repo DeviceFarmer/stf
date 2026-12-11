@@ -2,6 +2,7 @@ import {expect} from 'chai'
 import yargs from 'yargs'
 
 import * as local from '../../lib/cli/local/index.js'
+import * as device from '../../lib/cli/device/index.js'
 import * as provider from '../../lib/cli/provider/index.js'
 
 function parse(module: any, args: (string | number)[]): any {
@@ -18,9 +19,13 @@ function parse(module: any, args: (string | number)[]): any {
   return parsed
 }
 
-function providerSerials(localArgs: string[]): (string | number)[] {
+function providerArgv(localArgs: string[]): any {
   const args = local.providerArgs(parse(local, ['local'].concat(localArgs)))
-  return parse(provider, args).serial
+  return parse(provider, args)
+}
+
+function providerSerials(localArgs: string[]): (string | number)[] {
+  return providerArgv(localArgs).serial
 }
 
 describe('stf local provider args', function() {
@@ -36,4 +41,60 @@ describe('stf local provider args', function() {
   it('should handle every device when no serial is given', function() {
     expect(providerSerials(['--no-screen-reset'])).to.deep.equal([])
   })
+
+  it('should pass the screen codec and scrcpy-server through', function() {
+    const argv = providerArgv([
+      'emulator-5554', '--screen-codec', 'jpeg', '--scrcpy-server', '/opt/scrcpy-server'
+    ])
+    expect(argv.serial).to.deep.equal(['emulator-5554'])
+    expect(argv.screenCodec).to.equal('jpeg')
+    expect(argv.scrcpyServer).to.equal('/opt/scrcpy-server')
+  })
+
+  it('should default to auto codec without a scrcpy-server', function() {
+    const saved = process.env.STF_SCRCPY_SERVER
+    delete process.env.STF_SCRCPY_SERVER
+    try {
+      const argv = providerArgv(['emulator-5554'])
+      expect(argv.screenCodec).to.equal('auto')
+      expect(argv.scrcpyServer).to.be.undefined
+      expect(argv.screenH264BitRate).to.equal(4000000)
+      expect(argv.screenH264MaxFps).to.equal(60)
+      expect(argv.screenH264KeyframeInterval).to.be.undefined
+    }
+    finally {
+      if (typeof saved === 'string') {
+        process.env.STF_SCRCPY_SERVER = saved
+      }
+    }
+  })
+})
+
+describe('--screen-h264-keyframe-interval', function() {
+  const units: Array<[string, any, string[]]> = [
+    ['provider', provider, [
+      'provider', '--connect-push', 'tcp://127.0.0.1:7116', '--connect-sub', 'tcp://127.0.0.1:7114'
+    , '--storage-url', 'http://localhost:7100/'
+    ]]
+  , ['device', device, [
+      'device', '--serial', 'emulator-5554', '--provider', 'p', '--public-ip', '127.0.0.1'
+    , '--connect-port', '1', '--screen-port', '2', '--vnc-port', '3'
+    , '--connect-push', 'tcp://127.0.0.1:7116', '--connect-sub', 'tcp://127.0.0.1:7114'
+    , '--storage-url', 'http://localhost:7100/'
+    ]]
+  ]
+  for (const [name, module, base] of units) {
+    it(`${name} accepts a positive integer and is unset by default`, function() {
+      expect(parse(module, base).screenH264KeyframeInterval).to.be.undefined
+      expect(parse(module, base.concat('--screen-h264-keyframe-interval', '5'))
+        .screenH264KeyframeInterval).to.equal(5)
+    })
+
+    for (const value of ['0', '-1', '2.5', 'abc']) {
+      it(`${name} rejects ${value}`, function() {
+        expect(() => parse(module, base.concat('--screen-h264-keyframe-interval', value)))
+          .to.throw(/positive integer/)
+      })
+    }
+  }
 })

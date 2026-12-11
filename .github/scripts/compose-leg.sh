@@ -105,7 +105,9 @@ check_services
 
 (
   cd test/playwright
+  # the image bundles scrcpy-server (STF_INCLUDE_SCRCPY=true): run the H.264 check
   ADB_SERVER_SOCKET=tcp:127.0.0.1:15037 STF_URL=http://127.0.0.1:7100 STF_COMPOSE=1 \
+    STF_SCRCPY_SERVER=/app/scrcpy/scrcpy-server.jar \
     npx playwright test ui.spec.ts device.spec.ts compose.spec.ts --retries=0
 )
 

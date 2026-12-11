@@ -21,6 +21,7 @@ import serviceResourceSyrup from '../resources/service.js'
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
 import {rotationBaselinePath} from './util/rotation-state.js'
+import {SCRCPY_SERVER_DEST} from '../resources/scrcpy.js'
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -119,6 +120,7 @@ export default syrup.serial()
         , '/data/local/tmp/minicap.so'
         , '/data/local/tmp/minitouch'
         , '/data/local/tmp/minirev'
+        , SCRCPY_SERVER_DEST
         , rotationBaselinePath
         , `${rotationBaselinePath}.tmp`
       ]

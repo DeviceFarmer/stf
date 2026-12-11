@@ -144,6 +144,43 @@ test.describe('STF against a real device', function() {
         .toBeTruthy()
     })
 
+  // STF_SCRCPY_SERVER here only says that stf was started with the jar
+  // (--scrcpy-server or the same variable), so the device can stream H.264.
+  test('[check:screen_stream] screen uses h264 when supported',
+    async function() {
+      test.skip(!process.env.STF_SCRCPY_SERVER,
+        'STF_SCRCPY_SERVER is not set, so stf has no scrcpy-server for H.264')
+      const decodes = await page.evaluate(async function() {
+        if (typeof VideoDecoder === 'undefined') {
+          return false
+        }
+        const support = await VideoDecoder.isConfigSupported({codec: 'avc1.42E01E'})
+        return !!support.supported
+      })
+      test.skip(!decodes, 'this browser cannot decode H.264 with WebCodecs')
+
+      await expect(page.locator(h.SEL.screen), 'the screen runs the H.264 stream')
+        .toHaveAttribute('data-screen-codec', 'h264', {timeout: 30000})
+
+      const canvas = page.locator(h.SEL.canvas)
+      const before = await canvas.evaluate(function(el: HTMLCanvasElement) {
+        return el.toDataURL()
+      })
+      // Off centre: the kernel drops an axis value equal to the last one, so a
+      // swipe at x 0.5 would hide X from the touch_roundtrip tap at 0.5, 0.5.
+      await h.swipeDeviceScreen(page, [0.3, 0.75], [0.3, 0.25])
+      await expect.poll(async function() {
+        const now = await canvas.evaluate(function(el: HTMLCanvasElement) {
+          return el.toDataURL()
+        })
+        return now !== before
+      }, {timeout: 30000, message: 'canvas pixels never changed after a swipe'})
+        .toBeTruthy()
+      await expect(page.locator(h.SEL.screen), 'still on H.264 after the swipe')
+        .toHaveAttribute('data-screen-codec', 'h264')
+      await expect(page.locator(h.SEL.screenError)).toHaveCount(0)
+    })
+
   test('[check:touch_roundtrip] a tap in the browser becomes a touch on the device',
     async function({}, testInfo) {
       const ranges = await h.touchAxisRanges(SERIAL)

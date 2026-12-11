@@ -154,6 +154,39 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
     })
+    .option('screen-codec', {
+      describe: 'The codec of the Android screen stream: auto (default) uses ' +
+        'H.264 from scrcpy-server where the browser and device support it ' +
+        'and minicap JPEG elsewhere, jpeg always uses minicap.'
+    , type: 'string'
+    , choices: ['auto', 'jpeg']
+    , coerce: function(val: string) {
+        return String(val).trim().toLowerCase()
+      }
+    , default: 'auto'
+    })
+    .option('screen-h264-bit-rate', {
+      describe: 'The H.264 screen bit rate (bits/s).'
+    , type: 'number'
+    , default: 4000000
+    })
+    .option('screen-h264-keyframe-interval', {
+      describe: 'Seconds between periodic H.264 screen keyframes. Unset keeps ' +
+        'the scrcpy default (10 s); keyframes are also sent on demand. Setting it ' +
+        'can break H.264 on some Samsung Android 9 phones.'
+    , type: 'number'
+    , coerce: function(val: number) {
+        if (!Number.isSafeInteger(val) || val <= 0) {
+          throw new Error('--screen-h264-keyframe-interval must be a positive integer')
+        }
+        return val
+      }
+    })
+    .option('screen-h264-max-fps', {
+      describe: 'The highest H.264 screen frame rate.'
+    , type: 'number'
+    , default: 60
+    })
     .option('screen-grabber', {
       describe: 'The tool to be used for screen capture: auto (default), ' +
         'minicap-bin or minicap-apk. auto uses minicap-bin where a native ' +
@@ -182,6 +215,12 @@ var builder = function(yargs: Argv) {
       describe: 'The URL pattern to use for the screen WebSocket.'
     , type: 'string'
     , default: 'ws://${publicIp}:${publicPort}'
+    })
+    .option('scrcpy-server', {
+      describe: 'Path to scrcpy-server v5.0.1 for the H.264 screen. ' +
+        'Without it the screen uses minicap only.'
+    , type: 'string'
+    , default: process.env.STF_SCRCPY_SERVER
     })
     .option('sim-refresh-interval', {
       describe: 'How often in milliseconds to re-read phone/SIM info while a ' +
@@ -263,6 +302,9 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       , '--screen-frame-rate', argv.screenFrameRate
       , '--screen-jpeg-quality', argv.screenJpegQuality
       , '--screen-grabber', argv.screenGrabber
+      , '--screen-codec', argv.screenCodec
+      , '--screen-h264-bit-rate', argv.screenH264BitRate
+      , '--screen-h264-max-fps', argv.screenH264MaxFps
       , '--screen-ping-interval', argv.screenPingInterval
       , '--screen-ws-url-pattern', argv.screenWsUrlPattern
       , '--connect-url-pattern', argv.connectUrlPattern
@@ -279,11 +321,14 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
         return all.concat(['--connect-push', val])
       }, []))
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
+      .concat(typeof argv.screenH264KeyframeInterval === 'number' ?
+        ['--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval] : [])
       .concat(!argv.cleanup ? ['--no-cleanup'] : [])
       .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
       .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])
       .concat(argv.cleanupFolder ? ['--cleanup-folder' as CliArg].concat(argv.cleanupFolder) : [])
       .concat(!argv.screenReset ? ['--no-screen-reset'] : [])
+      .concat(argv.scrcpyServer ? ['--scrcpy-server', argv.scrcpyServer] : [])
 
       return fork(cli, args)
     }

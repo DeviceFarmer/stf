@@ -23,6 +23,11 @@ export interface DeviceOptions {
   screenFrameRate: number
   screenJpegQuality: number
   screenGrabber: string
+  scrcpyServer?: string
+  screenCodec: 'auto' | 'jpeg'
+  screenH264BitRate: number
+  screenH264MaxFps: number
+  screenH264KeyframeInterval?: number
   screenPingInterval: number
   screenPort: number
   screenWsUrlPattern: string
@@ -96,6 +101,14 @@ export interface Minicap {
   // The grabber to use: --screen-grabber, with auto resolved for this device
   grabber: ScreenGrabber
   run(mode: string, cmd: string): Bluebird<Duplex>
+}
+
+export interface ScrcpyResource {
+  // Device path of the verified scrcpy-server jar, null when unavailable
+  path: string | null
+  available: boolean
+  // Re-pushes the verified jar if it is missing on the device
+  ensure?(): Promise<void>
 }
 
 export interface Minitouch {

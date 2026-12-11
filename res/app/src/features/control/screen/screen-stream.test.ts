@@ -114,8 +114,9 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   const onAndroidDisplay = vi.fn()
   const onAndroidInputReady = vi.fn()
   const screen: ScreenGeometry = {rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}}
+  const positioner = document.createElement('div')
   const stream = startScreenStream({url: 'wss://stf.test/screen', root
-    , positioner: document.createElement('div'), canvas
+    , positioner, canvas
     , screen
     , wdaScreen
     , getDevice: () => device, isShown: shown, canControl, onDisplayError, onFirstFrame
@@ -123,7 +124,7 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   return {
     device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, onStatusChange
   , canControl, onDisplayError, onFirstFrame, onInputReady, onWdaInputReady, onAndroidDisplay
-  , onAndroidInputReady, screen
+  , onAndroidInputReady, screen, positioner
   }
 }
 
@@ -174,6 +175,7 @@ async function showHevcFrame(socket: Socket) {
 }
 
 afterEach(() => {
+  localStorage.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -1146,5 +1148,517 @@ describe('iPhone screen recovery', () => {
     await vi.advanceTimersByTimeAsync(10000)
     expect(Socket.instances).toHaveLength(1)
     android.stream.stop()
+  })
+})
+
+describe('Android H.264 video', () => {
+  const main = {id: 0, width: 1080, height: 2400, rotation: 0, revision: 'main-display'}
+  const h264Header = (size = {width: 432, height: 960}) =>
+    'h264 ' + JSON.stringify({codec: 'avc1.640028', ...size})
+
+  async function h264Fixture(supported = true) {
+    enableHevc()
+    // A distinct decoder implementation, so the cached support answer is not reused.
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    Decoder.isConfigSupported.mockResolvedValue({supported})
+    const view = fixture('Android')
+    const socket = Socket.instances[0]!
+    socket.open()
+    await vi.advanceTimersByTimeAsync(0)
+    socket.message('displays ' + JSON.stringify({selected: main, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: true}}))
+    return {...view, socket}
+  }
+
+  async function showH264Frame(socket: Socket, header = h264Header(), size = {width: 432, height: 960}) {
+    socket.message(header)
+    socket.message(accessUnit(0))
+    await vi.advanceTimersByTimeAsync(0)
+    const decoder = Decoder.instances.at(-1)!
+    return decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, size.width, size.height)
+  }
+
+  it('requests h264 when supported', async() => {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const {stream, root, context, onAndroidInputReady} = fixture('Android')
+    const socket = Socket.instances[0]!
+    socket.open()
+    stream.checkEnabled()
+    expect(socket.sent).not.toContain('on')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(Decoder.isConfigSupported).toHaveBeenCalledWith({codec: 'avc1.640028', optimizeForLatency: true})
+    expect(socket.binaryType).toBe('arraybuffer')
+    expect(socket.sent.filter(message => !message.startsWith('size '))).toEqual(['h264', 'on'])
+
+    socket.message('displays ' + JSON.stringify({selected: main, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: true}}))
+    const frame = await showH264Frame(socket)
+    const decoder = Decoder.instances[0]!
+    expect(decoder.configure).toHaveBeenCalledWith({codec: 'avc1.640028', optimizeForLatency: true})
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(frame, 0, 0, 432, 960)
+    expect(root.getAttribute('data-screen-codec')).toBe('h264')
+    expect(root.classList.contains('quirk-always-upright')).toBe(true)
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(main.revision)
+
+    decoder.fail()
+    expect(socket.sent.filter(message => message === 'h264 keyframe')).toHaveLength(1)
+    stream.stop()
+    expect(root.hasAttribute('data-screen-codec')).toBe(false)
+  })
+
+  it('does not request h264 when override is jpeg', async() => {
+    localStorage.setItem('stf.screenCodec', 'jpeg')
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const {stream} = fixture('Android')
+    const socket = Socket.instances[0]!
+    socket.open()
+    expect(socket.sent).toContain('on')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(socket.sent).not.toContain('h264')
+    expect(Decoder.isConfigSupported).not.toHaveBeenCalled()
+    stream.stop()
+  })
+
+  it('does not request h264 when the browser cannot decode it', async() => {
+    const {stream, socket} = await h264Fixture(false)
+    expect(socket.sent).toContain('on')
+    expect(socket.sent).not.toContain('h264')
+    stream.stop()
+  })
+
+  function stubMediaSource() {
+    const appended: Uint8Array[] = []
+    const sources: EventTarget[] = []
+    class Buffer extends EventTarget {
+      updating = false
+      mode = 'segments'
+      appendBuffer = vi.fn((data: Uint8Array) => {
+        appended.push(data)
+      })
+      remove = vi.fn()
+      changeType = vi.fn()
+      get buffered() {
+        return {length: appended.length > 1 ? 1 : 0, start: () => 0, end: () => 0.017}
+      }
+    }
+    class Source extends EventTarget {
+      static isTypeSupported = vi.fn(() => true)
+      readyState = 'open'
+      buffer = new Buffer()
+      addSourceBuffer = vi.fn(() => this.buffer)
+      constructor() {
+        super()
+        sources.push(this)
+      }
+    }
+    vi.stubGlobal('MediaSource', Source)
+    vi.stubGlobal('URL', {createObjectURL: () => 'blob:screen', revokeObjectURL: vi.fn()})
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(2)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(432)
+    vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(960)
+    let drawNext: VideoFrameRequestCallback | undefined
+    for (const [name, value] of [
+      ['requestVideoFrameCallback', (callback: VideoFrameRequestCallback) => {
+        drawNext = callback
+        return 1
+      }]
+    , ['cancelVideoFrameCallback', vi.fn()]
+    ] as const) {
+      Object.defineProperty(HTMLVideoElement.prototype, name, {configurable: true, value})
+      onTestFinished(() => {
+        Reflect.deleteProperty(HTMLVideoElement.prototype, name)
+      })
+    }
+    const draw = () => drawNext?.(0, {} as VideoFrameCallbackMetadata)
+    return {sources, appended, draw}
+  }
+
+  // [kind][Annex B]: SPS, PPS and an IDR slice.
+  const mseKeyframe = () => Uint8Array.of(0, 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xac, 0, 0, 0, 1, 0x68, 0xee,
+    0, 0, 0, 1, 0x65, 0x88).buffer
+
+  it('plays h264 through Media Source Extensions where WebCodecs is missing', async() => {
+    const {sources, appended, draw} = stubMediaSource()
+    const {stream, root, context} = fixture('Android')
+    const socket = Socket.instances[0]!
+    socket.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(socket.sent.filter(message => !message.startsWith('size '))).toEqual(['h264', 'on'])
+    socket.message('displays ' + JSON.stringify({selected: main, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: true}}))
+    socket.message(h264Header())
+    socket.message(mseKeyframe())
+    expect(sources).toHaveLength(1)
+    expect(appended).toHaveLength(1)
+    const buffer = (sources[0] as unknown as {buffer: EventTarget}).buffer
+    buffer.dispatchEvent(new Event('updateend'))
+    buffer.dispatchEvent(new Event('updateend'))
+    expect(appended).toHaveLength(2)
+    draw()
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLVideoElement), 0, 0, 432, 960)
+    expect(root.getAttribute('data-screen-codec')).toBe('h264')
+    stream.stop()
+  })
+
+  it('prefers WebCodecs to Media Source Extensions', async() => {
+    const {sources} = stubMediaSource()
+    const {stream, socket} = await h264Fixture()
+    await showH264Frame(socket)
+    expect(Decoder.instances).toHaveLength(1)
+    expect(sources).toHaveLength(0)
+    stream.stop()
+  })
+
+  it('renders JPEG when provider ignores h264', async() => {
+    const {stream, root, decode, context, onAndroidInputReady} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(decode).toHaveBeenCalledOnce()
+    const blob = decode.mock.calls[0]![0] as Blob
+    expect(blob.type).toBe('image/jpeg')
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(main.revision)
+    expect(Decoder.instances).toHaveLength(0)
+    stream.stop()
+  })
+
+  it('falls back to jpeg on decoder error and stays on jpeg until reconnect', async() => {
+    const {stream, root, screen, decode, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const scaler = screen.inputScaler
+    expect(scaler).toBeDefined()
+    socket.sent = []
+    for (let i = 0; i < 3; i++) {
+      Decoder.instances.at(-1)!.fail()
+    }
+    expect(socket.sent.filter(message => message !== 'h264 keyframe')).toEqual(['jpeg', 'off', 'on'])
+    expect(Decoder.instances.at(-1)!.state).toBe('closed')
+    expect(screen.inputScaler).toBe(scaler)
+    const decoders = Decoder.instances.length
+
+    socket.message(h264Header())
+    socket.message(accessUnit(0))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(Decoder.instances).toHaveLength(decoders)
+
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: false}}))
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(decode).toHaveBeenCalledOnce()
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
+
+    socket.close()
+    stream.retry()
+    const replacement = Socket.instances[1]!
+    replacement.open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replacement.sent.filter(message => !message.startsWith('size '))).toEqual(['h264', 'on'])
+    stream.stop()
+  })
+
+  it('falls back to jpeg when the device reports h264 unavailable', async() => {
+    const {stream, onDisplayError, onStatusChange} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    socket.sent = []
+    socket.message('h264 unavailable')
+    // the device already moved this viewer to minicap
+    expect(socket.sent).toEqual(['jpeg'])
+    expect(Decoder.instances[0]!.close).toHaveBeenCalled()
+    expect(onDisplayError).not.toHaveBeenCalled()
+    expect(onStatusChange).not.toHaveBeenCalledWith('disconnected')
+    stream.stop()
+  })
+
+  it('drops the upright counter-rotation when a rotated device falls back to jpeg', async() => {
+    const {stream, positioner, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    const flipped = {...main, rotation: 180, revision: 'flipped'}
+    socket.message('displays ' + JSON.stringify({selected: flipped, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: flipped, quirks: {alwaysUpright: true}}))
+    await showH264Frame(socket, h264Header({width: 100, height: 200}), {width: 100, height: 200})
+    expect(positioner.style.transform).toMatch(/rotate\(-?180deg\)/)
+
+    socket.message('h264 unavailable')
+    // minicap-bin frames are not upright; this one has the same size as the last
+    socket.message('start ' + JSON.stringify({display: flipped, quirks: {alwaysUpright: false}}))
+    context.drawImage.mockClear()
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0, 0, 100, 200)
+    expect(positioner.style.transform).toBe('')
+    stream.stop()
+  })
+
+  it('answers a refusal during negotiation with jpeg only', async() => {
+    const {stream, root, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    socket.sent = []
+    socket.message('h264 unavailable')
+    expect(socket.sent).toEqual(['jpeg'])
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
+    stream.stop()
+  })
+
+  it('falls back when a decoder stops producing frames after a drop', async() => {
+    const {stream} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    socket.sent = []
+    // the decoder never outputs again: every overflow resets it and asks for a key
+    for (let second = 0; second < 14; second += 1) {
+      for (let i = 0; i < 7; i += 1) {
+        socket.message(accessUnit(i === 0 ? 0 : 1))
+      }
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(socket.sent).not.toContain('jpeg')
+    for (let second = 0; second < 2; second += 1) {
+      for (let i = 0; i < 7; i += 1) {
+        socket.message(accessUnit(i === 0 ? 0 : 1))
+      }
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    expect(socket.sent.filter(message => message !== 'h264 keyframe')).toEqual(['jpeg', 'off', 'on'])
+    stream.stop()
+  })
+
+  it('keeps h264 when frames come back after a drop', async() => {
+    const {stream} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const decoder = Decoder.instances[0]!
+    for (let i = 0; i < 7; i += 1) {
+      socket.message(accessUnit(1))
+    }
+    expect(decoder.reset).toHaveBeenCalled()
+    socket.message(accessUnit(0))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+    stream.stop()
+  })
+
+  it('falls back to jpeg when no h264 frame is decoded within 10 s of subscribing', async() => {
+    const {stream, root, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    expect(socket.sent).toContain('on')
+    socket.sent = []
+    await vi.advanceTimersByTimeAsync(9999)
+    expect(socket.sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    // the device still has this viewer on H.264: re-subscribe to reach minicap
+    expect(socket.sent).toEqual(['jpeg', 'off', 'on'])
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: false}}))
+    socket.message(jpegFrame())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('jpeg')
+    stream.stop()
+  })
+
+  it('falls back after 10 s when decoded frames never match the display', async() => {
+    const {stream, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    socket.sent = []
+    // landscape frames for a portrait display are decoded but never drawn
+    await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(socket.sent.filter(message => message !== 'h264 keyframe')).toEqual(['jpeg', 'off', 'on'])
+    stream.stop()
+  })
+
+  it('keeps h264 when the first frame comes before the 10 s bound', async() => {
+    const {stream, shown} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await vi.advanceTimersByTimeAsync(5000)
+    await showH264Frame(socket)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+
+    // a new subscription gets its own bound, a hidden screen none
+    shown.mockReturnValue(false)
+    stream.checkEnabled()
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(socket.sent).not.toContain('jpeg')
+    shown.mockReturnValue(true)
+    stream.checkEnabled()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(socket.sent).toContain('jpeg')
+    stream.stop()
+  })
+
+  it('does not fall back while the screen is idle or hidden', async() => {
+    const {stream, shown} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(socket.sent).not.toContain('jpeg')
+
+    shown.mockReturnValue(false)
+    stream.checkEnabled()
+    expect(socket.sent.at(-1)).toBe('off')
+    expect(Decoder.instances[0]!.close).toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(30000)
+    shown.mockReturnValue(true)
+    stream.checkEnabled()
+    expect(socket.sent).toContain('on')
+    expect(socket.sent).not.toContain('jpeg')
+
+    await showH264Frame(socket)
+    expect(Decoder.instances).toHaveLength(2)
+    stream.stop()
+  })
+
+  it('reopens decoder on header change', async() => {
+    const {stream} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const first = Decoder.instances[0]!
+    socket.message(h264Header({width: 960, height: 432}))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(first.close).toHaveBeenCalled()
+    expect(Decoder.instances).toHaveLength(2)
+    stream.stop()
+  })
+
+  it('keeps decoder on identical header', async() => {
+    const {stream, context} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const decoder = Decoder.instances[0]!
+    socket.message(h264Header())
+    socket.message(accessUnit(2))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(Decoder.instances).toHaveLength(1)
+    expect(decoder.close).not.toHaveBeenCalled()
+    expect(decoder.reset).toHaveBeenCalledOnce()
+    const frame = decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    expect(context.drawImage).toHaveBeenLastCalledWith(frame, 0, 0, 432, 960)
+    stream.stop()
+  })
+
+  it('holds decoded frames during a panel switch and asks for a keyframe once confirmed', async() => {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const view = foldFixture(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(view.socket.sent).toContain('h264')
+    view.announce(view.unfolded, 'unfolded')
+    view.start(view.unfolded)
+    await showH264Frame(view.socket, h264Header({width: 453, height: 544}), {width: 453, height: 544})
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
+
+    expect(view.stream.prepareFoldSwitch('folded')).toBe(true)
+    view.socket.sent = []
+    view.announce(view.folded)
+    // the panel switch asks for its keyframe once confirmed, not on `displays`
+    expect(view.socket.sent).not.toContain('h264 keyframe')
+    const decoder = Decoder.instances[0]!
+    view.socket.message(accessUnit(1))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 226, 579)
+    expect(view.context.drawImage).toHaveBeenCalledOnce()
+
+    view.socket.sent = []
+    view.stream.acceptFoldSwitch(view.folded.revision)
+    expect(view.socket.sent).toEqual(['h264 keyframe'])
+    view.socket.message(accessUnit(0))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 226, 579)
+    expect(view.context.drawImage).toHaveBeenCalledTimes(2)
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
+    view.stream.stop()
+  })
+
+  it('asks for a keyframe once per display change while on h264', async() => {
+    const {stream, socket} = await h264Fixture()
+    const keyframes = () => socket.sent.filter(message => message === 'h264 keyframe').length
+    await showH264Frame(socket)
+    const before = keyframes()
+    const rotated = {...main, rotation: 180, revision: 'rotated'}
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(keyframes()).toBe(before + 1)
+    // the same revision again is not a change
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(keyframes()).toBe(before + 1)
+    stream.stop()
+  })
+
+  it('does not ask for a keyframe on a display change while on jpeg', async() => {
+    const {stream, socket} = await h264Fixture(false)
+    const rotated = {...main, rotation: 180, revision: 'rotated'}
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    expect(socket.sent).not.toContain('h264 keyframe')
+    stream.stop()
+  })
+
+  it('stale-size frame after 90° rotation is not presented and input not ready', async() => {
+    const {stream, context, onAndroidInputReady} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const landscape = {...main, rotation: 90, revision: 'landscape'}
+    socket.message('displays ' + JSON.stringify({selected: landscape, singleTouch: false}))
+    const decoder = Decoder.instances[0]!
+    socket.message(accessUnit(1))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(null)
+
+    // The restarted encoder sends the rotated geometry, aligned to 8 pixels.
+    const frame = await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).toHaveBeenLastCalledWith(frame, 0, 0, 960, 432)
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(landscape.revision)
+    stream.stop()
+  })
+
+  it('stale frame during fold without pending switch is not presented', async() => {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const view = foldFixture(true)
+    await vi.advanceTimersByTimeAsync(0)
+    view.announce(view.unfolded, 'unfolded')
+    view.start(view.unfolded)
+    await showH264Frame(view.socket, h264Header({width: 453, height: 544}), {width: 453, height: 544})
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.unfolded.revision)
+
+    view.announce(view.folded)
+    const decoder = Decoder.instances[0]!
+    view.socket.message(accessUnit(1))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 453, 544)
+    expect(view.context.drawImage).toHaveBeenCalledOnce()
+    expect(view.onAndroidInputReady).not.toHaveBeenLastCalledWith(view.folded.revision)
+
+    await showH264Frame(view.socket, h264Header({width: 224, height: 576}), {width: 224, height: 576})
+    expect(view.context.drawImage).toHaveBeenCalledTimes(2)
+    expect(view.onAndroidInputReady).toHaveBeenLastCalledWith(view.folded.revision)
+    view.stream.stop()
+  })
+
+  it('draws decoded frames despite a stale start banner revision', async() => {
+    const {stream, root, context, onAndroidInputReady} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    await showH264Frame(socket)
+    const rotated = {...main, rotation: 180, revision: 'rotated'}
+    socket.message('displays ' + JSON.stringify({selected: rotated, singleTouch: false}))
+    socket.message('start ' + JSON.stringify({display: main, quirks: {alwaysUpright: false}}))
+    expect(root.classList.contains('quirk-always-upright')).toBe(false)
+    const decoder = Decoder.instances[0]!
+    socket.message(accessUnit(1))
+    decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, 432, 960)
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    expect(onAndroidInputReady).toHaveBeenLastCalledWith(rotated.revision)
+    stream.stop()
   })
 })
