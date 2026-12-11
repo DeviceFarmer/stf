@@ -240,14 +240,48 @@ describe('H264Producer', () => {
     const control = sock(adb, 1)
 
     producer.requestKeyframe()
-    producer.requestKeyframe()
     assert.deepEqual(control.written, [Buffer.from([0x11])])
-    await clock.tickAsync(999)
-    producer.requestKeyframe()
-    assert.equal(control.written.length, 1)
-    await clock.tickAsync(1)
+    await clock.tickAsync(1500)
     producer.requestKeyframe()
     assert.equal(control.written.length, 2)
+  })
+
+  it('sends a keyframe request made inside the 1 s window once the window ends', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    const control = sock(adb, 1)
+
+    producer.requestKeyframe()
+    await clock.tickAsync(400)
+    // a viewer joining now still needs a key: one request, sent at 1 s
+    producer.requestKeyframe()
+    producer.requestKeyframe()
+    assert.equal(control.written.length, 1)
+    await clock.tickAsync(599)
+    assert.equal(control.written.length, 1)
+    await clock.tickAsync(1)
+    assert.deepEqual(control.written, [Buffer.from([0x11]), Buffer.from([0x11])])
+    await clock.tickAsync(5000)
+    assert.equal(control.written.length, 2)
+  })
+
+  it('drops a delayed keyframe request when the producer stops', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const p = makeProducer(adb)
+    producer = p.producer
+    await producer.start(1920)
+    const control = sock(adb, 1)
+    producer.requestKeyframe()
+    producer.requestKeyframe()
+    const stopped = producer.stop()
+    await clock.tickAsync(0)
+    await stopped
+    await clock.tickAsync(5000)
+    assert.equal(control.written.length, 1)
   })
 
   it('no jar → unavailable without touching adb', async() => {
@@ -437,6 +471,31 @@ describe('H264Producer', () => {
       assert.equal(p.events.unavailable.length, 1)
     })
 
+    it('a second restart while the first is stopping keeps the 6 s bound', async() => {
+      const {p} = await streaming()
+      const first = producer!.restart(1280)
+      const second = producer!.restart(1024)
+      await clock!.tickAsync(0)
+      await Promise.all([first, second])
+      // neither restarted server sends a header
+      await clock!.tickAsync(5999)
+      assert.equal(p.events.unavailable.length, 0)
+      await clock!.tickAsync(1)
+      assert.equal(p.events.unavailable.length, 1)
+    })
+
+    it('a stop between restarts drops the pending bound', async() => {
+      const {p} = await streaming()
+      const restarting = producer!.restart(1280)
+      const stopping = producer!.stop()
+      await clock!.tickAsync(0)
+      await Promise.all([restarting, stopping])
+      // a cold start after the stop follows the cold-start rules
+      await producer!.restart(1024)
+      await clock!.tickAsync(6000)
+      assert.equal(p.events.unavailable.length, 0)
+    })
+
     it('a restart before any frame keeps the cold-start rules', async() => {
       clock = sinon.useFakeTimers()
       const adb = fakeAdb()
@@ -511,6 +570,42 @@ describe('H264Producer', () => {
     await started
     assert.equal(adb.opened.length, 4)
     assert.equal(adb.sockets.length, 2)
+  })
+
+  it('keeps retrying openLocal on a slow device until the start budget runs out', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const closed = () => Promise.reject(new Error('closed'))
+    // a cold app_process (API 21-23, a fresh jar) can take seconds to listen
+    // 100 + 200 + 400 + 5 × 500 ms: 3.2 s, past the old 1.5 s budget
+    adb.script.push(...Array.from({length: 8}, () => closed))
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await clock.tickAsync(4000)
+    await started
+    assert.equal(adb.sockets.length, 2)
+    assert.equal(p.events.stops, 0, 'the slow start counted no failure')
+  })
+
+  it('stops retrying openLocal when the start budget runs out', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    const closed = () => Promise.reject(new Error('closed'))
+    adb.script.push(...Array.from({length: 1000}, () => closed))
+    const p = makeProducer(adb)
+    producer = p.producer
+    const started = producer.start(1920)
+    await clock.tickAsync(5999)
+    assert.equal(p.events.stops, 0, 'still retrying within the 6 s budget')
+    // the watchdog fails the attempt; the loop ends after its current wait
+    await clock.tickAsync(501)
+    await started
+    assert.equal(p.events.stops, 1)
+    const opened = adb.opened.length
+    // nothing opens again before the 1 s backoff retry
+    await clock.tickAsync(400)
+    assert.equal(adb.opened.length, opened)
   })
 
   it('stop kills by scid', async() => {

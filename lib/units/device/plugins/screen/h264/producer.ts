@@ -18,8 +18,10 @@ const FIRST_FRAME_TIMEOUT = 6000
 // in-place retries this long to bring a frame back, then switch to minicap
 const RECOVERY_TIMEOUT = 6000
 const KEYFRAME_MIN_INTERVAL = 1000
-const CONNECT_TRIES = 5
+// the socket appears once app_process runs, which takes seconds on a cold
+// API 21-23 device or a fresh jar: retry until the start watchdog ends it
 const CONNECT_DELAY = 100
+const CONNECT_MAX_DELAY = 500
 const KILL_TIMEOUT = 5000
 
 export type H264FrameKind = 0 | 1 | 2
@@ -121,6 +123,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private recoveryDeadline = 0
   private maxSize = 0
   private lastKeyframeAt = -Infinity
+  // a request made inside the rate-limit window, sent when it ends
+  private keyframeTimer: ReturnType<typeof setTimeout> | null = null
+  // the recovery deadline of a restart that is still stopping: a newer
+  // restart that supersedes it must not lose the bound
+  private restartDeadline: number | null = null
   private stopping: Promise<void> | null = null
   // bumped by every stop(): a start() waiting for a teardown gives up when
   // another stop() came in meanwhile
@@ -161,6 +168,8 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   async stop(): Promise<void> {
     this.generation++
     this.clearRecovery()
+    this.clearKeyframeTimer()
+    this.restartDeadline = null
     if (this.retryTimer) {
       clearTimeout(this.retryTimer)
       this.retryTimer = null
@@ -190,19 +199,24 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   async restart(maxSize: number): Promise<void> {
     // Viewers keep the last picture through a restart: bound it like a
     // mid-stream failure, and never beyond a deadline that is already running.
-    let deadline: number | null = null
+    let deadline: number | null = this.restartDeadline
     if (this.recoveryTimer) {
       deadline = this.recoveryDeadline
     }
-    else if (this.attempt?.streaming) {
+    else if (deadline === null && this.attempt?.streaming) {
       deadline = Date.now() + RECOVERY_TIMEOUT
     }
+    // stop() clears restartDeadline synchronously, before its first await
     const stopped = this.stop()
+    this.restartDeadline = deadline
     const generation = this.generation
     await stopped
     if (generation !== this.generation) {
+      // a newer restart took over and inherited the deadline, or a stop
+      // dropped it
       return
     }
+    this.restartDeadline = null
     if (deadline !== null) {
       this.armRecovery(Math.max(0, deadline - Date.now()), 'restart brought no frame')
     }
@@ -215,11 +229,26 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       return
     }
     const now = Date.now()
-    if (now - this.lastKeyframeAt < KEYFRAME_MIN_INTERVAL) {
+    const wait = this.lastKeyframeAt + KEYFRAME_MIN_INTERVAL - now
+    if (wait > 0) {
+      // Not dropped: a viewer that just joined asks only once, and the
+      // key the last request brought may have gone out before it joined.
+      this.keyframeTimer ??= setTimeout(() => {
+        this.keyframeTimer = null
+        this.requestKeyframe()
+      }, wait)
       return
     }
+    this.clearKeyframeTimer()
     this.lastKeyframeAt = now
     control.write(RESET_VIDEO)
+  }
+
+  private clearKeyframeTimer() {
+    if (this.keyframeTimer) {
+      clearTimeout(this.keyframeTimer)
+      this.keyframeTimer = null
+    }
   }
 
   private unavailableReason(): string | null {
@@ -321,16 +350,19 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private async connect(attempt: Attempt): Promise<Duplex> {
     const {adb, serial} = this.deps
     let wait = CONNECT_DELAY
-    for (let tries = CONNECT_TRIES; ; tries--) {
+    for (;;) {
       try {
         return await adb.openLocal(serial, `localabstract:scrcpy_${attempt.scid}`)
       }
       catch (err) {
-        if (!/closed/.test((err as Error).message) || tries <= 1 || attempt.done) {
+        if (!/closed/.test((err as Error).message) || attempt.done) {
           throw err
         }
         await delay(wait)
-        wait *= 2
+        if (attempt.done) {
+          throw err
+        }
+        wait = Math.min(wait * 2, CONNECT_MAX_DELAY)
       }
     }
   }
@@ -428,6 +460,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     const {log, serial} = this.deps
     this.attempt = null
+    this.clearKeyframeTimer()
     this.failures++
     log.warn('scrcpy-server failed (%d/%d): %s', this.failures, MAX_FAILURES, reason)
     // never rejects: teardown swallows its own errors
