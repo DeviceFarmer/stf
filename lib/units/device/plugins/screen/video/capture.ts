@@ -78,7 +78,9 @@ async function openAdbStream(
   }
 }
 
-async function* muxVideo(input: Duplex, frameRate: number, signal: AbortSignal): AsyncGenerator<VideoPacket> {
+async function* muxVideo(
+  input: Duplex, frameRate: number, signal: AbortSignal
+): AsyncGenerator<VideoPacket> {
   const muxer = spawn('ffmpeg', [
     '-v', 'error', '-nostdin', '-fflags', '+genpts'
   , '-probesize', '32', '-analyzeduration', '0'
