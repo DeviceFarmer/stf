@@ -165,7 +165,7 @@ export function DeviceScreen({
   useEffect(() => {
     streamRef.current?.checkEnabled()
   }, [device.using, device.adminAccess, device.usage, device.owner?.email, device.owner?.reservationId
-    , device.present, device.ready, device.status
+    , device.present, device.ready, device.status, device.display?.rotation
     , device.ios?.locked, readOnly, showScreen, url])
 
   useEffect(() => {

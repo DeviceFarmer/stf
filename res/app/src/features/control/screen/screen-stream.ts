@@ -81,6 +81,9 @@ const MAX_HEVC_RETRIES = 3
 const FOLD_TRANSITION_MS = 250
 // outer bound from `on` to the first decoded H.264 frame
 const H264_START_TIMEOUT_MS = 10000
+// The longest an H.264 frame waits for the rotation that matches its shape. A device whose rotation
+// never arrives still gets its frames drawn, as before the wait.
+const H264_ROTATION_HOLD_MS = 1500
 
 const streamOptions = {
   autoScaleForRetina: true
@@ -111,7 +114,9 @@ function screenCodecOverride(): string | null {
 }
 
 // Decoded frames are upright and scaled, with dimensions aligned to 8 pixels.
-function frameMatchesDisplay(frameWidth: number, frameHeight: number, display: AndroidDisplayTarget): boolean {
+function frameMatchesDisplay(
+  frameWidth: number, frameHeight: number, display: {width: number, height: number, rotation: number}
+): boolean {
   const width = isSideways(display.rotation) ? display.height : display.width
   const height = isSideways(display.rotation) ? display.width : display.height
   return Math.abs(frameWidth * height - frameHeight * width) <= 8 * (width + height)
@@ -168,6 +173,14 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   // Media Source Extensions play H.264 where WebCodecs is missing (a non-secure context).
   let h264Mse = false
   let h264StartBound: ReturnType<typeof setTimeout> | undefined
+  // Without `displays` (a device that doesn't fold), the latest H.264 frame whose shape doesn't
+  // match the device's rotation yet: scrcpy sends the new orientation before STF reports it.
+  let heldH264: {image: HTMLCanvasElement, width: number, height: number} | null = null
+  // when frames started to wait for a rotation, and the timer that draws the last one at the bound
+  let holdSince: number | null = null
+  let holdTimer: ReturnType<typeof setTimeout> | undefined
+  // the device rotation the H.264 stream was last checked against
+  let h264Rotation: number | null = null
 
   let adjustedBoundSize: BoundSize | null = null
   let lastSize: string | null = null
@@ -455,6 +468,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       reconnectingAndroid = true
       connect()
     }
+    followDeviceRotation()
     const newEnabled = shouldUpdateScreen()
     updateStatus()
     if (newEnabled === androidSubscribed) {
@@ -769,6 +783,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
 
   function closeH264() {
+    endH264Hold()
+    h264Rotation = null
     clearH264StartBound()
     h264?.close()
     h264 = null
@@ -794,6 +810,101 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   function clearH264StartBound() {
     clearTimeout(h264StartBound)
     h264StartBound = undefined
+  }
+
+  // The device's rotation, for a device that doesn't fold: there, the device record is the only
+  // source, and it follows a rotation later than the frames do.
+  function deviceRotation() {
+    const display = getDevice().display
+    return display && display.width > 0 && display.height > 0 &&
+      [0, 90, 180, 270].includes(display.rotation) ? display : null
+  }
+
+  // Keeps a frame whose shape doesn't match the device's rotation, drawn once the rotation catches
+  // up. Returns false for a frame to draw now, with the screen turned to the current rotation.
+  function holdH264Frame(image: CanvasImageSource, width: number, height: number): boolean {
+    const display = deviceRotation()
+    if (!display) {
+      return false
+    }
+    h264Rotation = display.rotation
+    if (frameMatchesDisplay(width, height, display)) {
+      endH264Hold()
+      screen.rotation = display.rotation
+      return false
+    }
+    if (holdSince === null) {
+      holdSince = performance.now()
+      holdTimer = setTimeout(drawHeldH264Frame, H264_ROTATION_HOLD_MS)
+    }
+    else if (performance.now() - holdSince >= H264_ROTATION_HOLD_MS) {
+      // Drawn now: the timer must not paint the older copy over it. Keep holdSince, so later
+      // frames are drawn at once too.
+      clearTimeout(holdTimer)
+      holdTimer = undefined
+      heldH264 = null
+      return false
+    }
+    // Decoded frames are closed after this callback, so keep a copy.
+    const copy = heldH264?.image ?? document.createElement('canvas')
+    copy.width = width
+    copy.height = height
+    copy.getContext('2d')?.drawImage(image, 0, 0, width, height)
+    heldH264 = {image: copy, width, height}
+    return true
+  }
+
+  function endH264Hold() {
+    clearTimeout(holdTimer)
+    holdTimer = undefined
+    holdSince = null
+    heldH264 = null
+  }
+
+  function drawHeld(rotation: number | null) {
+    const held = heldH264
+    heldH264 = null
+    if (held && h264 && shouldUpdateScreen()) {
+      if (rotation !== null) {
+        screen.rotation = rotation
+      }
+      drawH264Frame(held.image, held.width, held.height)
+    }
+  }
+
+  function drawH264Frame(image: CanvasImageSource, width: number, height: number) {
+    presentAndroidFrame(image, width, height)
+    // only a drawn frame proves H.264 works for this viewer
+    clearH264StartBound()
+    root.setAttribute('data-screen-codec', 'h264')
+  }
+
+  // The rotation never came: draw the frame as before the wait. Later frames are drawn at once.
+  function drawHeldH264Frame() {
+    holdTimer = undefined
+    drawHeld(null)
+  }
+
+  // Called when the device record may have changed: draws a held frame that now matches, and asks
+  // for a keyframe after a turn that keeps the frame's shape (90° to 270°), which a still screen
+  // would not send by itself.
+  function followDeviceRotation() {
+    const display = deviceRotation()
+    if (!h264 || androidDisplay || !display || display.rotation === h264Rotation) {
+      return
+    }
+    const previous = h264Rotation
+    h264Rotation = display.rotation
+    const held = heldH264
+    if (held && frameMatchesDisplay(held.width, held.height, display)) {
+      endH264Hold()
+      heldH264 = held
+      drawHeld(display.rotation)
+    }
+    // A turn that changes the frame's shape restarts capture on the device by itself.
+    else if (!held && previous !== null && isSideways(previous) === isSideways(display.rotation)) {
+      requestH264Keyframe()
+    }
   }
 
   function requestH264Keyframe() {
@@ -839,10 +950,10 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (androidDisplay && !frameMatchesDisplay(width, height, androidDisplay)) {
         return
       }
-      presentAndroidFrame(image, width, height)
-      // only a drawn frame proves H.264 works for this viewer
-      clearH264StartBound()
-      root.setAttribute('data-screen-codec', 'h264')
+      if (!androidDisplay && holdH264Frame(image, width, height)) {
+        return
+      }
+      drawH264Frame(image, width, height)
     }
     const onKeyframe = () => {
       if (h264 === session && ws === socket && isOpen()) {
