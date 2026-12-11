@@ -1274,6 +1274,52 @@ describe('Android H.264 video', () => {
     stream.stop()
   })
 
+  async function turnedFixture() {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const view = fixture('Android', true, {display: {width: 1080, height: 2400, rotation: 0}})
+    const socket = Socket.instances[0]!
+    socket.open()
+    await vi.advanceTimersByTimeAsync(0)
+    socket.message('start ' + JSON.stringify({quirks: {alwaysUpright: true}}))
+    const frame = async(width: number, height: number) => {
+      Decoder.instances.at(-1)!.decodeQueueSize = 0
+      socket.message(accessUnit(1))
+      await vi.advanceTimersByTimeAsync(0)
+      const active = Decoder.instances.at(-1)!
+      return active.output(active.decode.mock.calls.at(-1)![0].options.timestamp, width, height)
+    }
+    return {...view, socket, frame}
+  }
+
+  it('counts a held first frame as H.264 working once it is drawn', async() => {
+    const {stream, socket, root, context} = await turnedFixture()
+    // The device turned just before this viewer connected and never reports it.
+    await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    expect(root.getAttribute('data-screen-codec')).toBe('h264')
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(socket.sent).not.toContain('jpeg')
+    stream.stop()
+  })
+
+  it('does not paint a held frame over a newer one drawn when the wait ran out', async() => {
+    const {stream, socket, context, frame} = await turnedFixture()
+    await showH264Frame(socket, h264Header({width: 960, height: 432}), {width: 960, height: 432})
+    expect(context.drawImage).not.toHaveBeenCalled()
+    // A newer frame decodes at the bound, before the hold timer has run.
+    const start = performance.now()
+    const now = vi.spyOn(performance, 'now').mockReturnValue(start + 1500)
+    const newer = await frame(960, 432)
+    now.mockRestore()
+    expect(context.drawImage).toHaveBeenLastCalledWith(newer, 0, 0, 960, 432)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    stream.stop()
+  })
+
   it('requests h264 when supported', async() => {
     enableHevc()
     vi.stubGlobal('VideoDecoder', class extends Decoder {})

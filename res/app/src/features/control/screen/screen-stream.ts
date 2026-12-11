@@ -838,6 +838,11 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       holdTimer = setTimeout(drawHeldH264Frame, H264_ROTATION_HOLD_MS)
     }
     else if (performance.now() - holdSince >= H264_ROTATION_HOLD_MS) {
+      // Drawn now: the timer must not paint the older copy over it. Keep holdSince, so later
+      // frames are drawn at once too.
+      clearTimeout(holdTimer)
+      holdTimer = undefined
+      heldH264 = null
       return false
     }
     // Decoded frames are closed after this callback, so keep a copy.
@@ -863,8 +868,15 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (rotation !== null) {
         screen.rotation = rotation
       }
-      presentAndroidFrame(held.image, held.width, held.height)
+      drawH264Frame(held.image, held.width, held.height)
     }
+  }
+
+  function drawH264Frame(image: CanvasImageSource, width: number, height: number) {
+    presentAndroidFrame(image, width, height)
+    // only a drawn frame proves H.264 works for this viewer
+    clearH264StartBound()
+    root.setAttribute('data-screen-codec', 'h264')
   }
 
   // The rotation never came: draw the frame as before the wait. Later frames are drawn at once.
@@ -941,10 +953,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (!androidDisplay && holdH264Frame(image, width, height)) {
         return
       }
-      presentAndroidFrame(image, width, height)
-      // only a drawn frame proves H.264 works for this viewer
-      clearH264StartBound()
-      root.setAttribute('data-screen-codec', 'h264')
+      drawH264Frame(image, width, height)
     }
     const onKeyframe = () => {
       if (h264 === session && ws === socket && isOpen()) {
