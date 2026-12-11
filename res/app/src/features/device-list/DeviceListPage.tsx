@@ -97,9 +97,6 @@ export default function DeviceListPage() {
     if (view === 'icons') {
       setCustomizeOpened(false)
     }
-    if (!basicMode) {
-      searchRef.current?.focus()
-    }
   }, [view])
 
   useLayoutEffect(() => {
@@ -202,7 +199,11 @@ export default function DeviceListPage() {
               size='xs'
               className='device-list-active-tabs'
               value={view}
-              onChange={(value) => setActiveTabs({icons: value === 'icons', details: value === 'details'})}
+              onChange={(value) => {
+                setActiveTabs({icons: value === 'icons', details: value === 'details'})
+                // Focus Search here rather than on mount: the list also mounts on the way back from a device (#1246).
+                searchRef.current?.focus()
+              }}
               data={[
                 {
                   value: 'icons'
