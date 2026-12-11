@@ -6,6 +6,7 @@ import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
 import type {Device} from '@devicefarmer/adbkit'
+import {normalizeOrigin} from '../../util/screen-access.js'
 
 var require = createRequire(import.meta.url)
 
@@ -199,6 +200,26 @@ var builder = function(yargs: Argv) {
       }
     , default: process.env.SCREEN_GRABBER || 'auto'
     })
+    .option('screen-access-api-url', {
+      describe: 'STF API URL that authorizes screen viewers. With ' +
+        '--screen-access-origin, a viewer must have an STF session or token that may ' +
+        'see the device; its screen closes when the owner changes.'
+    , type: 'string'
+    })
+    .option('screen-access-origin', {
+      describe: 'STF web origin, such as https://stf.example.org, that browsers ' +
+        'open the screen from. Requires --screen-access-api-url.'
+    , type: 'string'
+    , coerce: function(val: string) {
+        const origin = normalizeOrigin(val)
+        if (!origin) {
+          throw new Error('--screen-access-origin must be an http(s) origin without a path')
+        }
+        return origin
+      }
+    })
+    .implies('screen-access-api-url', 'screen-access-origin')
+    .implies('screen-access-origin', 'screen-access-api-url')
     .option('screen-ping-interval', {
       describe: 'The interval at which to send ping messages to keep the ' +
         'screen WebSocket alive.'
@@ -323,6 +344,9 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
       .concat(typeof argv.screenH264KeyframeInterval === 'number' ?
         ['--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval] : [])
+      .concat(argv.screenAccessApiUrl && argv.screenAccessOrigin ?
+        ['--screen-access-api-url', argv.screenAccessApiUrl
+        , '--screen-access-origin', argv.screenAccessOrigin] : [])
       .concat(!argv.cleanup ? ['--no-cleanup'] : [])
       .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
       .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])

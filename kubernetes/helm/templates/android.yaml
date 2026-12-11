@@ -57,6 +57,10 @@ spec:
             - --min-port={{ $min }}
             - --max-port={{ $max }}
             - --screen-ws-url-pattern={{ regexReplaceAll "^http" $r.Values.publicOrigin "ws" }}/d/{{ $name }}/<%= publicPort %>/
+            {{- if $r.Values.android.screenAccess }}
+            - --screen-access-api-url=http://{{ include "stf.name" (dict "root" $r "component" "api") }}:{{ $r.Values.ports.http }}
+            - --screen-access-origin={{ $r.Values.publicOrigin }}
+            {{- end }}
             - {{ printf "--storage-url=%s" (default (printf "http://%s:%v/" (include "stf.name" (dict "root" $r "component" "proxy")) $r.Values.proxy.service.port) .storageUrl) | quote }}
             - --connect-push=tcp://{{ include "stf.name" (dict "root" $r "component" "triproxy-dev") }}:{{ $r.Values.messaging.dev.pull }}
             - --connect-sub=tcp://{{ include "stf.name" (dict "root" $r "component" "triproxy-dev") }}:{{ $r.Values.messaging.dev.pub }}

@@ -150,6 +150,8 @@ services:
       --public-ip ${STF_PUBLIC_IP:-127.0.0.1}
       --min-port 7400 --max-port 7500
       --storage-url http://proxy:7100/
+      --screen-access-api-url http://api:7100
+      --screen-access-origin http://${STF_PUBLIC_IP:-127.0.0.1}:7100
       --connect-sub tcp://triproxy-dev:7111
       --connect-push tcp://triproxy-dev:7113
     depends_on:

@@ -376,6 +376,12 @@ class ChartTest(unittest.TestCase):
             selectors.append(service['selector'])
             self.assertEqual(obj(items, 'Deployment', 'stf-adb-' + n)['spec']['strategy']['type'], 'Recreate')
         self.assertNotEqual(*selectors)
+        args = obj(items, 'Deployment', 'stf-android-a')['spec']['template']['spec']['containers'][0]['args']
+        self.assertIn('--screen-access-api-url=http://stf-api:7100', args)
+        self.assertIn('--screen-access-origin=http://localhost:7100', args)
+        off = render({'android': {'providers': providers, 'screenAccess': False}})
+        args = obj(off, 'Deployment', 'stf-android-a')['spec']['template']['spec']['containers'][0]['args']
+        self.assertFalse(any(a.startswith('--screen-access') for a in args))
         proxy = obj(items, 'ConfigMap', 'stf-proxy')['data']['nginx.conf']
         self.assertIn('location = /d/stf-android-a/7400/', proxy)
         self.assertNotIn('location = /d/stf-android-a/7401/', proxy)
