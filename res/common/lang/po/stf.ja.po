@@ -137,6 +137,10 @@ msgstr "アラートメッセージの有効化"
 msgid "Alert message level"
 msgstr "アラートメッセージのレベル"
 
+#: res/app/src/ui/AdbTunnelBadge.tsx
+msgid "An stc ADB tunnel is open to this device"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
 msgstr "注釈あり"
