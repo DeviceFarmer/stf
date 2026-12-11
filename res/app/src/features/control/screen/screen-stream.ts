@@ -3,6 +3,8 @@ import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhan
 import {scalingCoordinator, type ScalingCoordinator} from '@/core/scaling'
 import {rotator} from './rotator'
 import {startHevcScreen, supportsHevcScreen} from './screen-hevc'
+import {supportsAvcScreen} from './screen-avc'
+import {startAvcPlayback} from './screen-avc-decoder'
 import type {AndroidDisplayTarget, FoldablePostureMode} from '../../../../../../lib/types/android-display'
 import {isFoldablePostureMode} from '../../../../../../lib/util/displayutil'
 
@@ -136,6 +138,11 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let adjustedBoundSize: BoundSize | null = null
   let lastSize: string | null = null
   let androidSubscribed = false
+  let avcAvailable = false
+  let avcRequested = false
+  let avcFailed = false
+  let avc: ReturnType<typeof startAvcPlayback> = null
+  let avcRotation: number | null = null
   let canvasAspect = 1
   let parentAspect = 1
   let displayError: DisplayError = false
@@ -299,6 +306,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
 
   function closeSocket(waitForClose = false) {
+    closeAvc()
     if (ws) {
       const socket = ws
       ws = null
@@ -421,6 +429,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
     else {
       androidSubscribed = false
+      closeAvc()
       if (revisionedProjection) {
         lastSize = null
       }
@@ -428,6 +437,79 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if (ws && isOpen()) {
         ws.send('off')
       }
+    }
+    if (newEnabled && avcAvailable && !avcRequested && !avcFailed && ws &&
+      options.canControl() && getDevice().owner?.reservationId && supportsAvcScreen()) {
+      avcRequested = true
+      ws.send('avc on')
+    }
+  }
+
+  function closeAvcPlayer() {
+    avc?.close()
+    avc = null
+    avcRotation = null
+    if (!isIPhone() && ws) {
+      ws.binaryType = 'blob'
+    }
+  }
+
+  function closeAvc() {
+    avcRequested = false
+    closeAvcPlayer()
+  }
+
+  function fallbackFromAvc(socket: WebSocket) {
+    if (ws !== socket || !avcRequested) {
+      return
+    }
+    avcFailed = true
+    closeAvc()
+    if (shouldUpdateScreen()) {
+      socket.send('on')
+      lastSize = null
+      sendSize()
+    }
+  }
+
+  function openAvc(header: string, socket: WebSocket) {
+    if (!avcRequested || !shouldUpdateScreen()) {
+      return
+    }
+    avc?.close()
+    try {
+      const {codec, rotation, delivery} = JSON.parse(header) as {
+        codec?: unknown; rotation?: unknown; delivery?: unknown
+      }
+      if (typeof codec !== 'string' || typeof rotation !== 'number' ||
+        ![0, 90, 180, 270].includes(rotation) || (delivery !== 'realtime' && delivery !== 'all')) {
+        throw new Error('Invalid video metadata')
+      }
+      const session = startAvcPlayback(codec, delivery, {
+        onFrame: frame => {
+          if (avc === session && ws === socket && shouldUpdateScreen()) {
+            screen.rotation = rotation
+            if (frame instanceof HTMLVideoElement) {
+              drawImage(frame, frame.videoWidth, frame.videoHeight)
+            }
+            else {
+              drawImage(frame, frame.displayWidth, frame.displayHeight, 1)
+            }
+          }
+        }
+      , onError: () => fallbackFromAvc(socket)
+      })
+      if (!session) {
+        throw new Error('AVC playback is unavailable')
+      }
+      avc = session
+      avcRotation = rotation
+      applyQuirks({quirks: {alwaysUpright: false}})
+      frameGeneration += 1
+      socket.binaryType = 'arraybuffer'
+    }
+    catch {
+      fallbackFromAvc(socket)
     }
   }
 
@@ -497,7 +579,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       cachedImageWidth !== width ||
       cachedImageHeight !== height ||
       cachedImageScale !== scale ||
-      cachedScreen.rotation !== screen.rotation
+      cachedScreen.rotation !== (avcRotation === null ? screen.rotation : 0)
   }
 
   function updateImageArea(width: number, height: number, scale: number) {
@@ -519,14 +601,16 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       canvas.height = cachedImageHeight
     }
 
-    cssRotation += rotator(cachedScreen.rotation, screen.rotation)
+    // Screenrecord already provides the composed display in its current orientation.
+    const rotation = avcRotation === null ? screen.rotation : 0
+    cssRotation += rotator(cachedScreen.rotation, rotation)
     canvas.style.transform = `rotate(${cssRotation}deg)`
 
     cachedScreen.bounds.h = screen.bounds.h
     cachedScreen.bounds.w = screen.bounds.w
-    cachedScreen.rotation = screen.rotation
+    cachedScreen.rotation = rotation
 
-    if (isSideways(screen.rotation) && !alwaysUpright) {
+    if (isSideways(rotation) && !alwaysUpright) {
       canvasAspect = height / width
       root.classList.add('rotated')
     }
@@ -535,9 +619,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       root.classList.remove('rotated')
     }
 
-    if (alwaysUpright) {
-      positioner.style.transform = `rotate(${-cssRotation}deg)`
-    }
+    positioner.style.transform = alwaysUpright ? `rotate(${-cssRotation}deg)` : ''
 
     maybeFlipLetterbox()
   }
@@ -789,16 +871,21 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     ws = socket
     lastSize = null
     androidSubscribed = false
+    avcAvailable = false
+    avcFailed = false
     socket.onmessage = (message: MessageEvent) => {
       if (ws !== socket || stopped) {
         return
       }
       const display = getDevice().display
-      screen.rotation = native ? 0 : (androidDisplay?.rotation ?? display?.rotation ?? 0)
+      screen.rotation = native ? 0 : (avcRotation ?? androidDisplay?.rotation ?? display?.rotation ?? 0)
 
       if (message.data instanceof ArrayBuffer) {
         if (hevc && shouldUpdateScreen()) {
           hevc.receive(message.data)
+        }
+        else if (avc && shouldUpdateScreen()) {
+          avc.receive(message.data)
         }
       }
       else if (message.data instanceof Blob) {
@@ -829,6 +916,19 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       else if (typeof message.data === 'string' && message.data.startsWith('hevc ')) {
         openHevc(message.data.slice('hevc '.length), socket)
+      }
+      else if (message.data === 'avc available' && !iphone) {
+        avcAvailable = true
+        checkEnabled()
+      }
+      else if (message.data === 'avc unavailable' && !iphone) {
+        fallbackFromAvc(socket)
+      }
+      else if (message.data === 'avc waiting' && !iphone && avcRequested) {
+        closeAvcPlayer()
+      }
+      else if (typeof message.data === 'string' && message.data.startsWith('avc start ') && !iphone) {
+        openAvc(message.data.slice('avc start '.length), socket)
       }
       else if (typeof message.data === 'string' && message.data.startsWith('displays ') && !iphone) {
         try {
@@ -889,6 +989,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
       ws = null
       closeHevc()
+      closeAvc()
       androidSubscribed = false
       transportLost = true
       reconnectingAndroid = false
@@ -908,6 +1009,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     socket.onerror = () => {
       if (ws === socket && !stopped) {
         closeHevc()
+        closeAvc()
         transportLost = true
         reconnectingAndroid = false
         clearFrame()

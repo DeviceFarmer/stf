@@ -166,6 +166,21 @@ var builder = function(yargs: Argv) {
       }
     , default: process.env.SCREEN_GRABBER || 'auto'
     })
+    .option('screen-video-api-url', {
+      describe: 'Trusted STF API URL for authorizing Android video viewers.'
+    , type: 'string'
+    })
+    .option('screen-video-origin', {
+      describe: 'STF web origin allowed to request Android video. Requires --screen-video-api-url.'
+    , type: 'string'
+    })
+    .option('screen-video-delivery', {
+      describe: 'Android video delivery: realtime skips to a keyframe; all ends a slow session.'
+    , choices: ['realtime', 'all'] as const
+    , default: 'realtime'
+    })
+    .implies('screen-video-origin', 'screen-video-api-url')
+    .implies('screen-video-api-url', 'screen-video-origin')
     .option('screen-ping-interval', {
       describe: 'The interval at which to send ping messages to keep the ' +
         'screen WebSocket alive.'
@@ -279,6 +294,10 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
         return all.concat(['--connect-push', val])
       }, []))
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
+      .concat(argv.screenVideoApiUrl && argv.screenVideoOrigin ?
+        ['--screen-video-api-url', argv.screenVideoApiUrl
+        , '--screen-video-origin', argv.screenVideoOrigin
+        , '--screen-video-delivery', argv.screenVideoDelivery] : [])
       .concat(!argv.cleanup ? ['--no-cleanup'] : [])
       .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
       .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])

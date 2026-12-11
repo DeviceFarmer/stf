@@ -87,8 +87,20 @@ RUN mkdir -p /opt/bundletool \
       -o /opt/bundletool/bundletool.jar \
     && echo "${BUNDLETOOL_SHA256}  /opt/bundletool/bundletool.jar" | sha256sum -c -
 
+FROM node-base AS android-video-tools
+ARG STF_INCLUDE_SCRCPY=false
+RUN set -eu; \
+    mkdir -p /opt/stf-android-video; \
+    if [ "$STF_INCLUDE_SCRCPY" = true ]; then \
+      curl -fsSL --retry 3 https://github.com/Genymobile/scrcpy/releases/download/v3.2/scrcpy-server-v3.2 \
+        -o /opt/stf-android-video/scrcpy-server-v3.2.jar; \
+      echo "b920e0ea01936bf2482f4ba2fa985c22c13c621999e3d33b45baa5acfc1ea3d0  /opt/stf-android-video/scrcpy-server-v3.2.jar" \
+        | sha256sum -c -; \
+    fi
+
 FROM ${UBUNTU_IMAGE} AS runtime-base
 ARG TARGETARCH
+ARG STF_INCLUDE_FFMPEG=false
 # CI supplies a new value for each run attempt to refresh Ubuntu packages.
 ARG SECURITY_UPDATES_REFRESH
 RUN set -eu; \
@@ -97,6 +109,9 @@ RUN set -eu; \
     apt-get -y dist-upgrade; \
     apt-get install -y --no-install-recommends ca-certificates libstdc++6 libatomic1 \
       graphicsmagick openjdk-8-jre-headless libzmq5 libprotobuf23; \
+    if [ "$STF_INCLUDE_FFMPEG" = true ]; then \
+      apt-get install -y --no-install-recommends ffmpeg; \
+    fi; \
     case "$TARGETARCH" in \
       amd64) stf_uid=998;; \
       arm64) stf_uid=999;; \
@@ -119,3 +134,4 @@ FROM runtime-base AS runtime
 COPY --from=production-dependencies --chown=root:root --chmod=u=rwX,go=rX /build/node_modules/ /app/node_modules/
 COPY --from=bundletool --chown=root:root --chmod=u=rwX,go=rX /opt/bundletool/ /app/bundletool/
 COPY --from=build --chown=root:root --chmod=u=rwX,go=rX /tmp/app/ /app/
+COPY --from=android-video-tools --chown=root:root --chmod=u=rwX,go=rX /opt/stf-android-video/ /app/tools/android-video/

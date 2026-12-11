@@ -33,6 +33,7 @@ Thank you to all the people who have already contributed to STF!
 * Remote control any device from your browser
   - Real-time screen view
     * Refresh speed can reach 30-40 FPS depending on specs and Android version. See [minicap](https://github.com/devicefarmer/minicap) for more information.
+    * [Optional Android H.264 screen video](doc/android-screen-video.md) with browser decoding.
     * Rotation support
   - Supports typing text from your own keyboard
     * Supports meta keys

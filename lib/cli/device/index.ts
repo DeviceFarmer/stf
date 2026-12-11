@@ -141,6 +141,21 @@ var builder = function(yargs: Argv) {
       }
     , default: process.env.SCREEN_GRABBER || 'auto'
     })
+    .option('screen-video-api-url', {
+      describe: 'Trusted STF API URL for authorizing Android video viewers.'
+    , type: 'string'
+    })
+    .option('screen-video-origin', {
+      describe: 'STF web origin allowed to request Android video. Requires --screen-video-api-url.'
+    , type: 'string'
+    })
+    .option('screen-video-delivery', {
+      describe: 'Android video delivery: realtime skips to a keyframe; all ends a slow session.'
+    , choices: ['realtime', 'all'] as const
+    , default: 'realtime'
+    })
+    .implies('screen-video-origin', 'screen-video-api-url')
+    .implies('screen-video-api-url', 'screen-video-origin')
     .option('screen-ping-interval', {
       describe: 'The interval at which to send ping messages to keep the ' +
         'screen WebSocket alive.'
@@ -219,6 +234,9 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , screenFrameRate: argv.screenFrameRate
   , screenJpegQuality: argv.screenJpegQuality
   , screenGrabber: argv.screenGrabber
+  , screenVideoApiUrl: argv.screenVideoApiUrl
+  , screenVideoOrigin: argv.screenVideoOrigin
+  , screenVideoDelivery: argv.screenVideoDelivery
   , screenPingInterval: argv.screenPingInterval
   , screenPort: argv.screenPort
   , screenWsUrlPattern: argv.screenWsUrlPattern

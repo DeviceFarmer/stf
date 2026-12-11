@@ -37,6 +37,9 @@ import foldablePostureSyrup, {type PostureTransition} from '../foldable-posture.
 import serviceSyrup from '../service.js'
 import {requiresDisplayInput} from '../touch/display-geometry.js'
 import optionsSyrup from './options.js'
+import {authorizeScreen} from '../../../../util/screen-access.js'
+import {captureVideo} from './video/capture.js'
+import {AndroidVideoStream, type VideoDelivery} from './video/stream.js'
 
 type SyrupValue<S> = S extends syrup.Syrup<infer T> ? T : never
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
@@ -48,6 +51,11 @@ interface ScreenStreamOptions {
   screenFrameRate: number
   screenJpegQuality: number
   screenPingInterval: number
+  adbHost: string
+  adbPort: number
+  screenVideoApiUrl?: string
+  screenVideoOrigin?: string
+  screenVideoDelivery?: VideoDelivery
 }
 
 interface Minicap {
@@ -95,18 +103,35 @@ export interface ScreenFrameProducer {
   } | null
 }
 
+interface ScreenVideoConnection {
+  stream: AndroidVideoStream
+  authorize: (signal: AbortSignal) => PromiseLike<(() => boolean) | null>
+}
+
 export function handleScreenConnection(
   ws: WebSocket
 , broadcastSet: BroadcastSet<ScreenClient>
 , frameProducer: ScreenFrameProducer
 , pingInterval: number
+, video?: ScreenVideoConnection
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
   let pendingFrame: {data: Buffer; banner: unknown} | null = null
   let sendingFrame = false
+  let videoRequest: AbortController | null = null
+  let stopWatchingVideo: (() => void) | null = null
+  let deliveringVideo = false
+
+  function stopVideo() {
+    videoRequest?.abort()
+    stopWatchingVideo?.()
+    stopWatchingVideo = null
+    deliveringVideo = false
+  }
 
   function cleanup() {
+    stopVideo()
     pendingFrame = null
     clearInterval(pingTimer)
     broadcastSet.remove(id)
@@ -210,30 +235,94 @@ export function handleScreenConnection(
     cleanup()
   }
 
+  function subscribeToJpeg() {
+    broadcastSet.insert(id, {
+      onStart: wsStartNotifier
+    , onFrame: wsFrameNotifier
+    , isSendingFrame: () => sendingFrame
+    , onDisplays: wsDisplaysNotifier
+    , onCaptureUnavailable: wsCaptureUnavailableNotifier
+    })
+  }
+
+  async function startVideo(connection: ScreenVideoConnection) {
+    if (videoRequest || stopWatchingVideo) {
+      return
+    }
+    const request = videoRequest = new AbortController()
+    try {
+      const authorized = await connection.authorize(request.signal)
+      if (request.signal.aborted || ws.readyState !== WebSocket.OPEN) {
+        return
+      }
+      if (!authorized?.()) {
+        await send('avc unavailable')
+        return
+      }
+      stopWatchingVideo = connection.stream.watch({
+        authorized: () => ws.readyState === WebSocket.OPEN && authorized()
+      , bufferedBytes: () => ws.bufferedAmount
+      , send: data => {
+          if (typeof data === 'string') {
+            deliveringVideo = true
+            pendingFrame = null
+            broadcastSet.remove(id)
+          }
+          ws.send(data, {binary: Buffer.isBuffer(data)}, error => {
+            if (error) {
+              cleanup()
+              ws.terminate()
+            }
+          })
+        }
+      , waiting: () => {
+          if (deliveringVideo && authorized()) {
+            deliveringVideo = false
+            send('avc waiting').catch(() => {})
+          }
+        }
+      , unavailable: () => {
+          stopVideo()
+          send('avc unavailable').catch(() => {})
+        }
+      , revoke: () => {
+          stopVideo()
+          ws.close(1008, 'Device access ended')
+        }
+      })
+    }
+    finally {
+      videoRequest = null
+    }
+  }
+
   // Sending a ping message every now and then makes sure that
   // reverse proxies like nginx don't time out the connection [1].
   //
   // [1] http://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout
   pingTimer = setInterval(wsPingNotifier, pingInterval)
 
-  ws.on('message', function(data) {
-    if (ws.readyState !== WebSocket.OPEN) {
+  ws.on('message', function(data, binary) {
+    if (ws.readyState !== WebSocket.OPEN || binary) {
+      return
+    }
+    const message = data.toString()
+    if (message === 'avc on' && video) {
+      startVideo(video).catch(() => {
+        send('avc unavailable').catch(() => {})
+      })
       return
     }
     const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/
-      .exec(data as unknown as string)
+      .exec(message)
     if (match) {
       switch (match[2] || match[1]) {
       case 'on':
-        broadcastSet.insert(id, {
-          onStart: wsStartNotifier
-        , onFrame: wsFrameNotifier
-        , isSendingFrame: () => sendingFrame
-        , onDisplays: wsDisplaysNotifier
-        , onCaptureUnavailable: wsCaptureUnavailableNotifier
-        })
+        stopVideo()
+        subscribeToJpeg()
         break
       case 'off':
+        stopVideo()
         pendingFrame = null
         broadcastSet.remove(id)
         // Keep pinging even when the screen is off.
@@ -255,6 +344,9 @@ export function handleScreenConnection(
   ws.on('close', function() {
     cleanup()
   })
+  if (video) {
+    send('avc available').catch(() => {})
+  }
 }
 
 export default syrup.serial()
@@ -872,6 +964,7 @@ export default syrup.serial()
       var wss = new WebSocketServer({
         port: screenOptions.publicPort
       , perMessageDeflate: false
+      , maxPayload: 1024
       })
 
       var listeningListener: () => void, errorListener: (err: Error) => void
@@ -900,6 +993,18 @@ export default syrup.serial()
           new FrameConfig(display.target, display.target))
         var broadcastSet = frameProducer.broadcastSet = new BroadcastSet()
         let displayPoll: ReturnType<typeof setInterval> | undefined
+        const apiUrl = options.screenVideoApiUrl
+        const publicOrigin = options.screenVideoOrigin
+        const video = !trackPosture && apiUrl && publicOrigin ? new AndroidVideoStream({
+          delivery: options.screenVideoDelivery ?? 'realtime'
+        , display: () => display.target
+        , capture: (target, signal) => captureVideo(options, target, signal)
+        , onError: error => log.warn('Android video capture failed: %s', error)
+        }) : null
+        if (video) {
+          group.on('join', () => video.revoke())
+          group.on('leave', () => video.revoke())
+        }
 
         broadcastSet.on('nonempty', function() {
           if (trackPosture) {
@@ -939,6 +1044,7 @@ export default syrup.serial()
           broadcastSet.values().forEach(client => client?.onDisplays?.())
         }
         display.on('change', target => {
+          video?.restart()
           frameProducer.updateDisplay(target)
           notifyDisplays()
         })
@@ -980,8 +1086,24 @@ export default syrup.serial()
           lifecycle.fatal()
         })
 
-        wss.on('connection', function(ws) {
-          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval)
+        wss.on('connection', function(ws, request) {
+          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval,
+            video && apiUrl && publicOrigin ? {
+              stream: video
+            , authorize: async signal => {
+                if (request.headers.origin !== publicOrigin || !request.headers.cookie) {
+                  return null
+                }
+                const owner = await group.get().catch(() => null)
+                if (signal.aborted || !owner?.reservationId) {
+                  return null
+                }
+                const {email, reservationId} = owner
+                const authorized = () => group.isManualOwner(email, reservationId)
+                return authorized() && await authorizeScreen(apiUrl, publicOrigin, options.serial,
+                  owner, request.headers, 'control', signal) && authorized() ? authorized : null
+              }
+            } : undefined)
         })
 
         wss.on('error', function(err) {
@@ -1073,6 +1195,7 @@ export default syrup.serial()
 
         lifecycle.observe(function() {
           clearInterval(displayPoll)
+          video?.close()
           for (var client of wss.clients) {
             client.terminate()
           }

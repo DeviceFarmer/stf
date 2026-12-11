@@ -8,6 +8,7 @@ import WebSocket from 'ws'
 import lifecycle from '../../lib/util/lifecycle.js'
 import BroadcastSet from '../../lib/units/device/plugins/screen/util/broadcastset.js'
 import {matchesDisplayBanner} from '../../lib/units/device/plugins/screen/util/banner.js'
+import {AndroidVideoStream} from '../../lib/units/device/plugins/screen/video/stream.js'
 import screenPlugin, {
   handleScreenConnection
 , type ScreenClient
@@ -46,6 +47,51 @@ describe('screen stream WebSocket error handling (#36)', function() {
 
   afterEach(function() {
     clock.restore()
+  })
+
+  it('cancels a pending video grant when the client unsubscribes', async function() {
+    const ws = new MockWebSocket()
+    const broadcastSet = new BroadcastSet<ScreenClient>()
+    const capture = sinon.fake(() => {
+      throw new Error('Unexpected capture')
+    })
+    const stream = new AndroidVideoStream({
+      delivery: 'realtime'
+    , display: () => ({id: 0, rotation: 0, width: 720, height: 1280, revision: 'primary'})
+    , capture
+    , onError: sinon.fake()
+    })
+    let grant!: (authorize: () => boolean) => void
+      , request: AbortSignal | undefined
+    const pending = new Promise<(() => boolean) | null>(resolve => {
+      grant = resolve
+    })
+    handleScreenConnection(
+      ws as unknown as WebSocket, broadcastSet, {banner: null, updateProjection: () => {}}
+    , 1000
+    , {
+        stream
+      , authorize: signal => {
+          request = signal
+          return pending
+        }
+      }
+    )
+    try {
+      ws.emit('message', 'on')
+      ws.emit('message', 'avc on')
+      ws.emit('message', 'off')
+      expect(request?.aborted).to.equal(true)
+      grant(() => true)
+      await clock.tickAsync(0)
+      expect(capture.callCount).to.equal(0)
+      expect(broadcastSet.count).to.equal(0)
+      expect(ws.sent).to.deep.equal(['avc available'])
+    }
+    finally {
+      ws.terminate()
+      stream.close()
+    }
   })
 
   it('accepts legacy size and forwards a revision only for a subscribed client', function() {
