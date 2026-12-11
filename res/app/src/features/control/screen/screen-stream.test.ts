@@ -1205,6 +1205,75 @@ describe('Android H.264 video', () => {
     return decoder.output(decoder.decode.mock.calls.at(-1)![0].options.timestamp, size.width, size.height)
   }
 
+  it('holds a frame turned before the device reports its rotation, on a device that does not fold'
+  , async() => {
+    enableHevc()
+    vi.stubGlobal('VideoDecoder', class extends Decoder {})
+    const {stream, device, context, screen} = fixture('Android', true
+      , {display: {width: 1080, height: 2400, rotation: 0}})
+    const socket = Socket.instances[0]!
+    socket.open()
+    await vi.advanceTimersByTimeAsync(0)
+    socket.message('start ' + JSON.stringify({quirks: {alwaysUpright: true}}))
+    const portrait = {width: 432, height: 960}
+    const landscape = {width: 960, height: 432}
+    const decoder = async(size: typeof portrait) => {
+      // the mock never drains its queue by itself
+      Decoder.instances.at(-1)!.decodeQueueSize = 0
+      socket.message(accessUnit(1))
+      await vi.advanceTimersByTimeAsync(0)
+      const active = Decoder.instances.at(-1)!
+      return active.output(active.decode.mock.calls.at(-1)![0].options.timestamp, size.width, size.height)
+    }
+    await showH264Frame(socket)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+
+    // Rotated to landscape: scrcpy's new frame comes before STF reports the rotation.
+    socket.message(h264Header(landscape))
+    socket.message(accessUnit(0))
+    await vi.advanceTimersByTimeAsync(0)
+    const first = Decoder.instances.at(-1)!
+    first.output(first.decode.mock.calls.at(-1)![0].options.timestamp, landscape.width, landscape.height)
+    expect(context.drawImage).toHaveBeenCalledOnce()
+    device.display!.rotation = 90
+    stream.checkEnabled()
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    expect(context.drawImage).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 0, 0, 960, 432)
+    expect(screen.rotation).toBe(90)
+
+    // Back to portrait: STF reports the rotation first, and a landscape frame is still in flight.
+    device.display!.rotation = 0
+    stream.checkEnabled()
+    await decoder(landscape)
+    expect(context.drawImage).toHaveBeenCalledTimes(2)
+    const upright = await decoder(portrait)
+    expect(context.drawImage).toHaveBeenLastCalledWith(upright, 0, 0, 432, 960)
+    expect(screen.rotation).toBe(0)
+
+    // A rotation that is never reported holds a frame for 1.5 s at most, also on a still screen.
+    await decoder(landscape)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(context.drawImage).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(context.drawImage).toHaveBeenCalledTimes(4)
+    expect(context.drawImage).toHaveBeenLastCalledWith(expect.any(HTMLCanvasElement), 0, 0, 960, 432)
+    const late = await decoder(landscape)
+    expect(context.drawImage).toHaveBeenLastCalledWith(late, 0, 0, 960, 432)
+
+    // 90° to 270° keeps the frame's shape: ask for a frame, since a still screen sends none.
+    // A turn that changes the shape restarts capture on the device by itself.
+    socket.sent = []
+    device.display!.rotation = 90
+    stream.checkEnabled()
+    await decoder(landscape)
+    expect(socket.sent).toEqual([])
+    device.display!.rotation = 270
+    stream.checkEnabled()
+    stream.checkEnabled()
+    expect(socket.sent).toEqual(['h264 keyframe'])
+    stream.stop()
+  })
+
   it('requests h264 when supported', async() => {
     enableHevc()
     vi.stubGlobal('VideoDecoder', class extends Decoder {})
