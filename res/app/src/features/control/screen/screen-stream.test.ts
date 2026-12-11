@@ -572,6 +572,33 @@ describe('screen stream availability', () => {
     stream.stop()
   })
 
+  it('opens the Android screen again once the device changes hands after a refused socket', async() => {
+    // A free device watched before pressing Use: a provider that checks access refuses the socket.
+    const {device, stream, onStatusChange} = fixture('Android', true, {using: false, owner: null})
+    Socket.instances[0]!.close()
+    stream.checkEnabled()
+    expect(Socket.instances).toHaveLength(1)
+
+    Object.assign(device, {using: true, owner: {email: 'user@example.test', reservationId: 'one'}})
+    stream.checkEnabled()
+    expect(Socket.instances).toHaveLength(2)
+    expect(onStatusChange).toHaveBeenLastCalledWith('reconnecting')
+    stream.checkEnabled()
+    expect(Socket.instances).toHaveLength(2)
+    Socket.instances[1]!.open()
+    expect(Socket.instances[1]!.sent).toContain('on')
+
+    // Closed by the provider when the reservation ends: nothing to reopen until someone holds it.
+    Socket.instances[1]!.close()
+    Object.assign(device, {using: false, owner: null})
+    stream.checkEnabled()
+    expect(Socket.instances).toHaveLength(2)
+    Object.assign(device, {using: true, owner: {email: 'user@example.test', reservationId: 'two'}})
+    stream.checkEnabled()
+    expect(Socket.instances).toHaveLength(3)
+    stream.stop()
+  })
+
   it('retries Android on request and waits for a frame matching the new display', async() => {
     const view = foldFixture(true)
     view.announce(view.unfolded, 'unfolded')

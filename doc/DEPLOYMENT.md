@@ -531,7 +531,7 @@ By default the provider streams a device's screen to anyone who can reach its sc
 ```
 
 * `--screen-access-api-url` is an STF API address the provider can reach. The provider asks it who the viewer is and who owns the device.
-* `--screen-access-origin` is the web origin users open STF at, without a path. A browser must open the screen from that origin.
+* `--screen-access-origin` is the web origin users open STF at, without a path. A browser must open the screen from that origin. The provider compares it as browsers send it, so `https://STF.example.org:443/` matches `https://stf.example.org`, and it refuses to start with a path. A viewer from another origin is logged as a warning.
 
 A viewer then needs the STF session cookie or an access token (`Authorization: Bearer`, without an `Origin` header), and one of:
 
@@ -539,7 +539,7 @@ A viewer then needs the STF session cookie or an access token (`Authorization: B
 * it is an administrator, who may control a device someone else owns;
 * the device is used by automation, which anyone may watch.
 
-Nobody sees a device that nobody owns. When the owner releases the device or another user takes it, every screen opened under the previous owner closes with code 1008.
+Nobody sees a device that nobody owns. When the owner releases the device or another user takes it, every screen opened under the previous owner closes with code 1008, and the STF page opens the screen again for whoever may see it next. Open screens are checked again every 30 seconds; one that fails two checks in a row, for example after its user loses access, closes the same way. A device worker checks at most 8 viewers at a time and answers 503 to more.
 
 The browser sends its session cookie to the screen WebSocket only when the screen is served from the same host as STF, on any port. This holds for screens proxied under the STF origin, as with the `--screen-ws-url-pattern` above, and for `stf local`. A provider that serves its screen from a host of its own gets no cookie, and every browser viewer is refused.
 

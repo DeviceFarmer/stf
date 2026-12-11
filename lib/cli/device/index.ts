@@ -5,6 +5,7 @@
 import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
+import {normalizeOrigin} from '../../util/screen-access.js'
 
 var require = createRequire(import.meta.url)
 
@@ -184,6 +185,13 @@ var builder = function(yargs: Argv) {
       describe: 'STF web origin, such as https://stf.example.org, that browsers ' +
         'open the screen from. Requires --screen-access-api-url.'
     , type: 'string'
+    , coerce: function(val: string) {
+        const origin = normalizeOrigin(val)
+        if (!origin) {
+          throw new Error('--screen-access-origin must be an http(s) origin without a path')
+        }
+        return origin
+      }
     })
     .implies('screen-access-api-url', 'screen-access-origin')
     .implies('screen-access-origin', 'screen-access-api-url')

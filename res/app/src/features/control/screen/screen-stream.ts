@@ -180,6 +180,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let newestDrawnFrame = 0
   let frameGeneration = 0
   let transportLost = false
+  // Who held the device when the Android socket was opened. A provider that checks access refuses
+  // or closes the socket on an ownership change; the next change opens it again.
+  let connectedAccess: string | null = null
   let reconnectingAndroid = false
   let streamStatus: ScreenStreamStatus = null
 
@@ -437,10 +440,20 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     requestHevcInput()
   }
 
+  function accessKey() {
+    const device = getDevice()
+    return JSON.stringify([device.owner?.email, device.owner?.reservationId, device.using
+      , device.adminAccess, device.usage])
+  }
+
   function checkEnabled() {
     if (isIPhone()) {
       checkIosEnabled()
       return
+    }
+    if (!ws && !stopped && !displayError && shouldViewScreen() && accessKey() !== connectedAccess) {
+      reconnectingAndroid = true
+      connect()
     }
     const newEnabled = shouldUpdateScreen()
     updateStatus()
@@ -984,6 +997,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   function connect() {
     const socket = new WebSocket(options.url)
     const iphone = isIPhone()
+    connectedAccess = iphone ? null : accessKey()
     const native = iphone && !wdaScreen
     socket.binaryType = native || !iphone ? 'arraybuffer' : 'blob'
     ws = socket

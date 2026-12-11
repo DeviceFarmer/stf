@@ -5,7 +5,10 @@ import {expect} from 'chai'
 import sinon from 'sinon'
 import WebSocket, {WebSocketServer} from 'ws'
 import lifecycle from '../../lib/util/lifecycle.js'
-import {gateScreenSockets} from '../../lib/units/device/plugins/screen/access.js'
+import {
+  gateScreenSockets, type ScreenAccessOptions
+} from '../../lib/units/device/plugins/screen/access.js'
+import {normalizeOrigin} from '../../lib/util/screen-access.js'
 import screenPlugin from '../../lib/units/device/plugins/screen/stream.js'
 
 const ORIGIN = 'http://stf.test'
@@ -94,12 +97,13 @@ describe('Android screen access', function() {
     api.server.close()
   })
 
-  async function startGate() {
+  async function startGate(overrides: Partial<ScreenAccessOptions> = {}) {
     let owner: Device['owner'] = reservation
     const wss = new WebSocketServer({noServer: true})
     const {server, port} = await listen(http.createServer())
     const gate = gateScreenSockets(server, wss, {
       apiUrl: `http://127.0.0.1:${api.port}`, origin: ORIGIN, serial: SERIAL, owner: () => owner
+    , ...overrides
     })
     cleanups.push(() => {
       wss.clients.forEach(ws => ws.terminate())
@@ -184,6 +188,79 @@ describe('Android screen access', function() {
     device.owner = reservation
     respond()
     expect(await pending).to.equal(403)
+  })
+
+  // Holds every API request until release() is called; counts the requests and the aborted ones.
+  function holdApi() {
+    const listeners = api.server.listeners('request') as http.RequestListener[]
+    api.server.removeAllListeners('request')
+    const held: Array<() => void> = []
+    const state = {requests: 0, aborted: 0, release() {
+      held.splice(0).forEach(answer => answer())
+    }}
+    api.server.on('request', (req, res) => {
+      state.requests++
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          state.aborted++
+        }
+      })
+      held.push(() => listeners.forEach(listener => listener(req, res)))
+    })
+    return state
+  }
+
+  it('reads the configured origin the way a browser sends it', async function() {
+    expect(normalizeOrigin('HTTPS://STF.example.org:443/')).to.equal('https://stf.example.org')
+    expect(normalizeOrigin('http://localhost:7100')).to.equal('http://localhost:7100')
+    expect(normalizeOrigin('https://stf.example.org/stf')).to.be.null
+    expect(normalizeOrigin('https://stf.example.org/?a')).to.be.null
+    expect(normalizeOrigin('https://user@stf.example.org')).to.be.null
+    expect(normalizeOrigin('ftp://stf.example.org')).to.be.null
+    expect(normalizeOrigin('stf.example.org')).to.be.null
+    const {port} = await startGate({origin: 'HTTP://STF.test:80/'})
+    expect(await connect(port, 'ssid=owner')).to.be.an.instanceOf(WebSocket)
+  })
+
+  it('answers 503 beyond 8 checks at once and aborts a check that runs out of time'
+  , async function() {
+    const held = holdApi()
+    const {port} = await startGate({timeout: 300})
+    const viewers = Array.from({length: 8}
+    , () => connect(port, 'ssid=owner').catch(() => 'dropped'))
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(held.requests).to.equal(8)
+    expect(await connect(port, 'ssid=owner')).to.equal(503)
+    expect(await Promise.all(viewers)).to.deep.equal(Array(8).fill('dropped'))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(held.aborted).to.equal(8)
+    held.release()
+  })
+
+  it('closes a viewer that fails two checks in a row, not one', async function() {
+    const {port} = await startGate({recheckInterval: 40})
+    const admin = await connect(port, 'ssid=admin') as WebSocket
+    const adminClosed = closed(admin)
+    const owner = await connect(port, 'ssid=owner') as WebSocket
+    let ownerOpen = true
+    owner.on('close', () => {
+      ownerOpen = false
+    })
+    // one failed check, as while the API restarts
+    users.owner = {...users.owner!, email: 'renamed@stf.test'}
+    await new Promise(resolve => setTimeout(resolve, 60))
+    users.owner = {...users.owner, email: OWNER}
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(ownerOpen).to.be.true
+
+    users.admin = {...users.admin!, privilege: 'user'}
+    try {
+      expect(await adminClosed).to.deep.equal({code: 1008, reason: 'Device access ended'})
+    }
+    finally {
+      users.admin = {...users.admin, privilege: 'admin'}
+    }
+    expect(ownerOpen).to.be.true
   })
 
   describe('in the screen plugin', function() {
