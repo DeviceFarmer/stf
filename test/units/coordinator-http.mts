@@ -172,6 +172,14 @@ describe('coordinator HTTP and real upstream adapters', function() {
         }
         return
       }
+      // Like Selenium Grid's CheckContentTypeHeader, on every route but /status and /readyz.
+      const type = req.headers['content-type'] || ''
+      if (type.toLowerCase().replace(/\s+/g, '') !== 'application/json;charset=utf-8') {
+        reply(res, {value: {error: 'unknown error', message: type ?
+          'Content-Type header does not indicate utf-8 encoded json: ' + type :
+          'Content-Type header is missing'}}, 500)
+        return
+      }
       if (route === '/session' && req.method === 'POST') {
         const slot = grid.nodes.flatMap(node => node.slots).find(item => !item.session)!
         const sessionId = 'session-' + (++nextSession)
