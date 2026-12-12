@@ -26,27 +26,54 @@ function matchesAdbRoute(capabilities: Record<string, unknown>, pool: AdbPool) {
     (typeof port === 'undefined' || port === pool.port)
 }
 
-/** Only an explicit W3C argument rejection proves that no session was created. */
-function rejectedSessionCreation(response: UpstreamResponse) {
-  if (response.status !== 400 || !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
-    return false
+/** The message of a W3C error reply to a new-session request that names no session. */
+function w3cCreationError(response: UpstreamResponse, status: number, error: string) {
+  if (response.status !== status ||
+      !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
+    return null
   }
   try {
     const record = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object' && !Array.isArray(value)
     const result: unknown = JSON.parse(response.body.toString())
     if (!record(result) || !record(result.value)) {
-      return false
+      return null
     }
     const value = result.value
-    return value.error === 'invalid argument' && typeof value.message === 'string' &&
-      (typeof value.stacktrace === 'undefined' || typeof value.stacktrace === 'string') &&
+    // Selenium Grid sends the stacktrace as an array of frames instead of a string.
+    return value.error === error && typeof value.message === 'string' &&
+      (typeof value.stacktrace === 'undefined' || typeof value.stacktrace === 'string' ||
+        Array.isArray(value.stacktrace)) &&
       (typeof result.sessionId === 'undefined' || result.sessionId === null) &&
-      (typeof value.sessionId === 'undefined' || value.sessionId === null)
+      (typeof value.sessionId === 'undefined' || value.sessionId === null) ?
+      value.message : null
   }
   catch {
-    return false
+    return null
   }
+}
+
+/** An explicit W3C argument rejection proves that no session was created. */
+function rejectedSessionCreation(response: UpstreamResponse) {
+  return w3cCreationError(response, 400, 'invalid argument') !== null
+}
+
+// Selenium's relay wraps the error reply of the service it relays to (Appium) as
+// "Error while creating session with the service <url>. Response code <status>. Message: …",
+// after Grid's own "Could not start a new session." prefixes. A timeout or a broken
+// connection to the service carries the exception's text instead.
+const driverRefusal = new RegExp('^(?:Could not start a new session\\. )*' +
+  'Error while creating session with the service \\S+\\. ' +
+  '(?:Could not start a new session\\. )?Response code (?:400|500)\\. Message: ')
+
+/**
+ * Grid's W3C "session not created" that carries the driver's own refusal, for example an
+ * app that isn't installed. Grid sends the same error when its queue or its relay to the
+ * driver times out, and the driver may still finish that session without Grid knowing it.
+ */
+function driverRefusedSession(response: UpstreamResponse) {
+  const message = w3cCreationError(response, 500, 'session not created')
+  return message !== null && driverRefusal.test(message)
 }
 
 export class Coordinator {
@@ -1059,6 +1086,54 @@ export class Coordinator {
     throw new Error('Grid still reports the Appium session')
   }
 
+  /**
+   * True only when Grid lists no session for the device or the lease while it sees the
+   * device's route: every node with a slot for the device is UP, and there is at least one.
+   * Like allocation, a session counts when it is tagged with the lease, names the device's
+   * UDID, or holds a slot for that UDID, which covers a slot Grid reserved while creating.
+   */
+  private async gridListsNoDeviceSession(lease: Lease) {
+    const record = (value: unknown): value is Record<string, unknown> =>
+      value !== null && typeof value === 'object' && !Array.isArray(value)
+    const {device} = lease
+    const pool = device.platform === 'Android' ?
+      this.pools.find(item => item.provider === device.provider) : null
+    const routes = (stereotype: Record<string, unknown>) =>
+      typeof stereotype.platformName === 'string' &&
+      stereotype.platformName.toLowerCase() === device.platform.toLowerCase() &&
+      (pool ? matchesAdbRoute(stereotype, pool) : device.platform !== 'Android' &&
+        stereotype['appium:udid'] === device.serial &&
+        stereotype['appium:platformVersion'] === device.version)
+    try {
+      const grid = await this.backend.grid({allowBusy: true})
+      let visible = false
+      for (const node of grid.nodes) {
+        if (!record(node) || !Array.isArray(node.slots) ||
+            !node.slots.every(slot => record(slot) && record(slot.stereotype) &&
+              (slot.session === null ||
+                record(slot.session) && record(slot.session.capabilities)))) {
+          return false
+        }
+        if (node.slots.some(slot => slot.session !== null &&
+            (slot.session.capabilities['stf:leaseId'] === lease.id ||
+              slot.session.capabilities['appium:udid'] === device.serial ||
+              slot.stereotype['appium:udid'] === device.serial))) {
+          return false
+        }
+        if (node.slots.some(slot => routes(slot.stereotype))) {
+          if (node.availability !== 'UP') {
+            return false
+          }
+          visible = true
+        }
+      }
+      return visible
+    }
+    catch {
+      return false
+    }
+  }
+
   private createCapabilities(lease: Lease, body: unknown): unknown {
     const input = body as {capabilities?: {
       alwaysMatch?: Record<string, unknown>, firstMatch?: Record<string, unknown>[]
@@ -1176,7 +1251,8 @@ export class Coordinator {
       let creationRejected = false
       try {
         response = await this.backend.webdriver(method, route, payload)
-        creationRejected = create && rejectedSessionCreation(response)
+        creationRejected = create && (rejectedSessionCreation(response) ||
+          driverRefusedSession(response) && await this.gridListsNoDeviceSession(lease))
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true

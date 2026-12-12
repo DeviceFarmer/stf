@@ -1134,6 +1134,8 @@ describe('coordinator session isolation and uncertain cleanup', () => {
       {value: error}
     , {value: {...error, stacktrace: 'Driver argument validation'}}
     , {sessionId: null, value: {...error, sessionId: null}}
+    // Selenium Grid's shape
+    , {value: {...error, stacktrace: [{fileName: 'RemoteNode.java', lineNumber: 1}]}}
     ]
     for (const [index, envelope] of envelopes.entries()) {
       const {engine, allocate, create, farm, store} = await fixture()
@@ -1205,6 +1207,7 @@ describe('coordinator session isolation and uncertain cleanup', () => {
   it('keeps malformed or ambiguous create failures fenced despite invalid-argument text',
     async() => {
     const invalid = {error: 'invalid argument', message: 'Invalid activity'}
+    const notCreated = {error: 'session not created', message: 'Cannot start the application'}
     const samples = [
       {status: 400, value: {error: 'unknown error', message: 'Invalid activity'}}
     , {status: 400, value: {error: 'invalid argument'}}
@@ -1213,12 +1216,18 @@ describe('coordinator session isolation and uncertain cleanup', () => {
     , {status: 400, value: {...invalid, sessionId: 0}}
     , {status: 400, value: invalid, sessionId: 'possible-session'}
     , {status: 500, value: invalid}
+    , {status: 400, value: notCreated}
+    , {status: 500, value: {...notCreated, sessionId: 'possible-session'}}
+    , {status: 500, value: notCreated, sessionId: 'possible-session'}
+    , {status: 500, value: {error: 'session not created'}}
     ]
     const failures = samples.map(({status, ...envelope}) => ({status
       , contentType: 'application/json', body: Buffer.from(JSON.stringify(envelope))}))
     failures.push({status: 400, contentType: 'application/json', body: Buffer.from('invalid-json')}
       , {status: 400, contentType: 'text/html'
-        , body: Buffer.from(JSON.stringify({value: invalid}))})
+        , body: Buffer.from(JSON.stringify({value: invalid}))}
+      , {status: 500, contentType: 'text/html'
+        , body: Buffer.from(JSON.stringify({value: notCreated}))})
     for (const failure of failures) {
       const {engine, allocate, farm, store} = await fixture()
       const lease = await allocate()
@@ -1230,6 +1239,178 @@ describe('coordinator session isolation and uncertain cleanup', () => {
       assert.equal(store.state.leases[0]!.creatingSession, true)
       assert.equal(farm.inventory[0]!.automationLeaseId, lease.id)
     }
+  })
+
+  // Appium's refusal as Selenium Grid 4.55 relays it, with the stacktrace as an array of frames.
+  const refusal = 'Could not start a new session. Could not start a new session. ' +
+    'Error while creating session with the service http://127.0.0.1:4723. ' +
+    'Could not start a new session. Response code 500. Message: ' +
+    "Cannot start the 'com.example.missing' application."
+  const notCreated = (message = refusal): UpstreamResponse => ({status: 500
+  , contentType: 'application/json; charset=utf-8'
+  , body: Buffer.from(JSON.stringify({value: {error: 'session not created', message
+    , stacktrace: [{fileName: 'RemoteNode.java', lineNumber: 1}]}}))})
+
+  it('passes a session-not-created reply through when Grid holds no session for the lease',
+    async() => {
+    const {engine, allocate, create, farm, store} = await fixture()
+    const lease = await allocate()
+    const rejected = notCreated()
+    farm.createResponse = rejected
+    const gridCalls = farm.gridCalls
+    assert.deepEqual(await engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), rejected)
+    assert.ok(farm.gridCalls > gridCalls)
+    assert.equal(engine.leaseView(lease.id).state, 'active')
+    assert.equal(store.state.leases[0]!.creatingSession, undefined)
+    assert.equal(store.state.leases[0]!.commandInFlight, undefined)
+    assert.equal(store.state.leases[0]!.sessionId, undefined)
+    farm.createResponse = null
+    assert.ok(await create(lease.id))
+    await engine.release(lease.id)
+    await engine.tick()
+    assert.equal(engine.leaseView(lease.id).state, 'released')
+    assert.equal(farm.inventory[0]!.owner, null)
+  })
+
+  for (const [name, message] of [
+    ['the relay to Appium timed out', 'Could not start a new session. ' +
+      'Error while creating session with the service http://127.0.0.1:4723. ' +
+      'java.net.http.HttpTimeoutException: request timed out']
+  , ['the request timed out in Grid\'s queue'
+    , 'Could not start a new session. New session request timed out']
+  , ['the refusal text is not where the relay puts it', 'Could not start a new session. ' +
+      'Unable to find a slot for {"appium:app": "Error while creating session with the ' +
+      'service http://x. Response code 500. Message: "}']
+  , ['Grid answers a bare refusal', "Cannot start the 'com.example.missing' application."]
+  ] as const) {
+    it(`keeps a session-not-created reply uncertain when ${name}`, async() => {
+      const {engine, allocate, farm, store} = await fixture()
+      const lease = await allocate()
+      farm.createResponse = notCreated(message)
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'upstream_unknown', 502)
+      assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+      assert.equal(store.state.leases[0]!.creatingSession, true)
+    })
+  }
+
+  for (const [name, session] of [
+    ['a session names the device', (farm: FakeFarm) => {
+      farm.slots.nodes[1]!.slots[0]!.session = {sessionId: 'untagged'
+        , capabilities: {'appium:udid': 'ANDROID-A'}}
+    }]
+  , ['Grid reserved a slot for the device', (farm: FakeFarm) => {
+      const stereotype = {platformName: 'Android', 'appium:remoteAdbHost': 'adb-one'
+        , 'appium:udid': 'ANDROID-A'}
+      farm.slots.nodes[1]!.slots[0] = {stereotype
+        , session: {sessionId: 'reserved', capabilities: stereotype}}
+    }]
+  ] as const) {
+    it(`keeps a session-not-created reply uncertain when ${name}`, async() => {
+      const {engine, allocate, farm, store} = await fixture()
+      const lease = await allocate()
+      const upstream = farm.webdriver.bind(farm)
+      farm.webdriver = async(method, route, body) => {
+        if (method === 'POST' && route === '/session') {
+          session(farm)
+          return notCreated()
+        }
+        return upstream(method, route, body)
+      }
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'upstream_unknown', 502)
+      assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+      assert.equal(store.state.leases[0]!.creatingSession, true)
+    })
+  }
+
+  it('passes a session-not-created reply through beside other devices\' sessions', async() => {
+    const {engine, allocate, farm} = await fixture()
+    const lease = await allocate()
+    const upstream = farm.webdriver.bind(farm)
+    farm.webdriver = async(method, route, body) => {
+      if (method === 'POST' && route === '/session') {
+        // The shared ADB route serves other devices: one in a session, one being created.
+        const stereotype = farm.slots.nodes[1]!.slots[0]!.stereotype
+        farm.slots.nodes[1]!.slots.push(
+          {stereotype, session: {sessionId: 'other', capabilities: {'appium:udid': 'OTHER'}}}
+        , {stereotype, session: {sessionId: 'reserved', capabilities: stereotype}})
+        return notCreated()
+      }
+      return upstream(method, route, body)
+    }
+    assert.equal((await engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    })).status, 500)
+    assert.equal(engine.leaseView(lease.id).state, 'active')
+  })
+
+  it('keeps a session-not-created reply uncertain while Grid lists a session for the lease',
+    async() => {
+    const {engine, allocate, farm, store} = await fixture()
+    const lease = await allocate()
+    const upstream = farm.webdriver.bind(farm)
+    farm.webdriver = async(method, route, body) => {
+      if (method === 'POST' && route === '/session') {
+        // A node finished creating the session after Grid answered.
+        farm.slots.nodes[0]!.slots[0]!.session = {sessionId: 'late-session'
+          , capabilities: {'stf:leaseId': lease.id, 'appium:udid': 'ANDROID-A'}}
+        return notCreated()
+      }
+      return upstream(method, route, body)
+    }
+    await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'upstream_unknown', 502)
+    assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+    assert.equal(store.state.leases[0]!.creatingSession, true)
+    await engine.recover(lease.id)
+    assert.equal(engine.leaseView(lease.id).state, 'released')
+    assert.equal(farm.slots.nodes[0]!.slots[0]!.session, null)
+    assert.equal(farm.inventory[0]!.owner, null)
+  })
+
+  for (const [name, hide] of [
+    ['a node with a slot for the device is down', (farm: FakeFarm) => {
+      farm.slots.nodes[1]!.availability = 'DOWN'
+    }]
+  , ['Grid lists no node for the device', (farm: FakeFarm) => {
+      farm.slots.nodes = []
+    }]
+  , ['Grid lists only slots for another route', (farm: FakeFarm) => {
+      for (const node of farm.slots.nodes) {
+        node.slots[0]!.stereotype = {platformName: 'Android', 'appium:remoteAdbHost': 'adb-two'}
+      }
+    }]
+  ] as const) {
+    it(`keeps a session-not-created reply uncertain when ${name}`, async() => {
+      const {engine, allocate, farm, store} = await fixture()
+      const lease = await allocate()
+      farm.createResponse = notCreated()
+      hide(farm)
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'upstream_unknown', 502)
+      assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+      assert.equal(store.state.leases[0]!.creatingSession, true)
+    })
+  }
+
+  it('keeps a session-not-created reply uncertain when Grid status is unavailable', async() => {
+    const {engine, allocate, farm, store} = await fixture()
+    const lease = await allocate()
+    farm.createResponse = notCreated()
+    farm.gridError = true
+    await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'upstream_unknown', 502)
+    assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+    assert.equal(store.state.leases[0]!.creatingSession, true)
+    assert.equal(farm.inventory[0]!.automationLeaseId, lease.id)
   })
 
   it('accounts for all pending leases sharing a remote ADB host across providers', async() => {
