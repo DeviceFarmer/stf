@@ -142,12 +142,14 @@ Other accepted Appium options are
 `appium:skipDeviceInitialization`. Host paths, app upload through session
 capabilities, and emulator options are rejected.
 
-If Appium or Grid answers with a W3C `invalid argument` or `session not created`
-error, for example because the app isn't installed, the gateway returns that
-error and the lease stays active, so you can retry with other capabilities or
-release the lease. A `session not created` error counts only while Grid lists no
-session for the lease; otherwise the gateway returns HTTP 502 and the lease is
-quarantined until its cleanup confirms that the session ended.
+If Appium refuses a session, for example because the app isn't installed, the
+gateway returns Grid's W3C `invalid argument` or `session not created` error and
+the lease stays active, so you can retry with other capabilities or release the
+lease. A `session not created` error counts as a refusal only when Grid relays
+Appium's own error reply and lists no session for the device. Grid's other
+`session not created` errors, such as a timeout while Appium is still starting
+the session, return HTTP 502 and quarantine the lease until its cleanup confirms
+that the session ended.
 
 Renew on a separate timer at the returned `heartbeatIntervalSeconds`.
 WebDriver activity does not renew the lease. The default worker lease

@@ -26,18 +26,18 @@ function matchesAdbRoute(capabilities: Record<string, unknown>, pool: AdbPool) {
     (typeof port === 'undefined' || port === pool.port)
 }
 
-/** A W3C error reply to a new-session request that names no session. */
+/** The message of a W3C error reply to a new-session request that names no session. */
 function w3cCreationError(response: UpstreamResponse, status: number, error: string) {
   if (response.status !== status ||
       !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
-    return false
+    return null
   }
   try {
     const record = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object' && !Array.isArray(value)
     const result: unknown = JSON.parse(response.body.toString())
     if (!record(result) || !record(result.value)) {
-      return false
+      return null
     }
     const value = result.value
     // Selenium Grid sends the stacktrace as an array of frames instead of a string.
@@ -45,26 +45,35 @@ function w3cCreationError(response: UpstreamResponse, status: number, error: str
       (typeof value.stacktrace === 'undefined' || typeof value.stacktrace === 'string' ||
         Array.isArray(value.stacktrace)) &&
       (typeof result.sessionId === 'undefined' || result.sessionId === null) &&
-      (typeof value.sessionId === 'undefined' || value.sessionId === null)
+      (typeof value.sessionId === 'undefined' || value.sessionId === null) ?
+      value.message : null
   }
   catch {
-    return false
+    return null
   }
 }
 
 /** An explicit W3C argument rejection proves that no session was created. */
 function rejectedSessionCreation(response: UpstreamResponse) {
-  return w3cCreationError(response, 400, 'invalid argument')
+  return w3cCreationError(response, 400, 'invalid argument') !== null
 }
 
+// Selenium's relay wraps the error reply of the service it relays to (Appium) as
+// "Error while creating session with the service <url>. Response code <status>. Message: …",
+// after Grid's own "Could not start a new session." prefixes. A timeout or a broken
+// connection to the service carries the exception's text instead.
+const driverRefusal = new RegExp('^(?:Could not start a new session\\. )*' +
+  'Error while creating session with the service \\S+\\. ' +
+  '(?:Could not start a new session\\. )?Response code (?:400|500)\\. Message: ')
+
 /**
- * Grid's W3C answer that the session was not created: the driver refused it (for example
- * an app that isn't installed) or the request timed out in Grid's queue. Grid deletes a
- * session that a node finishes creating after the request timed out, so this only proves
- * there is no session once Grid lists none for the lease.
+ * Grid's W3C "session not created" that carries the driver's own refusal, for example an
+ * app that isn't installed. Grid sends the same error when its queue or its relay to the
+ * driver times out, and the driver may still finish that session without Grid knowing it.
  */
-function sessionNotCreated(response: UpstreamResponse) {
-  return w3cCreationError(response, 500, 'session not created')
+function driverRefusedSession(response: UpstreamResponse) {
+  const message = w3cCreationError(response, 500, 'session not created')
+  return message !== null && driverRefusal.test(message)
 }
 
 export class Coordinator {
@@ -1078,11 +1087,12 @@ export class Coordinator {
   }
 
   /**
-   * True only when Grid lists no session tagged with the lease while it sees the lease's
-   * route: every node with a slot for the device is UP, and there is at least one. A node
-   * Grid can't see could still hold a session that Grid would not delete.
+   * True only when Grid lists no session for the device or the lease while it sees the
+   * device's route: every node with a slot for the device is UP, and there is at least one.
+   * Like allocation, a session counts when it is tagged with the lease, names the device's
+   * UDID, or holds a slot for that UDID, which covers a slot Grid reserved while creating.
    */
-  private async gridListsNoLeaseSession(lease: Lease) {
+  private async gridListsNoDeviceSession(lease: Lease) {
     const record = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object' && !Array.isArray(value)
     const {device} = lease
@@ -1104,7 +1114,10 @@ export class Coordinator {
                 record(slot.session) && record(slot.session.capabilities)))) {
           return false
         }
-        if (node.slots.some(slot => slot.session?.capabilities['stf:leaseId'] === lease.id)) {
+        if (node.slots.some(slot => slot.session !== null &&
+            (slot.session.capabilities['stf:leaseId'] === lease.id ||
+              slot.session.capabilities['appium:udid'] === device.serial ||
+              slot.stereotype['appium:udid'] === device.serial))) {
           return false
         }
         if (node.slots.some(slot => routes(slot.stereotype))) {
@@ -1239,7 +1252,7 @@ export class Coordinator {
       try {
         response = await this.backend.webdriver(method, route, payload)
         creationRejected = create && (rejectedSessionCreation(response) ||
-          sessionNotCreated(response) && await this.gridListsNoLeaseSession(lease))
+          driverRefusedSession(response) && await this.gridListsNoDeviceSession(lease))
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true
