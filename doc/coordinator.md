@@ -24,6 +24,24 @@ or an adapter for that WDA session. The [iOS runtime](ios-provider.md) pauses
 its WDA health probes during a coordinator lease and restores its session on
 release.
 
+For example, a Selenium Grid 4 node configured with this TOML file relays one
+Android slot to an Appium server on the same host. The coordinator was tested
+with this setup on Selenium Grid 4.55, Appium 4.1 and the UiAutomator2 driver
+10.8.
+
+```toml
+[node]
+detect-drivers = false
+hub = "http://grid.example.test:4444"
+
+[relay]
+url = "http://127.0.0.1:4723"
+status-endpoint = "/status"
+configs = [
+  "1", '{"platformName":"Android","appium:automationName":"UiAutomator2","appium:remoteAdbHost":"adb.example.test","appium:adbPort":5037}'
+]
+```
+
 Keep the token files, ADB pool configuration and persistent state outside the
 checkout. The example prepares an operator token for local testing.
 

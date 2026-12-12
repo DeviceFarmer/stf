@@ -125,9 +125,11 @@ export class HttpFarmBackend implements FarmBackend {
   async webdriver(method: string, route: string, body?: unknown): Promise<UpstreamResponse> {
     // A body parser may supply {} for a bodyless command; fetch rejects GET/HEAD payloads.
     const hasBody = body !== undefined && !['GET', 'HEAD'].includes(method.toUpperCase())
+    // Selenium Grid answers 500 to any command whose Content-Type is not exactly
+    // JSON with a UTF-8 charset, a bodyless one included.
     const response = await fetch(this.gridUrl + route, {
       method, redirect: 'error', signal: AbortSignal.timeout(this.timeoutMs)
-    , headers: {'Content-Type': 'application/json'}
+    , headers: {'Content-Type': 'application/json; charset=utf-8'}
     , ...(hasBody ? {body: JSON.stringify(body)} : {})
     })
     const maxBytes = 32 * 1024 * 1024
