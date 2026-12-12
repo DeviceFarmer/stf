@@ -26,9 +26,10 @@ function matchesAdbRoute(capabilities: Record<string, unknown>, pool: AdbPool) {
     (typeof port === 'undefined' || port === pool.port)
 }
 
-/** Only an explicit W3C argument rejection proves that no session was created. */
-function rejectedSessionCreation(response: UpstreamResponse) {
-  if (response.status !== 400 || !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
+/** A W3C error reply to a new-session request that names no session. */
+function w3cCreationError(response: UpstreamResponse, status: number, error: string) {
+  if (response.status !== status ||
+      !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
     return false
   }
   try {
@@ -39,14 +40,31 @@ function rejectedSessionCreation(response: UpstreamResponse) {
       return false
     }
     const value = result.value
-    return value.error === 'invalid argument' && typeof value.message === 'string' &&
-      (typeof value.stacktrace === 'undefined' || typeof value.stacktrace === 'string') &&
+    // Selenium Grid sends the stacktrace as an array of frames instead of a string.
+    return value.error === error && typeof value.message === 'string' &&
+      (typeof value.stacktrace === 'undefined' || typeof value.stacktrace === 'string' ||
+        Array.isArray(value.stacktrace)) &&
       (typeof result.sessionId === 'undefined' || result.sessionId === null) &&
       (typeof value.sessionId === 'undefined' || value.sessionId === null)
   }
   catch {
     return false
   }
+}
+
+/** An explicit W3C argument rejection proves that no session was created. */
+function rejectedSessionCreation(response: UpstreamResponse) {
+  return w3cCreationError(response, 400, 'invalid argument')
+}
+
+/**
+ * Grid's W3C answer that the session was not created: the driver refused it (for example
+ * an app that isn't installed) or the request timed out in Grid's queue. Grid deletes a
+ * session that a node finishes creating after the request timed out, so this only proves
+ * there is no session once Grid lists none for the lease.
+ */
+function sessionNotCreated(response: UpstreamResponse) {
+  return w3cCreationError(response, 500, 'session not created')
 }
 
 export class Coordinator {
@@ -1059,6 +1077,22 @@ export class Coordinator {
     throw new Error('Grid still reports the Appium session')
   }
 
+  /** False when Grid is unreachable, malformed or lists a session tagged with the lease. */
+  private async gridListsNoLeaseSession(leaseId: string) {
+    try {
+      const grid = await this.backend.grid({allowBusy: true})
+      const record = (value: unknown): value is Record<string, unknown> =>
+        value !== null && typeof value === 'object' && !Array.isArray(value)
+      return grid.nodes.every(node => record(node) && Array.isArray(node.slots) &&
+        node.slots.every(slot => record(slot) && (slot.session === null ||
+          record(slot.session) && record(slot.session.capabilities) &&
+          slot.session.capabilities['stf:leaseId'] !== leaseId)))
+    }
+    catch {
+      return false
+    }
+  }
+
   private createCapabilities(lease: Lease, body: unknown): unknown {
     const input = body as {capabilities?: {
       alwaysMatch?: Record<string, unknown>, firstMatch?: Record<string, unknown>[]
@@ -1176,7 +1210,8 @@ export class Coordinator {
       let creationRejected = false
       try {
         response = await this.backend.webdriver(method, route, payload)
-        creationRejected = create && rejectedSessionCreation(response)
+        creationRejected = create && (rejectedSessionCreation(response) ||
+          sessionNotCreated(response) && await this.gridListsNoLeaseSession(lease.id))
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true
