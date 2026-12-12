@@ -1077,16 +1077,44 @@ export class Coordinator {
     throw new Error('Grid still reports the Appium session')
   }
 
-  /** False when Grid is unreachable, malformed or lists a session tagged with the lease. */
-  private async gridListsNoLeaseSession(leaseId: string) {
+  /**
+   * True only when Grid lists no session tagged with the lease while it sees the lease's
+   * route: every node with a slot for the device is UP, and there is at least one. A node
+   * Grid can't see could still hold a session that Grid would not delete.
+   */
+  private async gridListsNoLeaseSession(lease: Lease) {
+    const record = (value: unknown): value is Record<string, unknown> =>
+      value !== null && typeof value === 'object' && !Array.isArray(value)
+    const {device} = lease
+    const pool = device.platform === 'Android' ?
+      this.pools.find(item => item.provider === device.provider) : null
+    const routes = (stereotype: Record<string, unknown>) =>
+      typeof stereotype.platformName === 'string' &&
+      stereotype.platformName.toLowerCase() === device.platform.toLowerCase() &&
+      (pool ? matchesAdbRoute(stereotype, pool) : device.platform !== 'Android' &&
+        stereotype['appium:udid'] === device.serial &&
+        stereotype['appium:platformVersion'] === device.version)
     try {
       const grid = await this.backend.grid({allowBusy: true})
-      const record = (value: unknown): value is Record<string, unknown> =>
-        value !== null && typeof value === 'object' && !Array.isArray(value)
-      return grid.nodes.every(node => record(node) && Array.isArray(node.slots) &&
-        node.slots.every(slot => record(slot) && (slot.session === null ||
-          record(slot.session) && record(slot.session.capabilities) &&
-          slot.session.capabilities['stf:leaseId'] !== leaseId)))
+      let visible = false
+      for (const node of grid.nodes) {
+        if (!record(node) || !Array.isArray(node.slots) ||
+            !node.slots.every(slot => record(slot) && record(slot.stereotype) &&
+              (slot.session === null ||
+                record(slot.session) && record(slot.session.capabilities)))) {
+          return false
+        }
+        if (node.slots.some(slot => slot.session?.capabilities['stf:leaseId'] === lease.id)) {
+          return false
+        }
+        if (node.slots.some(slot => routes(slot.stereotype))) {
+          if (node.availability !== 'UP') {
+            return false
+          }
+          visible = true
+        }
+      }
+      return visible
     }
     catch {
       return false
@@ -1211,7 +1239,7 @@ export class Coordinator {
       try {
         response = await this.backend.webdriver(method, route, payload)
         creationRejected = create && (rejectedSessionCreation(response) ||
-          sessionNotCreated(response) && await this.gridListsNoLeaseSession(lease.id))
+          sessionNotCreated(response) && await this.gridListsNoLeaseSession(lease))
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true

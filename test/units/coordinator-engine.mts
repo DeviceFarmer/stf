@@ -1296,6 +1296,32 @@ describe('coordinator session isolation and uncertain cleanup', () => {
     assert.equal(farm.inventory[0]!.owner, null)
   })
 
+  for (const [name, hide] of [
+    ['a node with a slot for the device is down', (farm: FakeFarm) => {
+      farm.slots.nodes[1]!.availability = 'DOWN'
+    }]
+  , ['Grid lists no node for the device', (farm: FakeFarm) => {
+      farm.slots.nodes = []
+    }]
+  , ['Grid lists only slots for another route', (farm: FakeFarm) => {
+      for (const node of farm.slots.nodes) {
+        node.slots[0]!.stereotype = {platformName: 'Android', 'appium:remoteAdbHost': 'adb-two'}
+      }
+    }]
+  ] as const) {
+    it(`keeps a session-not-created reply uncertain when ${name}`, async() => {
+      const {engine, allocate, farm, store} = await fixture()
+      const lease = await allocate()
+      farm.createResponse = notCreated()
+      hide(farm)
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'upstream_unknown', 502)
+      assert.equal(engine.leaseView(lease.id).state, 'quarantined')
+      assert.equal(store.state.leases[0]!.creatingSession, true)
+    })
+  }
+
   it('keeps a session-not-created reply uncertain when Grid status is unavailable', async() => {
     const {engine, allocate, farm, store} = await fixture()
     const lease = await allocate()
