@@ -1,0 +1,41 @@
+name: Rebuild the website
+
+# devicefarmer.github.io renders doc/ and docker/compose/README.md from master
+# and lists the releases, so ask it to rebuild when either changes.
+#
+# Release tags and releases are created with GITHUB_TOKEN, which starts no
+# other workflow, so a release is caught through workflow_run instead of
+# on: release. Running here rather than as a step of Release keeps a failed
+# dispatch from failing a release.
+
+on:
+  push:
+    branches: [master]
+    paths: ['doc/**', 'docker/compose/**']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: Dispatch
+    if: github.repository == 'DeviceFarmer/stf' && (github.event_name == 'push' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Send repository_dispatch to devicefarmer.github.io
+        env:
+          # Fine-grained token with Contents: read and write on
+          # DeviceFarmer/devicefarmer.github.io, which repository_dispatch needs.
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+          EVENT_TYPE: ${{ github.event_name == 'push' && 'stf-docs-updated' || 'stf-release' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SITE_DISPATCH_TOKEN is not set, so the website was not asked to rebuild"
+            exit 0
+          fi
+          gh api repos/DeviceFarmer/devicefarmer.github.io/dispatches -f event_type="$EVENT_TYPE"
+          echo "Sent $EVENT_TYPE"
