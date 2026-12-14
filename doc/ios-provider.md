@@ -394,7 +394,9 @@ selected iPhone stays connected to its Linux USB node.
    ```
 
    The command reports `notDue` when the profile is outside the configured
-   renewal window.
+   renewal window. For automatic checks, [set up the optional macOS
+   LaunchAgent](../tools/wda-renewal/README.md#scheduled-renewal). It can
+   renew one idle iPhone per pass while the phones remain on the farm.
 
 3. For a one-iPhone run, look for `renewed: 1`. Confirm the new expiry on its
    Devices card and take a screenshot through WDA. Close any manual STF session,

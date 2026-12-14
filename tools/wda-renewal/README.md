@@ -1,11 +1,11 @@
 # Personal Team WDA renewal
 
-Run `renew.py` on demand to sign WebDriverAgent (WDA) on a Mac and replace it
+Use `renew.py` to sign WebDriverAgent (WDA) on a Mac and replace it
 on an idle iPhone in a Linux Kubernetes deployment. It keeps the same runner
 bundle ID and signing identity.
 Signing keys stay in the Mac Keychain. Linux receives only a verified signed
-application. The command makes one pass and exits; it installs no background
-service, monitoring process or schedule.
+application. Run one pass on demand or opt into [scheduled renewal](#scheduled-renewal)
+with a per-user macOS LaunchAgent.
 
 Apple's [Personal Team rules](https://developer.apple.com/help/account/basics/about-your-developer-account)
 give provisioning profiles a seven-day lifetime. Renewing requires rebuilding
@@ -66,9 +66,9 @@ flowchart TD
 ```
 
 1. Each invocation of `renew.py` checks the configured devices once. Profiles
-   with more than 48 hours left need no build or device restart. Offline or
-   manually occupied phones are reported; interrupted operations resume using
-   their existing journal and artifact.
+   outside the renewal window (48 hours by default) need no build or device
+   restart. The command reports offline or manually occupied phones and resumes
+   interrupted operations with their existing journal and artifact.
 2. `sign.py` builds pinned WDA `e7e2665a00633dc174d7fc579f7e606bc9ba782a`
    with the existing Xcode account. It verifies the exact bundle, Personal Team,
    device membership, expiry improvement and signatures, including nested code.
@@ -170,8 +170,7 @@ Renewal command configuration:
 ```
 
 Keep Apple credentials in the Mac account/Keychain; do not copy them into a
-Kubernetes Secret or farm CI job. Run the command again when renewal is needed.
-No LaunchAgent, `caffeinate`, periodic loop or global power setting is installed.
+Kubernetes Secret or farm CI job.
 
 Keep the existing `stateDirectory` when upgrading an earlier installation. The
 internal `service-state.json` filename is retained for baseline and interrupted
@@ -181,6 +180,71 @@ On a failure inspect the private status and attempt logs. Do not clear a drain
 merely to make a failed job green. Re-running the worker uses the same journal;
 do not replace its pending artifact with a different build. Re-run the same
 command after resolving the reported cause to resume the pending operation.
+
+## Scheduled renewal
+
+The signing Mac can run a pass at login and at minute 15 of each hour while
+the iPhones stay on their Linux USB nodes. A missed calendar trigger runs on
+wake. The Mac needs a logged-in user, access to the cluster and an unlocked
+signing Keychain during the renewal window. The job cannot approve an Apple
+prompt or restore trust on a phone.
+
+Use a durable, private copy of `renew.py`, `sign.py`, `worker.py` and
+`install-helper.py` outside temporary directories and protected Desktop or
+Documents folders. Use absolute paths for `kubectl` and `kubeconfig` in the
+worker JSON. Put each phone in `devices` and include its UDID in the signing
+profile. For three phones, consider `renewBeforeHours: 72` to leave time for
+retries. Keep the signer, state and journals from the manual setup.
+
+First run one scheduled pass in the foreground. **This can install WDA** when a
+phone is due. Inspect the result before enabling the job.
+
+```sh
+tool="$HOME/.config/stf/wda-renewal/tools/renew.py"
+config="$HOME/.config/stf/wda-renewal/renew.json"
+python3 "$tool" --config "$config" --scheduled
+```
+
+A scheduled pass skips occupied phones, including automation leases. It checks
+profile freshness and the iOS version advertised by Grid before signing and
+again before starting maintenance. A pass attempts at most one renewal.
+`deferred` counts phones left for later passes. The next pass resumes pending
+work with the same signed archive before considering a different phone.
+If USB installation may have started and its result is lost, the agent reports
+`install_outcome_unknown` and keeps the drain. Inspect the installed app and
+private journal before resuming manually. An expired profile also requires
+operator recovery even when the manual recovery option is enabled.
+
+Generate and review the plist as the signing user. The generator only prints
+XML. It embeds absolute paths to Python, the tool and the configuration file.
+Use a fresh filename and regenerate it if those paths change.
+
+```sh
+agent="$HOME/Library/LaunchAgents/org.devicefarmer.stf.wda-renewal.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+(umask 077 && set -C && python3 "$tool" --config "$config" --launch-agent > "$agent") &&
+  plutil -lint "$agent" && plutil -p "$agent"
+```
+
+Load the agent once and check its first result after it exits.
+
+```sh
+launchctl bootstrap "gui/$(id -u)" "$agent"
+launchctl print "gui/$(id -u)/org.devicefarmer.stf.wda-renewal"
+python3 "$tool" --config "$config" --status
+```
+
+Check `checkedAt` and the launchd exit code. macOS notifications for failures
+and offline phones are best effort and omit device identifiers. A busy phone
+is retried on a later pass. A missing interpreter or script prevents the job
+from reporting anything.
+
+To disable the schedule, wait for the current pass to finish, then unload and
+remove only its plist. Keep the private state for the next manual run.
+
+```sh
+launchctl bootout "gui/$(id -u)" "$agent" && rm "$agent"
+```
 
 ## Verification
 

@@ -92,6 +92,7 @@ class FakeFarm(worker.Worker):
         self.usb_local = True
         self.hide_absent_owner = False
         self.grid_availability = 'UP'
+        self.grid_version = '18.2'
         self.unknown_grid_session = False
         self.runtime_serial = SERIAL
         self.runtime_bundle = BUNDLE
@@ -115,7 +116,7 @@ class FakeFarm(worker.Worker):
         self.api_calls.append((target, method, path, copy.deepcopy(body)))
         if target == 'grid':
             return {'value': {'ready': True, 'nodes': [{'availability': self.grid_availability, 'slots': [{
-                'stereotype': {'appium:udid': SERIAL},
+                'stereotype': {'appium:udid': SERIAL, 'appium:platformVersion': self.grid_version},
                 'session': {} if self.unknown_grid_session else {'capabilities': {'appium:udid': SERIAL}} if self.busy_grid else None}]}]}}
         if target == 'coordinator':
             if method == 'POST':
@@ -142,10 +143,10 @@ class FakeFarm(worker.Worker):
         if path == '/user':return {'user': {'email': 'farm-service@example.invalid'}}
         if method == 'GET':
             live = self.deploy['spec']['replicas'] == 1
-            return {'device': {'serial': SERIAL, 'platform': 'iOS', 'present': self.present and live,
+            return {'device': {'serial': SERIAL, 'platform': 'iOS', 'version': '18.2', 'present': self.present and live,
                 'ready': self.ready and live, 'owner': None if self.hide_absent_owner and not live else self.owner, 'using': bool(self.owner),
                 'usage': 'automation' if self.owner else None, 'automationLeaseId': self.marker,
-                'ios': {'wda': {'profile': ('ambiguous' if self.obsolete and not self.refreshed else self.installed_profile_state) if self.installed else self.profile_state, 'expiresAt': iso(EXPIRES if self.installed and (not self.obsolete or self.refreshed) else self.previous)}}}}
+                'ios': {'wda': {'checkedAt': iso(NOW), 'profile': ('ambiguous' if self.obsolete and not self.refreshed else self.installed_profile_state) if self.installed else self.profile_state, 'expiresAt': iso(EXPIRES if self.installed and (not self.obsolete or self.refreshed) else self.previous)}}}}
         lease_id = body['leaseId']
         if path.endswith('/automation/renew'):
             assert self.marker == lease_id
@@ -718,6 +719,54 @@ class WorkerTests(unittest.TestCase):
         operations = [body for _, method, path, body in self.farm.api_calls
                       if method == 'POST' and path.endswith(('/automation/renew', '/automation/release'))]
         self.assertTrue(all(body['leaseId'] != old_operation for body in operations))
+
+    def test_scheduled_worker_rechecks_ownership_before_a_new_drain(self):
+        self.farm.owner = {'email': 'another@example.invalid'}
+        with self.assertRaisesRegex(worker.RenewalError, 'device_not_free'):
+            self.farm.run(self.manifest, scheduled=True)
+        self.assertEqual([], self.farm.scales)
+        self.assertFalse(self.farm.drain)
+        self.farm.owner = None
+        for version in (None, '18.1'):
+            self.farm.grid_version = version
+            with self.assertRaisesRegex(worker.RenewalError, 'grid_version_mismatch'):
+                self.farm.run(self.manifest, scheduled=True)
+            self.assertFalse(self.farm.drain)
+            self.assertEqual([], self.farm.scales)
+        self.farm.grid_version = '18.2'
+        self.assertEqual('renewed', self.farm.run(self.manifest, scheduled=True)['status'])
+        self.assertEqual((1, 1), (self.farm.install_count, self.farm.clean_count))
+        self.assertFalse(self.farm.drain)
+
+    def test_scheduled_retry_does_not_reinstall_after_uncertain_usb_result(self):
+        with patch.object(self.farm, 'save_helper_log', side_effect=OSError('log failed')):
+            with self.assertRaises(OSError):
+                self.farm.run(self.manifest, scheduled=True)
+        self.assertEqual(1, self.farm.install_count)
+        with self.assertRaisesRegex(worker.RenewalError, 'install_outcome_unknown'):
+            self.farm.run(self.manifest, scheduled=True)
+        self.assertEqual(1, self.farm.install_count)
+        self.assertEqual([0, 1], self.farm.scales)
+        self.assertTrue(self.farm.drain)
+
+    def test_scheduled_retry_accepts_the_existing_installer_result(self):
+        self.farm.delete_fails = True
+        with self.assertRaises(worker.RenewalError):
+            self.farm.run(self.manifest, scheduled=True)
+        self.farm.delete_fails = False
+        self.assertEqual('renewed', self.farm.run(self.manifest, scheduled=True)['status'])
+        self.assertEqual(1, self.farm.install_count)
+        self.assertFalse(self.farm.drain)
+
+    def test_scheduled_retry_after_install_does_not_repeat_installation(self):
+        self.farm.probe_fails = True
+        with self.assertRaisesRegex(worker.RenewalError, 'injected_probe_failure'):
+            self.farm.run(self.manifest, scheduled=True)
+        self.assertTrue(self.farm.drain)
+        self.farm.probe_fails = False
+        self.assertEqual('renewed', self.farm.run(self.manifest, scheduled=True)['status'])
+        self.assertEqual(1, self.farm.install_count)
+        self.assertFalse(self.farm.drain)
 
     def test_offline_relay_allowed_only_for_stopped_or_expired_proof(self):
         self.farm.grid_availability = 'DOWN'

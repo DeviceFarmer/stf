@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -19,7 +20,8 @@ import threading
 import uuid
 import zipfile
 
-from worker import Worker, RenewalError, date, private_json, require, save_json, wda_status
+from worker import (Worker, RenewalError, date, private_json, require, save_json,
+                    scheduled_platform_version, wda_status)
 
 
 UTC = dt.timezone.utc
@@ -233,7 +235,18 @@ def prune_artifacts(config, state, workers):
             shutil.rmtree(directory)
 
 
-def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
+def scheduled_targets(devices, pending):
+    # A config edit must not silently strand a pending drain or admit another device.
+    serials = [device.get('serial') for device in devices if isinstance(device, dict)]
+    require(len(serials) == len(devices) and all(isinstance(s, str) and s for s in serials)
+            and len(set(serials)) == len(serials), 'invalid_worker_devices')
+    require(pending.keys() <= set(serials), 'pending_device_missing')
+    if pending:
+        return [device for device in devices if device['serial'] in pending]
+    return devices
+
+
+def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, scheduled=False):
     config = validate_config(config)
     state_dir = private_directory(config['stateDirectory'])
     # Keep the original filename so pending operations survive the manual-command migration.
@@ -252,7 +265,17 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
     status = {'checkedAt': iso(now()), 'renewed': 0, 'notDue': 0, 'offline': 0, 'busy': 0,
               'failed': 0, 'errors': []}
     threshold = config.get('renewBeforeHours', 48)
-    for target in workers['devices']:
+    targets = workers['devices']
+    attempted = False
+    if scheduled:
+        workers = dict(workers, allowExpiredWdaRecovery=False)
+        targets = scheduled_targets(targets, state['pending'])
+        status['deferred'] = len(workers['devices']) - len(targets)
+    for index, target in enumerate(targets):
+        if scheduled and attempted:
+            # Never start a second installation on the same tick, even after a failure.
+            status['deferred'] += len(targets) - index
+            break
         if stop_event is not None and stop_event.is_set():
             status['failed'] += 1
             status['errors'].append('renewal_interrupted')
@@ -264,6 +287,7 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
             pending = state['pending'].get(serial)
             worker = None
             if pending:
+                attempted = True
                 manifest = manifest_for_target(read_private(pending), target)
             else:
                 worker = worker_factory(workers, target, workers['stateDirectory'])
@@ -276,14 +300,21 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
                         (device.get('ready') is not True and not expired_recovery):
                     status['offline'] += 1
                     continue
+                if scheduled:
+                    version = scheduled_platform_version(device, now())
                 if date(expiry) > now() + dt.timedelta(hours=threshold):
                     status['notDue'] += 1
                     continue
-                # Manual owners stay untouched; Worker drains existing automation.
-                if (device.get('owner') or device.get('using') or device.get('claimed')) and \
-                        device.get('usage') != 'automation':
+                # Manual runs can drain automation. An unattended run waits for an idle phone.
+                occupied = device.get('owner') or device.get('using') or device.get('claimed')
+                if scheduled:
+                    occupied = occupied or device.get('usage') or device.get('automationLeaseId')
+                if occupied and (scheduled or device.get('usage') != 'automation'):
                     status['busy'] += 1
                     continue
+                if scheduled:
+                    worker.assert_grid_free(platform_version=version)
+                    attempted = True
                 manifest = current_artifact(state, target, expiry, minimum)
                 if manifest is None:
                     manifest = manifest_for_target(signer(config, state, state_dir), target)
@@ -291,7 +322,7 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
                 save_json(state_file, state)
             if state.get('accepted', {}).get(serial) != pending or not pending:
                 worker = worker or worker_factory(workers, target, workers['stateDirectory'])
-                result = worker.run(manifest)
+                result = worker.run(manifest, scheduled=True) if scheduled else worker.run(manifest)
                 require(isinstance(result, dict) and result.get('status') == 'renewed', 'worker_not_completed')
                 require('expiresAt' not in result or date(result['expiresAt']) == date(manifest['expiresAt']),
                         'worker_expiry_mismatch')
@@ -335,19 +366,59 @@ def operation_lock(state_dir):
         yield
 
 
-def cycle(config, worker_factory=Worker, signer=signing, stop_event=None):
+def cycle(config, worker_factory=Worker, signer=signing, stop_event=None, scheduled=False):
     config = validate_config(config)
     with operation_lock(config['stateDirectory']):
-        return _cycle(config, worker_factory, signer, stop_event)
+        return _cycle(config, worker_factory, signer, stop_event, scheduled)
+
+
+def launch_agent(config_path):
+    """Emit a user LaunchAgent. Only the operator can install or load it."""
+    return plistlib.dumps({
+        'Label': 'org.devicefarmer.stf.wda-renewal',
+        'ProgramArguments': [sys.executable, '-B', '-E', '-s', str(Path(__file__).resolve()),
+                             '--config', str(private_file(config_path)), '--scheduled'],
+        'RunAtLoad': True,
+        'StartCalendarInterval': {'Minute': 15},
+        'ProcessType': 'Background',
+        'Umask': 0o077,
+    }).decode()
+
+
+def notify_failure():
+    # Keep phone identifiers and raw tool output out of Notification Center.
+    if sys.platform == 'darwin':
+        try:
+            subprocess.run(['/usr/bin/osascript', '-e',
+                            'display notification "Check the renewal status on this Mac." '
+                            'with title "STF WDA renewal needs attention"'],
+                           capture_output=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
-    parser.add_argument('--status', action='store_true', help='show the last completed command result without connecting')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--status', action='store_true', help='show the last completed result without connecting')
+    mode.add_argument('--scheduled', action='store_true', help='resume pending work or renew at most one idle phone')
+    mode.add_argument('--launch-agent', action='store_true', help='print a macOS LaunchAgent plist and exit')
     args = parser.parse_args()
+    try:
+        return execute(args)
+    except Exception:
+        if args.scheduled:
+            notify_failure()
+        raise
+
+
+def execute(args):
     config = validate_config(read_private(args.config))
+    if args.launch_agent:
+        print(launch_agent(args.config), end='')
+        return 0
     state_dir = private_directory(config['stateDirectory'])
     if args.status:
         print(json.dumps(read_private(state_dir / 'status.json')))
@@ -357,12 +428,15 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     try:
-        result = cycle(config, stop_event=stop)
+        result = cycle(config, stop_event=stop, scheduled=args.scheduled)
     except Exception as error:
         result = {'checkedAt': iso(now()), 'failed': 1, 'errors': [error_code(error)]}
         # Another invocation owns status.json while its operation lock is held.
         if not (isinstance(error, RenewalError) and str(error) == 'renewal_active'):
             save_json(state_dir / 'status.json', result)
+    if args.scheduled and (result.get('failed') or result.get('offline')) and \
+            result.get('errors') != ['renewal_active']:
+        notify_failure()
     print(json.dumps(result), flush=True)
     return 1 if any(result.get(key, 0) for key in ('failed', 'offline', 'busy')) else 0
 
