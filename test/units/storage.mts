@@ -309,51 +309,23 @@ describe('storage image plugin', function() {
 })
 
 describe('APK launcher activities', function() {
-  var sandbox: sinon.SinonSandbox
-
-  beforeEach(function() {
-    sandbox = sinon.createSandbox()
-  })
-
-  afterEach(function() {
-    sandbox.restore()
-  })
-
-  async function read(application: object) {
-    sandbox.stub(ApkReader.prototype, 'readManifest')
-      .resolves({application} as ApkReader.Manifest)
-    return (await readApkManifest({path: 'app.apk'})).application
-  }
-
-  it('skips disabled icon aliases without changing the declared aliases', async function() {
-    var aliases = [
-      {name: '.Red', enabled: false}
-    , {name: '.Blue', enabled: false}
-    , {name: '.Green', enabled: false}
-    , {name: '.Default', enabled: true, targetActivity: '.Main'}
-    ]
-    var app = await read({activityAliases: aliases, launcherActivities: aliases})
-    expect(app.launcherActivities).to.deep.equal([aliases[3]])
-    expect(app.activityAliases).to.have.length(4)
-  })
-
-  it('preserves launcher order when enabled is omitted or references a resource', async function() {
-    var launchers = [
-      {name: '.Main'}
+  it('keeps disabled aliases and declaration order for per-device lookup', async function() {
+    const launcherActivities: ApkReader.Component[] = [
+      {name: '.Alternate', enabled: false}
+    , {name: 'Main'}
     , {name: '.Other', enabled: 'resourceId:0x7f010001'}
-    , {name: '.Last', enabled: true}
-    ]
-    var app = await read({launcherActivities: launchers})
-    expect(app.launcherActivities).to.deep.equal(launchers)
-  })
-
-  it('leaves no launch target when every launcher is disabled', async function() {
-    var app = await read({launcherActivities: [{name: '.Disabled', enabled: false}]})
-    expect(app.launcherActivities).to.deep.equal([])
-  })
-
-  it('accepts a manifest without an application element', async function() {
-    expect(await read({})).to.deep.equal({})
+    ].map(activity => ({...activity, intentFilters: [], metaData: []}))
+    const application: Partial<ApkReader.Application> = {launcherActivities}
+    const read = sinon.stub(ApkReader.prototype, 'readManifest')
+      .resolves({application} as ApkReader.Manifest)
+    try {
+      const manifest = await readApkManifest({path: 'app.apk'})
+      expect(manifest.application.launcherActivities?.map(activity => activity.name))
+        .to.deep.equal(['.Alternate', 'Main', '.Other'])
+    }
+    finally {
+      read.restore()
+    }
   })
 })
 

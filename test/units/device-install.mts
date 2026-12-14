@@ -1,7 +1,7 @@
 import EventEmitter from 'node:events'
 import http from 'node:http'
 import type {AddressInfo} from 'node:net'
-import type {Readable} from 'node:stream'
+import {Readable} from 'node:stream'
 
 import {expect} from 'chai'
 import Promise from 'bluebird'
@@ -47,8 +47,11 @@ function createFakeDevice(bytes: Buffer, options: FakeDeviceOptions) {
   var removed: string[] = []
   var removing: Array<() => void> = []
 
+  const query = sinon.stub()
   var adb = {
-    push: sinon.stub().callsFake(function(
+    client: {getDevice: sinon.stub().returns({shell: query})}
+  , startActivity: sinon.stub().callsFake(() => Promise.resolve(true))
+  , push: sinon.stub().callsFake(function(
       serial: string
     , source: Readable
     , destination: string
@@ -133,7 +136,7 @@ function createFakeDevice(bytes: Buffer, options: FakeDeviceOptions) {
   }
 
   return {
-    adb, calls, files, state, transfers, removed
+    adb, query, calls, files, state, transfers, removed
   , received: function() {
       return received
     }
@@ -218,7 +221,14 @@ describe('device APK transfer', function() {
     server.close(done)
   })
 
-  function install(adb: ReturnType<typeof createFakeDevice>['adb'], timeout = 1500) {
+  function install(
+    adb: ReturnType<typeof createFakeDevice>['adb']
+  , {timeout = 1500, launch = false, application}: {
+      timeout?: number
+      launch?: boolean
+      application?: object
+    } = {}
+  ) {
     var router = createRouter()
     var progress: string[] = []
     var result = new Promise<TransactionDone>(function(resolve) {
@@ -237,8 +247,8 @@ describe('device APK transfer', function() {
 
     router.emit(wire.InstallMessage.$code, 'test-channel', {
       href: '/sample.apk'
-    , manifest: JSON.stringify({package: 'test.apk'})
-    , launch: false
+    , manifest: JSON.stringify({package: 'test.apk', application})
+    , launch
     })
 
     return (timeout ? result.timeout(timeout) : result).then(function(response) {
@@ -274,6 +284,126 @@ describe('device APK transfer', function() {
 
     return result.timeout(1500)
   }
+
+  describe('APK auto-launch', function() {
+    const icons = {
+      launcherActivities: [
+        {name: '.Alternate', enabled: false}
+      , {name: 'test.apk.Default', enabled: true}
+      ]
+    }
+
+    function withLaunchers(output: string, installError: string | null = null) {
+      const device = createFakeDevice(bytes, {installErrors: [installError]})
+      device.query.resolves(Readable.from([Buffer.from(output)]))
+      return device
+    }
+
+    for (const active of ['.Default', '.Alternate']) {
+      it('launches the active icon ' + active + ' after installation', async function() {
+        const {adb, query} = withLaunchers('test.apk/' + active + '\r\n')
+        const {response, progress} = await install(adb, {launch: true, application: icons})
+        expect(response.data).to.equal('INSTALL_SUCCEEDED')
+        expect(progress).to.include('launching_app')
+        sinon.assert.callOrder(adb.installRemote, query, adb.startActivity)
+        sinon.assert.calledOnceWithExactly(adb.client.getDevice, 'test-device')
+        sinon.assert.calledOnceWithExactly(query, [
+          'cmd', 'package', 'query-activities', '--components'
+        , '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'
+        , '-p', 'test.apk'
+        ], {signal: sinon.match.instanceOf(AbortSignal)})
+        sinon.assert.calledOnceWithExactly(adb.startActivity, 'test-device', {
+          component: 'test.apk/' + active
+        , action: 'android.intent.action.MAIN'
+        , category: ['android.intent.category.LAUNCHER']
+        , flags: 0x10200000
+        })
+      })
+    }
+
+    it('honors an enabled override even if all icons default to disabled', async function() {
+      const {adb} = withLaunchers('test.apk/.Alternate')
+      const application = {launcherActivities: [{name: '.Alternate', enabled: false}]}
+      const {response} = await install(adb, {launch: true, application})
+      expect(response.data).to.equal('INSTALL_SUCCEEDED')
+      expect(adb.startActivity.firstCall.args[1].component).to.equal('test.apk/.Alternate')
+    })
+
+    it('keeps manifest order among active launchers, even with resource flags', async function() {
+      const {adb} = withLaunchers('test.apk/.Last\ntest.apk/test.apk.Main\n')
+      const application = {launcherActivities: [
+        {name: '.Inactive'}
+      , {name: 'Main', enabled: 'resourceId:0x7f010001'}
+      , {name: '.Last', enabled: true}
+      ]}
+      const {response} = await install(adb, {launch: true, application})
+      expect(response.data).to.equal('INSTALL_SUCCEEDED')
+      expect(adb.startActivity.firstCall.args[1].component).to.equal('test.apk/.Main')
+    })
+
+    for (const output of ['No activities found', 'other.app/.Default', 'test.apk/.Undeclared']) {
+      it('skips auto-launch for ' + output, async function() {
+        const {adb} = withLaunchers(output)
+        const {response, progress} = await install(adb, {launch: true, application: icons})
+        expect(response.data).to.equal('INSTALL_SUCCEEDED')
+        expect(progress).not.to.include('launching_app')
+        sinon.assert.notCalled(adb.startActivity)
+      })
+    }
+
+    it('uses the first eligible manifest entry when the command is unavailable', async function() {
+      const {adb} = withLaunchers('/system/bin/sh: cmd: not found\r\n')
+      const application = {launcherActivities: [
+        {name: '.Disabled', enabled: false}
+      , {name: 'Main'}
+      , {name: '.Other', enabled: true}
+      ]}
+      const {response} = await install(adb, {launch: true, application})
+      expect(response.data).to.equal('INSTALL_SUCCEEDED')
+      expect(adb.startActivity.firstCall.args[1].component).to.equal('test.apk/.Main')
+    })
+
+    it('does not fall back to a disabled alias if the lookup fails', async function() {
+      const {adb, query} = withLaunchers('')
+      query.rejects(new Error('query timed out'))
+      const application = {launcherActivities: [{name: '.Alternate', enabled: false}]}
+      const {response} = await install(adb, {launch: true, application})
+      expect(response.data).to.equal('INSTALL_SUCCEEDED')
+      sinon.assert.calledOnce(query)
+      sinon.assert.notCalled(adb.startActivity)
+    })
+
+    it('skips lookup without a launch request, application or launchers', async function() {
+      const {adb, query} = withLaunchers('test.apk/.Default')
+      for (const options of [
+        {launch: false, application: icons}
+      , {launch: true}
+      , {launch: true, application: {}}
+      , {launch: true, application: {launcherActivities: []}}
+      ]) {
+        const {response} = await install(adb, options)
+        expect(response.data).to.equal('INSTALL_SUCCEEDED')
+      }
+      sinon.assert.notCalled(query)
+      sinon.assert.notCalled(adb.startActivity)
+    })
+
+    it('does not query or launch when installation fails', async function() {
+      const {adb, query} = withLaunchers('test.apk/.Default', 'INSTALL_FAILED_INVALID_APK')
+      const {response} = await install(adb, {launch: true, application: icons})
+      expect(response.data).to.equal('INSTALL_FAILED_INVALID_APK')
+      sinon.assert.notCalled(query)
+      sinon.assert.notCalled(adb.startActivity)
+    })
+
+    it('does not retry a failed start with a different launcher', async function() {
+      const {adb} = withLaunchers('test.apk/.Alternate')
+      adb.startActivity.callsFake(() => Promise.reject(new Error('launch failed')))
+      const {response} = await install(adb, {launch: true, application: icons})
+      expect(response.data).to.equal('INSTALL_ERROR_UNKNOWN')
+      sinon.assert.calledOnce(adb.startActivity)
+    })
+  })
 
   // Drops the device path so call lists stay readable.
   function steps(calls: string[]) {
@@ -360,7 +490,7 @@ describe('device APK transfer', function() {
       var device = createFakeDevice(bytes, {installErrors: [null], emitEnd: false})
 
       // No test timeout of its own: that would be a faked timer too.
-      var result = install(device.adb, 0)
+      var result = install(device.adb, {timeout: 0})
       while (!hanging.length) {
         await new Promise(setImmediate)
       }
@@ -396,7 +526,7 @@ describe('device APK transfer', function() {
         return new Promise(function() {})
       })
 
-      var result = install(device.adb, 0)
+      var result = install(device.adb, {timeout: 0})
       while (!hanging.length) {
         await new Promise(setImmediate)
       }
