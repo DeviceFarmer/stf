@@ -11,9 +11,11 @@ import {expect} from 'chai'
 import type * as Formidable from 'formidable'
 import sinon from 'sinon'
 import s3sdk from '@aws-sdk/client-s3'
+import ApkReader from '@devicefarmer/adbkit-apkreader'
 
 import Storage from '../../lib/util/storage.js'
 import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
+import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
@@ -303,6 +305,55 @@ describe('storage image plugin', function() {
     expect(response.headers.get('content-disposition'))
       .to.equal('attachment; filename="emulator-5554.jpg"')
     expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
+  })
+})
+
+describe('APK launcher activities', function() {
+  var sandbox: sinon.SinonSandbox
+
+  beforeEach(function() {
+    sandbox = sinon.createSandbox()
+  })
+
+  afterEach(function() {
+    sandbox.restore()
+  })
+
+  async function read(application: object) {
+    sandbox.stub(ApkReader.prototype, 'readManifest')
+      .resolves({application} as ApkReader.Manifest)
+    return (await readApkManifest({path: 'app.apk'})).application
+  }
+
+  it('skips disabled icon aliases without changing the declared aliases', async function() {
+    var aliases = [
+      {name: '.Red', enabled: false}
+    , {name: '.Blue', enabled: false}
+    , {name: '.Green', enabled: false}
+    , {name: '.Default', enabled: true, targetActivity: '.Main'}
+    ]
+    var app = await read({activityAliases: aliases, launcherActivities: aliases})
+    expect(app.launcherActivities).to.deep.equal([aliases[3]])
+    expect(app.activityAliases).to.have.length(4)
+  })
+
+  it('preserves launcher order when enabled is omitted or references a resource', async function() {
+    var launchers = [
+      {name: '.Main'}
+    , {name: '.Other', enabled: 'resourceId:0x7f010001'}
+    , {name: '.Last', enabled: true}
+    ]
+    var app = await read({launcherActivities: launchers})
+    expect(app.launcherActivities).to.deep.equal(launchers)
+  })
+
+  it('leaves no launch target when every launcher is disabled', async function() {
+    var app = await read({launcherActivities: [{name: '.Disabled', enabled: false}]})
+    expect(app.launcherActivities).to.deep.equal([])
+  })
+
+  it('accepts a manifest without an application element', async function() {
+    expect(await read({})).to.deep.equal({})
   })
 })
 
