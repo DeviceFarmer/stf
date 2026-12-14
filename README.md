@@ -6,8 +6,9 @@
 
 ## Contents
 
-[Destiny](#destiny) · [Project structure](#project-structure) · [Stack and tools](#stack-and-tools) · [System requirements](#system-requirements) · [Quick start](#quick-start)<br>
-[Using a device](#using-a-device) · [Deployment](#deployment) · [Development](#development) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [History](#history) · [License](#license)
+[Destiny](#destiny) · [Project structure](#project-structure) · [Stack and tools](#stack-and-tools) · [Resources](#resources)<br>
+[Quick start](#quick-start) · [Using a device](#using-a-device) · [Deployment](#deployment) · [Development](#development)<br>
+[Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [History](#history) · [License](#license)
 
 ## Destiny
 
@@ -55,16 +56,16 @@ STF routes commands from the web UI to device workers using ZeroMQ and Protocol 
 
 | Tool | Role in STF |
 | --- | --- |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""> Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""> TypeScript | Defines the CLI, service logic and types shared across units. |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""> React | Renders the device list and control panel. WebSockets carry screen frames and input. |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""> Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""> Xcode | Builds and signs WebDriverAgent (WDA) so a Linux provider can control iPhones. |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""> Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""> Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
-| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""> Prometheus | Collects [metrics](doc/METRICS.md) on device availability, providers and groups. |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Xcode | Builds and signs WebDriverAgent (WDA) so a Linux provider can control iPhones. |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
+| <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" align="absmiddle" alt="">&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on device availability, providers and groups. |
 
-## System requirements
+## Resources
 
 These estimates cover one Linux host running the [prebuilt Compose services](docker/compose/README.md), including RethinkDB and a USB provider. The project has no benchmarked hardware minimum.
 
