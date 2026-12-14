@@ -6,8 +6,8 @@
 
 ## Contents
 
-[Destiny](#destiny) · [Project structure](#project-structure) · [Stack and tools](#stack-and-tools) · [Quick start](#quick-start) · [Using a device](#using-a-device)<br>
-[Deployment](#deployment) · [Development](#development) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [History](#history) · [License](#license)
+[Destiny](#destiny) · [Project structure](#project-structure) · [Stack and tools](#stack-and-tools) · [System requirements](#system-requirements) · [Quick start](#quick-start)<br>
+[Using a device](#using-a-device) · [Deployment](#deployment) · [Development](#development) · [Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [History](#history) · [License](#license)
 
 ## Destiny
 
@@ -63,6 +63,19 @@ STF routes commands from the web UI to device workers using ZeroMQ and Protocol 
 | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""> Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
 | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""> Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
 | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""> Prometheus | Collects [metrics](doc/METRICS.md) on device availability, providers and groups. |
+
+## System requirements
+
+These estimates cover one Linux host running the [prebuilt Compose services](docker/compose/README.md), including RethinkDB and a USB provider. The project has no benchmarked hardware minimum.
+
+| Suggested starting point | vCPUs | RAM | Free disk space |
+| --- | ---: | ---: | ---: |
+| Minimum for a trial with one physical Android phone | 2 | 6 GiB | 20 GiB |
+| Recommended for a small shared Android farm | 4 | 8 GiB | 40 GiB on SSD |
+
+[Compose](docker-compose.yaml) sets a 2048 MB cache for RethinkDB. Leave room for the OS, containers and device workers. Check CPU and memory with `docker stats` while streaming as many screens as you expect to use at once. Allow extra capacity for emulators, builds, Appium and retained recordings.
+
+For Kubernetes, the [default Helm chart](kubernetes/helm/values.yaml) requests 425m CPU and 1824 MiB of memory for the core services, proxy and bundled database after migration, plus a 5 GiB database volume. Each [Android provider](kubernetes/helm/README.md#usb-providers) adds 50m CPU and 256 MiB of memory by default, including its ADB server. Budget separately for the cluster, images, logs and device workload.
 
 ## Quick start
 
