@@ -239,7 +239,8 @@ def record_error(status, error, pending=False):
     code = error_code(error)
     if not pending and code in ('device_missing', 'device_not_ready'):
         status['offline'] += 1
-    elif not pending and code in ('device_not_free', 'device_in_maintenance', 'grid_target_busy'):
+    elif not pending and code in ('device_not_free', 'device_in_maintenance', 'grid_target_busy',
+                                   'maintenance_conflict'):
         status['busy'] += 1
     else:
         status['failed'] += 1
@@ -302,6 +303,40 @@ def scheduled_targets(workers, worker_factory, threshold, pending, status, stop_
     return sorted(candidates, key=lambda item: date(wda_status(item[2])['expiresAt']))
 
 
+def run_pending(worker, manifest, serial, state, state_file, scheduled, stop_event):
+    # Older pending entries have no scheduling metadata. Preserve their original
+    # conservative recovery rules, including when a manual run resumes them.
+    attempt = state.get('scheduled', {}).get(serial)
+    if not scheduled and attempt is None:
+        return worker.run(manifest)
+
+    def bind(operation_id):
+        attempt['operationId'] = operation_id
+        save_json(state_file, state)
+
+    def unbind():
+        # A crash after journal removal must leave a retryable preparation,
+        # never a pending reference to a journal that no longer exists.
+        del attempt['operationId']
+        save_json(state_file, state)
+
+    try:
+        return worker.run(manifest, scheduled=scheduled, stop_event=stop_event,
+                          expected_expiry=attempt['previousExpiresAt'] if attempt else None,
+                          expected_operation_id=attempt.get('operationId') if attempt else None,
+                          on_prepared=bind if attempt and 'operationId' not in attempt else None)
+    except Exception:
+        # A crash can also precede prepare(). Confirm the unused slot under
+        # the worker lock before allowing the scheduler to move on.
+        preparing = attempt is not None and 'operationId' not in attempt
+        if worker.discard_unstarted(manifest, fresh=preparing,
+                                    before_remove=unbind if attempt and 'operationId' in attempt else None):
+            del state['pending'][serial]
+            state.get('scheduled', {}).pop(serial, None)
+            save_json(state_file, state)
+        raise
+
+
 def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, scheduled=False):
     config = validate_config(config)
     state_dir = private_directory(config['stateDirectory'])
@@ -314,6 +349,11 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
                 for key, path in state['pending'].items()) and
             all(state['pending'].get(key) == path for key, path in state.get('accepted', {}).items()),
             'renewal_state_invalid')
+    attempts = state.get('scheduled', {})
+    require(isinstance(attempts, dict) and attempts.keys() <= state['pending'].keys() and
+            all(isinstance(item, dict) and isinstance(item.get('previousExpiresAt'), str) and
+                ('operationId' not in item or (isinstance(item['operationId'], str) and item['operationId']))
+                for item in attempts.values()), 'renewal_state_invalid')
     workers = read_private(config['workerConfigPath'])
     require(isinstance(workers.get('devices'), list) and workers['devices'], 'invalid_worker_devices')
     minimum = workers.get('minValidityHours', 48)
@@ -322,6 +362,8 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
               'failed': 0, 'errors': []}
     threshold = config.get('renewBeforeHours', 48)
     attempted = False
+    signing_attempted = False
+    fallback_path = state.get('manifestPath')
     if scheduled:
         workers = dict(workers, allowExpiredWdaRecovery=False)
         status['deferred'] = 0
@@ -347,7 +389,6 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
             else:
                 if scheduled:
                     worker.assert_grid_free(platform_version=device['version'])
-                    attempted = True
                 else:
                     worker = worker_factory(workers, target, workers['stateDirectory'])
                     device = due_device(worker, threshold, status, scheduled=False,
@@ -356,30 +397,35 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
                         continue
                 expiry = wda_status(device)['expiresAt']
                 manifest = current_artifact(state, target, expiry, minimum)
+                if manifest is None and scheduled and signing_attempted:
+                    # Signing and maintenance have separate limits. A failed build
+                    # or changed UDID list must not block other eligible phones.
+                    if fallback_path and fallback_path != state.get('manifestPath'):
+                        manifest = current_artifact({'manifestPath': fallback_path}, target, expiry, minimum)
+                        if manifest is not None:
+                            state['manifestPath'], fallback_path = fallback_path, state.get('manifestPath')
+                    if manifest is None:
+                        status['deferred'] += 1
+                        continue
                 if manifest is None:
                     require(stop_event is None or not stop_event.is_set(), 'renewal_interrupted')
+                    signing_attempted = True
                     manifest = manifest_for_target(signer(config, state, state_dir), target)
                 # Xcode can run for minutes. Keep a completed build for the next
                 # pass, but don't start maintenance after a shutdown request.
                 require(stop_event is None or not stop_event.is_set(), 'renewal_interrupted')
+                attempted = True
                 state['pending'][serial] = state['manifestPath']
+                if scheduled:
+                    state.setdefault('scheduled', {})[serial] = {'previousExpiresAt': expiry}
                 save_json(state_file, state)
             if state.get('accepted', {}).get(serial) != pending or not pending:
                 worker = worker or worker_factory(workers, target, workers['stateDirectory'])
-                if scheduled:
-                    try:
-                        result = worker.run(manifest, scheduled=True, stop_event=stop_event,
-                                            expected_expiry=None if pending else expiry)
-                    except Exception:
-                        # Only release the queue if the locked journal proves that
-                        # this operation could never have contacted Coordinator.
-                        if worker.discard_unstarted(manifest, fresh=not pending):
-                            del state['pending'][serial]
-                            save_json(state_file, state)
-                            attempted = False
-                        raise
-                else:
-                    result = worker.run(manifest)
+                try:
+                    result = run_pending(worker, manifest, serial, state, state_file, scheduled, stop_event)
+                except Exception:
+                    attempted = serial in state['pending']
+                    raise
                 require(isinstance(result, dict) and result.get('status') == 'renewed', 'worker_not_completed')
                 require('expiresAt' not in result or date(result['expiresAt']) == date(manifest['expiresAt']),
                         'worker_expiry_mismatch')
@@ -388,6 +434,7 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
             retain_profile(state, manifest, state_dir)
             del state['pending'][serial]
             state.get('accepted', {}).pop(serial, None)
+            state.get('scheduled', {}).pop(serial, None)
             state['lastSuccessAt'] = iso(now())
             save_json(state_file, state)
             status['renewed'] += 1

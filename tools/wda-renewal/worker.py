@@ -674,36 +674,46 @@ class Worker:
                     if scheduled_device is not None:
                         version = scheduled_platform_version(scheduled_device, dt.datetime.now(dt.timezone.utc))
                     self.assert_grid_free(allow_offline=True, platform_version=version)
+                    if scheduled_device is not None:
+                        # The provider is offline by design. STF still owns the
+                        # administrative flag and may change it during upload.
+                        require(not self.device().get('maintenance'), 'device_in_maintenance')
                     self.state['installDispatched'] = True
                     save_json(self.journal, self.state)
                 self.kubectl('exec', name, '-n', self.target['namespace'], '--', 'python3', '-c',
                     "import os,subprocess;f=os.open('/work/started',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(f);subprocess.Popen(['python3','/work/install-helper.py'],start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)")
             if not result:
                 result = self.wait(lambda: self.helper_result(name), 300)
-            evidence = self.state_dir / (self.state['operationId'] + '.' + mode + '.json')
-            try:
-                require(isinstance(result, dict) and result.get('ok') is True and result.get('mode') == mode and
-                        result.get('profileUUID') == manifest['profileUUID'] and
-                        date(result['expiresAt']) == date(manifest['expiresAt']), 'installer_failed')
-                if mode == 'install':
-                    team = result.get('expectedTeamIdentifier')
-                    require(isinstance(team, list) and len(team) == 1 and isinstance(team[0], str) and team[0] and
-                            isinstance(result.get('obsoleteProfiles'), list), 'installer_failed')
-                    # The journal, not the diagnostic copy or the helper pod,
-                    # must survive a crash during log capture, deletion or restore.
-                    self.state.update(phase='installed', installResult=result)
-                    save_json(self.journal, self.state)
-            finally:
-                save_json(evidence, result)
+            require(self.record_helper_result(mode, manifest, result), 'installer_failed')
             return result
         finally:
-            # Do not start the provider until the USB installer has gone.
-            try:
-                self.save_helper_log(spec, mode)
-            finally:
-                self.delete_helper(spec)
-                if mode == 'install':
-                    self.restore()
+            # Leave interrupted installs to safety_restore. It must collect any
+            # finished result before removing the only pod that can report it.
+            if mode != 'install' or self.state['phase'] == 'installed':
+                try:
+                    self.save_helper_log(spec, mode)
+                finally:
+                    self.delete_helper(spec)
+                    if mode == 'install':
+                        self.restore()
+
+    def record_helper_result(self, mode, manifest, result):
+        try:
+            valid = (isinstance(result, dict) and result.get('ok') is True and result.get('mode') == mode and
+                     result.get('profileUUID') == manifest['profileUUID'] and
+                     date(result.get('expiresAt')) == date(manifest['expiresAt']))
+        except (ValueError, RenewalError):
+            valid = False
+        if valid and mode == 'install':
+            team = result.get('expectedTeamIdentifier')
+            valid = (isinstance(team, list) and len(team) == 1 and isinstance(team[0], str) and bool(team[0]) and
+                     isinstance(result.get('obsoleteProfiles'), list))
+            if valid:
+                installed = dict(self.state, phase='installed', installResult=result)
+                save_json(self.journal, installed)
+                self.state = installed
+        save_json(self.state_dir / (self.state['operationId'] + '.' + mode + '.json'), result)
+        return valid
 
     def expired_usb_proof(self, device):
         require(self.config.get('allowExpiredWdaRecovery') is True, 'expired_recovery_disabled')
@@ -724,14 +734,22 @@ class Worker:
         require(result.get('matches') == 1 and result.get('local') is True and expiry and
                 date(expiry) == date(wda['expiresAt']), 'expired_usb_proof_failed')
 
-    def check_scheduled_target(self, device):
+    def scheduled_version(self, device):
         require(not self.state.get('expiredRecovery'), 'expired_recovery_disabled')
         if not self.owned(device, self.capture_id(self.state['operationId'])):
             self.assert_free(device)
         version = scheduled_platform_version(device, dt.datetime.now(dt.timezone.utc))
         require(date(wda_status(device)['expiresAt']) == date(self.state['previousExpiresAt']),
                 'current_profile_changed')
+        return version
+
+    def check_scheduled_target(self, device):
+        version = self.scheduled_version(device)
         self.assert_grid_free(platform_version=version)
+        # A Grid request can outlive our STF lease or an administrator's change.
+        current = self.device()
+        require(self.scheduled_version(current) == version, 'grid_version_mismatch')
+        return current
 
     def stop_for_install(self, scheduled=False, resume_only=False):
         replicas = self.guard_deployment()['spec'].get('replicas', 1)
@@ -757,12 +775,11 @@ class Worker:
             self.state['phase'] = 'installing'
             save_json(self.journal, self.state)
             # Recheck immediately before stopping, including fresh Grid state.
-            current = self.device()
             if scheduled:
-                self.check_scheduled_target(current)
-                scheduled_device = current
+                current = scheduled_device = self.check_scheduled_target(self.device())
             else:
                 self.assert_grid_free()
+                current = self.device()
             if not self.owned(current, self.capture_id(operation_id)):
                 self.assert_unowned(current)
                 require(not scheduled and self.state.get('expiredRecovery') is True, 'maintenance_capture_unconfirmed')
@@ -863,15 +880,25 @@ class Worker:
         # This is a read-only replay, even if another CI lease already started.
         return {'status': 'renewed', 'expiresAt': manifest['expiresAt']}
 
-    def safety_restore(self):
+    def safety_restore(self, manifest):
         errors = []
         if self.state and not self.state.get('completed'):
             removed = set()
             for mode in ('install', 'cleanup'):
                 try:
                     spec = self.operation_helper_spec(mode)
+                    pod = self.helper_pod(spec)
+                    if (mode == 'install' and self.state['phase'] == 'installing' and
+                            self.state.get('installDispatched') is not False and pod and
+                            pod.get('status', {}).get('phase') == 'Running'):
+                        # A timeout or a hidden offline owner can interrupt the
+                        # normal read. Only read this operation's verified pod.
+                        # If reading or persisting fails, keep it for a retry.
+                        result = self.helper_result(spec['metadata']['name'])
+                        if result and not self.record_helper_result(mode, manifest, result):
+                            errors.append('installer_failed')
                     try:
-                        if self.helper_pod(spec):
+                        if pod:
                             self.save_helper_log(spec, mode)
                     finally:
                         self.delete_helper(spec)
@@ -900,6 +927,25 @@ class Worker:
                 maintenance.get('serial') == self.target['serial'] and
                 maintenance.get('state') in ('draining', 'ready'), 'maintenance_identity_unconfirmed')
         return maintenance['state'] == 'ready'
+
+    def start_maintenance(self, operation_id, stop_event):
+        first = self.state['phase'] == 'prepared' and self.state.get('maintenanceRequested') is False
+        if self.state.get('maintenanceRequested') is False:
+            require(stop_event is None or not stop_event.is_set(), 'renewal_interrupted')
+            self.state['maintenanceRequested'] = True
+            save_json(self.journal, self.state)
+        try:
+            response = self.call('coordinator', 'POST', '/api/v1/maintenance',
+                                 {'serial': self.target['serial'], 'operationId': operation_id})
+        except FarmApiError as error:
+            # Only the first, explicit conflict proves this operation was refused.
+            # A retry may follow a lost acknowledgement of an earlier request.
+            if first and error.status == 409 and error.code == 'maintenance_conflict':
+                self.state['maintenanceRequested'] = False
+                save_json(self.journal, self.state)
+                raise RenewalError('maintenance_conflict') from None
+            raise
+        self.confirmed_drain(response, operation_id)
 
     def drain_ready(self, operation_id):
         response = self.call('coordinator', 'GET', '/api/v1/maintenance/' + operation_id)
@@ -934,9 +980,14 @@ class Worker:
             self.call('coordinator', 'DELETE', '/api/v1/maintenance/' + operation_id)
         return self.record_completion(manifest)
 
-    def _run(self, manifest, scheduled=False, stop_event=None, expected_expiry=None):
+    def _run(self, manifest, scheduled, stop_event, expected_expiry, expected_operation_id, on_prepared):
         require(not self.journal.is_symlink(), 'private_file_required')
-        self.state = private_json(self.journal) if self.journal.exists() else None
+        journal = private_json(self.journal) if self.journal.exists() else None
+        if expected_operation_id is not None:
+            # A missing or replaced journal cannot authorize another drain.
+            require(journal and journal.get('operationId') == expected_operation_id, 'journal_conflict')
+            self.validate_journal(journal, manifest)
+        self.state = journal
         # A fresh attempt can fail before prepare() writes anything. Remember the
         # exact unused slot so we cannot discard a different operation on retry.
         if self.state is None or (self.state.get('phase') == 'completed' and self.state.get('completed') is True and
@@ -957,25 +1008,35 @@ class Worker:
             if not self.state or (self.state.get('phase') in ('prepared', 'installing') and not resume_only):
                 # The installation floor applies before USB install. Afterward,
                 # Coordinator checks whether the installed profile can cover a lease.
-                require(date(manifest['expiresAt']) > dt.datetime.now(dt.timezone.utc) +
-                        dt.timedelta(hours=self.config.get('minValidityHours', 48)), 'artifact_expiring')
+                minimum = dt.timedelta(hours=self.config.get('minValidityHours', 48))
+                if date(manifest['expiresAt']) <= dt.datetime.now(dt.timezone.utc) + minimum:
+                    # An interrupted upload can leave the provider stopped. Allow
+                    # cleanup under its original drain without authorizing USB.
+                    if (self.state and self.state.get('phase') == 'installing' and
+                            self.state.get('installDispatched') is False and
+                            self.state.get('maintenanceRequested') is True and
+                            self.check_state(manifest)['spec'].get('replicas', 1) == 0):
+                        self.require_ready_drain(self.state['operationId'])
+                        may_recover = True
+                    raise RenewalError('artifact_expiring')
             if not self.state:
                 self.state = self.prepare(manifest, expected_expiry)
             deployment = self.check_state(manifest)
             operation_id = self.state['operationId']
             if self.state['phase'] == 'returning':
                 return self.resume_return(operation_id, manifest)
+            # A manual invocation may be picking up a scheduled preparation
+            # that never started. Apply the original checks before its first POST.
+            if expected_expiry is not None and self.state.get('maintenanceRequested') is False:
+                scheduled = True
             if scheduled and not resume_only and (self.state['phase'] == 'prepared' or
                     (self.state['phase'] == 'installing' and deployment['spec'].get('replicas', 1) == 1)):
                 self.check_scheduled_target(self.device())
             self._before_prepare = None
-            if self.state.get('maintenanceRequested') is False:
-                require(stop_event is None or not stop_event.is_set(), 'renewal_interrupted')
-                self.state['maintenanceRequested'] = True
-                save_json(self.journal, self.state)
-            drain = self.call('coordinator', 'POST', '/api/v1/maintenance',
-                              {'serial': self.target['serial'], 'operationId': operation_id})
-            self.confirmed_drain(drain, operation_id)
+            if on_prepared is not None:
+                # Bind under the device lock before sending any request.
+                on_prepared(operation_id)
+            self.start_maintenance(operation_id, stop_event)
             may_recover = True
             self.wait(lambda: self.drain_ready(operation_id), self.config.get('drainTimeoutSeconds', 7200), 15)
             phase = self.state['phase']
@@ -1015,7 +1076,7 @@ class Worker:
             return self.record_completion(manifest)
         finally:
             if may_recover:
-                self.safety_restore()
+                self.safety_restore(manifest)
 
     @contextlib.contextmanager
     def operation_lock(self):
@@ -1029,12 +1090,14 @@ class Worker:
                 raise RenewalError('worker_already_running') from None
             yield
 
-    def run(self, manifest, scheduled=False, stop_event=None, expected_expiry=None):
+    def run(self, manifest, scheduled=False, stop_event=None, expected_expiry=None,
+            expected_operation_id=None, on_prepared=None):
         self._before_prepare = None
+        self.state = None
         with self.operation_lock():
-            return self._run(manifest, scheduled, stop_event, expected_expiry)
+            return self._run(manifest, scheduled, stop_event, expected_expiry, expected_operation_id, on_prepared)
 
-    def discard_unstarted(self, manifest, fresh=False):
+    def discard_unstarted(self, manifest, fresh=False, before_remove=None):
         # The scheduler must keep its pending artifact after any possible
         # maintenance POST, including a lost reply and pre-marker journals.
         try:
@@ -1052,6 +1115,8 @@ class Worker:
                         state.get('capturePending') is not False or state['captureLeaseId'] is not None or
                         state.get('installDispatched') is not False or 'installResult' in state):
                     return False
+                if before_remove is not None:
+                    before_remove()
                 self.journal.unlink()
                 directory = os.open(self.state_dir, os.O_RDONLY)
                 try:

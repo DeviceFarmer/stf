@@ -724,6 +724,155 @@ class WorkerTests(unittest.TestCase):
                       if method == 'POST' and path.endswith(('/automation/renew', '/automation/release'))]
         self.assertTrue(all(body['leaseId'] != old_operation for body in operations))
 
+    def test_prepared_operation_is_bound_before_post_and_cannot_switch_journals(self):
+        farm = self.farm
+        bound = []
+
+        def bind(operation_id):
+            state = worker.private_json(farm.journal)
+            self.assertEqual(operation_id, state['operationId'])
+            self.assertFalse(state['maintenanceRequested'])
+            self.assertFalse(farm.drain)
+            bound.append(operation_id)
+            raise OSError('state write interrupted')
+
+        with self.assertRaisesRegex(OSError, 'state write interrupted'):
+            farm.run(self.manifest, scheduled=True, on_prepared=bind)
+        self.assertFalse(farm.drain)
+        self.assertFalse(worker.private_json(farm.journal)['maintenanceRequested'])
+        for other in (farm, FakeFarm(self.root / 'different-state')):
+            with self.subTest(path=other.state_dir):
+                with self.assertRaisesRegex(worker.RenewalError, 'journal_conflict'):
+                    other.run(self.manifest, scheduled=True, expected_operation_id=str(uuid.uuid4()))
+                self.assertFalse(other.discard_unstarted(self.manifest, fresh=False))
+                self.assertFalse(other.drain)
+        self.assertEqual('renewed', farm.run(self.manifest, scheduled=True,
+                                             expected_operation_id=bound[0])['status'])
+
+    def test_manual_retry_of_scheduled_preparation_rechecks_original_profile(self):
+        farm = self.farm
+        state = farm.prepare(self.manifest)
+        farm.previous = NOW + dt.timedelta(hours=110)
+        with self.assertRaisesRegex(worker.RenewalError, 'current_profile_changed'):
+            farm.run(self.manifest, expected_expiry=state['previousExpiresAt'],
+                     expected_operation_id=state['operationId'])
+        self.assertFalse(farm.drain)
+        self.assertFalse(farm.scales)
+        with patch.object(farm.journal.__class__, 'unlink', side_effect=AssertionError('premature unlink')):
+            def fail_unbind():
+                raise OSError('cannot save service state')
+            self.assertFalse(farm.discard_unstarted(self.manifest, before_remove=fail_unbind))
+        self.assertTrue(farm.journal.exists())
+
+    def test_final_grid_call_cannot_hide_a_lost_capture(self):
+        for scheduled, change, error in (
+                (False, 'release', 'maintenance_capture_unconfirmed'),
+                (True, 'release', 'maintenance_capture_unconfirmed'),
+                (True, 'foreign', 'device_not_free'),
+                (True, 'maintenance', 'device_in_maintenance'),
+                (True, 'offline', 'device_not_ready'),
+                (True, 'profile', 'current_profile_changed')):
+            with self.subTest(scheduled=scheduled, change=change):
+                farm = FakeFarm(self.root / (str(scheduled) + change))
+                check = farm.assert_grid_free
+
+                def change_during_grid(**kwargs):
+                    check(**kwargs)
+                    if farm.state['phase'] == 'installing' and farm.marker:
+                        if change == 'maintenance':
+                            farm.maintenance = {'reason': 'repair'}
+                        elif change == 'offline':
+                            farm.status = 1
+                        elif change == 'profile':
+                            farm.previous += dt.timedelta(minutes=1)
+                        else:
+                            farm.marker = None
+                            farm.owner = {'email': 'new@example.invalid'} if change == 'foreign' else None
+
+                with patch.object(farm, 'assert_grid_free', side_effect=change_during_grid):
+                    with self.assertRaisesRegex(worker.RenewalError, error):
+                        farm.run(self.manifest, scheduled=scheduled)
+                self.assertFalse(farm.scales)
+                self.assertEqual(0, farm.install_count)
+                if change == 'foreign':
+                    self.assertEqual({'email': 'new@example.invalid'}, farm.owner)
+
+    def test_admin_maintenance_during_upload_prevents_dispatch(self):
+        farm = self.farm
+        upload = farm.upload
+
+        def flag_during_upload(*args):
+            upload(*args)
+            farm.maintenance = {'reason': 'inspection'}
+
+        with patch.object(farm, 'upload', side_effect=flag_during_upload):
+            with self.assertRaisesRegex(worker.RenewalError, 'device_in_maintenance'):
+                farm.run(self.manifest, scheduled=True)
+        self.assertEqual(([0, 1], 0), (farm.scales, farm.install_count))
+        self.assertFalse(worker.private_json(farm.journal)['installDispatched'])
+        self.assertTrue(farm.drain)
+        farm.maintenance = None
+        self.assertEqual('renewed', farm.run(self.manifest, scheduled=True)['status'])
+        self.assertEqual(1, farm.install_count)
+
+    def test_only_first_explicit_coordinator_conflict_releases_the_queue(self):
+        for scenario in ('first', 'after_timeout', 'unknown', 'legacy'):
+            with self.subTest(scenario=scenario):
+                farm = FakeFarm(self.root / scenario)
+                if scenario == 'legacy':
+                    state = farm.prepare(self.manifest)
+                    state.pop('maintenanceRequested')
+                    worker.save_json(farm.journal, state)
+                call = farm.call
+                requests = []
+
+                def conflict(target, method, path, body=None, allowed=(200, 202)):
+                    if target == 'coordinator' and method == 'POST':
+                        requests.append(body['operationId'])
+                        if scenario == 'after_timeout' and len(requests) == 1:
+                            raise TimeoutError('no response')
+                        code = 'other_conflict' if scenario == 'unknown' else 'maintenance_conflict'
+                        raise worker.FarmApiError(409, {'error': {'code': code}})
+                    return call(target, method, path, body, allowed)
+
+                with patch.object(farm, 'call', side_effect=conflict):
+                    if scenario == 'after_timeout':
+                        with self.assertRaises(TimeoutError):
+                            farm.run(self.manifest, scheduled=True)
+                        self.assertFalse(farm.discard_unstarted(self.manifest, fresh=True))
+                    with self.assertRaises(worker.RenewalError):
+                        farm.run(self.manifest, scheduled=True)
+                self.assertEqual(1, len(set(requests)))
+                self.assertEqual(scenario == 'first', farm.discard_unstarted(self.manifest))
+                self.assertEqual(scenario != 'first', farm.journal.exists())
+                self.assertFalse(farm.scales)
+
+    def test_expiring_archive_recovers_only_a_proven_undispatched_stop(self):
+        for scenario in ('ready', 'absent', 'wrong_id', 'changed_deployment', 'foreign_helper'):
+            with self.subTest(scenario=scenario):
+                farm = FakeFarm(self.root / scenario)
+                farm.state = farm.prepare(self.manifest)
+                farm.state.update(phase='installing', maintenanceRequested=True)
+                worker.save_json(farm.journal, farm.state)
+                farm.drain = scenario != 'absent'
+                farm.drain_id = 'other' if scenario == 'wrong_id' else farm.state['operationId']
+                farm.deploy['spec']['replicas'] = 0
+                spec = farm.operation_helper_spec('install')
+                farm.kubectl('create', '-f', '-', data=json.dumps(spec).encode())
+                if scenario == 'foreign_helper':
+                    farm.helpers[spec['metadata']['name']]['metadata']['annotations']['stf-wda-operation'] = 'other'
+                if scenario == 'changed_deployment':
+                    farm.deploy['metadata']['uid'] = 'replacement'
+                with patch.object(worker.dt, 'datetime', wraps=dt.datetime) as clock:
+                    clock.now.return_value = EXPIRES - dt.timedelta(hours=47)
+                    with self.assertRaises(worker.RenewalError):
+                        farm.run(self.manifest, scheduled=True)
+                self.assertEqual([1] if scenario == 'ready' else [], farm.scales)
+                self.assertEqual(scenario != 'ready', bool(farm.helpers))
+                self.assertEqual(0, farm.install_count)
+                self.assertFalse(any(t == 'coordinator' and m != 'GET' for t, m, _, _ in farm.api_calls))
+                self.assertFalse(worker.private_json(farm.journal)['installDispatched'])
+
     def test_stop_during_final_preflight_prevents_post_and_allows_discard(self):
         stop = threading.Event()
         check = self.farm.assert_grid_free
@@ -962,6 +1111,85 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(self.farm.scales)
         self.assertFalse(self.farm.uploads)
         self.assertTrue(self.farm.drain)
+
+    def test_timeout_reading_success_preserves_install_before_helper_deletion(self):
+        farm = self.farm
+        read = farm.helper_result
+        delete = farm.delete_helper
+        timeouts = []
+        def fail_once(name):
+            result = read(name)
+            if result.get('mode') == 'install' and not timeouts:
+                timeouts.append(name)
+                raise subprocess.TimeoutExpired('kubectl', 25)
+            return result
+        def check_delete(spec):
+            if spec['metadata']['name'] in timeouts and farm.helper_pod(spec):
+                self.assertEqual('installed', worker.private_json(farm.journal)['phase'])
+            delete(spec)
+        with patch.object(farm, 'helper_result', side_effect=fail_once), \
+                patch.object(farm, 'delete_helper', side_effect=check_delete):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                farm.run(self.manifest, scheduled=True)
+        self.assertEqual(len(timeouts), 1)
+        self.assertFalse(farm.helpers)
+        self.assertEqual('installed', worker.private_json(farm.journal)['phase'])
+        self.assertEqual('renewed', farm.run(self.manifest, scheduled=True)['status'])
+        self.assertEqual(1, farm.install_count)
+        self.assertFalse(farm.drain)
+
+    def test_recover_usb_result_when_offline_device_hides_lease_owner(self):
+        farm = self.farm
+        farm.state = farm.prepare(self.manifest)
+        farm.hide_absent_owner = True
+        farm.owner = {'email': 'farm-service@example.invalid'}
+        farm.marker = str(uuid.uuid4())
+        farm.state.update(maintenanceRequested=True, phase='installing', installDispatched=True,
+                          captureLeaseId=farm.marker)
+        worker.save_json(farm.journal, farm.state)
+        farm.deploy['spec']['replicas'] = 0
+        farm.installed, farm.obsolete = True, False
+        spec = farm.operation_helper_spec('install')
+        result = {'ok': True, 'mode': 'install', 'profileUUID': NEW_ID, 'expiresAt': iso(EXPIRES),
+                  'expectedTeamIdentifier': ['TEST_TEAM'], 'obsoleteProfiles': []}
+        farm.helpers[spec['metadata']['name']] = {**spec, 'status': {'phase': 'Running'},
+                                                  'started': True, 'result': result}
+        with self.assertRaisesRegex(worker.RenewalError, 'device_not_free'):
+            farm.run(self.manifest, scheduled=True)
+        self.assertTrue(farm.drain)
+        self.assertFalse(farm.helpers)
+        self.assertEqual(result, worker.private_json(farm.journal)['installResult'])
+        self.assertEqual('renewed', farm.run(self.manifest, scheduled=True)['status'])
+        self.assertFalse(farm.uploads)
+        self.assertEqual(0, farm.install_count)
+        self.assertFalse(farm.drain)
+
+    def test_unreadable_or_unpersisted_success_keeps_the_installer_until_recovery(self):
+        for failure in ('read', 'persist'):
+            with self.subTest(failure=failure):
+                farm = FakeFarm(self.root / failure)
+                read, save = farm.helper_result, worker.save_json
+                def unavailable(name):
+                    result = read(name)
+                    if failure == 'read' and result:
+                        raise subprocess.TimeoutExpired('kubectl', 25)
+                    return result
+                def full_disk(path, value):
+                    if failure == 'persist' and path == farm.journal and value.get('phase') == 'installed':
+                        raise OSError('journal write failed')
+                    save(path, value)
+                with patch.object(farm, 'helper_result', side_effect=unavailable), \
+                        patch.object(worker, 'save_json', side_effect=full_disk):
+                    with self.assertRaises((subprocess.TimeoutExpired, OSError)):
+                        farm.run(self.manifest, scheduled=True)
+                self.assertEqual('installing', worker.private_json(farm.journal)['phase'])
+                self.assertTrue(farm.helpers)
+                self.assertTrue(farm.drain)
+                self.assertEqual([0], farm.scales)
+                self.assertEqual('renewed', farm.run(self.manifest, scheduled=True)['status'])
+                self.assertEqual(1, farm.install_count)
+                self.assertFalse(farm.helpers)
+                self.assertFalse(farm.drain)
 
     def test_scheduled_retry_accepts_the_existing_installer_result(self):
         self.farm.delete_fails = True

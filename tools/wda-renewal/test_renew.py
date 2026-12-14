@@ -506,7 +506,8 @@ class ScheduledTests(RenewalCase):
                                                        result["deferred"], result["failed"]))
             worker.assert_grid_free.assert_called_once_with(platform_version="18.2")
             worker.run.assert_called_once_with(self.manifest, scheduled=True, stop_event=None,
-                                               expected_expiry=renew.iso(NOW + dt.timedelta(hours=12)))
+                                               expected_expiry=renew.iso(NOW + dt.timedelta(hours=12)),
+                                               expected_operation_id=None, on_prepared=mock.ANY)
             worker.device.return_value["ios"]["wda"]["expiresAt"] = self.manifest["expiresAt"]
         self.assertEqual(3, self.tick()["notDue"])
         self.signer.assert_called_once()
@@ -542,7 +543,7 @@ class ScheduledTests(RenewalCase):
         first.run.side_effect = worker_module.RenewalError("device_not_free")
         first.discard_unstarted.return_value = True
         result = self.tick()
-        first.discard_unstarted.assert_called_once_with(self.manifest, fresh=True)
+        first.discard_unstarted.assert_called_once_with(self.manifest, fresh=True, before_remove=None)
         self.assertEqual((1, 1, 0), (result["busy"], result["renewed"], result["failed"]))
         self.assertEqual({}, self.saved_state()["pending"])
         second.run.assert_called_once()
@@ -551,14 +552,87 @@ class ScheduledTests(RenewalCase):
 
     def test_no_proof_of_unstarted_work_keeps_the_pending_device(self):
         first, second, third = self.workers.values()
-        first.run.side_effect = worker_module.RenewalError("device_not_free")
+        def fail_after_prepare(*args, **kwargs):
+            if kwargs["on_prepared"]:
+                kwargs["on_prepared"](PROFILE_UUID)
+            raise worker_module.RenewalError("device_not_free")
+
+        first.run.side_effect = fail_after_prepare
         for _ in range(2):
             self.assertEqual(1, self.tick()["failed"])
             self.assertEqual({SERIALS[0]: str(self.path)}, self.saved_state()["pending"])
-        self.assertEqual([mock.call(self.manifest, fresh=True), mock.call(self.manifest, fresh=False)],
+        self.assertEqual([mock.call(self.manifest, fresh=False, before_remove=mock.ANY)] * 2,
                          first.discard_unstarted.call_args_list)
         second.run.assert_not_called()
         third.run.assert_not_called()
+        self.signer.assert_called_once()
+
+    def test_interruption_before_prepare_preserves_original_expiry_and_releases_queue(self):
+        first, second, _ = self.workers.values()
+        expiry = first.device.return_value["ios"]["wda"]["expiresAt"]
+        first.run.side_effect = SystemExit("interrupted before prepare")
+        with self.assertRaises(SystemExit):
+            self.tick()
+        self.assertEqual({SERIALS[0]: str(self.path)}, self.saved_state()["pending"])
+        first.device.return_value["ios"]["wda"]["expiresAt"] = renew.iso(NOW + dt.timedelta(hours=110))
+        first.run.side_effect = worker_module.RenewalError("current_profile_changed")
+        first.discard_unstarted.return_value = True
+        self.assertEqual(["current_profile_changed"], self.tick()["errors"])
+        self.assertEqual(expiry, first.run.call_args.kwargs["expected_expiry"])
+        first.discard_unstarted.assert_called_once_with(self.manifest, fresh=True, before_remove=None)
+        self.assertEqual({}, self.saved_state()["pending"])
+        self.assertEqual(1, self.tick()["renewed"])
+        second.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_lost_reply_binds_retry_to_original_worker_journal(self):
+        first, second, _ = self.workers.values()
+
+        def lose_reply(*args, **kwargs):
+            kwargs["on_prepared"](PROFILE_UUID)
+            raise TimeoutError("lost reply")
+
+        first.run.side_effect = lose_reply
+        self.assertEqual(1, self.tick()["failed"])
+        first.run.side_effect = worker_module.RenewalError("journal_conflict")
+        self.assertEqual(1, self.tick()["failed"])
+        self.assertEqual(PROFILE_UUID, first.run.call_args.kwargs["expected_operation_id"])
+        self.assertIsNone(first.run.call_args.kwargs["on_prepared"])
+        self.assertEqual(mock.call(self.manifest, fresh=False, before_remove=mock.ANY),
+                         first.discard_unstarted.call_args)
+        second.run.assert_not_called()
+        self.signer.assert_called_once()
+
+    def test_interruption_during_conflict_cleanup_leaves_retryable_preparation(self):
+        first = self.workers[SERIALS[0]]
+
+        def conflict(*args, **kwargs):
+            kwargs["on_prepared"](PROFILE_UUID)
+            raise worker_module.RenewalError("maintenance_conflict")
+
+        def crash_after_unlink(*args, **kwargs):
+            kwargs["before_remove"]()
+            raise SystemExit("before saving the cleared queue")
+
+        first.run.side_effect = conflict
+        first.discard_unstarted.side_effect = crash_after_unlink
+        with self.assertRaises(SystemExit):
+            self.tick()
+        record = self.saved_state()["scheduled"][SERIALS[0]]
+        self.assertEqual({"previousExpiresAt": self.signer_data["previousExpiresAt"]}, record)
+        first.run.side_effect = None
+        self.assertEqual(1, self.tick()["renewed"])
+        self.assertIsNone(first.run.call_args.kwargs["expected_operation_id"])
+        self.assertEqual({}, self.saved_state()["pending"])
+
+    def test_explicit_maintenance_conflict_defers_to_next_idle_device(self):
+        first, second, _ = self.workers.values()
+        first.run.side_effect = worker_module.RenewalError("maintenance_conflict")
+        first.discard_unstarted.return_value = True
+        result = self.tick()
+        self.assertEqual((1, 1, 0), (result["busy"], result["renewed"], result["failed"]))
+        self.assertEqual({}, self.saved_state()["pending"])
+        second.run.assert_called_once()
         self.signer.assert_called_once()
 
     def test_stop_during_grid_check_skips_signing(self):
@@ -639,6 +713,63 @@ class ScheduledTests(RenewalCase):
         self.assertEqual(1, self.tick()["offline"])
         self.signer.assert_not_called()
         first.run.assert_not_called()
+
+    def test_signing_failure_still_allows_one_cached_phone_per_pass(self):
+        first, second, third = self.workers.values()
+        self.manifest["deviceUDIDs"] = list(SERIALS[1:])
+        self.write_json(self.path, self.manifest)
+        self.initial_state(manifestPath=str(self.path))
+        self.signer.side_effect = worker_module.RenewalError("signer_xcodebuild_failed")
+
+        for index, phone in enumerate((second, third)):
+            result = self.tick()
+            self.assertEqual(["signer_xcodebuild_failed"], result["errors"])
+            self.assertEqual((1, 1, 1 - index), (result["failed"], result["renewed"], result["deferred"]))
+            phone.run.assert_called_once()
+            self.assertEqual(self.manifest, phone.run.call_args.args[0])
+            phone.device.return_value["ios"]["wda"]["expiresAt"] = self.manifest["expiresAt"]
+        first.run.assert_not_called()
+        self.assertEqual(2, self.signer.call_count)
+        self.assertEqual(str(self.path), self.saved_state()["manifestPath"])
+
+    def test_only_one_signing_attempt_even_if_several_targets_need_a_build(self):
+        self.signer.side_effect = worker_module.RenewalError("signer_timeout")
+        result = self.tick()
+        self.assertEqual(["signer_timeout"], result["errors"])
+        self.assertEqual((0, 2), (result["renewed"], result["deferred"]))
+        self.signer.assert_called_once()
+        for phone in self.workers.values():
+            phone.run.assert_not_called()
+
+    def test_build_missing_first_phone_can_still_renew_another(self):
+        first, second, third = self.workers.values()
+        self.manifest["deviceUDIDs"] = [SERIALS[2]]
+        self.write_json(self.path, self.manifest)
+        result = self.tick()
+        self.assertEqual(["artifact_manifest_invalid"], result["errors"])
+        self.assertEqual((1, 1), (result["renewed"], result["deferred"]))
+        first.run.assert_not_called()
+        second.run.assert_not_called()
+        third.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_unusable_new_build_does_not_displace_a_valid_cached_build(self):
+        first, second, third = self.workers.values()
+        previous_path, previous = self.artifact("-previous")
+        previous["deviceUDIDs"] = [SERIALS[1]]
+        self.write_json(previous_path, previous)
+        self.initial_state(manifestPath=str(previous_path))
+        self.manifest["deviceUDIDs"] = [SERIALS[2]]
+        self.write_json(self.path, self.manifest)
+        result = self.tick()
+        self.assertEqual(["artifact_manifest_invalid"], result["errors"])
+        self.assertEqual((1, 1), (result["renewed"], result["deferred"]))
+        first.run.assert_not_called()
+        second.run.assert_called_once()
+        self.assertEqual(previous, second.run.call_args.args[0])
+        third.run.assert_not_called()
+        self.signer.assert_called_once()
+        self.assertEqual(str(previous_path), self.saved_state()["manifestPath"])
 
     def test_bad_preflight_cannot_starve_other_phones(self):
         first, second, third = self.workers.values()

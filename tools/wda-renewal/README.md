@@ -212,18 +212,30 @@ python3 "$tool" --config "$config" --scheduled
 The agent resumes pending work first, using the same signed archive. Otherwise
 it selects the idle, online iPhone whose profile expires first. It skips phones
 in STF maintenance and those with a manual owner or automation lease. If a
-phone becomes busy during signing, the agent can try the next phone only when
-the journal proves that no maintenance request was sent. It starts at most one
-drain per pass. `deferred` counts phones left for later passes.
+phone becomes busy during signing, the agent can move on before maintenance
+starts. It can also move on if Coordinator explicitly rejects the first request
+with `maintenance_conflict`. A lost reply keeps the original operation pending.
+The agent saves the original expiry and binds the queue entry to the worker
+journal before contacting Coordinator. Keep both state directories together.
 
-The agent checks profile freshness and the iOS version in Grid before signing,
-before maintenance and again before installation, including retries. Stopping
-the agent during signing leaves the completed build available for a later pass.
-An expired profile requires operator recovery even when the manual recovery
-option is enabled.
+Each pass tries signing once at most and starts at most one drain. If signing
+fails for one phone, other phones can still use a suitable cached build.
+`deferred` counts phones left for later passes. Stopping the agent during
+signing leaves a completed build available for a later pass.
+
+The agent checks the profile and Grid version before signing and maintenance.
+It checks STF ownership again after the last Grid request before stopping the
+provider. It also checks the STF maintenance flag after uploading the archive.
+If a stopped provider needs recovery before USB installation and the archive
+has too little validity left, the worker can restore the provider under the
+original confirmed drain. The operation stays pending for operator recovery.
+An expired profile also requires operator recovery.
 
 The worker records a confirmed USB installation before collecting logs and
 restoring the provider. Both manual and scheduled retries use that result.
+After an interrupted read, the worker looks for a completed result in the
+same installer pod before removing it. If reading or saving the result keeps
+failing, inspect the pod promptly. Its lifetime is limited to 15 minutes.
 If the worker cannot confirm the outcome, it keeps the drain and reports
 `install_outcome_unknown`. Neither command starts a second installation in this
 state. Inspect the installed app, private journal and installer logs before
