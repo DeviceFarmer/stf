@@ -48,10 +48,14 @@ Read the last result without connecting to the farm:
 python3 tools/wda-renewal/renew.py --config /secure/wda/config/renew.json --status
 ```
 
-`--status` requires an existing saved result. It does not check the current
-phone or trigger a renewal. The command returns zero when every target was
-renewed or confirmed `notDue`; failed, offline or manually occupied targets
-produce a nonzero result. The Mac is needed only while the command runs.
+`--status` reads the last saved result locally, even if the signer or worker
+configuration is broken. A failed pass records a short error code. If the main
+configuration cannot be read, the command can save that error next to the file
+only in a private directory owned by the signing user (mode `0700`). Check
+`checkedAt` to distinguish an old result from the latest attempt.
+
+A renewal pass returns a nonzero result for failed, offline or busy targets.
+The Mac is needed only while the command runs.
 
 ## Lifecycle
 
@@ -205,15 +209,25 @@ config="$HOME/.config/stf/wda-renewal/renew.json"
 python3 "$tool" --config "$config" --scheduled
 ```
 
-A scheduled pass skips occupied phones, including automation leases. It checks
-profile freshness and the iOS version advertised by Grid before signing and
-again before starting maintenance. A pass attempts at most one renewal.
-`deferred` counts phones left for later passes. The next pass resumes pending
-work with the same signed archive before considering a different phone.
-If USB installation may have started and its result is lost, the agent reports
-`install_outcome_unknown` and keeps the drain. Inspect the installed app and
-private journal before resuming manually. An expired profile also requires
-operator recovery even when the manual recovery option is enabled.
+The agent resumes pending work first, using the same signed archive. Otherwise
+it selects the idle, online iPhone whose profile expires first. It skips phones
+in STF maintenance and those with a manual owner or automation lease. If a
+phone becomes busy during signing, the agent can try the next phone only when
+the journal proves that no maintenance request was sent. It starts at most one
+drain per pass. `deferred` counts phones left for later passes.
+
+The agent checks profile freshness and the iOS version in Grid before signing,
+before maintenance and again before installation, including retries. Stopping
+the agent during signing leaves the completed build available for a later pass.
+An expired profile requires operator recovery even when the manual recovery
+option is enabled.
+
+The worker records a confirmed USB installation before collecting logs and
+restoring the provider. Both manual and scheduled retries use that result.
+If the worker cannot confirm the outcome, it keeps the drain and reports
+`install_outcome_unknown`. Neither command starts a second installation in this
+state. Inspect the installed app, private journal and installer logs before
+reconciling the operation.
 
 Generate and review the plist as the signing user. The generator only prints
 XML. It embeds absolute paths to Python, the tool and the configuration file.
