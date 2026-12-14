@@ -6,9 +6,18 @@
 
 ## Contents
 
-[Destiny](#destiny) · [Project structure](#project-structure) · [Stack and tools](#stack-and-tools) · [Resources](#resources)<br>
-[Quick start](#quick-start) · [Using a device](#using-a-device) · [Deployment](#deployment) · [Development](#development)<br>
-[Troubleshooting](#troubleshooting) · [Contributing](#contributing) · [History](#history) · [License](#license)
+- [Destiny](#destiny)
+- [Project structure](#project-structure)
+- [Stack and tools](#stack-and-tools)
+- [Resources](#resources)
+- [Quick start](#quick-start)
+- [Using a device](#using-a-device)
+- [Deployment](#deployment)
+- [Development](#development)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+- [History](#history)
+- [License](#license)
 
 ## Destiny
 
