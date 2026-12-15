@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import diagnostics from 'node:diagnostics_channel'
 import {once} from 'node:events'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -428,6 +430,145 @@ describe('storage apk plugin', function() {
     expect(response.headers.has('x-blob-only')).to.equal(false)
     expect(response.headers.has('x-second')).to.equal(false)
     expect(response.headers.has('proxy-connection')).to.equal(false)
+  })
+
+  it('should preserve the blob server timeout for the storage HTTP agent', async function() {
+    blobHandler = function(req, res) {
+      res.setHeader('Keep-Alive', 'timeout=1')
+      res.end('apk bytes')
+    }
+
+    // Check the original response after forwarding. Agent timeout policies vary by Node version.
+    const responses: http.IncomingMessage[] = []
+    const channel = diagnostics.channel('http.client.response.finish')
+    function capture(message: unknown) {
+      const {request, response} = message as {
+        request: http.ClientRequest
+        response: http.IncomingMessage
+      }
+      if (request.path === '/s/blob/some-id/app.apk') {
+        responses.push(response)
+      }
+    }
+
+    channel.subscribe(capture)
+    try {
+      const response = await fetch(origin + '/s/apk/some-id/app.apk')
+      expect(await response.text()).to.equal('apk bytes')
+      expect(responses.map(blob => blob.headers['keep-alive'])).to.deep.equal(['timeout=1'])
+    }
+    finally {
+      channel.unsubscribe(capture)
+    }
+  })
+
+  it('should stream an APK without a length and serve the next request on the same socket',
+    async function() {
+      const bytes = Buffer.from([0, 255, 42, 13, 10])
+      blobHandler = function(req, res) {
+        res.write(bytes.subarray(0, 2))
+        res.end(bytes.subarray(2))
+      }
+
+      const agent = new http.Agent({keepAlive: true, maxSockets: 1})
+      try {
+        for (let i = 0; i < 2; i++) {
+          const req = http.get(origin + '/s/apk/some-id/app.apk', {agent})
+          const [response] = await once(req, 'response') as [http.IncomingMessage]
+          expect(await buffer(response)).to.deep.equal(bytes)
+          expect(response.statusCode).to.equal(200)
+          expect(response.headers).not.to.have.property('content-length')
+          expect(req.reusedSocket).to.equal(i === 1)
+        }
+      }
+      finally {
+        agent.destroy()
+      }
+    })
+
+  async function checkRecovery() {
+    blobHandler = sendApk
+    const response = await fetch(origin + '/s/apk/some-id/app.apk')
+    expect(response.status).to.equal(200)
+    expect(await response.text()).to.equal('apk bytes')
+  }
+
+  it('should return 502 when storage disconnects before sending a response', async function() {
+    blobHandler = function(req) {
+      req.socket.destroy()
+    }
+    const response = await fetch(origin + '/s/apk/some-id/app.apk')
+    expect(response.status).to.equal(502)
+    await response.arrayBuffer()
+    await checkRecovery()
+  })
+
+  it('should discard blob headers on a disconnect before the first byte', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(200, {'Content-Length': 1024, 'Content-Type': 'application/octet-stream'})
+      res.flushHeaders()
+      res.destroy()
+    }
+    const response = await fetch(origin + '/s/apk/some-id/app.apk')
+    expect(response.status).to.equal(502)
+    expect(response.headers.get('content-type')).not.to.equal('application/octet-stream')
+    await response.arrayBuffer()
+    await checkRecovery()
+  })
+
+  it('should preserve a valid empty response', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(204, {'Cache-Control': 'no-store'})
+      res.end()
+    }
+    const response = await fetch(origin + '/s/apk/some-id/app.apk')
+    expect(response.status).to.equal(204)
+    expect(response.headers.get('cache-control')).to.equal('no-store')
+    expect(await response.text()).to.equal('')
+  })
+
+  it('should stop downloading the blob when the client disconnects', async function() {
+    let blob!: http.ServerResponse
+    blobHandler = function(req, res) {
+      blob = res
+      res.write('partial')
+    }
+
+    const req = http.get(origin + '/s/apk/some-id/app.apk')
+    const [response] = await once(req, 'response') as [http.IncomingMessage]
+    const closed = once(blob, 'close', {signal: AbortSignal.timeout(1500)})
+    try {
+      response.destroy()
+      await closed
+      expect(blob.writableFinished).to.equal(false)
+    }
+    finally {
+      blob.destroy()
+    }
+    await checkRecovery()
+  })
+
+  ;['fixed-length', 'chunked'].forEach(function(framing) {
+    it('should abort a truncated ' + framing + ' download and recover', async function() {
+      let blob!: http.ServerResponse
+      blobHandler = function(req, res) {
+        blob = res
+        if (framing === 'fixed-length') {
+          res.setHeader('Content-Length', 1024)
+        }
+        res.write('partial')
+      }
+
+      const req = http.get(origin + '/s/apk/some-id/app.apk', {signal: AbortSignal.timeout(1500)})
+      const [response] = await once(req, 'response') as [http.IncomingMessage]
+      const body = buffer(response)
+      // Wait until streaming has started so even a fast disconnect cannot turn into a 502.
+      blob.destroy()
+      await assert.rejects(body, {code: 'ECONNRESET'})
+      expect(response.statusCode).to.equal(200)
+      expect(response.complete).to.equal(false)
+      await checkRecovery()
+    })
   })
 
   // The plugin deletes the download after it has answered, so give it a moment.
