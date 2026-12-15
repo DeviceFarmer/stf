@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import {once} from 'node:events'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import {createRequire} from 'node:module'
@@ -6,6 +7,7 @@ import type {AddressInfo} from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
+import {buffer} from 'node:stream/consumers'
 
 import {expect} from 'chai'
 import type * as Formidable from 'formidable'
@@ -366,6 +368,66 @@ describe('storage apk plugin', function() {
       })
     }))
     await fs.rm(cacheDir, {recursive: true, force: true})
+  })
+
+  it('should honor Connection: close on consecutive APK downloads', async function() {
+    const bytes = Buffer.from([0, 255, 42, 13, 10])
+    blobHandler = function(req, res) {
+      res.setHeader('Connection', 'keep-alive')
+      res.setHeader('Keep-Alive', 'timeout=60')
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive')
+      res.end(bytes)
+    }
+
+    // A proxy can reuse the first socket if the plugin echoes the blob's keep-alive.
+    const agent = new http.Agent({keepAlive: true, maxSockets: 1})
+    try {
+      const downloads = []
+      for (let i = 0; i < 2; i++) {
+        const req = http.get(origin + '/s/apk/some-id/app.apk', {
+          agent
+        , headers: {Connection: 'close'}
+        })
+        const [response] = await once(req, 'response') as [http.IncomingMessage]
+        downloads.push({
+          status: response.statusCode
+        , headers: response.headers
+        , body: await buffer(response)
+        })
+      }
+      expect(downloads.map(download => download.status)).to.deep.equal([200, 200])
+      for (const {headers, body} of downloads) {
+        expect(headers.connection).to.equal('close')
+        expect(headers).not.to.have.property('keep-alive')
+        expect(headers['content-type']).to.equal('application/vnd.android.package-archive')
+        expect(headers['content-length']).to.equal(String(bytes.length))
+        expect(body).to.deep.equal(bytes)
+      }
+    }
+    finally {
+      agent.destroy()
+    }
+  })
+
+  it('should strip connection headers and preserve blob errors', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(404, {
+        Connection: 'keep-alive, X-Blob-Only, x-SECOND'
+      , 'X-Blob-Only': 'private'
+      , 'X-Second': 'private'
+      , 'Proxy-Connection': 'keep-alive'
+      , 'Cache-Control': 'no-store'
+      })
+      res.end('APK not found')
+    }
+
+    const response = await fetch(origin + '/s/apk/some-id/app.apk')
+    expect(response.status).to.equal(404)
+    expect(await response.text()).to.equal('APK not found')
+    expect(response.headers.get('cache-control')).to.equal('no-store')
+    expect(response.headers.has('x-blob-only')).to.equal(false)
+    expect(response.headers.has('x-second')).to.equal(false)
+    expect(response.headers.has('proxy-connection')).to.equal(false)
   })
 
   // The plugin deletes the download after it has answered, so give it a moment.

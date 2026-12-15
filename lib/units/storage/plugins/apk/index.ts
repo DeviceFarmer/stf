@@ -20,6 +20,22 @@ interface ApkPluginOptions {
   cacheDir: string
 }
 
+// @cypress/request copies the blob headers to the client after the response event.
+// Let Node manage each connection and frame the outgoing stream independently.
+function stripHopByHopHeaders(response: http.IncomingMessage) {
+  const headers = response.headers
+  const options = headers.connection?.split(',') ?? []
+  for (const name of options) {
+    delete headers[name.trim().toLowerCase()]
+  }
+  for (const name of [
+    'connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate'
+  , 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'
+  ]) {
+    delete headers[name]
+  }
+}
+
 export default function(options: ApkPluginOptions) {
   var log = logger.createLogger('storage:plugins:apk')
   var app = express()
@@ -76,6 +92,7 @@ export default function(options: ApkPluginOptions) {
     , req.params.id
     , req.params.name
     )))
+    .on('response', stripHopByHopHeaders)
     .pipe(res)
   })
 
