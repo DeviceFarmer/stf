@@ -217,7 +217,7 @@ describe('device wifi', function() {
     for (var i = 0; i < 300 && !settled; ++i) {
       await clock.tickAsync(100)
     }
-    expect(await error).to.have.property('message', 'Unable to set Wifi')
+    expect(await error).to.have.property('message', 'Unable to set Wi-Fi')
     // Every 500 ms for 10 s after svc is done, and once more at the deadline
     expect(types(device.requests).filter(function(type) {
       return type === wire.MessageType.GET_WIFI_STATUS
@@ -244,7 +244,7 @@ describe('device wifi', function() {
     for (var i = 0; i < 200 && device.shellCommands.length < 2; ++i) {
       await clock.tickAsync(100)
     }
-    expect(await first).to.have.property('message', 'Unable to set Wifi')
+    expect(await first).to.have.property('message', 'Unable to set Wi-Fi')
     // Wi-Fi is already on, so the second one succeeds at once
     expect(await second).to.equal(null)
     expect(device.shellCommands).to.deep.equal(['svc wifi disable', 'svc wifi enable'])
@@ -273,7 +273,7 @@ describe('device wifi', function() {
     var device = await connect({sdk: 28, wifi: true, serviceToggles: false})
 
     expect(await failure(device.plugin.setWifiEnabled(false)))
-      .to.have.property('message', 'Unable to set Wifi')
+      .to.have.property('message', 'Unable to set Wi-Fi')
     expect(device.shellCommands).to.have.length(0)
   })
 })
