@@ -1,0 +1,225 @@
+import {Duplex, PassThrough} from 'node:stream'
+
+import {expect} from 'chai'
+import Promise from 'bluebird'
+import sinon from 'sinon'
+
+import pathutil from '../../lib/util/pathutil.js'
+import protobuf from '../../lib/wire/protobuf.js'
+import ms from '../../lib/wire/messagestream.js'
+import serviceSyrup from '../../lib/units/device/plugins/service.js'
+
+interface Envelope {
+  id: number | null
+  type: number
+  message: Buffer
+}
+
+interface Wire {
+  MessageType: Record<string, number>
+  RingerMode: Record<string, number>
+  Envelope: {
+    new(id: number | null, type: number, message: Buffer): {encode(): Buffer}
+    decode(buffer: Buffer): Envelope
+  }
+  SetRingerModeRequest: {decode(buffer: Buffer): {mode: number}}
+  SetRingerModeResponse: {new(success: boolean): {encode(): Buffer}}
+  GetRingerModeResponse: {new(success: boolean, mode: number): {encode(): Buffer}}
+}
+
+var builder = protobuf.load(pathutil.module(
+  '@devicefarmer/stfservice-prebuilt/prebuilt/noarch/wire.proto'))
+var built = protobuf.build(builder) as unknown as
+  {jp: {co: {cyberagent: {stf: {proto: Wire}}}}}
+var wire = built.jp.co.cyberagent.stf.proto
+
+interface Device {
+  sdk: number
+  mode: string
+  // Whether the service may switch to or from silent, as with Do Not Disturb access
+  serviceHasAccess?: boolean
+  // Whether the service drops the connection instead of answering a change to or from silent,
+  // as STFService does on the SecurityException
+  serviceDropsConnection?: boolean
+  // How long the service takes to accept a connection again after dropping one
+  relaunchDelay?: number
+}
+
+function ended(text: string) {
+  var out = new PassThrough()
+  out.end(text)
+  return out
+}
+
+async function connect(device: Device) {
+  var requests: Envelope[] = []
+  var agentRunning = false
+  var connections = 0
+
+  function openServiceConnection() {
+    connections += 1
+    var received = new ms.DelimitedStream()
+    var fromDevice = new ms.DelimitingStream()
+    var dropped = false
+    var conn: Duplex = new Duplex({
+      read: function() {
+        // Pushed as the device answers
+      }
+    , write: function(chunk, encoding, callback) {
+        if (dropped) {
+          // Lost, as on a real connection the service closed
+          callback()
+          return
+        }
+        received.write(chunk, encoding, callback)
+      }
+    })
+    fromDevice.on('data', function(chunk: Buffer) {
+      conn.push(chunk)
+    })
+    received.on('data', function(frame: Buffer) {
+      var envelope = wire.Envelope.decode(frame)
+      var message: {encode(): Buffer}
+      requests.push(envelope)
+      if (envelope.type === wire.MessageType.GET_RINGER_MODE) {
+        message = new wire.GetRingerModeResponse(true, wire.RingerMode[device.mode]!)
+      }
+      else if (envelope.type === wire.MessageType.SET_RINGER_MODE) {
+        var mode = wire.SetRingerModeRequest.decode(envelope.message).mode
+        var name = Object.keys(wire.RingerMode).find(key => wire.RingerMode[key] === mode)!
+        var touchesSilent = name === 'SILENT' || device.mode === 'SILENT'
+        if (touchesSilent && !device.serviceHasAccess) {
+          if (device.serviceDropsConnection) {
+            dropped = true
+            conn.push(null)
+            return
+          }
+          message = new wire.SetRingerModeResponse(false)
+        }
+        else {
+          device.mode = name
+          message = new wire.SetRingerModeResponse(true)
+        }
+      }
+      else {
+        return
+      }
+      fromDevice.write(new wire.Envelope(envelope.id, envelope.type, message.encode()).encode())
+    })
+    return conn
+  }
+
+  var adb = {
+    shell: function(serial: string, command: string | string[]) {
+      var text = String(command)
+      if (text.indexOf('app_process') !== -1) {
+        agentRunning = true
+        return Promise.resolve(new PassThrough())
+      }
+      return Promise.resolve(ended(text.indexOf('ps ') === 0 ? 'USER PID NAME\nroot 1 init\n' : ''))
+    }
+  , openLocal: function(serial: string, sock: string) {
+      if (sock === 'localabstract:stfservice') {
+        return connections > 0 && device.relaunchDelay ?
+          Promise.delay(device.relaunchDelay).then(openServiceConnection) :
+          Promise.resolve(openServiceConnection())
+      }
+      // The agent has nothing to do with the ringer, so it never answers
+      return agentRunning ?
+        Promise.resolve(new Duplex({read: function() {}, write: function(c, e, cb) {
+          cb()
+        }})) :
+        Promise.reject(new Error('closed'))
+    }
+  }
+  var router = {
+    on: function() {
+      return router
+    }
+  }
+  var plugin = await serviceSyrup.invoke(
+    {serial: 'test-device'} as Parameters<typeof serviceSyrup.invoke>[0]
+  , adb as unknown as Parameters<typeof serviceSyrup.invoke>[1]
+  , router as unknown as Parameters<typeof serviceSyrup.invoke>[2]
+  , {send: sinon.stub()} as unknown as Parameters<typeof serviceSyrup.invoke>[3]
+  , {level: device.sdk}
+  , {
+      wire: wire
+    , builder: builder
+    , pkg: 'jp.co.cyberagent.stf'
+    , path: '/data/app/stf.apk'
+    , main: 'jp.co.cyberagent.stf.Agent'
+    , startIntent: {action: 'start', component: 'stf/.Service'}
+    } as unknown as Parameters<typeof serviceSyrup.invoke>[5]
+  )
+  return {
+    plugin: plugin
+  , requests: requests
+  , connections: function() {
+      return connections
+    }
+  }
+}
+
+function failure(promise: PromiseLike<unknown>) {
+  return Promise.resolve(promise).then(function() {
+    return null
+  }, function(err: Error) {
+    return err
+  })
+}
+
+describe('device service connection', function() {
+  afterEach(function() {
+    sinon.restore()
+  })
+
+  it('should fail at once when the service drops the connection instead of answering'
+  , async function() {
+    // As STFService does when switching to silent throws a SecurityException
+    var device = {sdk: 31, mode: 'NORMAL', serviceDropsConnection: true}
+    var connected = await connect(device)
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    var settled = false
+    var error = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!))
+      .then(function(err) {
+        settled = true
+        return err
+      })
+
+    // Well before the 10 s the request would otherwise time out in
+    for (var i = 0; i < 20 && !settled; ++i) {
+      await clock.tickAsync(10)
+    }
+    expect(settled).to.equal(true)
+    expect(await error).to.have.property('message',
+      'The service on the device closed the connection without answering')
+    expect(device.mode).to.equal('NORMAL')
+    // and the service is relaunched
+    expect(connected.connections()).to.equal(2)
+  })
+
+  it('should hold a request made while the service is relaunched until it is back'
+  , async function() {
+    var device = {sdk: 31, mode: 'NORMAL', serviceDropsConnection: true, relaunchDelay: 1000}
+    var connected = await connect(device)
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    var mode: Promise<string> | null = null
+    var error = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!))
+      .then(function(err) {
+        // As the UI does to show the mode the device is left in
+        mode = connected.plugin.getRingerMode()
+        return err
+      })
+
+    for (var i = 0; i < 20 && !mode; ++i) {
+      await clock.tickAsync(10)
+    }
+    expect(await error).to.have.property('message',
+      'The service on the device closed the connection without answering')
+    expect(connected.connections()).to.equal(1)
+    await clock.tickAsync(1000)
+    expect(await mode).to.equal('NORMAL')
+    expect(connected.connections()).to.equal(2)
+  })
+})
