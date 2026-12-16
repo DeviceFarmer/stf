@@ -94,7 +94,11 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
 
   function changeRingerMode(mode: string) {
     ringer.setValue(mode)
-    control.setRingerMode(mode).catch(notifyError)
+    control.setRingerMode(mode).catch((error: unknown) => {
+      notifyError(error)
+      // Show the mode the device is left in, not the one that failed
+      ringer.reload()
+    })
   }
 
   return (
