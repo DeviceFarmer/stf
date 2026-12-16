@@ -318,9 +318,11 @@ export default function UsersSettings() {
                         />
                       </Table.Td>
                       <Table.Td>
-                        <a className={`user-list-name ${classes.name}`} href={`mailto:${user.email}`}>{user.name}</a>
+                        <span className={`user-list-name ${classes.name}`}>{user.name}</span>
                       </Table.Td>
-                      <Table.Td>{user.email}</Table.Td>
+                      <Table.Td>
+                        <a className={`user-list-email ${classes.email}`} href={`mailto:${user.email}`}>{user.email}</a>
+                      </Table.Td>
                       <Table.Td>
                         <Badge size='sm' variant='light' color={user.privilege === 'admin' ? 'grape' : 'gray'}>
                           {user.privilege}
