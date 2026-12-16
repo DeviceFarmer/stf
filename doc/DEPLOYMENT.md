@@ -50,7 +50,6 @@ The app role can contain any of the following units. You may distribute them as 
 * [stf-auth@.service](#stf-authservice)
 * [stf-log-rethinkdb.service](#stf-log-rethinkdbservice)
 * [stf-migrate.service](#stf-migrateservice)
-* [stf-notify-hipchat.service](#stf-notify-hipchatservice)
 * [stf-processor@.service](#stf-processorservice)
 * [stf-provider@.service](#stf-providerservice)
 * [stf-reaper.service](#stf-reaperservice)
@@ -885,42 +884,13 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p
 ```
 
-### `stf-notify-hipchat.service`
-
-If you use [HipChat](https://www.hipchat.com/), you can use this unit to push notifications to your room. Check `stf notify-hipchat --help` for more configuration options.
-
-Even if you don't use HipChat, you can use the code as a base for implementing a new notifier.
-
-Note that it doesn't make sense to have more than one instance of this unit running at once. You'd just get the same notifications twice.
-
-```ini
-[Unit]
-Description=STF HipChat notifier
-After=docker.service
-BindsTo=docker.service
-
-[Service]
-EnvironmentFile=/etc/environment
-TimeoutStartSec=0
-Restart=always
-ExecStartPre=/usr/bin/docker pull devicefarmer/stf:latest
-ExecStartPre=-/usr/bin/docker kill %p
-ExecStartPre=-/usr/bin/docker rm %p
-ExecStart=/usr/bin/docker run --rm \
-  --name %p \
-  -e "HIPCHAT_TOKEN=YOUR_HIPCHAT_TOKEN_HERE" \
-  -e "HIPCHAT_ROOM=YOUR_HIPCHAT_ROOM_HERE" \
-  devicefarmer/stf:latest \
-  stf notify-hipchat \
-    --connect-sub tcp://appside.stf.example.org:7150
-ExecStop=-/usr/bin/docker stop -t 10 %p
-```
-
 ### `stf-notify-slack.service`
 
 The optional [Slack](https://slack.com/) notifier unit can be enabled to push STF notifications to a public or private Slack channel. To use it, generate an [API Token](https://api.slack.com/docs/oauth-test-tokens) and select or create a destination channel. Run `stf notify-slack --help` for additional configuration options.
 
-As with other notification units, running multiple instances of this unit at once results in message duplication and is not advised.
+Even if you don't use Slack, you can use the code as a base for implementing a new notifier.
+
+Running multiple instances of this unit at once results in message duplication and is not advised.
 
 ```ini
 [Unit]
