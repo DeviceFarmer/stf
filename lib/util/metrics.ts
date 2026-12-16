@@ -13,7 +13,19 @@ type DeviceState =
   'absent' | 'present' | 'offline' | 'unauthorized' | 'preparing' | 'available' | 'busy'
   | 'maintenance'
 
+interface MetricsBattery {
+  health?: string
+  level?: number
+  scale?: number
+  temp?: number | null
+  voltage?: number | null
+}
+
 interface MetricsDevice {
+  serial?: string
+  model?: string
+  manufacturer?: string
+  battery?: MetricsBattery | null
   present?: boolean
   ready?: boolean
   status?: number
@@ -57,6 +69,7 @@ interface Metrics {
   GROUP_STATES: string[]
   GROUP_CLASSES: string[]
   USER_PRIVILEGES: string[]
+  BATTERY_HEALTHS: string[]
   deviceState(device: MetricsDevice): DeviceState
   aggregateDevices(devices: MetricsDevice[]): DeviceStats
   aggregateUsers(users: MetricsUser[]): UserStats
@@ -85,6 +98,18 @@ metrics.DEVICE_STATES = [
 metrics.GROUP_STATES = [apiutil.PENDING, apiutil.READY, apiutil.WAITING]
 metrics.GROUP_CLASSES = Object.keys(apiutil.CLASS_DURATION)
 metrics.USER_PRIVILEGES = [apiutil.ROOT, apiutil.ADMIN, apiutil.USER]
+
+// The battery health labels STFService sends (BatteryMonitor.healthLabel); it reports any other
+// Android health constant as 'unknown_<n>', which is dropped
+metrics.BATTERY_HEALTHS = [
+  'good'
+, 'overheat'
+, 'dead'
+, 'over_voltage'
+, 'unspecified_failure'
+, 'cold'
+, 'unknown'
+]
 
 const register = new client.Registry()
 
@@ -150,6 +175,95 @@ const gauges = {
   , help: 'Number of groups per group class'
   , labelNames: ['class']
   , registers: [register]
+  })
+  // The per device series are labelled by serial only, so that they survive a device moving to
+  // another provider; join them with stf_device_info to get the model or the provider
+, deviceInfo: new client.Gauge({
+    name: 'stf_device_info'
+  , help: 'Always 1, one series per present device, to join the per device series on the serial'
+  , labelNames: ['serial', 'model', 'manufacturer', 'provider']
+  , registers: [register]
+  })
+, batteryLevel: new client.Gauge({
+    name: 'stf_device_battery_level_ratio'
+  , help: 'Battery charge of each present device, from 0 to 1'
+  , labelNames: ['serial']
+  , registers: [register]
+  })
+, batteryTemperature: new client.Gauge({
+    name: 'stf_device_battery_temperature_celsius'
+  , help: 'Battery temperature of each present device'
+  , labelNames: ['serial']
+  , registers: [register]
+  })
+, batteryVoltage: new client.Gauge({
+    name: 'stf_device_battery_voltage_volts'
+  , help: 'Battery voltage of each present device'
+  , labelNames: ['serial']
+  , registers: [register]
+  })
+, batteryHealth: new client.Gauge({
+    name: 'stf_device_battery_health'
+  , help: 'Battery health of each present device: 1 for the current health, 0 for the others'
+  , labelNames: ['serial', 'health']
+  , registers: [register]
+  })
+}
+
+const deviceGauges = [
+  gauges.deviceInfo
+, gauges.batteryLevel
+, gauges.batteryTemperature
+, gauges.batteryVoltage
+, gauges.batteryHealth
+]
+
+const BATTERY_STATES: DeviceState[] = ['available', 'busy', 'maintenance']
+
+function isReading(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function setDevice(device: MetricsDevice & {serial: string}) {
+  const serial = device.serial
+  const battery = device.battery
+
+  gauges.deviceInfo.set({
+    serial
+  , model: device.model || ''
+  , manufacturer: device.manufacturer || ''
+  , provider: (device.provider && device.provider.name) || ''
+  }, 1)
+
+  // STFService only runs on an online and ready device: any other one holds an old reading
+  if (!battery || !BATTERY_STATES.includes(metrics.deviceState(device))) {
+    return
+  }
+  // STFService reads every battery extra with a default of 0, so a zero scale or voltage means
+  // that the device did not report it; a temperature of 0 is only trusted along with a voltage
+  if (isReading(battery.level) && isReading(battery.scale) && battery.scale > 0) {
+    gauges.batteryLevel.set({serial}, battery.level / battery.scale)
+  }
+  if (isReading(battery.voltage) && battery.voltage > 0) {
+    gauges.batteryVoltage.set({serial}, battery.voltage)
+    if (isReading(battery.temp)) {
+      gauges.batteryTemperature.set({serial}, battery.temp)
+    }
+  }
+  metrics.BATTERY_HEALTHS.forEach(function(health) {
+    gauges.batteryHealth.set({serial, health}, health === battery.health ? 1 : 0)
+  })
+}
+
+function setDevices(devices: MetricsDevice[]) {
+  deviceGauges.forEach(function(gauge) {
+    gauge.reset()
+  })
+  devices.forEach(function(device) {
+    // An absent device keeps its last reading in the database, which would never change again
+    if (device.present && device.serial) {
+      setDevice(device as MetricsDevice & {serial: string})
+    }
   })
 }
 
@@ -276,6 +390,7 @@ metrics.update = function(
   gauges.devicesBusy.set(deviceStats.busy)
   gauges.providersTotal.set(deviceStats.providers)
   setLabeled(gauges.devicesByState, 'state', deviceStats.byState)
+  setDevices(devices)
 
   gauges.usersTotal.set(userStats.total)
   setLabeled(gauges.usersByPrivilege, 'privilege', userStats.byPrivilege)
