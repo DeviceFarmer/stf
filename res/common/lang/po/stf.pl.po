@@ -2768,7 +2768,7 @@ msgstr "Co tydzień"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Wi-Fi"
-msgstr ""
+msgstr "Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
