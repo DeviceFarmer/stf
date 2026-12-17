@@ -73,6 +73,34 @@ describe('device group request deadlines', () => {
     expect(emit).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    {platform: 'Android', action: 'invite', elapsed: 15000, success: true}
+    , {platform: 'iOS', action: 'invite', elapsed: 70000, success: true}
+    , {platform: 'Android', action: 'kick', elapsed: 20000, success: true}
+    , {platform: 'iOS', action: 'kick', elapsed: 60000, success: false}
+  ])('expires a late $platform $action reply before the suspended timer runs', async({platform, action, elapsed, success}) => {
+    const owner = {email: 'viewer@example.test', reservationId: 'old'}
+    if (action === 'kick') {
+      setup(enhanceDevice({...phone, platform, using: true, owner}))
+      fireEvent.click(screen.getByRole('button', {name: 'Stop Using'}))
+    }
+    else {
+      setup({...phone, platform})
+      fireEvent.click(screen.getByRole('link'))
+    }
+    const channel = emit.mock.calls[0]![2]
+    vi.setSystemTime(Date.now() + elapsed)
+    await act(async() => {
+      socket.emit('tx.done', channel, {seq: 0, success, body: JSON.stringify({owner})})
+    })
+    expect(screen.getByRole('status').textContent).toBe('/devices')
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({message: expect.stringContaining('unreserved')}), 'Error')
+    expect(emit.mock.calls.map(call => call[0])).toEqual([`group.${action}`, 'tx.cleanup'])
+    await advance(60000)
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(notify).toHaveBeenCalledOnce()
+  })
+
   it('does not repeat a timed-out release or adopt another reservation', async() => {
     const held = enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}})
     setup(held)

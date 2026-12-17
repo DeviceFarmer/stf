@@ -26,7 +26,7 @@ import {
   , IconSitemap
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
-import {onTrackersReloaded, useDevice} from '@/core/devices/store'
+import {getTrackerConnectionId, onTrackersReloaded, useDevice} from '@/core/devices/store'
 import {hasControlAccess, isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {GroupRequestTimeoutError, inviteDevice, releaseDevice} from '@/core/group'
@@ -273,15 +273,13 @@ function ControlSession() {
   const standalone = useStandalone()
   const {device, loading, error} = useDevice(serial)
   const currentDevice = useRef(device)
-  useLayoutEffect(() => {
-    currentDevice.current = device
-  }, [device])
   const [joined, setJoined] = useState<Device | null>(null)
   const [lost, setLost] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [recoveryEpoch, setRecoveryEpoch] = useState(0)
   const needsSocketRecovery = useRef(false)
+  const recoveredConnection = useRef<number | null>(null)
   const attemptedRecovery = useRef<{channel: string, reservationId: string | undefined} | null>(null)
   // This tab controls someone else's device as an administrator, without holding it. Such a
   // session is only ever rebound, never turned into an invite that would claim the device, and it
@@ -302,6 +300,20 @@ function ControlSession() {
   const silentRecovery = useRef(true)
   const automated = Boolean(device && isAutomated(device))
   const watching = watchMode || automated
+  useLayoutEffect(() => {
+    currentDevice.current = device
+    const attempt = attemptedRecovery.current
+    if (watching) {
+      // Ignore both late replies and timeouts from the previous control session.
+      attemptedRecovery.current = null
+    }
+    else if (attempt && !attempt.reservationId && device &&
+        device.channel === attempt.channel && isMine(device)) {
+      // A free device may report ownership after the reply was lost. Suppress retries
+      // for that reservation, while still allowing a later reboot on the same channel.
+      attempt.reservationId = device.owner?.reservationId
+    }
+  }, [device, watching])
   const [observedAutomation, setObservedAutomation] = useState(false)
   const [takingControl, setTakingControl] = useState(false)
   const [releasing, setReleasing] = useState(false)
@@ -399,6 +411,7 @@ function ControlSession() {
       setObservedAutomation(false)
     }
     else {
+      setLost(false)
       setAcceptedManual(null)
     }
   }, [watching])
@@ -492,11 +505,14 @@ function ControlSession() {
       return false
     }
     needsSocketRecovery.current = false
-    attemptedRecovery.current = {channel: target.channel, reservationId}
+    // The device tracker can trigger reboot recovery before the other trackers finish.
+    recoveredConnection.current = getTrackerConnectionId()
+    const attempt = {channel: target.channel, reservationId}
+    attemptedRecovery.current = attempt
     setReconnecting(true)
     inviteDevice(target)
       .then((accepted) => {
-        if (!sessionActive.current) {
+        if (!sessionActive.current || attemptedRecovery.current !== attempt) {
           return
         }
         const current = currentDevice.current
@@ -518,7 +534,7 @@ function ControlSession() {
         setSetting('lastUsedDevice', resolved.serial)
       })
       .catch((err) => {
-        if (!sessionActive.current) {
+        if (!sessionActive.current || attemptedRecovery.current !== attempt) {
           return
         }
         if (!silent) {
@@ -548,7 +564,7 @@ function ControlSession() {
   const autoReconnect = useEffectEvent(() => reconnectSession(true))
 
   useEffect(() => onTrackersReloaded(() => {
-    if (!joined) {
+    if (!joined || recoveredConnection.current === getTrackerConnectionId()) {
       return
     }
     needsSocketRecovery.current = true
@@ -790,7 +806,7 @@ function ControlSession() {
           </Box> :
           <ControlWorkspace key={sessionEpoch} device={device} control={control} />}
       </Box>
-      {lost && (
+      {lost && !watching && (
         <DeviceLostModal
           device={device}
           reconnecting={reconnecting}

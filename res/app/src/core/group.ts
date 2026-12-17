@@ -89,15 +89,24 @@ function request(action: 'group.invite' | 'group.kick', device: Device): Promise
       socket.once('connect', send)
     }
   }
+  async function timedOut(): Promise<never> {
+    throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
+  }
   send()
   return tx.promise
     .finally(() => socket.off('connect', send))
-    .then((result) => action === 'group.invite' && result.body?.owner ?
-      {...result.device, owner: result.body.owner} : result.device)
-    .catch(async(error) => {
+    .then((result) => {
+      // On wake, a reply can arrive before the suspended transaction timer fires.
+      if (Date.now() >= deadline) {
+        return timedOut()
+      }
+      return action === 'group.invite' && result.body?.owner ?
+        {...result.device, owner: result.body.owner} : result.device
+    })
+    .catch((error) => {
       if (error instanceof TransactionError) {
-        if (error.code === groupTimeout) {
-          throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
+        if (error.code === groupTimeout || Date.now() >= deadline) {
+          return timedOut()
         }
         if (action === 'group.kick') {
           throw new Error(translate('Device cannot get kicked from the group'))
