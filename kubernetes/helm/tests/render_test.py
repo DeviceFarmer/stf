@@ -452,6 +452,33 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(ingress['rules'][0]['host'], 'farm.example.com')
         self.assertEqual(ingress['rules'][0]['http']['paths'][0]['backend']['service']['name'], 'stf-proxy')
 
+    def test_keepalive_only_on_zeromq_clients(self):
+        values = {'android': {'providers': [{'name': 'a', 'externalAdb': {'host': 'adb'}}]},
+                  'ios': {'image': IOS_IMAGE, 'devices': [iphone()]}}
+        clients = {'api', 'groups-engine', 'processor', 'reaper', 'websocket', 'provider', 'stf-provider'}
+        disabled = render({**values, 'messaging': {'tcpKeepaliveIdleSeconds': 0}})
+        for settings, idle in [({}, '60'), ({'tcpKeepaliveIdleSeconds': 120}, '120')]:
+            items = render({**values, 'messaging': settings})
+            seen = set()
+            for item in items:
+                if item['kind'] != 'Deployment':
+                    continue
+                for container in item['spec']['template']['spec']['containers']:
+                    if container['name'] in clients:
+                        seen.add(container['name'])
+                        env = container['env']
+                        env.remove({'name': 'ZMQ_TCP_KEEPALIVE', 'value': '1'})
+                        env.remove({'name': 'ZMQ_TCP_KEEPALIVE_IDLE', 'value': idle})
+                        if not env:
+                            del container['env']
+            self.assertEqual(seen, clients)
+            # Changing keepalive must leave migration identity, sidecars and other workloads intact.
+            self.assertEqual(items, disabled)
+
+    def test_invalid_keepalive_idle_seconds(self):
+        for idle in [-1, 0.5, 32768]:
+            render({'messaging': {'tcpKeepaliveIdleSeconds': idle}}, failure='tcpKeepaliveIdleSeconds')
+
     def test_configurable_http_and_separate_messaging_ports(self):
         values = {'ports': {'http': 3000}, 'messaging': {
             'app': {'pub': 7150, 'dealer': 7160, 'pull': 7170},
