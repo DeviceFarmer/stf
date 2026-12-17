@@ -627,8 +627,8 @@ msgid "Disable Bluetooth"
 msgstr "Wyłącz Bluetooth"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "Wyłącz WiFi"
+msgid "Disable Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -690,8 +690,8 @@ msgstr ""
 "Włącz Tryb dewelopera w sekcji Ustawienia, Prywatność i ochrona na iPhonie."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "Włącz WiFi"
+msgid "Enable Wi-Fi"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2767,9 +2767,8 @@ msgstr "Co tydzień"
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "Wi-Fi"
+msgid "Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"

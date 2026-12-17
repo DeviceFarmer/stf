@@ -618,8 +618,8 @@ msgid "Disable Bluetooth"
 msgstr "关闭蓝牙"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "关闭 WiFi"
+msgid "Disable Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -680,8 +680,8 @@ msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr "请在 iPhone 的“设置”>“隐私与安全性”中开启“开发者模式”。"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "启用 WiFi"
+msgid "Enable Wi-Fi"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2685,9 +2685,8 @@ msgstr "每周"
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"

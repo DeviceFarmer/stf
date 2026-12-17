@@ -627,8 +627,8 @@ msgid "Disable Bluetooth"
 msgstr "Bluetooth'u Kapat"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "WiFi'yı Kapat"
+msgid "Disable Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -691,8 +691,8 @@ msgstr ""
 "etkinleştirin."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "WiFi'yı etkinleştir."
+msgid "Enable Wi-Fi"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2759,9 +2759,8 @@ msgstr "Haftalık"
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"

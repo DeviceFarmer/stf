@@ -629,8 +629,8 @@ msgid "Disable Bluetooth"
 msgstr "Desabilitar Bluetooth"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "Desabilitar WiFi"
+msgid "Disable Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -692,8 +692,8 @@ msgstr ""
 "Ative o Modo de Desenvolvedor em Ajustes, Privacidade e Segurança no iPhone."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "Ativar Wifi"
+msgid "Enable Wi-Fi"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2780,9 +2780,8 @@ msgstr "Semanal"
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
