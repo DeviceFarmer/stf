@@ -109,9 +109,9 @@ describe('DeviceSettingsCard manner mode', () => {
     const {control, changes} = device()
     const {container} = await renderCard(control)
     let answerRead: (value: {body: string}) => void = () => undefined
-    vi.mocked(control.getRingerMode).mockImplementationOnce(() => new Promise((resolve) => {
+    vi.mocked(control.getRingerMode).mockImplementationOnce(() => new Promise<{body: string}>((resolve) => {
       answerRead = resolve
-    }))
+    }) as unknown as ReturnType<Control['getRingerMode']>)
 
     choose(container, 'VIBRATE')
     await act(async() => changes[0]!.reject(new Error('Unable to set ringer mode')))
