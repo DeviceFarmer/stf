@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from 'react'
+import {useRef, useState, type ReactNode} from 'react'
 import {
   ActionIcon
   , Center
@@ -67,6 +67,7 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
   const bluetooth = useDeviceValue(control, readBluetooth)
   const ringer = useDeviceValue(control, readRingerMode)
   const [bluetoothPending, setBluetoothPending] = useState(false)
+  const ringerChanges = useRef(0)
   const wifiRecheck = useTimeout(wifi.reload, 2500)
 
   function toggleWifi(enable: boolean) {
@@ -93,8 +94,24 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
   }
 
   function changeRingerMode(mode: string) {
+    const change = ++ringerChanges.current
     ringer.setValue(mode)
-    control.setRingerMode(mode).catch(notifyError)
+    control.setRingerMode(mode).catch((error: unknown) => {
+      notifyError(error)
+      // Show the mode the device is left in, not the one that failed. Only after the newest
+      // change: the device makes them in order, so a later one is still on its way and its
+      // mode is the one shown.
+      if (change !== ringerChanges.current) {
+        return
+      }
+      readRingerMode(control)
+        .then((current) => {
+          if (change === ringerChanges.current && ringer.active.current) {
+            ringer.setValue(current)
+          }
+        })
+        .catch(() => undefined)
+    })
   }
 
   return (
