@@ -38,10 +38,6 @@ interface InfoSection {
   actions?: ReactNode
 }
 
-const networkSubTypes: Record<string, string> = {
-  mobile_wifi: gettext('WiFi')
-}
-
 function present(value: unknown): boolean {
   return value !== undefined && value !== null && value !== ''
 }
@@ -68,7 +64,8 @@ function translatedLookup(table: Record<string, string>, key?: string | null): s
   if (!present(key)) {
     return '-'
   }
-  const msgid = table[key as string]
+  // Android reports the network type in capitals, as WIFI or MOBILE_MMS
+  const msgid = table[String(key).toLowerCase()]
   return msgid ? translate(msgid) : String(key)
 }
 
@@ -250,7 +247,7 @@ export default function InfoPane({device, control}: PaneProps) {
         , {label: gettext('Using Fallback'), value: humanizedBool(network?.failover)}
         , {label: gettext('Roaming'), value: humanizedBool(network?.roaming)}
         , {label: gettext('Type'), value: translatedLookup(networkTypes, network?.type)}
-        , {label: gettext('Sub Type'), value: translatedLookup(networkSubTypes, network?.subtype)}
+        , {label: gettext('Sub Type'), value: plain(network?.subtype)}
       ]
     }
     , {

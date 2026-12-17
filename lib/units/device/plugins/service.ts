@@ -865,7 +865,7 @@ export default syrup.serial()
         .then(function(data) {
           var response = apk.wire.SetWifiEnabledResponse.decode(data)
           if (!response.success) {
-            throw new Error('Unable to set Wifi')
+            throw new Error('Unable to set Wi-Fi')
           }
         })
     }
@@ -928,7 +928,7 @@ export default syrup.serial()
     }
 
     var setWifiEnabledFromShell = shellToggler(
-      'wifi', () => plugin.getWifiStatus(), 'Unable to set Wifi')
+      'wifi', () => plugin.getWifiStatus(), 'Unable to set Wi-Fi')
     var setBluetoothEnabledFromShell = shellToggler(
       'bluetooth', () => plugin.getBluetoothStatus(), 'Unable to set Bluetooth')
 
@@ -943,7 +943,7 @@ export default syrup.serial()
         if (response.success) {
           return response.status
         }
-        throw new Error('Unable to get Wifi status')
+        throw new Error('Unable to get Wi-Fi status')
       })
     }
 
