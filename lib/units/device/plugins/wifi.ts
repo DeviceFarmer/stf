@@ -27,7 +27,7 @@ export default syrup.serial()
 
     router.on(wire.WifiSetEnabledMessage, function(channel, message) {
       var reply = wireutil.reply(options.serial)
-      log.info('Setting Wifi "%s"', message.enabled)
+      log.info('Setting Wi-Fi "%s"', message.enabled)
       service.setWifiEnabled(message.enabled)
         .timeout(30000)
         .then(function() {
@@ -37,7 +37,7 @@ export default syrup.serial()
           ])
         })
         .catch(function(err) {
-          log.error('Setting Wifi enabled failed', err.stack)
+          log.error('Setting Wi-Fi enabled failed', err.stack)
           push.send([
             channel
           , reply.fail(err.message)
@@ -47,7 +47,7 @@ export default syrup.serial()
 
     router.on(wire.WifiGetStatusMessage, function(channel) {
       var reply = wireutil.reply(options.serial)
-      log.info('Getting Wifi status')
+      log.info('Getting Wi-Fi status')
       service.getWifiStatus()
         .timeout(30000)
         .then(function(enabled) {
@@ -57,7 +57,7 @@ export default syrup.serial()
           ])
         })
         .catch(function(err) {
-          log.error('Getting Wifi status failed', err.stack)
+          log.error('Getting Wi-Fi status failed', err.stack)
           push.send([
             channel
           , reply.fail(err.message)

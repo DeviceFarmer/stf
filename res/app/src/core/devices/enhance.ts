@@ -77,7 +77,7 @@ export const networkTypes: Record<string, string> = {
   , mobile_hipri: gettext('Mobile High Priority')
   , mobile_mms: gettext('Mobile MMS')
   , mobile_supl: gettext('Mobile SUPL')
-  , mobile_wifi: gettext('WiFi')
+  , wifi: gettext('Wi-Fi')
   , wimax: gettext('WiMAX')
 }
 

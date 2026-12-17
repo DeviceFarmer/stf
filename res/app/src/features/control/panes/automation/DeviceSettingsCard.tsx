@@ -121,17 +121,17 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
             />}
         </SettingRow>
 
-        <SettingRow icon={<IconWifi size={18} />} label={t('WiFi')}>
+        <SettingRow icon={<IconWifi size={18} />} label={t('Wi-Fi')}>
           {wifi.loading && wifi.value === null ?
             <StatusLoader /> :
-            <Tooltip label={wifi.value ? t('Disable WiFi') : t('Enable WiFi')}>
+            <Tooltip label={wifi.value ? t('Disable Wi-Fi') : t('Enable Wi-Fi')}>
               <div>
                 <Switch
                   size='md'
                   checked={Boolean(wifi.value)}
                   onChange={(event) => toggleWifi(event.currentTarget.checked)}
                   className='stf-wifi-switch'
-                  aria-label={t('WiFi')}
+                  aria-label={t('Wi-Fi')}
                 />
               </div>
             </Tooltip>}
