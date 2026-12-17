@@ -499,6 +499,46 @@ class ScheduledTests(RenewalCase):
     def tick(self):
         return renew.cycle(self.config, self.factory(self.workers), self.signer, scheduled=True)
 
+    def test_scheduled_freshness_check_only_applies_to_due_profiles(self):
+        for index, worker in enumerate(self.workers.values()):
+            profile = worker.device.return_value["ios"]["wda"]
+            profile["expiresAt"] = renew.iso(NOW + dt.timedelta(days=4))
+            if index == 0:
+                profile["checkedAt"] = renew.iso(NOW - dt.timedelta(hours=3))
+            elif index == 1:
+                del profile["checkedAt"]
+
+        result = self.tick()
+        self.assertEqual((3, 0, []), (result["notDue"], result["failed"], result["errors"]))
+        # At the renewal threshold the very same stale reading must block signing.
+        first = self.workers[SERIALS[0]]
+        first.device.return_value["ios"]["wda"]["expiresAt"] = renew.iso(NOW + dt.timedelta(hours=48))
+        result = self.tick()
+        self.assertEqual((2, 1, ["profile_check_stale"]), (result["notDue"], result["failed"], result["errors"]))
+        self.signer.assert_not_called()
+        for worker in self.workers.values():
+            worker.assert_grid_free.assert_not_called()
+            worker.run.assert_not_called()
+
+    def test_corrupt_pending_journal_reports_discard_failure_without_losing_work(self):
+        serial = SERIALS[0]
+        pending = {serial: str(self.path)}
+        self.initial_state(pending=pending)
+        worker = worker_module.Worker({"gridUrl": "http://grid"}, self.worker_data["devices"][0],
+                                      self.worker_data["stateDirectory"])
+        self.workers[serial] = worker
+        for data in (b'{"private":', b'\xff', b'[]', b'null'):
+            with self.subTest(data=data):
+                worker.journal.write_bytes(data)
+                worker.journal.chmod(0o600)
+                result = self.tick()
+                self.assertEqual(1, result["failed"])
+                self.assertCountEqual(["journal_invalid", "discard_unstarted_failed"], result["errors"])
+                self.assertEqual(result, json.loads((self.state / "status.json").read_text()))
+                self.assertEqual(pending, self.saved_state()["pending"])
+                self.assertEqual(data, worker.journal.read_bytes())
+        self.signer.assert_not_called()
+
     def test_three_due_phones_renew_on_distinct_passes_with_one_signature(self):
         for index, worker in enumerate(self.workers.values()):
             result = self.tick()
@@ -559,7 +599,9 @@ class ScheduledTests(RenewalCase):
 
         first.run.side_effect = fail_after_prepare
         for _ in range(2):
-            self.assertEqual(1, self.tick()["failed"])
+            result = self.tick()
+            self.assertEqual(1, result["failed"])
+            self.assertEqual(["device_not_free"], result["errors"])
             self.assertEqual({SERIALS[0]: str(self.path)}, self.saved_state()["pending"])
         self.assertEqual([mock.call(self.manifest, fresh=False, before_remove=mock.ANY)] * 2,
                          first.discard_unstarted.call_args_list)

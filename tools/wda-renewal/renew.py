@@ -257,14 +257,15 @@ def due_device(worker, threshold, status, scheduled, allow_expired):
             (device.get('ready') is not True and not expired_recovery):
         status['offline'] += 1
         return None
-    if scheduled:
-        if device.get('maintenance'):
-            status['busy'] += 1
-            return None
-        scheduled_platform_version(device, now())
-    if date(expiry) > now() + dt.timedelta(hours=threshold):
+    if scheduled and device.get('maintenance'):
+        status['busy'] += 1
+        return None
+    checked = now()
+    if date(expiry) > checked + dt.timedelta(hours=threshold):
         status['notDue'] += 1
         return None
+    if scheduled:
+        scheduled_platform_version(device, checked)
     # Manual runs can drain automation. An unattended run waits for an idle phone.
     occupied = device.get('owner') or device.get('using') or device.get('claimed')
     if scheduled:
@@ -303,7 +304,7 @@ def scheduled_targets(workers, worker_factory, threshold, pending, status, stop_
     return sorted(candidates, key=lambda item: date(wda_status(item[2])['expiresAt']))
 
 
-def run_pending(worker, manifest, serial, state, state_file, scheduled, stop_event):
+def run_pending(worker, manifest, serial, state, state_file, scheduled, stop_event, errors):
     # Older pending entries have no scheduling metadata. Preserve their original
     # conservative recovery rules, including when a manual run resumes them.
     attempt = state.get('scheduled', {}).get(serial)
@@ -329,8 +330,12 @@ def run_pending(worker, manifest, serial, state, state_file, scheduled, stop_eve
         # A crash can also precede prepare(). Confirm the unused slot under
         # the worker lock before allowing the scheduler to move on.
         preparing = attempt is not None and 'operationId' not in attempt
-        if worker.discard_unstarted(manifest, fresh=preparing,
-                                    before_remove=unbind if attempt and 'operationId' in attempt else None):
+        discarded = worker.discard_unstarted(
+            manifest, fresh=preparing, before_remove=unbind if attempt and 'operationId' in attempt else None)
+        if discarded is None:
+            # Preserve the original failure and count the phone only once.
+            errors.append('discard_unstarted_failed')
+        elif discarded:
             del state['pending'][serial]
             state.get('scheduled', {}).pop(serial, None)
             save_json(state_file, state)
@@ -422,7 +427,8 @@ def _cycle(config, worker_factory=Worker, signer=signing, stop_event=None, sched
             if state.get('accepted', {}).get(serial) != pending or not pending:
                 worker = worker or worker_factory(workers, target, workers['stateDirectory'])
                 try:
-                    result = run_pending(worker, manifest, serial, state, state_file, scheduled, stop_event)
+                    result = run_pending(worker, manifest, serial, state, state_file, scheduled,
+                                         stop_event, status['errors'])
                 except Exception:
                     attempted = serial in state['pending']
                     raise

@@ -548,7 +548,7 @@ class Worker:
                 for k in ('serial', 'namespace', 'deployment', 'bundleId')) and
                 state.get('archiveSha256') == manifest['archiveSha256'] and
                 state.get('artifactIdentity') == artifact_identity(manifest) and
-                state.get('helperSpecHash') == digest(state['helperSpec']) and
+                'helperSpec' in state and state.get('helperSpecHash') == digest(state['helperSpec']) and
                 helper_module().valid_uuid(state.get('operationId')), 'journal_conflict')
         if 'captureLeaseId' in state or 'capturePending' in state:
             lease_id = state.get('captureLeaseId')
@@ -980,9 +980,20 @@ class Worker:
             self.call('coordinator', 'DELETE', '/api/v1/maintenance/' + operation_id)
         return self.record_completion(manifest)
 
-    def _run(self, manifest, scheduled, stop_event, expected_expiry, expected_operation_id, on_prepared):
+    def read_journal(self):
         require(not self.journal.is_symlink(), 'private_file_required')
-        journal = private_json(self.journal) if self.journal.exists() else None
+        if not self.journal.exists():
+            return None
+        try:
+            journal = private_json(self.journal)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise RenewalError('journal_invalid') from None
+        require(isinstance(journal, dict) and journal.get('operationId') and 'phase' in journal,
+                'journal_invalid')
+        return journal
+
+    def _run(self, manifest, scheduled, stop_event, expected_expiry, expected_operation_id, on_prepared):
+        journal = self.read_journal()
         if expected_operation_id is not None:
             # A missing or replaced journal cannot authorize another drain.
             require(journal and journal.get('operationId') == expected_operation_id, 'journal_conflict')
@@ -1098,12 +1109,12 @@ class Worker:
             return self._run(manifest, scheduled, stop_event, expected_expiry, expected_operation_id, on_prepared)
 
     def discard_unstarted(self, manifest, fresh=False, before_remove=None):
+        """Return True if safe to discard, False to retain, or None if the check failed."""
         # The scheduler must keep its pending artifact after any possible
         # maintenance POST, including a lost reply and pre-marker journals.
         try:
             with self.operation_lock():
-                require(not self.journal.is_symlink(), 'private_file_required')
-                state = private_json(self.journal) if self.journal.exists() else None
+                state = self.read_journal()
                 if fresh and self._before_prepare == digest((state, manifest)):
                     return True
                 if (not state or not self.state or self.state.get('maintenanceRequested') is not False or
@@ -1124,8 +1135,8 @@ class Worker:
                 finally:
                     os.close(directory)
                 return True
-        except (OSError, RenewalError, KeyError, TypeError, ValueError, AttributeError):
-            return False
+        except (OSError, RenewalError):
+            return None
 
 
 def main():

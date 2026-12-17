@@ -761,7 +761,7 @@ class WorkerTests(unittest.TestCase):
         with patch.object(farm.journal.__class__, 'unlink', side_effect=AssertionError('premature unlink')):
             def fail_unbind():
                 raise OSError('cannot save service state')
-            self.assertFalse(farm.discard_unstarted(self.manifest, before_remove=fail_unbind))
+            self.assertIsNone(farm.discard_unstarted(self.manifest, before_remove=fail_unbind))
         self.assertTrue(farm.journal.exists())
 
     def test_final_grid_call_cannot_hide_a_lost_capture(self):
@@ -903,6 +903,13 @@ class WorkerTests(unittest.TestCase):
         self.assertFalse(self.farm.discard_unstarted(new))
         self.assertTrue(self.farm.discard_unstarted(new, fresh=True))
         self.assertEqual(worker.private_json(self.farm.journal), previous)
+
+    def test_discard_does_not_hide_programming_errors(self):
+        self.farm.state = self.farm.prepare(self.manifest)
+        with patch.object(self.farm, 'validate_journal', side_effect=TypeError('unexpected argument')):
+            with self.assertRaisesRegex(TypeError, 'unexpected argument'):
+                self.farm.discard_unstarted(self.manifest)
+        self.assertTrue(self.farm.journal.exists())
 
     def test_discard_requires_lock_matching_target_artifact_and_explicit_unused_journal(self):
         farm = self.farm

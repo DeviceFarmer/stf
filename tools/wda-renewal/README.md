@@ -223,13 +223,19 @@ fails for one phone, other phones can still use a suitable cached build.
 `deferred` counts phones left for later passes. Stopping the agent during
 signing leaves a completed build available for a later pass.
 
-The agent checks the profile and Grid version before signing and maintenance.
+The agent skips phones outside the renewal window even if the last profile
+check is stale. Once a phone is due, it requires a fresh profile check and
+verifies the Grid version before signing and maintenance.
 It checks STF ownership again after the last Grid request before stopping the
 provider. It also checks the STF maintenance flag after uploading the archive.
 If a stopped provider needs recovery before USB installation and the archive
 has too little validity left, the worker can restore the provider under the
 original confirmed drain. The operation stays pending for operator recovery.
 An expired profile also requires operator recovery.
+
+If the worker cannot safely check or discard an unstarted operation, the
+agent keeps the pending entry and reports `discard_unstarted_failed` alongside
+the original error. Inspect the private journal before retrying.
 
 The worker records a confirmed USB installation before collecting logs and
 restoring the provider. Both manual and scheduled retries use that result.
