@@ -3,6 +3,7 @@
 //
 
 import {randomUUID} from 'node:crypto'
+import {text} from 'node:stream/consumers'
 import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
@@ -18,11 +19,25 @@ import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import {pushFromStorage, type StoragePushError as InstallError} from './util/storage-push.js'
 
+interface Launcher {
+  name: string
+  enabled?: boolean | string
+}
+
 interface ApkManifest {
   package: string
-  application: {
-    launcherActivities: Array<{name: string}>
+  application?: {
+    launcherActivities?: Launcher[]
   }
+}
+
+const mainAction = 'android.intent.action.MAIN'
+const launcherCategory = 'android.intent.category.LAUNCHER'
+
+// Compare bare, relative and fully qualified names in Android's short component format.
+function component(pkg: string, name: string) {
+  const shortName = name.startsWith(pkg + '.') ? name.slice(pkg.length) : name
+  return pkg + '/' + (shortName.includes('.') ? shortName : '.' + shortName)
 }
 
 // The error codes are available at https://github.com/android/
@@ -43,6 +58,38 @@ export default syrup.serial()
   , push: ZmqSocket
   ) {
     var log = logger.createLogger('device:plugins:install')
+
+    async function findLauncher(pkg: string, launchers: Launcher[]) {
+      // An update can keep an icon enabled on the device that is disabled in the APK.
+      let output: string
+      try {
+        const stream = await adb.client.getDevice(options.serial).shell([
+          'cmd', 'package', 'query-activities', '--components'
+        , '-a', mainAction, '-c', launcherCategory, '-p', pkg
+        ], {signal: AbortSignal.timeout(3000)})
+        output = (await text(stream)).trim()
+      }
+      catch (err) {
+        log.warn('Unable to query launcher activities for "%s": %s', pkg, err)
+        // A transport failure leaves the active launcher unknown after an update.
+        return null
+      }
+
+      const lines = output.split(/\r?\n/).map(line => line.trim())
+      const active = new Set<string>()
+      for (const line of lines) {
+        const match = /^([^/\s]+)\/([^/\s]+)$/.exec(line)
+        if (match) {
+          active.add(component(match[1]!, match[2]!))
+        }
+      }
+      // Older versions of Android lack query-activities. Only use manifest defaults
+      // when the query was unavailable, never to override a device's answer.
+      if (!active.size && !lines.includes('No activities found')) {
+        return launchers.find(activity => activity.enabled !== false)
+      }
+      return launchers.find(activity => active.has(component(pkg, activity.name)))
+    }
 
     router.on(wire.InstallMessage, function(channel, message) {
       var manifest: ApkManifest = JSON.parse(message.manifest!)
@@ -159,40 +206,25 @@ export default syrup.serial()
               }
             )
         })
-        .then<boolean | void>(function() {
-          if (message.launch) {
-            if (manifest.application.launcherActivities.length) {
-              var activityName = manifest.application.launcherActivities[0]!.name
-
-              // According to the AndroidManifest.xml documentation the dot is
-              // required, but actually it isn't.
-              if (activityName.indexOf('.') === -1) {
-                activityName = util.format('.%s', activityName)
-              }
-
-              var launchActivity = {
-                action: 'android.intent.action.MAIN'
-              , component: util.format(
-                  '%s/%s'
-                , pkg
-                , activityName
-                )
-              , category: ['android.intent.category.LAUNCHER']
-              , flags: 0x10200000
-              }
-
-              log.info(
-                'Launching activity with action "%s" on component "%s"'
-              , launchActivity.action
-              , launchActivity.component
-              )
-              // Progress 90%
-              sendProgress('launching_app', 90)
-              return adb.startActivity(options.serial, launchActivity)
-                .timeout(30000)
-            }
+        .then(async function() {
+          const launchers = manifest.application?.launcherActivities
+          if (!message.launch || !launchers?.length) {
+            return
           }
-          return Promise.resolve()
+          const activity = await findLauncher(pkg, launchers)
+          if (!activity) {
+            return
+          }
+          const launchComponent = component(pkg, activity.name)
+          log.info('Launching activity with action "%s" on component "%s"',
+            mainAction, launchComponent)
+          sendProgress('launching_app', 90)
+          await adb.startActivity(options.serial, {
+            action: mainAction
+          , component: launchComponent
+          , category: [launcherCategory]
+          , flags: 0x10200000
+          }).timeout(30000)
         })
         .then(function() {
           push.send([

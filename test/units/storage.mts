@@ -15,9 +15,11 @@ import {expect} from 'chai'
 import type * as Formidable from 'formidable'
 import sinon from 'sinon'
 import s3sdk from '@aws-sdk/client-s3'
+import ApkReader from '@devicefarmer/adbkit-apkreader'
 
 import Storage from '../../lib/util/storage.js'
 import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
+import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
@@ -307,6 +309,27 @@ describe('storage image plugin', function() {
     expect(response.headers.get('content-disposition'))
       .to.equal('attachment; filename="emulator-5554.jpg"')
     expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
+  })
+})
+
+describe('APK launcher activities', function() {
+  it('keeps disabled aliases and declaration order for per-device lookup', async function() {
+    const launcherActivities: ApkReader.Component[] = [
+      {name: '.Alternate', enabled: false}
+    , {name: 'Main'}
+    , {name: '.Other', enabled: 'resourceId:0x7f010001'}
+    ].map(activity => ({...activity, intentFilters: [], metaData: []}))
+    const application: Partial<ApkReader.Application> = {launcherActivities}
+    const read = sinon.stub(ApkReader.prototype, 'readManifest')
+      .resolves({application} as ApkReader.Manifest)
+    try {
+      const manifest = await readApkManifest({path: 'app.apk'})
+      expect(manifest.application.launcherActivities?.map(activity => activity.name))
+        .to.deep.equal(['.Alternate', 'Main', '.Other'])
+    }
+    finally {
+      read.restore()
+    }
   })
 })
 
