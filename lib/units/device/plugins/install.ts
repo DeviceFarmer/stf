@@ -71,7 +71,8 @@ export default syrup.serial()
       }
       catch (err) {
         log.warn('Unable to query launcher activities for "%s": %s', pkg, err)
-        output = ''
+        // A transport failure leaves the active launcher unknown after an update.
+        return null
       }
 
       const lines = output.split(/\r?\n/).map(line => line.trim())

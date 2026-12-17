@@ -363,15 +363,18 @@ describe('device APK transfer', function() {
       expect(adb.startActivity.firstCall.args[1].component).to.equal('test.apk/.Main')
     })
 
-    it('does not fall back to a disabled alias if the lookup fails', async function() {
-      const {adb, query} = withLaunchers('')
-      query.rejects(new Error('query timed out'))
-      const application = {launcherActivities: [{name: '.Alternate', enabled: false}]}
-      const {response} = await install(adb, {launch: true, application})
-      expect(response.data).to.equal('INSTALL_SUCCEEDED')
-      sinon.assert.calledOnce(query)
-      sinon.assert.notCalled(adb.startActivity)
-    })
+    for (const launcher of [{name: 'Main'}, {name: '.Alternate', enabled: false}]) {
+      it('skips auto-launch of ' + launcher.name + ' if the query fails', async function() {
+        const {adb, query} = withLaunchers('')
+        query.rejects(new Error('query timed out'))
+        const application = {launcherActivities: [launcher]}
+        const {response, progress} = await install(adb, {launch: true, application})
+        expect(response.data).to.equal('INSTALL_SUCCEEDED')
+        expect(progress).not.to.include('launching_app')
+        sinon.assert.calledOnce(query)
+        sinon.assert.notCalled(adb.startActivity)
+      })
+    }
 
     it('skips lookup without a launch request, application or launchers', async function() {
       const {adb, query} = withLaunchers('test.apk/.Default')
