@@ -628,7 +628,7 @@ msgstr "Wyłącz Bluetooth"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Wi-Fi"
-msgstr ""
+msgstr "Wyłącz Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -691,7 +691,7 @@ msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Wi-Fi"
-msgstr ""
+msgstr "Włącz Wi-Fi"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
