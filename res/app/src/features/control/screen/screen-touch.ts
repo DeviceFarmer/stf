@@ -20,12 +20,21 @@ const SECONDARY_BUTTON = 3
 
 // Wheel scrolling drags one finger. Lengths are fractions of the device screen.
 /** A wheel delta of this many pixels drags the finger along the long side of the screen. */
-const WHEEL_SCREEN_PX = 1000
+const WHEEL_SCREEN_PX = 800
 const WHEEL_LINE_PX = 40
 const WHEEL_PAGE_PX = 800
 
-/** Travel needed before the finger goes down, so a short stroke never ends as a tap. */
-const WHEEL_START = 0.05
+/**
+ * Travel needed before the finger goes down, so a short stroke never ends as a tap. One
+ * notch is enough even when it is small: Chromium on Linux reports 53 px, less when zoomed.
+ */
+const WHEEL_START = 0.04
+
+/** Shorter travel adds up with the next wheel events and is forgotten after this long. */
+const WHEEL_FORGET_MS = 1000
+
+/** Queued travel is capped, so a fast spin does not keep the device scrolling afterwards. */
+const WHEEL_MAX_TRAVEL = 1
 
 /**
  * The first move past the touch slop only starts the drag: Android scrolls from the next one.
@@ -82,6 +91,16 @@ function wheelPixels(e: WheelEvent): Point {
   return e.shiftKey && !e.deltaX ? {x: e.deltaY * unit, y: 0} : {x: e.deltaX * unit, y: e.deltaY * unit}
 }
 
+function addTravel(base: Point, travel: Point): Point {
+  const cap = (value: number) => Math.min(Math.max(value, -WHEEL_MAX_TRAVEL), WHEEL_MAX_TRAVEL)
+  return {x: cap(base.x + travel.x), y: cap(base.y + travel.y)}
+}
+
+function sameFrame(a: WheelFrame, b: WheelFrame) {
+  return a.center.x === b.center.x && a.center.y === b.center.y &&
+    a.matrix.every((value, i) => value === b.matrix[i])
+}
+
 function anchorAxis(value: number, travel: number, leads: boolean) {
   let low = WHEEL_ANCHOR_MARGIN
   let high = 1 - WHEEL_ANCHOR_MARGIN
@@ -104,6 +123,10 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
   let lastPossiblyBuggyMouseUpEvent: MouseEvent | null = null
   let wheelFrame: WheelFrame | null = null
   let wheelFinger: Point | null = null
+
+  /** Where the stroke went down and its first move, which it never goes back past. */
+  let wheelOrigin: Point = {x: 0, y: 0}
+  let wheelHeading: Point = {x: 0, y: 0}
   let wheelPending: Point = {x: 0, y: 0}
 
   /** Travel that waits for the next stroke while a long one winds down. */
@@ -308,6 +331,8 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     control.touchDown(nextSeq(), 0, wheelFinger.x, wheelFinger.y, MOUSE_PRESSURE)
     control.touchCommit(nextSeq())
     const kick = Math.min(1, WHEEL_KICK / longest)
+    wheelOrigin = {...wheelFinger}
+    wheelHeading = {x: kick * x, y: kick * y}
     wheelFinger.x += kick * x
     wheelFinger.y += kick * y
     wheelPending = {x: x * (1 - kick), y: y * (1 - kick)}
@@ -327,9 +352,19 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     }, ms)
   }
 
-  /** Share of the pending travel that keeps the finger off the screen edges. */
+  /**
+   * Share of the pending travel that keeps the finger off the screen edges and from going
+   * back past its first move: a stroke that ends near where it went down is replayed as a
+   * tap on WDA, so a reversal rests, lifts and continues in a new stroke instead.
+   */
   function wheelReach(finger: Point) {
     let share = 1
+    const back = wheelPending.x * wheelHeading.x + wheelPending.y * wheelHeading.y
+    if (back < 0) {
+      const ahead = (finger.x - wheelOrigin.x) * wheelHeading.x + (finger.y - wheelOrigin.y) * wheelHeading.y
+      const kick = wheelHeading.x * wheelHeading.x + wheelHeading.y * wheelHeading.y
+      share = Math.min(share, (ahead - kick) / -back)
+    }
     for (const axis of ['x', 'y'] as const) {
       const travel = wheelPending[axis]
       if (travel > 0) {
@@ -365,7 +400,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
       holdWheel(WHEEL_SETTLE_MS, () => {
         liftWheel()
         if (wheelCarry) {
-          wheelPending = {x: wheelPending.x + wheelCarry.x, y: wheelPending.y + wheelCarry.y}
+          wheelPending = addTravel(wheelPending, wheelCarry)
           wheelCarry = null
         }
         advanceWheel()
@@ -376,12 +411,23 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     }
   }
 
+  /** Measures the screen again; travel queued for another rotation or size is dropped. */
+  function refreshWheelFrame() {
+    calculateBounds()
+    const frame = measureWheelFrame()
+    if (!frame || !wheelFrame || !sameFrame(frame, wheelFrame)) {
+      wheelPending = {x: 0, y: 0}
+      wheelCarry = null
+    }
+    wheelFrame = frame
+  }
+
   function advanceWheel() {
     clearWheelTimer()
     if (!wheelFinger) {
+      refreshWheelFrame()
       if (Math.max(Math.abs(wheelPending.x), Math.abs(wheelPending.y)) < WHEEL_START) {
-        // Forget a nudge too short to scroll once the wheel goes quiet.
-        wheelTimer = setTimeout(endWheel, WHEEL_IDLE_MS)
+        wheelTimer = setTimeout(endWheel, WHEEL_FORGET_MS)
         return
       }
       beginWheelStroke()
@@ -401,8 +447,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
       if (activeGesture) {
         return
       }
-      calculateBounds()
-      wheelFrame = measureWheelFrame()
+      refreshWheelFrame()
     }
     if (!wheelFrame) {
       return
@@ -415,10 +460,10 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     const [a, b, c, d] = wheelFrame.matrix
     const travel = {x: a * x + b * y, y: c * x + d * y}
     if (wheelCarry) {
-      wheelCarry = {x: wheelCarry.x + travel.x, y: wheelCarry.y + travel.y}
+      wheelCarry = addTravel(wheelCarry, travel)
     }
     else {
-      wheelPending = {x: wheelPending.x + travel.x, y: wheelPending.y + travel.y}
+      wheelPending = addTravel(wheelPending, travel)
     }
     if (!wheelHolding) {
       advanceWheel()

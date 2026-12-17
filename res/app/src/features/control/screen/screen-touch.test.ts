@@ -112,10 +112,11 @@ describe('wheel scrolling', () => {
     }
     const control = {gestureStart: log('start'), gestureStop: log('stop'), touchDown: log('down')
       , touchUp: log('up'), touchMove: log('move'), touchCommit: log('commit'), touchReset: log('reset')}
+    const screen = {rotation, bounds: {x: 0, y: 0, w: 0, h: 0}}
     const unbind = bindScreenTouch({
       root, input: document.createElement('input')
     , fingers: Array.from({length: 10}, () => document.createElement('span'))
-    , screen: {rotation, bounds: {x: 0, y: 0, w: 0, h: 0}}
+    , screen
     , scaler: scalingCoordinator(1170, 2532), control: control as unknown as Control, singleTouch: false
     , screenSessionId: null
     })
@@ -133,7 +134,7 @@ describe('wheel scrolling', () => {
     function path() {
       return calls.filter(([name]) => name === 'down' || name === 'move').map(([, , x, y]) => [x!, y!])
     }
-    return {root, wheel, take, path, calls, times, unbind}
+    return {root, screen, wheel, take, path, calls, times, unbind}
   }
 
   beforeEach(() => {
@@ -147,7 +148,7 @@ describe('wheel scrolling', () => {
   it('glides one finger against the scroll and lifts it once the wheel goes quiet', () => {
     const {wheel, take, path, calls, times, unbind} = wheelFixture()
     try {
-      expect(wheel({deltaY: 100}).defaultPrevented).toBe(true)
+      expect(wheel({deltaY: 80}).defaultPrevented).toBe(true)
       // Down, then a short move past the touch slop in its own frame.
       expect(calls).toEqual([['start'], ['down', 0, 0.5, 0.5, 0.5], ['commit']
         , ['move', 0, 0.5, 0.47, 0.5], ['commit']])
@@ -173,9 +174,9 @@ describe('wheel scrolling', () => {
   it('adds wheel events that arrive during the glide to it', () => {
     const {wheel, path, calls, unbind} = wheelFixture()
     try {
-      wheel({deltaY: 100})
+      wheel({deltaY: 80})
       vi.advanceTimersByTime(48)
-      wheel({deltaY: -50})
+      wheel({deltaY: -40})
       vi.advanceTimersByTime(1000)
       expect(path().at(-1)).toEqual([0.5, 0.45])
       expect(calls.filter(([name]) => name === 'start')).toHaveLength(1)
@@ -188,12 +189,12 @@ describe('wheel scrolling', () => {
   it('does not touch the screen for a nudge too short to scroll', () => {
     const {wheel, take, path, unbind} = wheelFixture()
     try {
-      wheel({deltaY: 40})
-      vi.advanceTimersByTime(150)
-      wheel({deltaY: 30})
-      vi.advanceTimersByTime(100)
+      wheel({deltaY: 24})
+      vi.advanceTimersByTime(1000)
+      wheel({deltaY: 24})
+      vi.advanceTimersByTime(900)
       expect(take()).toEqual([])
-      wheel({deltaY: 30})
+      wheel({deltaY: 24})
       vi.advanceTimersByTime(1000)
       expect(path()[0]).toEqual([0.5, 0.5])
       expect(path().at(-1)).toEqual([0.5, 0.44])
@@ -206,7 +207,7 @@ describe('wheel scrolling', () => {
   it('maps the wheel through the screen rotation', () => {
     const {wheel, path, unbind} = wheelFixture(90)
     try {
-      wheel({deltaY: 100})
+      wheel({deltaY: 80})
       vi.advanceTimersByTime(1000)
       expect(path()[0]).toEqual([0.5, 0.5])
       expect(path().at(-1)).toEqual([0.7164, 0.5])
@@ -233,12 +234,12 @@ describe('wheel scrolling', () => {
   it('gives the finger room and restarts it after a rest at the edge', () => {
     const {wheel, take, path, calls, unbind} = wheelFixture()
     try {
-      wheel({deltaY: 100, clientY: 50})
+      wheel({deltaY: 80, clientY: 50})
       vi.advanceTimersByTime(200)
       expect(path()[0]).toEqual([0.5, 0.32])
       expect(path().at(-1)).toEqual([0.5, 0.22])
       take()
-      wheel({deltaY: 300, clientY: 50})
+      wheel({deltaY: 240, clientY: 50})
       vi.advanceTimersByTime(1000)
       // The first stroke went down before take().
       const strokes: number[][][] = [[]]
@@ -265,7 +266,7 @@ describe('wheel scrolling', () => {
     const {wheel, calls, unbind} = wheelFixture()
     try {
       for (let i = 0; i < 100; ++i) {
-        wheel({deltaY: 3})
+        wheel({deltaY: 2.4})
         vi.advanceTimersByTime(16)
       }
       vi.advanceTimersByTime(1000)
@@ -278,14 +279,86 @@ describe('wheel scrolling', () => {
     }
   })
 
+  it('scrolls a single notch of a zoomed Linux browser', () => {
+    const {wheel, path, unbind} = wheelFixture()
+    try {
+      wheel({deltaY: 48})
+      vi.advanceTimersByTime(1000)
+      expect(path()[0]).toEqual([0.5, 0.5])
+      expect(path().at(-1)).toEqual([0.5, 0.44])
+    }
+    finally {
+      unbind()
+    }
+  })
+
+  it('never brings a stroke back to where it went down', () => {
+    const {wheel, calls, unbind} = wheelFixture()
+    try {
+      wheel({deltaY: 80})
+      vi.advanceTimersByTime(48)
+      wheel({deltaY: -160})
+      vi.advanceTimersByTime(1000)
+      const strokes: number[][][] = []
+      for (const [name, , x, y] of calls) {
+        if (name === 'down') {
+          strokes.push([])
+        }
+        if (name === 'down' || name === 'move') {
+          strokes.at(-1)!.push([x!, y!])
+        }
+      }
+      expect(strokes).toHaveLength(2)
+      // The first stroke stops at its first move and lifts as a swipe, not a tap.
+      expect(strokes[0]!.at(-1)).toEqual([0.5, 0.47])
+      expect(Math.min(...strokes[0]!.map(([, y]) => y!))).toBeLessThan(0.47)
+      // The second stroke scrolls the other way.
+      expect(strokes[1]!.at(-1)![1]).toBeGreaterThan(strokes[1]![0]![1]!)
+    }
+    finally {
+      unbind()
+    }
+  })
+
+  it('caps the travel queued by a fast spin', () => {
+    const {wheel, path, unbind} = wheelFixture()
+    try {
+      for (let i = 0; i < 40; ++i) {
+        wheel({deltaY: 200})
+      }
+      vi.advanceTimersByTime(5000)
+      const ys = path().map(([, y]) => y!)
+      const travel = ys.slice(1).reduce((sum, y, i) => sum + Math.max(0, ys[i]! - y), 0)
+      expect(travel).toBeCloseTo(1, 1)
+    }
+    finally {
+      unbind()
+    }
+  })
+
+  it('drops travel queued for another rotation', () => {
+    const {screen, wheel, calls, unbind} = wheelFixture()
+    try {
+      wheel({deltaY: 640})
+      vi.advanceTimersByTime(100)
+      screen.rotation = 90
+      vi.advanceTimersByTime(2000)
+      expect(calls.filter(([name]) => name === 'down')).toHaveLength(1)
+      expect(calls.filter(([name]) => name === 'up')).toHaveLength(1)
+    }
+    finally {
+      unbind()
+    }
+  })
+
   it('ends the stroke before a click and ignores the wheel during a drag', () => {
     const {root, wheel, take, unbind} = wheelFixture()
     try {
-      wheel({deltaY: 100})
+      wheel({deltaY: 80})
       take()
       root.dispatchEvent(new MouseEvent('mousedown', {clientX: 100, clientY: 100, cancelable: true}))
       expect(take().slice(0, 4)).toEqual([['up', 0], ['commit'], ['stop'], ['start']])
-      wheel({deltaY: 100})
+      wheel({deltaY: 80})
       vi.advanceTimersByTime(1000)
       expect(take()).toEqual([])
       document.dispatchEvent(new MouseEvent('mouseup'))
@@ -298,7 +371,7 @@ describe('wheel scrolling', () => {
   it.each(['blur', 'unbind'])('resets a held wheel stroke on %s without a late lift', (how) => {
     const {wheel, take, unbind} = wheelFixture()
     try {
-      wheel({deltaY: 100})
+      wheel({deltaY: 80})
       take()
       if (how === 'blur') {
         window.dispatchEvent(new Event('blur'))
@@ -317,7 +390,7 @@ describe('wheel scrolling', () => {
   it('leaves a trackpad pinch to the browser', () => {
     const {wheel, take, unbind} = wheelFixture()
     try {
-      expect(wheel({deltaY: 100, ctrlKey: true}).defaultPrevented).toBe(false)
+      expect(wheel({deltaY: 80, ctrlKey: true}).defaultPrevented).toBe(false)
       vi.advanceTimersByTime(1000)
       expect(take()).toEqual([])
     }
