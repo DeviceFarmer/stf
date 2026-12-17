@@ -619,7 +619,7 @@ msgstr "关闭蓝牙"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Wi-Fi"
-msgstr ""
+msgstr "关闭 WLAN"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -681,7 +681,7 @@ msgstr "请在 iPhone 的“设置”>“隐私与安全性”中开启“开发
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Wi-Fi"
-msgstr ""
+msgstr "启用 WLAN"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2686,7 +2686,7 @@ msgstr "每周"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Wi-Fi"
-msgstr ""
+msgstr "WLAN"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
