@@ -629,7 +629,7 @@ msgstr "Отключить Bluetooth"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Disable Wi-Fi"
-msgstr ""
+msgstr "Отключить Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -693,7 +693,7 @@ msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Wi-Fi"
-msgstr ""
+msgstr "Включить Wi-Fi"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2768,7 +2768,7 @@ msgstr "Еженедельно"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Wi-Fi"
-msgstr ""
+msgstr "Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
