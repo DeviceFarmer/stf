@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import plistlib
 import stat
 import sys
 import tempfile
@@ -95,7 +96,9 @@ class RenewalCase(unittest.TestCase):
         return device
 
     def fake_worker(self, device=None, result=None):
-        worker = mock.Mock(spec=["device", "run"])
+        worker = mock.Mock(spec=["device", "run", "discard_unstarted"])
+        worker.discard_unstarted.return_value = False
+        worker.assert_grid_free = mock.Mock()
         worker.device.return_value = self.device() if device is None else device
         worker.run.return_value = {"status": "renewed"} if result is None else result
         return worker
@@ -484,6 +487,361 @@ class CycleTests(RenewalCase):
                 self.assertNotIn("manifestPath", self.saved_state())
 
 
+class ScheduledTests(RenewalCase):
+    def setUp(self):
+        super().setUp()
+        self.path, self.manifest = self.artifact()
+        self.signer = self.fake_signer(self.path, self.manifest)
+        self.workers = {serial: self.fake_worker(self.device(version="18.2", status=3)) for serial in SERIALS}
+        for worker in self.workers.values():
+            worker.device.return_value["ios"]["wda"].update(profile="valid", checkedAt=renew.iso(NOW))
+
+    def tick(self):
+        return renew.cycle(self.config, self.factory(self.workers), self.signer, scheduled=True)
+
+    def test_scheduled_freshness_check_only_applies_to_due_profiles(self):
+        for index, worker in enumerate(self.workers.values()):
+            profile = worker.device.return_value["ios"]["wda"]
+            profile["expiresAt"] = renew.iso(NOW + dt.timedelta(days=4))
+            if index == 0:
+                profile["checkedAt"] = renew.iso(NOW - dt.timedelta(hours=3))
+            elif index == 1:
+                del profile["checkedAt"]
+
+        result = self.tick()
+        self.assertEqual((3, 0, []), (result["notDue"], result["failed"], result["errors"]))
+        # At the renewal threshold the very same stale reading must block signing.
+        first = self.workers[SERIALS[0]]
+        first.device.return_value["ios"]["wda"]["expiresAt"] = renew.iso(NOW + dt.timedelta(hours=48))
+        result = self.tick()
+        self.assertEqual((2, 1, ["profile_check_stale"]), (result["notDue"], result["failed"], result["errors"]))
+        self.signer.assert_not_called()
+        for worker in self.workers.values():
+            worker.assert_grid_free.assert_not_called()
+            worker.run.assert_not_called()
+
+    def test_corrupt_pending_journal_reports_discard_failure_without_losing_work(self):
+        serial = SERIALS[0]
+        pending = {serial: str(self.path)}
+        self.initial_state(pending=pending)
+        worker = worker_module.Worker({"gridUrl": "http://grid"}, self.worker_data["devices"][0],
+                                      self.worker_data["stateDirectory"])
+        self.workers[serial] = worker
+        for data in (b'{"private":', b'\xff', b'[]', b'null'):
+            with self.subTest(data=data):
+                worker.journal.write_bytes(data)
+                worker.journal.chmod(0o600)
+                result = self.tick()
+                self.assertEqual(1, result["failed"])
+                self.assertCountEqual(["journal_invalid", "discard_unstarted_failed"], result["errors"])
+                self.assertEqual(result, json.loads((self.state / "status.json").read_text()))
+                self.assertEqual(pending, self.saved_state()["pending"])
+                self.assertEqual(data, worker.journal.read_bytes())
+        self.signer.assert_not_called()
+
+    def test_three_due_phones_renew_on_distinct_passes_with_one_signature(self):
+        for index, worker in enumerate(self.workers.values()):
+            result = self.tick()
+            self.assertEqual((1, index, 2 - index, 0), (result["renewed"], result["notDue"],
+                                                       result["deferred"], result["failed"]))
+            worker.assert_grid_free.assert_called_once_with(platform_version="18.2")
+            worker.run.assert_called_once_with(self.manifest, scheduled=True, stop_event=None,
+                                               expected_expiry=renew.iso(NOW + dt.timedelta(hours=12)),
+                                               expected_operation_id=None, on_prepared=mock.ANY)
+            worker.device.return_value["ios"]["wda"]["expiresAt"] = self.manifest["expiresAt"]
+        self.assertEqual(3, self.tick()["notDue"])
+        self.signer.assert_called_once()
+
+    def test_nearest_expiry_wins_even_after_a_long_sleep(self):
+        first, second, third = self.workers.values()
+        for phone, minutes in zip((first, second, third), (47 * 60, 35, 90)):
+            phone.device.return_value["ios"]["wda"]["expiresAt"] = renew.iso(NOW + dt.timedelta(minutes=minutes))
+        self.assertEqual(1, self.tick()["renewed"])
+        second.run.assert_called_once()
+        first.run.assert_not_called()
+        third.run.assert_not_called()
+        second.device.return_value["ios"]["wda"]["expiresAt"] = self.manifest["expiresAt"]
+        with mock.patch.object(renew, "now", return_value=NOW + dt.timedelta(hours=1)):
+            self.assertEqual(1, self.tick()["renewed"])
+        third.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_maintenance_and_offline_status_never_reach_grid_or_signing(self):
+        self.select_devices(2)
+        first, second, _ = self.workers.values()
+        first.device.return_value["maintenance"] = {"reason": "repair"}
+        second.device.return_value["status"] = 1
+        result = self.tick()
+        self.assertEqual((1, 1, 0), (result["busy"], result["offline"], result["failed"]))
+        for phone in (first, second):
+            phone.assert_grid_free.assert_not_called()
+            phone.run.assert_not_called()
+        self.signer.assert_not_called()
+
+    def test_phone_claimed_during_signing_does_not_block_the_queue(self):
+        first, second, third = self.workers.values()
+        first.run.side_effect = worker_module.RenewalError("device_not_free")
+        first.discard_unstarted.return_value = True
+        result = self.tick()
+        first.discard_unstarted.assert_called_once_with(self.manifest, fresh=True, before_remove=None)
+        self.assertEqual((1, 1, 0), (result["busy"], result["renewed"], result["failed"]))
+        self.assertEqual({}, self.saved_state()["pending"])
+        second.run.assert_called_once()
+        third.run.assert_not_called()
+        self.signer.assert_called_once()
+
+    def test_no_proof_of_unstarted_work_keeps_the_pending_device(self):
+        first, second, third = self.workers.values()
+        def fail_after_prepare(*args, **kwargs):
+            if kwargs["on_prepared"]:
+                kwargs["on_prepared"](PROFILE_UUID)
+            raise worker_module.RenewalError("device_not_free")
+
+        first.run.side_effect = fail_after_prepare
+        for _ in range(2):
+            result = self.tick()
+            self.assertEqual(1, result["failed"])
+            self.assertEqual(["device_not_free"], result["errors"])
+            self.assertEqual({SERIALS[0]: str(self.path)}, self.saved_state()["pending"])
+        self.assertEqual([mock.call(self.manifest, fresh=False, before_remove=mock.ANY)] * 2,
+                         first.discard_unstarted.call_args_list)
+        second.run.assert_not_called()
+        third.run.assert_not_called()
+        self.signer.assert_called_once()
+
+    def test_interruption_before_prepare_preserves_original_expiry_and_releases_queue(self):
+        first, second, _ = self.workers.values()
+        expiry = first.device.return_value["ios"]["wda"]["expiresAt"]
+        first.run.side_effect = SystemExit("interrupted before prepare")
+        with self.assertRaises(SystemExit):
+            self.tick()
+        self.assertEqual({SERIALS[0]: str(self.path)}, self.saved_state()["pending"])
+        first.device.return_value["ios"]["wda"]["expiresAt"] = renew.iso(NOW + dt.timedelta(hours=110))
+        first.run.side_effect = worker_module.RenewalError("current_profile_changed")
+        first.discard_unstarted.return_value = True
+        self.assertEqual(["current_profile_changed"], self.tick()["errors"])
+        self.assertEqual(expiry, first.run.call_args.kwargs["expected_expiry"])
+        first.discard_unstarted.assert_called_once_with(self.manifest, fresh=True, before_remove=None)
+        self.assertEqual({}, self.saved_state()["pending"])
+        self.assertEqual(1, self.tick()["renewed"])
+        second.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_lost_reply_binds_retry_to_original_worker_journal(self):
+        first, second, _ = self.workers.values()
+
+        def lose_reply(*args, **kwargs):
+            kwargs["on_prepared"](PROFILE_UUID)
+            raise TimeoutError("lost reply")
+
+        first.run.side_effect = lose_reply
+        self.assertEqual(1, self.tick()["failed"])
+        first.run.side_effect = worker_module.RenewalError("journal_conflict")
+        self.assertEqual(1, self.tick()["failed"])
+        self.assertEqual(PROFILE_UUID, first.run.call_args.kwargs["expected_operation_id"])
+        self.assertIsNone(first.run.call_args.kwargs["on_prepared"])
+        self.assertEqual(mock.call(self.manifest, fresh=False, before_remove=mock.ANY),
+                         first.discard_unstarted.call_args)
+        second.run.assert_not_called()
+        self.signer.assert_called_once()
+
+    def test_interruption_during_conflict_cleanup_leaves_retryable_preparation(self):
+        first = self.workers[SERIALS[0]]
+
+        def conflict(*args, **kwargs):
+            kwargs["on_prepared"](PROFILE_UUID)
+            raise worker_module.RenewalError("maintenance_conflict")
+
+        def crash_after_unlink(*args, **kwargs):
+            kwargs["before_remove"]()
+            raise SystemExit("before saving the cleared queue")
+
+        first.run.side_effect = conflict
+        first.discard_unstarted.side_effect = crash_after_unlink
+        with self.assertRaises(SystemExit):
+            self.tick()
+        record = self.saved_state()["scheduled"][SERIALS[0]]
+        self.assertEqual({"previousExpiresAt": self.signer_data["previousExpiresAt"]}, record)
+        first.run.side_effect = None
+        self.assertEqual(1, self.tick()["renewed"])
+        self.assertIsNone(first.run.call_args.kwargs["expected_operation_id"])
+        self.assertEqual({}, self.saved_state()["pending"])
+
+    def test_explicit_maintenance_conflict_defers_to_next_idle_device(self):
+        first, second, _ = self.workers.values()
+        first.run.side_effect = worker_module.RenewalError("maintenance_conflict")
+        first.discard_unstarted.return_value = True
+        result = self.tick()
+        self.assertEqual((1, 1, 0), (result["busy"], result["renewed"], result["failed"]))
+        self.assertEqual({}, self.saved_state()["pending"])
+        second.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_stop_during_grid_check_skips_signing(self):
+        stop = threading.Event()
+        first = next(iter(self.workers.values()))
+        first.assert_grid_free.side_effect = lambda **kwargs: stop.set()
+        result = renew.cycle(self.config, self.factory(self.workers), self.signer, stop, scheduled=True)
+        self.assertEqual(["renewal_interrupted"], result["errors"])
+        self.signer.assert_not_called()
+        first.run.assert_not_called()
+
+    def test_stop_during_signing_never_creates_pending_work(self):
+        stop = threading.Event()
+
+        def sign_and_stop(*args):
+            result = self.signer(*args)
+            stop.set()
+            return result
+
+        status = renew.cycle(self.config, self.factory(self.workers), sign_and_stop, stop, scheduled=True)
+        self.assertEqual(["renewal_interrupted"], status["errors"])
+        self.assertEqual({}, self.saved_state()["pending"])
+        for worker in self.workers.values():
+            worker.run.assert_not_called()
+        self.assertEqual(1, self.tick()["renewed"])
+        self.signer.assert_called_once()
+
+    def test_skip_busy_and_offline_without_draining_active_tests(self):
+        first, second, third = self.workers.values()
+        first.device.return_value.update(usage="automation", automationLeaseId="fixture")
+        second.device.return_value.update(ios=None)
+        result = self.tick()
+        self.assertEqual((1, 1, 1), (result["busy"], result["offline"], result["renewed"]))
+        first.run.assert_not_called()
+        second.run.assert_not_called()
+        third.run.assert_called_once()
+
+    def test_retry_failed_device_first_after_reordering_config(self):
+        first, second, third = self.workers.values()
+        first.run.side_effect = worker_module.RenewalError("installer_failed")
+        result = self.tick()
+        self.assertEqual((1, 2), (result["failed"], result["deferred"]))
+        # Initial selection reads all expiry dates. Recovery must skip that scan.
+        second.device.reset_mock()
+        third.device.reset_mock()
+        self.worker_data["devices"].reverse()
+        self.write_json(self.worker_path, self.worker_data)
+        first.run.side_effect = None
+        first.device.side_effect = AssertionError("an interrupted installation can be offline")
+        result = self.tick()
+        self.assertEqual((1, 2), (result["renewed"], result["deferred"]))
+        self.assertEqual(2, first.run.call_count)
+        self.signer.assert_called_once()
+        second.device.assert_not_called()
+        third.device.assert_not_called()
+
+    def test_cannot_skip_a_pending_device_by_removing_it_from_config(self):
+        self.initial_state(pending={SERIALS[2]: str(self.path)})
+        self.select_devices(2)
+        with self.assertRaisesRegex(worker_module.RenewalError, "pending_device_missing"):
+            self.tick()
+        self.signer.assert_not_called()
+
+    def test_invalid_or_stale_profile_cannot_start_scheduled_installation(self):
+        self.select_devices(1)
+        self.worker_data["allowExpiredWdaRecovery"] = True
+        self.write_json(self.worker_path, self.worker_data)
+        first = self.workers[SERIALS[0]]
+        for changes in ({"profile": "ambiguous"}, {"profile": "expired"},
+                        {"checkedAt": renew.iso(NOW - dt.timedelta(minutes=61))},
+                        {"checkedAt": renew.iso(NOW + dt.timedelta(minutes=2))}):
+            with self.subTest(changes=changes):
+                first.device.return_value["ios"]["wda"].update(profile="valid", checkedAt=renew.iso(NOW))
+                first.device.return_value["ios"]["wda"].update(changes)
+                self.assertEqual(1, self.tick()["failed"])
+        first.device.return_value.update(ready=False, ios={"wda": {
+            "profile": "expired", "expiresAt": renew.iso(NOW - dt.timedelta(minutes=1))}})
+        self.assertEqual(1, self.tick()["offline"])
+        self.signer.assert_not_called()
+        first.run.assert_not_called()
+
+    def test_signing_failure_still_allows_one_cached_phone_per_pass(self):
+        first, second, third = self.workers.values()
+        self.manifest["deviceUDIDs"] = list(SERIALS[1:])
+        self.write_json(self.path, self.manifest)
+        self.initial_state(manifestPath=str(self.path))
+        self.signer.side_effect = worker_module.RenewalError("signer_xcodebuild_failed")
+
+        for index, phone in enumerate((second, third)):
+            result = self.tick()
+            self.assertEqual(["signer_xcodebuild_failed"], result["errors"])
+            self.assertEqual((1, 1, 1 - index), (result["failed"], result["renewed"], result["deferred"]))
+            phone.run.assert_called_once()
+            self.assertEqual(self.manifest, phone.run.call_args.args[0])
+            phone.device.return_value["ios"]["wda"]["expiresAt"] = self.manifest["expiresAt"]
+        first.run.assert_not_called()
+        self.assertEqual(2, self.signer.call_count)
+        self.assertEqual(str(self.path), self.saved_state()["manifestPath"])
+
+    def test_only_one_signing_attempt_even_if_several_targets_need_a_build(self):
+        self.signer.side_effect = worker_module.RenewalError("signer_timeout")
+        result = self.tick()
+        self.assertEqual(["signer_timeout"], result["errors"])
+        self.assertEqual((0, 2), (result["renewed"], result["deferred"]))
+        self.signer.assert_called_once()
+        for phone in self.workers.values():
+            phone.run.assert_not_called()
+
+    def test_build_missing_first_phone_can_still_renew_another(self):
+        first, second, third = self.workers.values()
+        self.manifest["deviceUDIDs"] = [SERIALS[2]]
+        self.write_json(self.path, self.manifest)
+        result = self.tick()
+        self.assertEqual(["artifact_manifest_invalid"], result["errors"])
+        self.assertEqual((1, 1), (result["renewed"], result["deferred"]))
+        first.run.assert_not_called()
+        second.run.assert_not_called()
+        third.run.assert_called_once()
+        self.signer.assert_called_once()
+
+    def test_unusable_new_build_does_not_displace_a_valid_cached_build(self):
+        first, second, third = self.workers.values()
+        previous_path, previous = self.artifact("-previous")
+        previous["deviceUDIDs"] = [SERIALS[1]]
+        self.write_json(previous_path, previous)
+        self.initial_state(manifestPath=str(previous_path))
+        self.manifest["deviceUDIDs"] = [SERIALS[2]]
+        self.write_json(self.path, self.manifest)
+        result = self.tick()
+        self.assertEqual(["artifact_manifest_invalid"], result["errors"])
+        self.assertEqual((1, 1), (result["renewed"], result["deferred"]))
+        first.run.assert_not_called()
+        second.run.assert_called_once()
+        self.assertEqual(previous, second.run.call_args.args[0])
+        third.run.assert_not_called()
+        self.signer.assert_called_once()
+        self.assertEqual(str(previous_path), self.saved_state()["manifestPath"])
+
+    def test_bad_preflight_cannot_starve_other_phones(self):
+        first, second, third = self.workers.values()
+        first.assert_grid_free.side_effect = worker_module.RenewalError("grid_version_mismatch")
+        result = self.tick()
+        self.assertEqual((1, 1, 1), (result["failed"], result["renewed"], result["deferred"]))
+        first.run.assert_not_called()
+        second.run.assert_called_once()
+        third.run.assert_not_called()
+
+    def test_pending_install_never_gets_opt_in_to_expired_recovery(self):
+        self.initial_state(pending={SERIALS[0]: str(self.path)})
+        self.worker_data["allowExpiredWdaRecovery"] = True
+        self.write_json(self.worker_path, self.worker_data)
+        factory = self.factory(self.workers)
+        result = renew.cycle(self.config, factory, self.signer, scheduled=True)
+        self.assertEqual(1, result["renewed"])
+        self.assertFalse(factory.call_args.args[0]["allowExpiredWdaRecovery"])
+        self.signer.assert_not_called()
+
+    def test_mismatched_grid_is_detected_before_signing_or_taking_a_lease(self):
+        self.select_devices(1)
+        first = self.workers[SERIALS[0]]
+        first.assert_grid_free.side_effect = worker_module.RenewalError("grid_version_mismatch")
+        self.assertEqual(["grid_version_mismatch"], self.tick()["errors"])
+        self.signer.assert_not_called()
+        first.run.assert_not_called()
+        self.assertFalse((self.state / "service-state.json").exists())
+
+
 class ConfigTests(RenewalCase):
     def test_default_and_boundary_configurations_are_valid(self):
         self.assertIsInstance(renew.validate_config(self.config), dict)
@@ -587,6 +945,41 @@ class CommandTests(RenewalCase):
             result = renew.main()
         return result, json.loads(output.getvalue())
 
+    def test_generate_agent_without_installing_or_contacting_the_farm(self):
+        path = self.root / "private & local.json"
+        self.write_json(path, self.config)
+        output = io.StringIO()
+        with mock.patch.object(sys, "argv", ["renew.py", "--config", str(path), "--launch-agent"]), \
+                mock.patch.object(renew.os, "umask"), contextlib.redirect_stdout(output):
+            self.assertEqual(0, renew.main())
+        agent = plistlib.loads(output.getvalue().encode())
+        self.assertEqual({"Minute": 15}, agent["StartCalendarInterval"])
+        self.assertTrue(agent["RunAtLoad"])
+        self.assertNotIn("KeepAlive", agent)
+        self.assertEqual(sys.executable, agent["ProgramArguments"][0])
+        self.assertEqual([str(Path(renew.__file__).resolve()), "--config", str(path), "--scheduled"],
+                         agent["ProgramArguments"][-4:])
+        self.assertNotIn(SERIALS[0], output.getvalue())
+        self.assertEqual([], list(self.state.iterdir()))
+        renew.subprocess.run.assert_not_called()
+
+    def test_missing_config_still_notifies_on_a_scheduled_run(self):
+        self.config_path.unlink()
+        with mock.patch.object(renew, "notify_failure") as notify, self.assertRaises(worker_module.RenewalError):
+            self.invoke("--scheduled")
+        notify.assert_called_once()
+
+    def test_scheduled_failure_notifies_without_disclosing_the_error(self):
+        with mock.patch.object(renew, "cycle", side_effect=RuntimeError("private details")) as cycle, \
+                mock.patch.object(sys, "platform", "darwin"):
+            renew.subprocess.run.side_effect = OSError("no notification service")
+            code, result = self.invoke("--scheduled")
+        self.assertTrue(cycle.call_args.kwargs["scheduled"])
+        self.assertEqual(1, code)
+        self.assertEqual(["operation_failed"], result["errors"])
+        renew.subprocess.run.assert_called_once()
+        self.assertNotIn("private details", str(renew.subprocess.run.call_args))
+
     def test_default_command_runs_one_cycle_and_exits(self):
         status = {"checkedAt": renew.iso(NOW), "renewed": 0, "notDue": 3, "failed": 0}
         with mock.patch.object(renew, "cycle", return_value=status) as cycle:
@@ -632,8 +1025,111 @@ class CommandTests(RenewalCase):
         self.assertEqual(["renewal_active"], response["errors"])
         self.assertEqual(before, json.loads((self.state / "status.json").read_text()))
 
+    def test_invalid_signer_replaces_old_success_even_while_signer_is_unreadable(self):
+        self.write_json(self.state / "status.json", {"failed": 0, "renewed": 1})
+        self.signer_path.chmod(0o644)
+        with mock.patch.object(renew, "notify_failure") as notify:
+            code, failure = self.invoke("--scheduled")
+        self.assertEqual(1, code)
+        self.assertEqual(["private_file_required"], failure["errors"])
+        self.assertEqual((0, failure), self.invoke("--status"))
+        self.signer_path.chmod(0o600)
+        self.assertEqual((0, failure), self.invoke("--status"))
+        notify.assert_called_once()
+        renew.subprocess.run.assert_not_called()
+
+    def test_invalid_nested_config_cannot_overwrite_an_active_run(self):
+        previous = {"checkedAt": renew.iso(NOW), "failed": 0}
+        self.write_json(self.state / "status.json", previous)
+        self.worker_path.write_text("invalid json with secrets")
+        with renew.operation_lock(self.state):
+            code, result = self.invoke()
+            self.assertEqual(1, code)
+            self.assertEqual(["renewal_active"], result["errors"])
+            self.assertEqual((0, previous), self.invoke("--status"))
+        code, result = self.invoke()
+        self.assertEqual(1, code)
+        self.assertEqual(["invalid_json"], result["errors"])
+        self.assertEqual((0, result), self.invoke("--status"))
+        self.assertNotIn("secrets", (self.state / "status.json").read_text())
+
+    def test_unsafe_operation_lock_reports_failure_without_writing_unlocked_status(self):
+        previous = {"checkedAt": renew.iso(NOW), "failed": 0}
+        self.write_json(self.state / "status.json", previous)
+        os.utime(self.state / "status.json", (1, 1))
+        lock = self.state / "operation.lock"
+        lock.symlink_to(self.old_profile)
+        with mock.patch.object(renew, "notify_failure") as notify:
+            code, result = self.invoke("--scheduled")
+        self.assertEqual((1, ["unsafe_private_path"]), (code, result["errors"]))
+        self.assertEqual((0, result), self.invoke("--status"))
+        self.assertEqual(previous, renew.read_private(self.state / "status.json"))
+        self.assertTrue(lock.is_symlink())
+        notify.assert_called_once()
+
+    def test_broken_root_config_reports_failure_until_the_next_completed_pass(self):
+        status = self.state / "status.json"
+        self.write_json(status, {"failed": 0})
+        os.utime(status, (1, 1))
+        self.config_path.write_text("sensitive malformed input")
+        with self.assertRaises(json.JSONDecodeError):
+            self.invoke()
+        code, failure = self.invoke("--status")
+        self.assertEqual((0, ["invalid_json"]), (code, failure["errors"]))
+        self.assertNotIn("sensitive", str(failure))
+        self.write_json(self.config_path, self.config)
+        self.assertEqual((0, failure), self.invoke("--status"))
+        updated = {"failed": 0, "renewed": 1}
+        self.write_json(status, updated)
+        os.utime(self.root / ("." + self.config_path.name + ".wda-error.json"), (2, 2))
+        os.utime(status, (3, 3))
+        self.assertEqual((0, updated), self.invoke("--status"))
+
+    def test_restored_configuration_does_not_resurrect_a_stale_error(self):
+        self.config_path.write_text("invalid json")
+        with self.assertRaises(json.JSONDecodeError):
+            self.invoke()
+        self.write_json(self.config_path, self.config)
+        marker = self.root / ("." + self.config_path.name + ".wda-error.json")
+        os.utime(marker, (1, 1))
+
+        def complete(*args):
+            result = {"failed": 0, "renewed": 1}
+            self.write_json(self.state / "status.json", result)
+            return result
+
+        with mock.patch.object(renew, "_cycle", side_effect=complete):
+            self.assertEqual(0, self.invoke()[0])
+        self.assertFalse(marker.exists())
+        self.config_path.unlink()
+        with self.assertRaises(worker_module.RenewalError):
+            self.invoke("--status")
+
+    def test_bad_config_in_shared_directory_does_not_create_error_record(self):
+        shared = self.root / "shared"
+        shared.mkdir()
+        shared.chmod(0o755)
+        self.config_path = shared / "missing.json"
+        with self.assertRaises(worker_module.RenewalError):
+            self.invoke()
+        self.assertEqual([], list(shared.iterdir()))
+
+    def test_config_error_record_cannot_replace_other_files_or_follow_links(self):
+        marker = self.root / ("." + self.config_path.name + ".wda-error.json")
+        self.config_path.unlink()
+        self.write_json(marker, {"unrelated": "private"})
+        with self.assertRaises(worker_module.RenewalError):
+            self.invoke()
+        self.assertEqual({"unrelated": "private"}, json.loads(marker.read_text()))
+        marker.unlink()
+        marker.symlink_to(self.old_profile)
+        with self.assertRaises(worker_module.RenewalError):
+            self.invoke()
+        self.assertTrue(marker.is_symlink())
+        self.assertEqual(b"fake initial CMS profile", self.old_profile.read_bytes())
+
     def test_command_exception_returns_nonzero_and_writes_sanitized_status(self):
-        with mock.patch.object(renew, "cycle", side_effect=RuntimeError("private synthetic details")):
+        with mock.patch.object(renew, "_cycle", side_effect=RuntimeError("private synthetic details")):
             result, response = self.invoke()
         self.assertEqual(1, result)
         self.assertEqual(["operation_failed"], response["errors"])
