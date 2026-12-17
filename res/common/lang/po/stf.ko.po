@@ -620,8 +620,8 @@ msgid "Disable Bluetooth"
 msgstr "블루투스 비활성화"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "WiFi 비활성화"
+msgid "Disable Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -682,8 +682,8 @@ msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr "iPhone의 설정 > 개인정보 보호 및 보안에서 개발자 모드를 켜세요."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "WiFi 활성화"
+msgid "Enable Wi-Fi"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -2692,9 +2692,8 @@ msgstr "매주"
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
