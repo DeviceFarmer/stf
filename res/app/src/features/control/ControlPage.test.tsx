@@ -6,6 +6,7 @@ import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
 import {enhanceDevice} from '@/core/devices/enhance'
 import type {Control} from '@/core/control'
+import {GroupRequestTimeoutError} from '@/core/group'
 
 const state = vi.hoisted(() => ({
   device: undefined as Device | undefined, invite: vi.fn(), kick: vi.fn(), notify: vi.fn(), standalone: false
@@ -35,7 +36,8 @@ vi.mock('@/core/devices/store', async() => {
     }
   }
 })
-vi.mock('@/core/group', () => ({inviteDevice: state.invite, releaseDevice: state.release}))
+vi.mock('@/core/group', () => ({inviteDevice: state.invite, releaseDevice: state.release
+  , GroupRequestTimeoutError: class extends Error {}}))
 vi.mock('@/core/user', () => ({currentUser: state.user}))
 vi.mock('@/ui/modals', () => ({openConfirm: state.confirm}))
 vi.mock('../device-list/standalone-session', () => ({reportStandaloneSession: state.report}))
@@ -652,6 +654,101 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(home().disabled).toBe(false)
   })
+  it('does not retry a timed-out socket recovery on telemetry, but allows a manual retry', async() => {
+    const owned = await holdAsUser()
+    state.device = phone({platform, owner: null, usage: null, ready: false})
+    await render()
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    // The invite may have succeeded even though its reply was lost.
+    state.device = owned
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(retryButton().disabled).toBe(false)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => retryButton().click())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+  })
+  it('shares one recovery attempt across a reboot and a socket reload, then retries on a new connection', async() => {
+    const owned = await holdAsUser()
+    const restored = {...owned, channel: 'new-channel'}
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => {
+      state.device = restored
+      state.listeners.forEach(listener => listener())
+      state.reloadListeners.forEach(listener => listener())
+    })
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.device = {...restored}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(restored)
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.lastJoined?.channel).toBe(restored.channel)
+  })
+  it('remembers a new connection while an earlier recovery is still pending', async() => {
+    const owned = await holdAsUser()
+    let timeout!: () => void
+    state.invite.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      timeout = () => reject(new GroupRequestTimeoutError('The request timed out.'))
+    }))
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => timeout())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+  })
+  it('allows a new reboot reservation on the same channel after a failed socket recovery', async() => {
+    const owned = await holdAsUser()
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null
+      , likelyLeaveReason: 'device_absent'})
+    await render()
+    const restored = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+  })
+  it('offers an explicit retry when socket recovery times out on the same live reservation', async() => {
+    const owned = await holdAsUser()
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    expect(retryButton().disabled).toBe(false)
+    state.device = {...owned}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => retryButton().click())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(retryButton()).toBeUndefined()
+  })
+  it('does not show a stale recovery timeout for a replacement reservation', async() => {
+    const owned = await holdAsUser()
+    let timeout!: () => void
+    state.invite.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      timeout = () => reject(new GroupRequestTimeoutError('The request timed out.'))
+    }))
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    state.device = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+    await render()
+    await act(async() => timeout())
+    expect(retryButton()).toBeUndefined()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
   // Finding 2: a device lost to someone else is never taken back unasked
   it('does not take back a user\'s device lost to someone else after a websocket reconnect', async() => {
     await holdAsUser()
@@ -739,6 +836,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = phone({platform, owner: null, usage: null})
     state.invite.mockRejectedValueOnce(new Error('Device refused to join'))
     await render('/control/phone')
+    expect(state.notify).toHaveBeenCalledWith(expect.objectContaining({message: 'Device refused to join'}), 'Error')
     expect(location()).toBe('/')
   })
   it('recovers manual control and remounts the screen stream after an STF server restart', async() => {

@@ -3,7 +3,7 @@ import type {Device} from './devices/types'
 
 const calls = vi.hoisted(() => ({remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
 vi.mock('./api', () => ({api: {delete: calls.remove}}))
-vi.mock('./socket', () => ({emit: calls.emit}))
+vi.mock('./socket', () => ({emit: calls.emit, getSocket: () => ({connected: true, sendBuffer: [], off: vi.fn()})}))
 vi.mock('./transaction', () => ({createTransaction: calls.transaction
   , TransactionError: class extends Error {
     code: unknown

@@ -216,7 +216,7 @@ export function createDevicePacketGuard(
                 return UNDER_MAINTENANCE
               }
             }
-            if (input || devicePolicy?.requiresOwner?.(event)) {
+            if (input || event === 'group.kick' || devicePolicy?.requiresOwner?.(event)) {
               const serial = devicePolicy?.source(channel) ||
                 (channel.startsWith('ios:') ? channel.slice(4) : channel)
               const device = await loadOnce(serial)
@@ -224,6 +224,14 @@ export function createDevicePacketGuard(
               // Admin input still needs a manual owner to stamp the gesture with.
               if (input ? !device?.owner || (device.owner.email !== user.email && !admin) :
                 !admin && device?.owner?.email !== user.email) {
+                return 'Device access denied'
+              }
+              // A delayed release can come from the same user as the new reservation.
+              const data = entry.packet[3]
+              if (event === 'group.kick' && data && typeof data === 'object' &&
+                  'reservationId' in data && (typeof data.reservationId !== 'string' ||
+                    !data.reservationId.trim() ||
+                    data.reservationId !== device?.owner?.reservationId)) {
                 return 'Device access denied'
               }
             }

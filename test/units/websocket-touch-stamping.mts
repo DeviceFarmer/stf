@@ -141,6 +141,29 @@ function fixture() {
   }
 }
 
+describe('manual device release', function() {
+  it('passes the requested reservation through to the provider', async function() {
+    const f = fixture()
+    try {
+      const requirements = {serial: {value: device.serial, match: 'exact'}}
+      await f.transaction('group.kick', {requirements, reservationId: 'first'})
+      const [envelope] = f.envelopes()
+      assert.equal(envelope?.type, wire.UngroupMessage.$code)
+      const release = wire.UngroupMessage.decode(envelope!.message)
+      assert.equal(release.reservationId, 'first')
+      assert.equal(release.requirements[0]?.value, device.serial)
+
+      f.owner('second')
+      await assert.rejects(f.transaction('group.kick', {requirements, reservationId: 'first'}))
+      assert.equal(f.emitted.at(-1)?.[0], 'tx.cancel')
+      assert.equal(f.envelopes().length, 1)
+    }
+    finally {
+      await f.close()
+    }
+  })
+})
+
 describe('Foldable posture commands', function() {
   it('stamps the authenticated owner and rejects invalid or automated requests',
     async function() {

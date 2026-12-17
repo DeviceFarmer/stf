@@ -17,9 +17,8 @@ export function confirmKickOwner(device: Pick<Device, 'owner'>): Promise<boolean
 
 /**
  * Asks, then releases exactly the reservation the question named. The device can change hands
- * while the dialog is open, and a plain kick goes by serial, so the release is fenced by the
- * reservation and the channel instead: the server refuses it if either changed. Resolves to
- * whether the device was released.
+ * while the dialog is open. The API refuses the release if the reservation or channel changed.
+ * Resolves to whether the device was released.
  */
 export async function releaseFromOwner(device: Device): Promise<boolean> {
   // What the dialog shows is what gets released, whatever the device says by the time it closes

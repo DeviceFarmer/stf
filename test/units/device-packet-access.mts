@@ -61,6 +61,21 @@ const tick = async(ms: number, operation: Promise<unknown>
 
 describe('manual device packet authorization', function() {
   for (const platform of ['Android', 'iOS']) {
+    it(`checks the original ${platform} reservation on group.kick`, async function() {
+      const f = fixture(platform)
+      const release = (data: object) => new Promise<Error | undefined>(resolve =>
+        f.guard(['group.kick', f.channel, 'tx.release', data], resolve))
+      assert.ifError(await release({reservationId: 'first'}))
+      f.update({owner: {...f.device().owner!, reservationId: 'second'}})
+      for (const reservationId of ['first', '', null, 1, {}]) {
+        assert.equal((await release({reservationId}))?.message, 'Device access denied')
+        assert.equal(f.cancelled.at(-1)?.[0], 'tx.release')
+      }
+      assert.ifError(await release({reservationId: 'second'}))
+      // Clients predating reservation IDs can still stop their own device.
+      assert.ifError(await release({}))
+    })
+
     it(`blocks ${platform} automation input including administrator requests`, async function() {
       const f = fixture(platform)
       Object.assign(f.user, {privilege: 'admin'})

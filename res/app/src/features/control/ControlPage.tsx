@@ -29,7 +29,7 @@ import {createControl, type Control} from '@/core/control'
 import {onTrackersReloaded, useDevice} from '@/core/devices/store'
 import {hasControlAccess, isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
-import {inviteDevice, releaseDevice} from '@/core/group'
+import {GroupRequestTimeoutError, inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
 import {gettext, useTranslation} from '@/core/i18n'
 import {setSetting, useSetting} from '@/core/settings'
@@ -282,6 +282,7 @@ function ControlSession() {
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [recoveryEpoch, setRecoveryEpoch] = useState(0)
   const needsSocketRecovery = useRef(false)
+  const attemptedRecovery = useRef<{channel: string, reservationId: string | undefined} | null>(null)
   // This tab controls someone else's device as an administrator, without holding it. Such a
   // session is only ever rebound, never turned into an invite that would claim the device, and it
   // ends for good when it is lost.
@@ -316,7 +317,10 @@ function ControlSession() {
     'using' :
     device?.state
   const latestDevice = useEffectEvent(() => device)
-  const leaveToDeviceList = useEffectEvent(() => navigate('/', {replace: true}))
+  const inviteFailed = useEffectEvent((err: unknown) => {
+    notifyFailure(err, t('Error'))
+    navigate('/', {replace: true})
+  })
   const watch = useEffectEvent(() => {
     if (!watchMode) {
       setSearchParams((current) => {
@@ -368,9 +372,9 @@ function ControlSession() {
           setSetting('lastUsedDevice', target.serial)
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (active) {
-          leaveToDeviceList()
+          inviteFailed(err)
         }
       })
     return () => {
@@ -451,6 +455,7 @@ function ControlSession() {
     sessionLost.current = false
     silentRecovery.current = true
     needsSocketRecovery.current = false
+    attemptedRecovery.current = null
     // previousState is kept: the device was Busy all along, and the owner letting go of it later
     // must still end this session
     setJoined(target)
@@ -476,6 +481,18 @@ function ControlSession() {
     if (!target.usable || (silent && adminHeldRef.current && !isMine(target))) {
       return false
     }
+    // Socket and reboot recovery can run in the same commit, before reconnecting is set.
+    // Consume this reload when sending the invite. After a lost reply, telemetry must
+    // not retry it. A free device gaining an owner may be that very invite succeeding.
+    const previous = attemptedRecovery.current
+    const reservationId = target.owner?.reservationId
+    const recoveringSocket = needsSocketRecovery.current
+    if (silent && !recoveringSocket && previous?.channel === target.channel &&
+        (!previous.reservationId || previous.reservationId === reservationId)) {
+      return false
+    }
+    needsSocketRecovery.current = false
+    attemptedRecovery.current = {channel: target.channel, reservationId}
     setReconnecting(true)
     inviteDevice(target)
       .then((accepted) => {
@@ -492,7 +509,7 @@ function ControlSession() {
         setAdminHeld(false)
         sessionLost.current = false
         silentRecovery.current = true
-        needsSocketRecovery.current = false
+        attemptedRecovery.current = null
         previousState.current = null
         setAcceptedManual(manualSession(resolved))
         setJoined(resolved)
@@ -501,8 +518,23 @@ function ControlSession() {
         setSetting('lastUsedDevice', resolved.serial)
       })
       .catch((err) => {
-        if (sessionActive.current && !silent) {
+        if (!sessionActive.current) {
+          return
+        }
+        if (!silent) {
           notifyFailure(err, t('Error'))
+          return
+        }
+        // A socket outage can leave the device in Using throughout, with no lost
+        // transition to offer a retry. Only show it for the original live reservation.
+        const current = currentDevice.current
+        if (recoveringSocket && err instanceof GroupRequestTimeoutError &&
+            !needsSocketRecovery.current && !sessionLost.current &&
+            target.using && reservationId && target.channel === joined?.channel &&
+            current?.using && !isAutomated(current) && current.channel === target.channel &&
+            current.owner?.reservationId === reservationId) {
+          sessionLost.current = true
+          setLost(true)
         }
       })
       .finally(() => {
@@ -578,6 +610,7 @@ function ControlSession() {
     , device?.adminAccess
     , device?.owner?.email
     , recoveryEpoch
+    , reconnecting
     , adminHeld
   ])
 
@@ -643,6 +676,7 @@ function ControlSession() {
         previousState.current = null
         sessionLost.current = false
         silentRecovery.current = true
+        attemptedRecovery.current = null
         setAdminHeld(adminControl)
         setAcceptedManual(manualSession(accepted))
         setJoined(target)
