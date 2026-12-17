@@ -910,7 +910,7 @@ export default syrup.serial()
     }
 
     // The command exits with 0 whatever happens, so the mode it leaves is what tells
-    function setRingerModeFromShell(mode: number) {
+    function setRingerModeFromShell(mode: number, changeDeadline: number) {
       var name = apk.builder.lookupEnum('jp.co.cyberagent.stf.proto.RingerMode').valuesById[mode]
       var deadline = 0
 
@@ -929,7 +929,7 @@ export default syrup.serial()
 
       return shellOutput(util.format('cmd audio set-ringer-mode %s', name))
         .then(function() {
-          deadline = Date.now() + 5000
+          deadline = Math.min(Date.now() + 5000, changeDeadline)
           return waitForMode()
         })
     }
@@ -948,20 +948,45 @@ export default syrup.serial()
         })
     }
 
-    // One change at a time: separate shells may run their commands in any order
+    // One change at a time: separate shells may run their commands in any order.
+    //
+    // A change gives up in RINGER_CHANGE_TIMEOUT from the request, under the 30 s the ringer
+    // plugin waits, so that a change the user was told failed does not run later: one still
+    // waiting for the change before it is skipped, and one under way starts no further step.
+    // The caller gets a promise of its own, as with cancellation on, a timeout on the one kept
+    // in the queue would cancel it, and the cached setter with it.
+    var RINGER_CHANGE_TIMEOUT = 25000
+    var RINGER_CHANGE_LATE = 'Unable to set ringer mode in time'
+
     plugin.setRingerMode = function(mode) {
+      var deadline = Date.now() + RINGER_CHANGE_TIMEOUT
+
+      function inTime() {
+        if (Date.now() >= deadline) {
+          throw new Error(RINGER_CHANGE_LATE)
+        }
+      }
+
       var change = ringerModes
         .catch(function() {
           // A failed change does not stop the next one
         })
-        .then(getRingerModeSetter)
+        .then(function() {
+          inTime()
+          return getRingerModeSetter()
+        })
         .then(function(setter) {
+          inTime()
           return setter === 'shell' ?
-            setRingerModeFromShell(mode) :
+            setRingerModeFromShell(mode, deadline) :
             setRingerModeFromService(mode)
         })
       ringerModes = change
-      return change
+
+      return new Promise<void>(function(resolve, reject) {
+        change.then(resolve, reject)
+      })
+        .timeout(RINGER_CHANGE_TIMEOUT, RINGER_CHANGE_LATE)
     }
 
     plugin.getRingerMode = function() {

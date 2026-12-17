@@ -27,6 +27,9 @@ interface Wire {
   GetRingerModeResponse: {new(success: boolean, mode: number): {encode(): Buffer}}
 }
 
+// As the stf CLI runs: a timeout then cancels the promise it is on
+Promise.config({cancellation: true})
+
 var builder = protobuf.load(pathutil.module(
   '@devicefarmer/stfservice-prebuilt/prebuilt/noarch/wire.proto'))
 var built = protobuf.build(builder) as unknown as
@@ -51,12 +54,33 @@ interface Device {
   grantIgnored?: boolean
   // How long the service takes to accept a connection again after dropping one
   relaunchDelay?: number
+  // How long a shell command takes to start, and then again to finish, by command
+  shellDelays?: Record<string, number>
+  // How long the service takes to answer a read of the mode
+  readDelay?: number
 }
 
 function ended(text: string) {
   var out = new PassThrough()
   out.end(text)
   return out
+}
+
+// Each step stays under the 10 s the device unit gives it
+function shellResult(text: string, delay?: number) {
+  if (!delay) {
+    return Promise.resolve(ended(text))
+  }
+  return Promise.delay(delay).then(function() {
+    var out = new PassThrough()
+    setTimeout(function() {
+      // Unless the device unit closed it first
+      if (!out.writableEnded) {
+        out.end(text)
+      }
+    }, delay)
+    return out
+  })
 }
 
 async function connect(device: Device) {
@@ -113,7 +137,14 @@ async function connect(device: Device) {
       else {
         return
       }
-      fromDevice.write(new wire.Envelope(envelope.id, envelope.type, message.encode()).encode())
+      var answer = new wire.Envelope(envelope.id, envelope.type, message.encode()).encode()
+      if (envelope.type === wire.MessageType.GET_RINGER_MODE && device.readDelay) {
+        setTimeout(function() {
+          fromDevice.write(answer)
+        }, device.readDelay)
+        return
+      }
+      fromDevice.write(answer)
     })
     return conn
   }
@@ -128,17 +159,18 @@ async function connect(device: Device) {
       if (text.indexOf('cmd ') === 0) {
         shellCommands.push(text)
       }
+      var delay = device.shellDelays && device.shellDelays[text]
       if (text === 'cmd audio') {
-        return Promise.resolve(ended(device.audioHelp))
+        return shellResult(device.audioHelp, delay)
       }
       var match = /^cmd audio set-ringer-mode (\w+)$/.exec(text)
       if (match) {
         device.mode = match[1]!
-        return Promise.resolve(ended(''))
+        return shellResult('', delay)
       }
       if (text === 'cmd notification allow_dnd jp.co.cyberagent.stf') {
         device.serviceHasAccess = !device.grantIgnored
-        return Promise.resolve(ended(''))
+        return shellResult('', delay)
       }
       return Promise.resolve(ended(text.indexOf('ps ') === 0 ? 'USER PID NAME\nroot 1 init\n' : ''))
     }
@@ -273,6 +305,94 @@ describe('device ringer', function() {
       await clock.tickAsync(250)
     }
     expect(await error).to.have.property('message', 'Unable to set ringer mode')
+  })
+  it('should run changes made at once in the order they were made', async function() {
+    var device = {sdk: 37, mode: 'NORMAL', audioHelp: AUDIO_HELP_WITH_RINGER}
+    var connected = await connect(device)
+
+    await Promise.all([
+      connected.plugin.setRingerMode(wire.RingerMode.SILENT!)
+    , connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!)
+    ])
+    expect(device.mode).to.equal('VIBRATE')
+    expect(connected.shellCommands).to.deep.equal([
+      'cmd audio'
+    , 'cmd audio set-ringer-mode SILENT'
+    , 'cmd audio set-ringer-mode VIBRATE'
+    ])
+  })
+
+  it('should keep working after a change times out while the setter is being found'
+  , async function() {
+    // The grant answers after the change has timed out
+    var device = {
+      sdk: 31
+    , mode: 'NORMAL'
+    , audioHelp: 'No shell command implementation.\n'
+    , shellDelays: {
+        'cmd audio': 9000
+      , 'cmd notification allow_dnd jp.co.cyberagent.stf': 9000
+      }
+    }
+    var connected = await connect(device)
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    var started = Date.now()
+    var settledAt = 0
+    // As the ringer plugin asks
+    var first = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000))
+      .then(function(err) {
+        settledAt = Date.now()
+        return err
+      })
+    // Made while the first waits on the grant, so it is skipped too
+    await clock.tickAsync(10000)
+    var second = failure(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!).timeout(30000))
+
+    for (var i = 0; i < 400 && !settledAt; ++i) {
+      await clock.tickAsync(100)
+    }
+    expect(await first).to.have.property('message', 'Unable to set ringer mode in time')
+    expect(settledAt - started).to.be.below(30000)
+    // In small steps, so that a stream ends before a timer that follows it closely
+    for (var k = 0; k < 300; ++k) {
+      await clock.tickAsync(100)
+    }
+    expect(await second).to.have.property('message', 'Unable to set ringer mode in time')
+
+    // A later change still goes through
+    var third = connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000)
+    for (var j = 0; j < 400 && device.mode !== 'SILENT'; ++j) {
+      await clock.tickAsync(100)
+    }
+    await third
+    expect(device.mode).to.equal('SILENT')
+    expect(connected.shellCommands.filter(function(command) {
+      return command.indexOf('allow_dnd') !== -1
+    })).to.have.length(1)
+  })
+
+  it('should skip a change that waited past its deadline instead of running it late'
+  , async function() {
+    var device = {
+      sdk: 37
+    , mode: 'NORMAL'
+    , audioHelp: AUDIO_HELP_WITH_RINGER
+    , shellDelays: {'cmd audio set-ringer-mode SILENT': 9000}
+    , readDelay: 9000
+    }
+    var connected = await connect(device)
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    var silent = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000))
+    var vibrate = failure(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!).timeout(30000))
+
+    for (var i = 0; i < 60; ++i) {
+      await clock.tickAsync(1000)
+    }
+    expect(await silent).to.have.property('message', 'Unable to set ringer mode in time')
+    expect(await vibrate).to.have.property('message', 'Unable to set ringer mode in time')
+    // The command sent before the deadline still lands; the one after it never goes out
+    expect(connected.shellCommands).to.not.include('cmd audio set-ringer-mode VIBRATE')
+    expect(device.mode).to.equal('SILENT')
   })
 })
 
