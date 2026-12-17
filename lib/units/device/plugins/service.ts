@@ -41,7 +41,10 @@ import {
 
 interface PendingCommand {
   resolve: (value: Buffer) => void
+  reject: (reason: Error) => void
   promise: Promise<Buffer>
+  // The connection the request went out on
+  writer: Transform
 }
 
 interface ServiceRequest {
@@ -52,6 +55,7 @@ class MessageResolver {
   declare resolvers: Record<number, PendingCommand>
   declare await: (id: number, pending: PendingCommand) => Promise<Buffer>
   declare resolve: (id: number, value: Buffer) => Promise<Buffer>
+  declare rejectAll: (writer: Transform, reason: Error) => void
 
   constructor() {
     this.resolvers = Object.create(null)
@@ -70,6 +74,18 @@ class MessageResolver {
       delete this.resolvers[id]
       pending.resolve(value)
       return pending.promise
+    }
+
+    // The requests that went out on a connection that is gone will never be
+    // answered.
+    this.rejectAll = function(this: MessageResolver, writer, reason) {
+      for (var id of Object.keys(this.resolvers)) {
+        var pending = this.resolvers[Number(id)]!
+        if (pending.writer === writer) {
+          delete this.resolvers[Number(id)]
+          pending.reject(reason)
+        }
+      }
     }
   }
 }
@@ -183,21 +199,37 @@ export default syrup.serial()
         })
     }
 
+    // Set while the service is being relaunched: what is written to the old
+    // connection is lost.
+    var serviceRelaunch: Promise<void> | null = null
+
     function prepareForServiceDeath(conn: LocalSocket) {
+      var writer = service.writer!
+
       function endListener() {
         var startTime = Date.now()
         log.important('Service connection ended, attempting to relaunch')
 
+        // The service drops the connection when it fails to handle a request,
+        // so the requests still waiting would only time out.
+        messageResolver.rejectAll(writer, new Error(
+          'The service on the device closed the connection without answering'))
+
         /* eslint no-use-before-define: 0 */
-        openService()
+        var relaunch = serviceRelaunch = openService()
           .timeout(5000)
           .then(function() {
             log.important('Service relaunched in %dms', Date.now() - startTime)
           })
-          .catch(function(err) {
-            log.fatal('Service connection could not be relaunched', err.stack)
-            lifecycle.fatal()
+          .finally(function() {
+            if (serviceRelaunch === relaunch) {
+              serviceRelaunch = null
+            }
           })
+        relaunch.catch(function(err) {
+          log.fatal('Service connection could not be relaunched', err.stack)
+          lifecycle.fatal()
+        })
       }
 
       conn.once('end', endListener)
@@ -446,9 +478,10 @@ export default syrup.serial()
     }
 
     function runRequest(writer: Transform, type: number, cmd: ServiceRequest) {
-      var resolve_!: (value: Buffer) => void
-      var promise = new Promise<Buffer>(function(resolve) {
+      var resolve_!: (value: Buffer) => void, reject_!: (reason: Error) => void
+      var promise = new Promise<Buffer>(function(resolve, reject) {
         resolve_ = resolve
+        reject_ = reject
       })
       var id = Math.floor(Math.random() * 0xFFFFFF)
       writer.write(new apk.wire.Envelope(
@@ -456,10 +489,20 @@ export default syrup.serial()
         , type
         , cmd.encodeNB()
       ).encodeNB())
-      return messageResolver.await(id, {resolve: resolve_, promise: promise})
+      return messageResolver.await(id, {
+        resolve: resolve_
+      , reject: reject_
+      , promise: promise
+      , writer: writer
+      })
     }
 
     function runServiceCommand(type: number, cmd: ServiceRequest) {
+      if (serviceRelaunch) {
+        return serviceRelaunch.then(function() {
+          return runRequest(service.writer!, type, cmd)
+        })
+      }
       return runRequest(service.writer!, type, cmd)
     }
 
