@@ -109,6 +109,24 @@ try {
   assert.equal(manual.automationLeaseId, null)
   assert.equal(manual.usage, null, 'a manual claim must clear stale managed usage')
 
+  // Offline transport drops release on device_absent before DeviceAbsentMessage arrives.
+  await seed('offline-restore')
+  applied(await a.setDeviceOwner('offline-restore', A, 'automation', null, 180000), true)
+  // A stale leave from another reservation must neither release nor set a restore claim.
+  applied(await b.releaseDeviceOwner('offline-restore', B, null, 'device_absent', true), false)
+  assert.equal((await read('offline-restore')).restoreOwner, null)
+  // Matching device_absent with auto-restore sets restoreOwner atomically with clearing owner.
+  applied(await a.releaseDeviceOwner('offline-restore', A, null, 'device_absent', true), true)
+  const claimed = await read('offline-restore')
+  assert.equal(claimed.owner, null)
+  assert.equal(claimed.restoreOwner?.email, A.email)
+  assert.equal(claimed.restoreOwner?.usage, 'automation')
+  assert.equal(claimed.restoreOwner?.timeout, 180000)
+  assert.equal(typeof claimed.restoreOwner?.expiresAt, 'number')
+  // Follow-up DeviceAbsentMessage reserveDeviceOwner on the unowned row leaves the claim intact.
+  await b.reserveDeviceOwner('offline-restore')
+  assert.deepEqual((await read('offline-restore')).restoreOwner, claimed.restoreOwner)
+
   // Exercise the actual atomic updates through independent pooled connections and
   // through one connection, rather than a JavaScript approximation of ReQL terms.
   for (const peer of [a, b]) {

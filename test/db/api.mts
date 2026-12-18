@@ -3,6 +3,7 @@ import r from 'rethinkdb'
 var expect = chai.expect
 
 import type DbApi from '../../lib/db/api.js'
+import deviceutil from '../../lib/util/deviceutil.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 type DeviceOwner = Parameters<typeof DbApi.setDeviceOwner>[1]
@@ -40,9 +41,13 @@ mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
 // Evaluates a built update function against a row, for the few terms a conditional update uses.
 // Anything else throws, so a query that grows past this fails the test instead of passing it.
 var NOW = {now: true}
+var MAKE_ARRAY = 2
 var VAR = 10
 var EQ = 17
 var NE = 18
+var APPEND = 29
+var FILTER = 39
+var NTH = 45
 var BRANCH = 65
 var OR = 66
 var AND = 67
@@ -62,10 +67,25 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   }
   var [type, args] = term
   switch (type) {
+  case MAKE_ARRAY: return args.map((arg: any) => evalTerm(arg, vars))
   case VAR: return vars[args[0]]
   case NOW_TERM: return NOW
   // A JavaScript Date in a query
   case ISO8601: return new Date(args[0])
+  case APPEND: return [...evalTerm(args[0], vars), evalTerm(args[1], vars)]
+  case FILTER: {
+    var items = evalTerm(args[0], vars) as unknown[]
+    var [[, [itemVar]], predicate] = args[1][1]
+    return items.filter(item => evalTerm(predicate, {...vars, [itemVar]: item}) === true)
+  }
+  case NTH: {
+    var list = evalTerm(args[0], vars) as unknown[]
+    var index = evalTerm(args[1], vars) as number
+    if (index < 0 || index >= list.length) {
+      throw new Missing()
+    }
+    return list[index]
+  }
   case BRACKET: {
     var target = evalTerm(args[0], vars)
     if (target === null || typeof target !== 'object' || !(args[1] in target)) {
@@ -269,6 +289,97 @@ describe('dbapi owner claim', function() {
         lastUpdate = null
         dbapi.releaseDeviceOwner('serial', legacy, null, reason)
         expect(evalUpdate(lastUpdate, row).restoreOwner).to.deep.equal(claim)
+      }
+    })
+
+    // Offline transport drops release via LeaveGroupMessage('device_absent') before
+    // DeviceAbsentMessage arrives; with auto-restore enabled the claim must be written atomically
+    // in the release write, and the follow-up reserveDeviceOwner must leave it alone.
+    it('should reserve the owner atomically on device_absent when reserveOnAbsent is set'
+    , function() {
+      const before = Date.now()
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const after = Date.now()
+      const row = {
+        owner
+      , usage: 'automation'
+      , ownerTimeout: 180000
+      , group: {id: 'origin-group'}
+      }
+      const change = evalUpdate(lastUpdate, row)
+      expect(change).to.include({
+        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
+      })
+      expect(change.restoreOwner).to.include({
+        email: owner.email, usage: 'automation', timeout: 180000
+      })
+      expect(change.restoreOwner.expiresAt).to.be.at.least(before + deviceutil.OWNER_CLAIM_TIMEOUT)
+      expect(change.restoreOwner.expiresAt).to.be.at.most(after + deviceutil.OWNER_CLAIM_TIMEOUT)
+      const afterRelease = {...row, ...change}
+      expect(deviceutil.isClaimLive(afterRelease, after)).to.equal(true)
+
+      // The subsequent DeviceAbsentMessage triggers reserveDeviceOwner on the now-unowned row.
+      lastUpdate = null
+      dbapi.reserveDeviceOwner('serial')
+      expect(evalUpdate(lastUpdate, afterRelease)).to.deep.equal({})
+
+      // A plain reservation on the provider default records null usage and timeout.
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const plain = evalUpdate(lastUpdate, {owner})
+      expect(plain.restoreOwner).to.include({email: owner.email, usage: null, timeout: null})
+    })
+
+    it('should not create a restore claim on device_absent without reserveOnAbsent', function() {
+      const row = {owner, usage: 'automation', ownerTimeout: 180000}
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent')
+      expect(evalUpdate(lastUpdate, row)).to.include({owner: null, restoreOwner: null})
+
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', false)
+      expect(evalUpdate(lastUpdate, row)).to.include({owner: null, restoreOwner: null})
+    })
+
+    it('should not reserve on reasons other than device_absent even when reserveOnAbsent is set'
+    , function() {
+      const claim = {email: owner.email, expiresAt: 1}
+      for (const reason of ['ungroup_request', 'automatic_timeout', 'owner_change']) {
+        lastUpdate = null
+        dbapi.releaseDeviceOwner('serial', owner, null, reason, true)
+        const change = evalUpdate(lastUpdate, {owner, restoreOwner: claim})
+        expect(change).to.include({owner: null, restoreOwner: null})
+      }
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, null, true)
+      expect(evalUpdate(lastUpdate, {owner}).restoreOwner).to.equal(null)
+    })
+
+    it('should not reserve an automation lease or a device in maintenance on device_absent'
+    , function() {
+      dbapi.releaseDeviceOwner('serial', owner, 'lease-a', 'device_absent', true)
+      const managed = evalUpdate(lastUpdate, {owner, automationLeaseId: 'lease-a'})
+      expect(managed).to.include({owner: null, automationLeaseId: null, restoreOwner: null})
+
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const maintenance = evalUpdate(lastUpdate, {owner, maintenance: {reason: 'cracked'}})
+      expect(maintenance).to.include({owner: null, restoreOwner: null})
+    })
+
+    it('should not set a restore claim for a stale leave with a mismatched reservationId'
+    , function() {
+      const currentOwner = {email: 'other@example.test', reservationId: 'reservation-b'}
+      const existingClaim = {email: 'other@example.test', expiresAt: 1}
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      for (const row of [
+        {owner: currentOwner}
+      , {owner: {email: owner.email, reservationId: 'reservation-b'}}
+      , {owner: null, restoreOwner: existingClaim}
+      , {owner: null, lastOwnerRelease: {email: owner.email, reservationId: owner.reservationId}}
+      ]) {
+        const change = evalUpdate(lastUpdate, row)
+        expect(change).to.not.have.property('owner')
+        expect(change).to.not.have.property('restoreOwner')
       }
     })
 

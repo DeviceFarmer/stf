@@ -206,6 +206,7 @@ interface DbApi {
   ): Promise<DeviceOwnershipWriteResult>
   releaseDeviceOwner(
     serial: string, owner: DeviceOwner, automationLeaseId?: string | null, reason?: string | null
+  , reserveOnAbsent?: boolean
   ): Promise<DeviceOwnershipWriteResult>
   hasDeviceAutomationRelease(serial: string, email: string, leaseId: string): Promise<boolean>
   reserveDeviceOwner(serial: string): Promise<r.WriteResult>
@@ -1920,11 +1921,45 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
   })
 }
 
+function restoreOwnerSnapshot(device: r.Expression<DeviceDocument>, expiresAt: number) {
+  return {
+    email: device('owner')('email')
+  , usage: device('usage').default(null)
+  , timeout: device('ownerTimeout').default(null)
+  , expiresAt: expiresAt
+  }
+}
+
+function releaseRestoreOwner(
+  device: r.Expression<DeviceDocument>
+, leaseId: r.Expression<string | null>
+, expiresAt: number
+, reason?: string | null
+, reserveOnAbsent?: boolean
+) {
+  // Any release other than the device going away is the owner or a timeout letting go, so a claim
+  // taken for a reboot that never came ends too. On device_absent with --auto-restore-owner,
+  // snapshot the owner atomically before clearing it so a retiring worker's Leave cannot beat
+  // DeviceAbsentMessage and drop the lease.
+  if (reason && reason !== 'device_absent') {
+    return null
+  }
+  if (reserveOnAbsent && reason === 'device_absent') {
+    return r.branch(
+      leaseId.ne(null).or(device('maintenance').default(null).ne(null))
+    , null
+    , restoreOwnerSnapshot(device, expiresAt)
+    )
+  }
+  return device('restoreOwner').default(null)
+}
+
 // Only a matching reservation may clear owner and usage. An early Leave from another
 // processor records its reservation so it cannot be reinstated by a delayed Join.
-dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
+dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason, reserveOnAbsent) {
   const reservationId = owner.reservationId || null
   const at = new Date()
+  const expiresAt = at.getTime() + deviceutil.OWNER_CLAIM_TIMEOUT
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
     device: r.Expression<DeviceDocument>
   ) {
@@ -1935,10 +1970,7 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
     const release = {
       owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
     , usageChangedAt: r.now(), logs_enabled: false, ownerSession: null
-      // A device that leaves because it went away keeps its reboot claim. Any other release is
-      // the owner or a timeout letting go, so a claim taken for a reboot that never came ends too.
-    , restoreOwner: reason && reason !== 'device_absent' ? null :
-        device('restoreOwner').default(null)
+    , restoreOwner: releaseRestoreOwner(device, leaseId, expiresAt, reason, reserveOnAbsent)
     , automationRelease: r.branch(leaseId.ne(null)
       , {email: owner.email, leaseId}, device('automationRelease').default(null))
     }
@@ -2007,13 +2039,7 @@ dbapi.reserveDeviceOwner = function(serial) {
     , r.branch(
         device('owner').default(null).eq(null)
       , {}
-      , {restoreOwner: {
-            email: device('owner')('email')
-          , usage: device('usage').default(null)
-          , timeout: device('ownerTimeout').default(null)
-          , expiresAt: expiresAt
-          }
-        }
+      , {restoreOwner: restoreOwnerSnapshot(device, expiresAt)}
       )
     )
   }))
