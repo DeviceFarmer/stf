@@ -1,12 +1,23 @@
-# <img src="res/common/logo/exports/devicefarmer-180.png" width="44" height="44" alt="DeviceFarmer"> Smartphone Test Farm
+<p align="center">
+  <a href="https://devicefarmer.github.io/">
+    <img src="doc/stf-banner.svg" width="1200" alt="Smartphone Test Farm by DeviceFarmer">
+  </a>
+</p>
 
-[![CI](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml)
-[![Docker pulls](https://img.shields.io/docker/pulls/devicefarmer/stf.svg)](https://hub.docker.com/r/devicefarmer/stf/)
-[![npm](https://img.shields.io/npm/v/@devicefarmer/stf)](https://www.npmjs.com/package/@devicefarmer/stf)
+<a name="destiny"></a>**Smartphone Test Farm (STF)** is a self-hosted platform for sharing real Android devices and iPhones. The phones stay in your lab while developers and testers reserve and control them from a web browser.
+
+When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
+
+You can also watch an Appium test live. Once the test releases the phone, you can take control in the same browser tab.
+
+<p align="center">
+  <a href="doc/automation-media/README.md#android">
+    <img src="doc/automation-media/android-walkthrough.gif" width="760" alt="Appium scrolls through Settings on a Galaxy A55. A tester then takes control, opens the home screen and releases the phone.">
+  </a>
+</p>
 
 ## Contents
 
-- [Destiny](#destiny)
 - [Project structure](#project-structure)
 - [Stack and tools](#stack-and-tools)
 - [Resources](#resources)
@@ -18,16 +29,6 @@
 - [Contributing](#contributing)
 - [History](#history)
 - [License](#license)
-
-## Destiny
-
-Smartphone Test Farm (STF) is a self-hosted platform for sharing real Android devices and iPhones. Developers and testers can reserve and control a phone from a web browser while it stays connected to a computer in the lab.
-
-When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
-
-[![Appium scrolls through Settings in STF. The tester then opens the home screen and releases the phone.](doc/automation-media/android-walkthrough.gif)](doc/automation-media/README.md#android)
-
-*A tester watches an Appium test on a Galaxy A55, then takes control of the phone in the same browser tab.*
 
 ## Project structure
 
@@ -48,6 +49,10 @@ stf/                         # Selected paths
 ```
 
 ## Stack and tools
+
+[![CI](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml)
+[![Docker pulls](https://img.shields.io/docker/pulls/devicefarmer/stf.svg)](https://hub.docker.com/r/devicefarmer/stf/)
+[![npm](https://img.shields.io/npm/v/@devicefarmer/stf)](https://www.npmjs.com/package/@devicefarmer/stf)
 
 STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
 
