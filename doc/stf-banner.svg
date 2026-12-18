@@ -1,17 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" role="img" aria-labelledby="title">
   <title id="title">DeviceFarmer · Smartphone Test Farm</title>
-  <style>
-    .background { fill: #f6f8fa }
-    .wordmark { fill: #171d25 }
-    @media (prefers-color-scheme: dark) {
-      .background { fill: #161b22 }
-      .wordmark { fill: #f0f6fc }
-    }
-  </style>
-  <rect class="background" width="1200" height="200" rx="14"/>
+  <rect width="1200" height="200" rx="14" fill="#040707"/>
   <!-- DeviceFarmer symbol from res/common/logo/devicefarmer-icon.svg.
        Copyright (c) 2020 Ronalds Vilciņš. See res/common/logo/DEVICEFARMER-LICENSE. -->
-  <svg x="260" y="62" width="76" height="76" viewBox="0 0 1967.45 1967.45" fill-rule="evenodd">
+  <svg x="249" y="49" width="102" height="102" viewBox="0 0 1967.45 1967.45" fill-rule="evenodd">
     <defs>
 
      <style type="text/css">
@@ -61,6 +53,7 @@
     </g>
   </svg>
   <g font-family="Helvetica, Arial, sans-serif" font-weight="700">
-    <text x="359" y="120" font-size="58" letter-spacing="-2.25" class="wordmark" textLength="582" lengthAdjust="spacingAndGlyphs">Smartphone Test Farm</text>
+    <text x="377" y="77" font-size="21" letter-spacing="3.2" fill="#b6c4cd">DEVICEFARMER</text>
+    <text x="374" y="135" font-size="56" letter-spacing="-2.25" fill="#ffffff">Smartphone Test Farm</text>
   </g>
 </svg>
