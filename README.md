@@ -21,25 +21,13 @@
 
 ## Destiny
 
-Smartphone Test Farm (STF) lets developers and testers share real devices through a web browser. Pick a phone, install your app and reproduce a bug on the live screen. You can also connect Android Studio to a remote device or watch an Appium test while it runs.
+Smartphone Test Farm (STF) is a self-hosted platform for sharing real Android devices and iPhones. Developers and testers can reserve and control a phone from a web browser while it stays connected to a computer in the lab.
 
-**Already have a farm?** Sign in to STF, open **Devices** and search for `state:available`. Click **Use** to control a phone. When you're done, sign out of your [test accounts](#security) and click **Stop Using**.
+When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
 
-| I want to… | Start here |
-| --- | --- |
-| Use a shared phone | [Device controls](#using-a-device) · [Device states](doc/device-states.md#states-in-the-device-list) · [Troubleshooting](#troubleshooting) |
-| Try STF locally | [First Android device](#quick-start) · [Emulator or Docker Desktop](https://devicefarmer.github.io/quick-start/) |
-| Debug an app from my IDE | [Connect with stc](https://github.com/DeviceFarmer/stc#connect-a-device) · [Set up the ADB gateway](doc/adb-gateway.md) |
-| Add an iPhone | [Set up iOS on Linux](docker/ios/README.md) · [iOS capabilities and limits](doc/ios-provider.md) |
-| Run automated tests | [REST API](doc/API.md) · [Appium coordinator](doc/coordinator.md) · [Watch a session](doc/automation-viewer.md) |
-| Deploy STF for a team | [Docker Compose](docker/compose/README.md) · [Kubernetes with Helm](kubernetes/helm/README.md) |
-| Work on STF | [Run from source](#development) · [Run tests](#testing) · [Translate the UI](#translating) |
+[![Appium scrolls through Settings in STF. The tester then opens the home screen and releases the phone.](doc/automation-media/android-walkthrough.gif)](doc/automation-media/README.md#android)
 
-[![Open an automated Galaxy A55, watch Appium scroll, take control and release the phone](doc/automation-media/android-walkthrough.gif)](doc/automation-media/README.md#android)
-
-*Watch a test on a Galaxy A55 without interrupting it. When the test finishes, click **Use** to control the phone, then **Stop Using** to release it.*
-
-[Android and ADB demo](https://devicefarmer.github.io/) · [iPhone controls](doc/ios-media/README.md) · [Appium recordings](doc/automation-media/README.md)
+*A tester watches an Appium test on a Galaxy A55, then takes control of the phone in the same browser tab.*
 
 ## Project structure
 
@@ -89,7 +77,7 @@ For Kubernetes, the [default Helm chart](kubernetes/helm/values.yaml) requests 4
 
 ## Quick start
 
-Use a Linux host with Docker Engine, Compose v2, Git and OpenSSL. Connect an Android phone over USB with **USB debugging** enabled. For emulators and network devices, [enable remote devices](docker/compose/README.md#emulators-and-network-devices).
+Use a Linux host with Docker Engine, Compose v2, Git and OpenSSL. Connect an Android phone over USB with **USB debugging** enabled. For emulators, Docker Desktop or network devices, see the [quick start guide](https://devicefarmer.github.io/quick-start/) and [enable remote devices](docker/compose/README.md#emulators-and-network-devices).
 
 > [!WARNING]
 > Use an isolated test network. This example publishes ports, runs the ADB container with
@@ -114,6 +102,10 @@ Run `docker compose down` to stop the farm and keep its database. Keep `.env` fo
 
 ## Using a device
 
+1. Sign in to STF and open **Devices**. Search for `state:available` to show only [available devices](doc/device-states.md#states-in-the-device-list).
+2. Click **Use** on a phone to open its live screen.
+3. When you finish, sign out of your [test accounts](#security) and click **Stop Using** to release the phone.
+
 ### Android
 
 - **Control the screen.** Tap or drag on the live screen. On devices with multitouch support, hold **Alt** and drag to pinch or zoom. See [H.264 streaming and JPEG fallback](doc/android-h264-screen.md) and the [Android versions tested in CI](.github/android-matrix.json).
@@ -126,11 +118,11 @@ If you can reach the provider port, copy the `adb connect` command from **Dashbo
 
 On farms with the [ADB gateway](doc/adb-gateway.md#install-the-cli), create an STF access token and register your public ADB key. The [stc CLI](https://github.com/DeviceFarmer/stc#connect-a-device) can reserve a free device and connect it to your local ADB over HTTPS. The **ADB** badge marks an active tunnel. The tunnel does not support `adb reverse`.
 
-Closing the tunnel leaves the reservation in place. Click **Stop Using** to release the phone.
+Closing the tunnel leaves the reservation in place. Click **Stop Using** to release the phone. See the [Android and ADB demo](https://devicefarmer.github.io/).
 
 ### iPhone (experimental)
 
-Use Xcode on a Mac to sign WebDriverAgent (WDA). The [Linux provider](doc/ios-provider.md) runs the session and can install a signed IPA. Check [device health](doc/device-states.md#ios-devices) if the screen or controls are unavailable.
+Follow the [iPhone setup guide](docker/ios/README.md) to sign WebDriverAgent (WDA) with Xcode on a Mac. The [Linux provider](doc/ios-provider.md) runs the session and can [install a signed IPA](doc/ios-media/README.md#signed-ipa-installation). Check [device health](doc/device-states.md#ios-devices) if the screen or controls are unavailable.
 
 ### Booking and automation
 
