@@ -513,7 +513,9 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     .on(wire.LeaveGroupMessage, function(channel, message, data) {
       // A recorded early Leave does not change the current owner.
       return persistOwnership(message.serial, () =>
-        dbapi.releaseDeviceOwner(message.serial, message.owner, message.leaseId, message.reason)
+        dbapi.releaseDeviceOwner(
+          message.serial, message.owner, message.leaseId, message.reason, options.autoRestoreOwner
+        )
       , () => appDealer.send([channel, data]))
     })
     .on(wire.DeviceLogMessage, function(channel, message, data) {

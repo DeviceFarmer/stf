@@ -35,9 +35,9 @@ Notes:
   `using` is `true` only for the owner, administrators included. For an administrator,
   `adminAccess` is `true` for every device that another user holds.
 * `claimed` is `true` for up to 2 minutes after the owner reboots the device with
-  `keepOwnership`, or after a device in use disappears when the processor runs with
-  `--auto-restore-owner`. The 2 minutes start when the reboot is requested, or when the device
-  goes away. A device with an automation lease is never claimed. The owner gets the device
+  `keepOwnership`, or after a device in use disappears or goes offline when the processor runs
+  with `--auto-restore-owner`. The 2 minutes start when the reboot is requested, or when the
+  device goes away. A device with an automation lease is never claimed. The owner gets the device
   back with the same `usage` and timeout that the reservation had before. While `claimed` is
   `true`, only the user it is kept for can take the device: **Use** in the web UI,
   `POST /api/v1/user/devices`, and a join by ADB key or VNC password all refuse everyone else,
