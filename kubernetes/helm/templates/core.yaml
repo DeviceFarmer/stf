@@ -27,6 +27,10 @@
 {{- $name := include "stf.name" (dict "root" $r "component" $component) -}}
 {{- $unit := default dict (get $r.Values.core.units $component) -}}
 {{- $triproxy := hasPrefix "triproxy-" $component -}}
+{{- $usesZmq := $triproxy -}}
+{{- range $args -}}
+{{- $usesZmq = or $usesZmq (hasPrefix "--connect-" .) -}}
+{{- end -}}
 {{- $transport := ternary $r.Values.messaging.app $r.Values.messaging.dev (eq $component "triproxy-app") -}}
 {{ printf "\n---\n" }}apiVersion: apps/v1
 kind: Deployment
@@ -74,6 +78,9 @@ spec:
           command: {{ toJson (prepend $args "stf") }}
           env:
             {{- include "stf.env" $r | nindent 12 }}
+            {{- if $usesZmq }}
+            {{- include "stf.zmqKeepaliveEnv" $r | nindent 12 }}
+            {{- end }}
             {{- if and (eq $component "api") $r.Values.coordinator.enabled (not $r.Values.coordinator.stfApiUrl) }}
             - {name: STF_API_AUTOMATION_LEASE_ACCOUNTS, value: {{ $r.Values.coordinator.stfServiceAccountEmail | quote }}}
             {{- end }}

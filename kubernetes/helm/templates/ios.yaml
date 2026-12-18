@@ -95,6 +95,9 @@ spec:
           image: {{ include "stf.image" $r.Values.image | quote }}
           imagePullPolicy: {{ $r.Values.image.pullPolicy }}
           command: [stf, ios-provider]
+          {{- with include "stf.zmqKeepaliveEnv" $r }}
+          env: {{ . | nindent 12 }}
+          {{- end }}
           args:
             - --serial={{ .udid }}
             - --token-file=/token/token

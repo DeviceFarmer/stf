@@ -37,6 +37,13 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- $fingerprint := dict "image" .Values.image "database" .Values.database "bootstrap" .Values.bootstrap "revision" .Values.migration "session" .Values.session "pullSecrets" .Values.imagePullSecrets "resources" .Values.core.resources "databaseHost" (include "stf.dbhost" .) "environment" (include "stf.env" .) "migrateLabels" (include "stf.podLabels" (dict "root" . "component" "migrate")) "httpPort" .Values.ports.http -}}
 {{- printf "%s-%s" (include "stf.name" (dict "root" . "component" "migrate") | trunc 52 | trimSuffix "-") (toJson $fingerprint | sha256sum | trunc 10) -}}
 {{- end -}}
+{{- define "stf.zmqKeepaliveEnv" -}}
+{{- with int .Values.messaging.tcpKeepaliveIdleSeconds -}}
+- {name: ZMQ_TCP_KEEPALIVE, value: "1"}
+- {name: ZMQ_TCP_KEEPALIVE_IDLE, value: {{ . | quote }}}
+- {name: ZMQ_TCP_KEEPALIVE_INTVL, value: {{ . | quote }}}
+{{- end -}}
+{{- end -}}
 {{- define "stf.env" -}}
 - name: PORT
   value: {{ .Values.ports.http | quote }}

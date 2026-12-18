@@ -14,6 +14,8 @@ imagePullSecrets: []
 ports:
   http: 7100
 messaging:
+  # Seconds before the first TCP keepalive probe and between probes on ZeroMQ sockets. Set to 0 to disable.
+  tcpKeepaliveIdleSeconds: 60
   app: {pub: 7111, dealer: 7112, pull: 7113}
   dev: {pub: 7111, dealer: 7112, pull: 7113}
 session:

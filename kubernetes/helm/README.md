@@ -103,6 +103,7 @@ Keep installation values in an environment-specific file outside the STF checkou
 | `proxy.ingress` | Optional Ingress, controller class, annotations and existing TLS Secret references |
 | `core.nodeSelector`, `core.units` | Core scheduling and per-unit overrides |
 | `ports.http`, `messaging.app`, `messaging.dev` | HTTP and ZeroMQ ports; override when adopting existing endpoints |
+| `messaging.tcpKeepaliveIdleSeconds` | Seconds before the first TCP keepalive probe and between probes on ZeroMQ clients and both triproxies (default `60`). Choose a value below the network's idle timeout. Set `0` to disable probes. Older STF images that ignore `ZMQ_TCP_KEEPALIVE_INTVL` use the kernel interval (typically 75 seconds on Linux). |
 | `proxy.containerPort`, `proxy.service.port` | Proxy listener and Service ports |
 | `migration.enabled`, `migration.revision` | Migration gate and explicit rerun revision |
 | `bootstrap.adminName`, `bootstrap.adminEmail` | Optional explicit root-owner overrides; empty values preserve an existing owner |
