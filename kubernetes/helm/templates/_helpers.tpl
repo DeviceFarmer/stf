@@ -41,6 +41,7 @@ app.kubernetes.io/component: {{ .component | quote }}
 {{- with int .Values.messaging.tcpKeepaliveIdleSeconds -}}
 - {name: ZMQ_TCP_KEEPALIVE, value: "1"}
 - {name: ZMQ_TCP_KEEPALIVE_IDLE, value: {{ . | quote }}}
+- {name: ZMQ_TCP_KEEPALIVE_INTVL, value: {{ . | quote }}}
 {{- end -}}
 {{- end -}}
 {{- define "stf.env" -}}
