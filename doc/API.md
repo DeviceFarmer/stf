@@ -23,6 +23,8 @@ STF uses OAuth 2.0 for authentication. In order to use the API, you will first n
 
 The access token must be included in every request.
 
+CI jobs can use an OIDC ID token from GitLab CI or GitHub Actions in place of an access token, if the operator has configured its issuer. The job then acts as the STF user who started it. See [Trusted issuers](trusted-issuers.md).
+
 Using cURL:
 
 ```bash

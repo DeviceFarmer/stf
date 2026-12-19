@@ -4281,3 +4281,7 @@ securityDefinitions:
     type: apiKey
     name: authorization
     in: header
+    description: >-
+      "Bearer" followed by an STF access token, generated in Settings > Keys. If the api unit
+      is started with --trusted-issuers-config, an OIDC ID token from a configured issuer
+      (such as GitLab CI or GitHub Actions) is also accepted; see doc/trusted-issuers.md.
