@@ -45,7 +45,9 @@ vi.mock('../api', () => ({
   }
 }))
 
-const {onTrackersReloaded, reloadTrackers, releaseGracePeriod, useDevice, useDevices, useUserDevices} = await import('./store')
+const {
+  getTrackerConnectionId, onTrackersReloaded, reloadTrackers, releaseGracePeriod, useDevice, useDevices, useUserDevices
+} = await import('./store')
 
 function fire(event: string, payload: unknown) {
   handlers.get(event)?.forEach((handler) => handler(payload))
@@ -160,17 +162,44 @@ describe('shared device trackers', () => {
     expect(single.result.current.error).toBeNull()
     requests.length = 0
 
+    const previous = getTrackerConnectionId()
     failNextLoad = true
     act(() => fire('disconnect', undefined))
     act(() => fire('connect', undefined))
+    const connection = getTrackerConnectionId()
+    expect(connection).not.toBe(previous)
     await advance(50)
 
     expect(single.result.current.error).toBeNull()
     expect(reloaded).not.toHaveBeenCalled()
 
     await advance(1300)
+    expect(getTrackerConnectionId()).toBe(connection)
     expect(requests).toEqual(['/api/v1/devices/a', '/api/v1/devices/a'])
     expect(reloaded).toHaveBeenCalledTimes(1)
+    unsubscribe()
+    single.unmount()
+  })
+
+  it.each(['success', 'failure'])('ignores a stale tracker %s across two rapid reconnects', async(outcome) => {
+    const reloaded = vi.fn()
+    const unsubscribe = onTrackersReloaded(reloaded)
+    const single = renderHook(() => useDevice('a'))
+    await advance(50)
+    requests.length = 0
+
+    // Both reconnects start before the first HTTP request has settled.
+    failNextLoad = outcome === 'failure'
+    act(() => {
+      fire('disconnect', undefined)
+      fire('connect', undefined)
+      fire('disconnect', undefined)
+      fire('connect', undefined)
+    })
+    await advance(1300)
+    expect(reloaded).toHaveBeenCalledTimes(1)
+    expect(requests).toEqual(['/api/v1/devices/a', '/api/v1/devices/a'])
+    expect(single.result.current.error).toBeNull()
     unsubscribe()
     single.unmount()
   })

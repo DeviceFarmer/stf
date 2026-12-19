@@ -76,7 +76,7 @@ const DeviceTile = memo(function DeviceTile({device, actions, adbActive}: {
   ].join(' ')
 
   const tile = (
-    <li className={tileClasses} title={device.provider?.name}>
+    <li className={tileClasses} title={device.provider?.name} aria-busy={pending}>
       <div className={classes.tileBody}>
         {(device.usable || device.adminAccess || device.state === 'automation') ?
           <a href={controlHref(device)} className={classes.tileLink} onClick={open}>

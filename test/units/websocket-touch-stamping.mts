@@ -118,6 +118,12 @@ function fixture() {
         resolve()
       }))
     }
+    , cleanup() {
+      guard(['tx.cleanup', 'tx.posture'], error => {
+        assert.ifError(error)
+        listeners.get('tx.cleanup')!('tx.posture')
+      })
+    }
     , owner(reservationId: string) {
       device = {...device, owner: {...device.owner, reservationId}}
       transports[1]!.emit('message', Buffer.from(wireutil.global), wireutil.envelope(
@@ -140,6 +146,48 @@ function fixture() {
     }
   }
 }
+
+describe('manual device reservations', function() {
+  for (const action of ['group.invite', 'group.kick']) {
+    it(`does not subscribe or send ${action} if cleanup overtakes authorization`, async function() {
+      const f = fixture()
+      try {
+        const requirements = {serial: {value: 'PHONE', match: 'exact'}}
+        const command = f.transaction(action, action === 'group.invite' ?
+          {requirements} : {requirements, reservationId: 'first'})
+        f.cleanup()
+        await assert.rejects(command, /Transaction closed/)
+        assert.equal(f.envelopes().length, 0)
+        f.publish('tx.posture', wireutil.reply('PHONE').okay())
+        assert.equal(f.emitted.some(args => args[0] === 'tx.done'), false)
+      }
+      finally {
+        await f.close()
+      }
+    })
+  }
+
+  it('passes the requested reservation through to the provider', async function() {
+    const f = fixture()
+    try {
+      const requirements = {serial: {value: device.serial, match: 'exact'}}
+      await f.transaction('group.kick', {requirements, reservationId: 'first'})
+      const [envelope] = f.envelopes()
+      assert.equal(envelope?.type, wire.UngroupMessage.$code)
+      const release = wire.UngroupMessage.decode(envelope!.message)
+      assert.equal(release.reservationId, 'first')
+      assert.equal(release.requirements[0]?.value, device.serial)
+
+      f.owner('second')
+      await assert.rejects(f.transaction('group.kick', {requirements, reservationId: 'first'}))
+      assert.equal(f.emitted.at(-1)?.[0], 'tx.cancel')
+      assert.equal(f.envelopes().length, 1)
+    }
+    finally {
+      await f.close()
+    }
+  })
+})
 
 describe('Foldable posture commands', function() {
   it('stamps the authenticated owner and rejects invalid or automated requests',

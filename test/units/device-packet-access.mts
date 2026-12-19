@@ -61,6 +61,43 @@ const tick = async(ms: number, operation: Promise<unknown>
 
 describe('manual device packet authorization', function() {
   for (const platform of ['Android', 'iOS']) {
+    it(`skips only the cleaned-up ${platform} group request in a busy queue`, async function() {
+      const clock = sinon.useFakeTimers()
+      try {
+        const f = fixture(platform, 20)
+        const first = f.dispatch('device.identify', 'tx.first')
+        const expired = f.dispatch('group.kick', 'tx.expired')
+        const last = f.dispatch('group.invite', 'tx.last')
+        await clock.tickAsync(10)
+        f.guard(['tx.cleanup', 'tx.expired'], assert.ifError)
+        await clock.tickAsync(60)
+        assert.ifError(await first)
+        assert.equal((await expired)?.message, 'Transaction closed')
+        assert.ifError(await last)
+        assert.equal(f.lookups(), 2)
+        assert.equal(f.resets(), 0)
+        assert.deepEqual(f.cancelled, [])
+      }
+      finally {
+        clock.restore()
+      }
+    })
+
+    it(`checks the original ${platform} reservation on group.kick`, async function() {
+      const f = fixture(platform)
+      const release = (data: object) => new Promise<Error | undefined>(resolve =>
+        f.guard(['group.kick', f.channel, 'tx.release', data], resolve))
+      assert.ifError(await release({reservationId: 'first'}))
+      f.update({owner: {...f.device().owner!, reservationId: 'second'}})
+      for (const reservationId of ['first', '', null, 1, {}]) {
+        assert.equal((await release({reservationId}))?.message, 'Device access denied')
+        assert.equal(f.cancelled.at(-1)?.[0], 'tx.release')
+      }
+      assert.ifError(await release({reservationId: 'second'}))
+      // Clients predating reservation IDs can still stop their own device.
+      assert.ifError(await release({}))
+    })
+
     it(`blocks ${platform} automation input including administrator requests`, async function() {
       const f = fixture(platform)
       Object.assign(f.user, {privilege: 'admin'})

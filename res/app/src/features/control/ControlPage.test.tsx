@@ -6,6 +6,7 @@ import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
 import {enhanceDevice} from '@/core/devices/enhance'
 import type {Control} from '@/core/control'
+import {GroupRequestTimeoutError} from '@/core/group'
 
 const state = vi.hoisted(() => ({
   device: undefined as Device | undefined, invite: vi.fn(), kick: vi.fn(), notify: vi.fn(), standalone: false
@@ -13,6 +14,7 @@ const state = vi.hoisted(() => ({
   , user: {email: 'viewer@example.test', privilege: 'user'}
   , listeners: new Set<() => void>()
   , reloadListeners: new Set<() => void>()
+  , connectionId: 0
   , mountCount: 0
   , lastJoined: undefined as Device | undefined
 }))
@@ -27,6 +29,7 @@ vi.mock('@/core/devices/store', async() => {
     }
     , () => state.device
   ), loading: false})
+    , getTrackerConnectionId: () => state.connectionId
     , onTrackersReloaded: (listener: () => void) => {
       state.reloadListeners.add(listener)
       return () => {
@@ -35,7 +38,8 @@ vi.mock('@/core/devices/store', async() => {
     }
   }
 })
-vi.mock('@/core/group', () => ({inviteDevice: state.invite, releaseDevice: state.release}))
+vi.mock('@/core/group', () => ({inviteDevice: state.invite, releaseDevice: state.release
+  , GroupRequestTimeoutError: class extends Error {}}))
 vi.mock('@/core/user', () => ({currentUser: state.user}))
 vi.mock('@/ui/modals', () => ({openConfirm: state.confirm}))
 vi.mock('../device-list/standalone-session', () => ({reportStandaloneSession: state.report}))
@@ -98,6 +102,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.confirm.mockReset().mockResolvedValue(true)
     state.report.mockReset()
     state.mountCount = 0
+    state.connectionId = 0
     state.device = phone({platform})
     host = document.createElement('div')
     document.body.append(host)
@@ -403,7 +408,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await render('/control/phone')
     const mounts = state.mountCount
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     state.device = othersDevice()
     await render()
@@ -422,7 +427,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = othersDevice()
     await render('/control/phone')
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     state.device = phone({platform, owner: null, usage: null})
     await render()
@@ -471,7 +476,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       state.device = othersDevice({channel, owner: {email: 'bob@example.test', reservationId: 'r-bob'}})
       await render()
       await act(async() => {
-        state.reloadListeners.forEach((listener) => listener())
+        reconnectSocket()
       })
       await render()
       expect(document.body.textContent).toContain('Device was disconnected')
@@ -511,7 +516,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = othersDevice({owner: {email: 'bob@example.test', reservationId: 'r-bob'}
       , likelyLeaveReason: 'owner_change'})
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     expect(document.body.textContent).toContain('Device was disconnected')
@@ -551,7 +556,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).toContain('Device was disconnected')
     state.device = phone({platform, channel: 'new-device-channel', owner: null, usage: null})
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     state.device = phone({platform, channel: 'new-device-channel', owner: null, usage: null})
@@ -588,7 +593,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = phone({platform, owner: null, usage: null})
     await render()
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     expect(state.invite).toHaveBeenCalledTimes(1)
@@ -605,7 +610,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       , usage: null, using: true})
     await render()
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     // Lost stays lost until a click, even for a device the administrator now holds
@@ -618,6 +623,10 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(home().disabled).toBe(false)
   })
+  function reconnectSocket() {
+    state.connectionId++
+    state.reloadListeners.forEach(listener => listener())
+  }
   async function holdAsUser() {
     const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null
       , using: true})
@@ -636,7 +645,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = {...owned, ...phone({platform, owner: {email: state.user.email, reservationId: 'r1'}
       , usage: null, ready: false})}
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     expect(state.invite).toHaveBeenCalledTimes(1)
@@ -652,6 +661,189 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(home().disabled).toBe(false)
   })
+  it('does not retry a timed-out socket recovery on telemetry, but allows a manual retry', async() => {
+    const owned = await holdAsUser()
+    state.device = phone({platform, owner: null, usage: null, ready: false})
+    await render()
+    await act(async() => reconnectSocket())
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+
+    // The invite may have succeeded even though its reply was lost.
+    state.device = owned
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(retryButton().disabled).toBe(false)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => retryButton().click())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+  })
+  it('shares one recovery attempt across a reboot and a socket reload, then retries on a new connection', async() => {
+    const owned = await holdAsUser()
+    const restored = {...owned, channel: 'new-channel'}
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => {
+      state.device = restored
+      state.listeners.forEach(listener => listener())
+      reconnectSocket()
+    })
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.device = {...restored}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(restored)
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.lastJoined?.channel).toBe(restored.channel)
+  })
+  it.each(['timeout after reload', 'timeout before reload', 'success before reload'])(
+    'sends one recovery invite when the phone loads before the list (%s)', async(order) => {
+      const owned = await holdAsUser()
+      state.device = phone({platform, present: false, ready: false, owner: null, usage: null
+        , likelyLeaveReason: 'device_absent'})
+      await render()
+      const restored = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+      let finish!: () => void
+      state.invite.mockImplementationOnce(() => new Promise<Device>((resolve, reject) => {
+        finish = () => order === 'success before reload' ?
+          resolve(restored) : reject(new GroupRequestTimeoutError('The request timed out.'))
+      }))
+
+      // The serial tracker publishes the reboot reservation while the list is still loading.
+      state.connectionId++
+      state.device = restored
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(2)
+      if (order !== 'timeout after reload') {
+        await act(async() => finish())
+      }
+      await act(async() => state.reloadListeners.forEach(listener => listener()))
+      if (order === 'timeout after reload') {
+        await act(async() => finish())
+      }
+      expect(state.invite).toHaveBeenCalledTimes(2)
+      // A separate connection must still be able to recover.
+      state.invite.mockResolvedValueOnce(restored)
+      await act(async() => reconnectSocket())
+      expect(state.invite).toHaveBeenCalledTimes(3)
+    }
+  )
+  it('recovers a later reboot after a free device gained an owner following a timeout', async() => {
+    const owned = await holdAsUser()
+    state.device = phone({platform, ready: false, owner: null, usage: null})
+    await render()
+    await act(async() => reconnectSocket())
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+
+    // Receiving ownership after losing the reply must not send another invite.
+    state.device = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    const close = document.body.querySelector<HTMLButtonElement>('.mantine-Modal-close')!
+    await act(async() => close.click())
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null
+      , likelyLeaveReason: 'device_absent'})
+    await render()
+    const restored = {...owned, owner: {email: state.user.email, reservationId: 'r3'}}
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.invite).toHaveBeenLastCalledWith(restored)
+    expect(retryButton()).toBeUndefined()
+  })
+  it.each(['timeout', 'success'])('ignores a late recovery %s after entering Watch', async(outcome) => {
+    const owned = await holdAsUser()
+    let finish!: () => void
+    state.invite.mockImplementationOnce(() => new Promise<Device>((resolve, reject) => {
+      finish = () => outcome === 'success' ? resolve(owned) :
+        reject(new GroupRequestTimeoutError('The request timed out.'))
+    }))
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    await act(async() => host.querySelector<HTMLButtonElement>('[data-testid="watch-same-device"]')!.click())
+    const mounts = state.mountCount
+    await act(async() => finish())
+    expect(location()).toBe('/control/phone?mode=watch')
+    expect(home().disabled).toBe(true)
+    expect(retryButton()).toBeUndefined()
+    expect(state.mountCount).toBe(mounts)
+    expect(state.notify).not.toHaveBeenCalled()
+  })
+  it('discards an existing retry dialog when switching to Watch and back', async() => {
+    await holdAsUser()
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => reconnectSocket())
+    expect(retryButton()).toBeDefined()
+    await act(async() => host.querySelector<HTMLButtonElement>('[data-testid="watch-same-device"]')!.click())
+    expect(retryButton()).toBeUndefined()
+    await act(async() => useButton().click())
+    expect(home().disabled).toBe(false)
+    expect(retryButton()).toBeUndefined()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
+  it('remembers a new connection while an earlier recovery is still pending', async() => {
+    const owned = await holdAsUser()
+    let timeout!: () => void
+    state.invite.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      timeout = () => reject(new GroupRequestTimeoutError('The request timed out.'))
+    }))
+    await act(async() => reconnectSocket())
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => timeout())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+  })
+  it('allows a new reboot reservation on the same channel after a failed socket recovery', async() => {
+    const owned = await holdAsUser()
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => reconnectSocket())
+    state.device = phone({platform, present: false, ready: false, owner: null, usage: null
+      , likelyLeaveReason: 'device_absent'})
+    await render()
+    const restored = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(document.body.textContent).not.toContain('Device was disconnected')
+  })
+  it('offers an explicit retry when socket recovery times out on the same live reservation', async() => {
+    const owned = await holdAsUser()
+    state.invite.mockRejectedValueOnce(new GroupRequestTimeoutError('The request timed out.'))
+    await act(async() => reconnectSocket())
+    expect(retryButton().disabled).toBe(false)
+    state.device = {...owned}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(owned)
+    await act(async() => retryButton().click())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(retryButton()).toBeUndefined()
+  })
+  it('does not show a stale recovery timeout for a replacement reservation', async() => {
+    const owned = await holdAsUser()
+    let timeout!: () => void
+    state.invite.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      timeout = () => reject(new GroupRequestTimeoutError('The request timed out.'))
+    }))
+    await act(async() => reconnectSocket())
+    state.device = {...owned, owner: {email: state.user.email, reservationId: 'r2'}}
+    await render()
+    await act(async() => timeout())
+    expect(retryButton()).toBeUndefined()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
   // Finding 2: a device lost to someone else is never taken back unasked
   it('does not take back a user\'s device lost to someone else after a websocket reconnect', async() => {
     await holdAsUser()
@@ -662,7 +854,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = phone({platform, owner: null, usage: null})
     await render()
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     await render()
     expect(state.invite).toHaveBeenCalledTimes(1)
@@ -739,6 +931,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = phone({platform, owner: null, usage: null})
     state.invite.mockRejectedValueOnce(new Error('Device refused to join'))
     await render('/control/phone')
+    expect(state.notify).toHaveBeenCalledWith(expect.objectContaining({message: 'Device refused to join'}), 'Error')
     expect(location()).toBe('/')
   })
   it('recovers manual control and remounts the screen stream after an STF server restart', async() => {
@@ -765,7 +958,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     })
     state.invite.mockResolvedValueOnce(reowned)
     await act(async() => {
-      state.reloadListeners.forEach((listener) => listener())
+      reconnectSocket()
     })
     state.device = phone({platform, channel: 'new-device-channel', owner: null, usage: null, ready: true})
     await render()

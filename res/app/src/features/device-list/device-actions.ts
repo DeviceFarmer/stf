@@ -46,7 +46,7 @@ export function useDeviceActions(): DeviceActions {
     function kick(device: Device, force = false): Promise<void> {
       return kickDevice(device, force)
         .then(() => undefined)
-        .catch(() => fail(t('Device cannot get kicked from the group')))
+        .catch(fail)
     }
 
     // Someone else's device: only an administrator gets here, and the owner loses it
