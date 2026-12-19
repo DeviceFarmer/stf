@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/DeviceFarmer/stf/schema/trusted-issuers.schema.json",
+  "title": "STF trusted issuers configuration",
+  "description": "Configures which OIDC ID token issuers the STF api unit trusts as API bearer tokens. Loaded from the file named by --trusted-issuers-config (STF_API_TRUSTED_ISSUERS_CONFIG). If the option is not set, the feature is off. If the file is missing or invalid, STF refuses to start. The file must be UTF-8 encoded JSON; a leading byte order mark is ignored. Tokens accepted this way always get ordinary-user privilege and only map to existing STF users. No Unicode normalisation is applied to any value.",
+  "type": "object",
+  "required": [
+    "version",
+    "trustedIssuers"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Format version of this file.",
+      "const": 1
+    },
+    "trustedIssuers": {
+      "description": "One entry per trusted issuer. A token's iss claim selects the entry; each issuer may appear only once (checked by STF, not expressible in this schema).",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/trustedIssuer"
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "claimName": {
+      "description": "Name of a claim exactly as the issuer spells it, e.g. project_path, repository_owner_id, user_email.",
+      "type": "string",
+      "pattern": "^\\S+$"
+    },
+    "trustedIssuer": {
+      "type": "object",
+      "required": [
+        "issuer",
+        "audience",
+        "requiredClaims",
+        "user"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "issuer": {
+          "description": "Must equal the token's iss claim exactly. HTTPS only. STF discovers the issuer's signing keys from <issuer>/.well-known/openid-configuration.",
+          "type": "string",
+          "pattern": "^https://[^\\s]+$"
+        },
+        "audience": {
+          "description": "Must equal the token's aud claim exactly. Required, no default. Use a value unique to this STF installation, such as its public URL.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "requiredClaims": {
+          "$ref": "#/$defs/requiredClaims"
+        },
+        "user": {
+          "$ref": "#/$defs/user"
+        }
+      }
+    },
+    "requiredClaims": {
+      "description": "Conditions every accepted token must meet. Version 1 supports only allOf: every condition must match. anyOf and noneOf are reserved for future versions.",
+      "type": "object",
+      "required": [
+        "allOf"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "allOf": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        }
+      }
+    },
+    "condition": {
+      "description": "A test on one claim, with exactly one matching method. The claim must be present in the token and must be a string, otherwise the condition fails.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/equalsCondition"
+        },
+        {
+          "$ref": "#/$defs/pathPrefixCondition"
+        }
+      ]
+    },
+    "equalsCondition": {
+      "description": "Matches if the claim value equals any listed value exactly: a case-sensitive comparison of the strings as given, with no Unicode normalisation.",
+      "type": "object",
+      "required": [
+        "claim",
+        "equals"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/claimName"
+        },
+        "equals": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        }
+      }
+    },
+    "pathPrefixCondition": {
+      "description": "For slash-separated paths such as project_path. Matches if the claim value equals a listed prefix or starts with that prefix followed by '/'. Matching starts at the beginning of the path and covers whole segments only. Case is ignored for the ASCII letters A-Z only (no Unicode case folding or normalisation), so a claim value containing any non-ASCII character can never match.",
+      "type": "object",
+      "required": [
+        "claim",
+        "pathPrefix"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/claimName"
+        },
+        "pathPrefix": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "description": "ASCII letters, digits, '.', '_', '-' and '/' only. No leading or trailing '/', no '//', not empty.",
+            "type": "string",
+            "pattern": "^(?!/)(?!.*//)(?!.*/$)[A-Za-z0-9._/-]+$"
+          }
+        }
+      }
+    },
+    "user": {
+      "description": "How a token is mapped to an existing STF user (identified by email). Exactly one form.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/userFromEmailClaim"
+        },
+        {
+          "$ref": "#/$defs/userFromInlineTable"
+        },
+        {
+          "$ref": "#/$defs/userFromTableFile"
+        }
+      ]
+    },
+    "userFromEmailClaim": {
+      "description": "The named claim contains the user's email address (e.g. GitLab's user_email). It is looked up exactly as given, the same way STF matches users at sign-in: no change of case and no normalisation.",
+      "type": "object",
+      "required": [
+        "emailClaim"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "emailClaim": {
+          "$ref": "#/$defs/claimName"
+        }
+      }
+    },
+    "userFromInlineTable": {
+      "description": "The named claim (e.g. GitHub's actor_id) is looked up in an inline table.",
+      "type": "object",
+      "required": [
+        "claim",
+        "users"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/claimName"
+        },
+        "users": {
+          "$ref": "#/$defs/userTable"
+        }
+      }
+    },
+    "userFromTableFile": {
+      "description": "The named claim is looked up in a table held in a separate file (see trusted-issuers-users.schema.json). A relative path is resolved from this file's directory.",
+      "type": "object",
+      "required": [
+        "claim",
+        "usersFile"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/claimName"
+        },
+        "usersFile": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    },
+    "userTable": {
+      "description": "Each id may appear only once (checked by STF, not expressible in this schema). The same email may appear more than once; STF logs a warning.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/userEntry"
+      }
+    },
+    "userEntry": {
+      "description": "Keep identical to $defs/userEntry in trusted-issuers-users.schema.json.",
+      "type": "object",
+      "required": [
+        "id",
+        "email"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Value matched against the claim, compared exactly as a string. For GitHub, the numeric account ID (actor_id).",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "email": {
+          "description": "Email of an existing STF user, written exactly as STF stores it (as the identity provider sent it at sign-in). Matched exactly: no change of case and no normalisation.",
+          "type": "string",
+          "pattern": "^[^\\s@]+@[^\\s@]+$"
+        },
+        "login": {
+          "description": "Informational only, never used for matching. For GitHub, the account's username at the time the entry was written.",
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      }
+    }
+  }
+}
