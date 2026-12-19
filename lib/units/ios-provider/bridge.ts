@@ -427,15 +427,15 @@ export class IosBridge {
     }
     const device = this.lastObservation
     const major = iosMajorVersion(device?.info?.ProductVersion)
-    if (!device || major === null || (major >= 27 && !device.coreDevice)) {
+    const mjpeg = device?.screen === 'mjpeg' || major !== null && major < 27
+    if (!device || major === null || (major >= 27 && !device.coreDevice && device.screen !== 'mjpeg')) {
       return 'unsupported'
     }
-    const legacy = major < 27
     if (!this.owner || !this.registered || device.state !== 'ready' ||
-        (!legacy && device.ios?.locked !== false)) {
+        (!mjpeg && device.ios?.locked !== false)) {
       return 'unavailable'
     }
-    return legacy ? 'wda' : 'control'
+    return mjpeg ? 'wda' : 'control'
   }
 
   connectCoreDeviceInput(
