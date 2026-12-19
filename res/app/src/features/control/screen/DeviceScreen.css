@@ -51,6 +51,12 @@
     0 22px 56px rgba(0, 0, 0, 0.55);
 }
 
+.device-screen.iphone canvas.screen,
+.device-screen.iphone.has-frame canvas.screen {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .device-screen .fold-transition-frame {
   position: absolute;
   z-index: 1;

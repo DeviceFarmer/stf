@@ -168,26 +168,40 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     </div>
   )
 
+  const screen = (
+    <DeviceScreen
+      device={device}
+      control={control}
+      showScreen={showScreen}
+      androidDisplay={androidDisplay}
+      posturePending={posturePending}
+      onAndroidDisplayChange={updateAndroidDisplay}
+      onAndroidInputReady={updateAndroidInput}
+      onFoldSwitchInterrupted={finishPostureRequest}
+      foldSwitchRef={foldSwitchRef}
+    />
+  )
+
   const stage = (
     <DeviceContextMenu device={device} control={control} rotationActions={actions}
       onStopUsing={() => actions.stopUsing(device)}>
       <div
-        className={`${classes.stage} ${dragOver ? `${classes.dragover} dragover` : ''}`}
+        className={`${classes.stage} ${ios ? classes.iosStage : ''} ${dragOver ? `${classes.dragover} dragover` : ''}`}
         onDragOver={onDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        <DeviceScreen
-          device={device}
-          control={control}
-          showScreen={showScreen}
-          androidDisplay={androidDisplay}
-          posturePending={posturePending}
-          onAndroidDisplayChange={updateAndroidDisplay}
-          onAndroidInputReady={updateAndroidInput}
-          onFoldSwitchInterrupted={finishPostureRequest}
-          foldSwitchRef={foldSwitchRef}
-        />
+        {ios ?
+          <div className={classes.iphoneChassis}>
+            <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
+            <div className={classes.iphoneScreen}>
+              {screen}
+            </div>
+          </div> :
+          screen}
       </div>
     </DeviceContextMenu>
   )
