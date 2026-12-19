@@ -60,6 +60,10 @@ export interface SwaggerContext {
     definition: {
       tags: string[]
     }
+    // The operation's path as written in the swagger spec, such as /user/accessTokens/{id}.
+    pathObject: {
+      path: string
+    }
   }
 }
 
@@ -134,6 +138,7 @@ export interface ApiUnitOptions {
   secret: string
   storageUrl?: string | undefined
   automationLeaseAccounts?: readonly string[]
+  trustedIssuersConfig?: string
   endpoints: {
     push: string[]
     sub: string[]

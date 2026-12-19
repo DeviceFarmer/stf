@@ -8,6 +8,9 @@ import logger from '../../../util/logger.js'
 import apiutil from '../../../util/apiutil.js'
 import type {Response} from 'express'
 import type {SecurityRequest} from '../../../types/units-api.js'
+import {IssuerUnavailableError, TokenRejectedError} from '../trusted-issuers/errors.js'
+import {isJwtShaped} from '../trusted-issuers/verifier.js'
+import type {TrustedIssuerVerifier, VerifiedToken} from '../trusted-issuers/verifier.js'
 
 var log = logger.createLogger('api:helpers:securityHandlers')
 
@@ -31,6 +34,84 @@ function forbidAdmin(res: Response) {
   })
 }
 
+// Operations that a request authenticated with an ID token may not use, whatever the method:
+// they read or manage the user's STF access tokens, which would outlive the ID token
+// (/user/fullAccessTokens returns each token's id, which is the bearer value). The
+// /users/{email}/accessTokens operations are admin-only, so isAdminForbidden covers them.
+var ACCESS_TOKEN_PATH = /^\/user\/(accessTokens|fullAccessTokens)(\/|$)/
+
+function isAccessTokenRoute(req: SecurityRequest) {
+  return ACCESS_TOKEN_PATH.test(req.swagger.operation.pathObject.path)
+}
+
+function badCredentials(res: Response) {
+  return res.status(401).json({
+    success: false
+  , description: 'Bad Credentials'
+  })
+}
+
+// Authenticates a request with an OIDC ID token from a trusted issuer. Only reached when
+// --trusted-issuers-config is set and the bearer value is JWT-shaped. Every refusal is
+// logged or counted by the verifier, without the token.
+async function idTokenAuth(
+  req: SecurityRequest
+, res: Response
+, next: (err?: unknown) => void
+, verifier: TrustedIssuerVerifier
+, bearer: string
+) {
+  let token: VerifiedToken, user
+  try {
+    token = await verifier.verify(bearer)
+  }
+  catch (err) {
+    if (err instanceof TokenRejectedError) {
+      return badCredentials(res)
+    }
+    if (err instanceof IssuerUnavailableError) {
+      res.set('Retry-After', String(err.retryAfter))
+      return res.status(503).json({
+        success: false
+      , description: 'Service Unavailable: the token cannot be checked now; try again later'
+      })
+    }
+    return next(err)
+  }
+
+  try {
+    user = await dbapi.loadUser(token.email)
+  }
+  catch (err) {
+    log.error('Failed to load user: ', (err as Error).stack)
+    return next(err)
+  }
+  // Tokens only ever act as an existing user, and never as an administrator: some code reads
+  // the privilege again from the database by email, so it can't be lowered for the request.
+  if (!user) {
+    verifier.refused(token, 401, 'unknown_user')
+    return badCredentials(res)
+  }
+  if (user.privilege === apiutil.ADMIN) {
+    verifier.refused(token, 401, 'admin_user')
+    return badCredentials(res)
+  }
+  if (isAccessTokenRoute(req)) {
+    verifier.refused(token, 403, 'access_token_route')
+    return res.status(403).json({
+      success: false
+    , description: 'Forbidden: access-token routes aren\'t available to ID-token requests'
+    })
+  }
+  if (isAdminForbidden(req, user)) {
+    verifier.refused(token, 403, 'admin_operation')
+    return forbidAdmin(res)
+  }
+  req.user = user
+  verifier.accepted(token)
+  return next()
+}
+
 function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unknown) => void) {
   if (req.headers.authorization) {
     var authHeader = req.headers.authorization.split(' ')
@@ -50,6 +131,13 @@ function accessTokenAuth(req: SecurityRequest, res: Response, next: (err?: unkno
         success: false
       , description: 'Bad Credentials'
       })
+    }
+
+    // STF's own access tokens are 64 hex characters, never JWT-shaped, so they always take
+    // the path below, as does everything when no trusted issuers are configured.
+    var verifier = req.options.trustedIssuers
+    if (verifier && isJwtShaped(tokenId)) {
+      return idTokenAuth(req, res, next, verifier, tokenId).catch(next)
     }
 
     return dbapi.loadAccessToken(tokenId)

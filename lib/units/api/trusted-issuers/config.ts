@@ -111,7 +111,7 @@ function readBytes(file: string, what: string): Buffer {
   }
   catch (err) {
     throw new TrustedIssuersConfigError(
-      `Cannot read ${what} "${file}": ${(err as Error).message}`)
+      `${what} "${file}" cannot be read: ${(err as Error).message}`)
   }
 }
 

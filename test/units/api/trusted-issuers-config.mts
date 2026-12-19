@@ -161,11 +161,11 @@ describe('api/trusted-issuers/config', () => {
   describe('file problems', () => {
     it('refuses a missing config file', () => {
       assertRefuses(path.join(dir, 'nope.json'),
-        /Cannot read Trusted issuers config file .*nope\.json/)
+        /Trusted issuers config file .*nope\.json" cannot be read/)
     })
 
     it('refuses a config path that is a directory', () => {
-      assertRefuses(dir, /Cannot read Trusted issuers config file/)
+      assertRefuses(dir, /Trusted issuers config file .* cannot be read/)
     })
 
     it('refuses invalid JSON', () => {
@@ -293,8 +293,8 @@ describe('api/trusted-issuers/config', () => {
 
     it('refuses a missing users file', () => {
       assertRefuses(writeConfig([ghes]), new RegExp(
-        'Cannot read Trusted issuers users file \\(from .*trustedIssuers\\[0\\].*\\) ' +
-        '".*github-enterprise-users\\.json"'))
+        'Trusted issuers users file \\(from .*trustedIssuers\\[0\\].*\\) ' +
+        '".*github-enterprise-users\\.json" cannot be read'))
     })
 
     it('refuses an unreadable users file', function() {
@@ -303,7 +303,7 @@ describe('api/trusted-issuers/config', () => {
       }
       const users = write('github-enterprise-users.json', ghesUsers)
       fs.chmodSync(users, 0o000)
-      assertRefuses(writeConfig([ghes]), /Cannot read Trusted issuers users file .*EACCES/)
+      assertRefuses(writeConfig([ghes]), /Trusted issuers users file .* cannot be read: .*EACCES/)
     })
 
     it('refuses a users file with invalid JSON', () => {
