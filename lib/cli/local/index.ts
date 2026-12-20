@@ -202,7 +202,7 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     })
     .option('ios', {
-      describe: 'On macOS, expose booted iOS simulators in the device list. Negate with --no-ios.'
+      describe: 'On macOS, expose booted iOS simulators and connected iPhones. Negate with --no-ios.'
     , type: 'boolean'
     , default: true
     })

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {hid} from './hid.mts'
+import {realHid} from './real-hid.mts'
 
 export interface MacDeviceInfo {
   ProductType: string
@@ -48,6 +49,10 @@ export class MacIosRuntime {
       if (this.kind === 'simulator') {
         await hid.run(['ping', this.udid])
       }
+      else {
+        await realHid.start(this.udid)
+        this.locked = await this.readLockState()
+      }
       await this.screenshot('png')
       this.state = 'ready'
       this.lastError = null
@@ -82,9 +87,9 @@ export class MacIosRuntime {
       , telemetryAt: new Date().toISOString()
         , wda: {
           installed: true
-        , bundleId: this.kind === 'simulator' ? 'mac.simulator' : 'mac.wda'
+        , bundleId: this.kind === 'simulator' ? 'mac.simulator' : 'coredevice'
         , version: null
-        , profile: 'unknown' as const
+        , profile: 'valid' as const
         , expiresAt: null
         , checkedAt: null
         }
@@ -94,63 +99,97 @@ export class MacIosRuntime {
   }
 
   async screenshot(format: 'png' | 'jpeg') {
-    const file = path.join(os.tmpdir(), `stf-mac-${this.udid}.${format === 'png' ? 'png' : 'jpg'}`)
+    const png = path.join(os.tmpdir(), `stf-mac-${this.udid}.png`)
     if (this.kind === 'simulator') {
       const args = ['simctl', 'io', this.udid, 'screenshot']
       if (format === 'jpeg') {
         args.push('--type=jpeg')
       }
+      const file = path.join(os.tmpdir(), `stf-mac-${this.udid}.${format === 'png' ? 'png' : 'jpg'}`)
       args.push(file)
       await run('xcrun', args, 15000)
       return fs.readFile(file)
     }
-    throw new Error('Real iOS screenshots on macOS need a running WebDriverAgent session')
+    await run('xcrun', [
+      'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid, '--destination', png
+    ], 20000)
+    if (format === 'png') {
+      return fs.readFile(png)
+    }
+    const jpeg = path.join(os.tmpdir(), `stf-mac-${this.udid}.jpg`)
+    await run('sips', ['-s', 'format', 'jpeg', png, '--out', jpeg], 15000)
+    return fs.readFile(jpeg)
   }
 
   async tap(x: number, y: number) {
-    this.assertSimulator()
-    await hid.run(['tap', this.udid, String(x), String(y)])
+    if (this.kind === 'simulator') {
+      await hid.run(['tap', this.udid, String(x), String(y)])
+      return
+    }
+    await realHid.run({op: 'tap', x, y})
   }
 
   async swipe(from: {x: number, y: number}, to: {x: number, y: number}, durationMs: number) {
-    this.assertSimulator()
-    await hid.run([
-      'swipe', this.udid, String(from.x), String(from.y), String(to.x), String(to.y), String(durationMs)
-    ])
+    if (this.kind === 'simulator') {
+      await hid.run([
+        'swipe', this.udid, String(from.x), String(from.y), String(to.x), String(to.y), String(durationMs)
+      ])
+      return
+    }
+    await realHid.run({
+      op: 'swipe', x1: from.x, y1: from.y, x2: to.x, y2: to.y, durationMs
+    })
   }
 
   async text(value: string) {
-    this.assertSimulator()
-    if (value === '\b') {
-      await hid.run(['delete', this.udid])
+    if (this.kind === 'simulator') {
+      if (value === '\b') {
+        await hid.run(['delete', this.udid])
+        return
+      }
+      if (value === '\n') {
+        await hid.run(['enter', this.udid])
+        return
+      }
+      await hid.run(['type', this.udid, Buffer.from(value, 'utf8').toString('base64')])
       return
     }
-    if (value === '\n') {
-      await hid.run(['enter', this.udid])
-      return
-    }
-    await hid.run(['type', this.udid, Buffer.from(value, 'utf8').toString('base64')])
+    await realHid.run({op: 'text', value})
   }
 
   async home() {
-    this.assertSimulator()
-    await hid.run(['home', this.udid])
+    if (this.kind === 'simulator') {
+      await hid.run(['home', this.udid])
+      return
+    }
+    await realHid.run({op: 'button', name: 'home'})
   }
 
   async lock() {
-    this.assertSimulator()
-    await hid.run(['lock', this.udid])
+    if (this.kind === 'simulator') {
+      await hid.run(['lock', this.udid])
+    }
+    else {
+      await realHid.run({op: 'button', name: 'lock'})
+    }
     this.locked = true
     return {locked: true}
   }
 
   async unlock() {
-    this.assertSimulator()
-    if (this.locked) {
-      await hid.run(['lock', this.udid])
+    if (this.kind === 'simulator') {
+      if (this.locked) {
+        await hid.run(['lock', this.udid])
+      }
+      await hid.run(['home', this.udid])
+      this.locked = false
+      return {locked: false}
     }
-    await hid.run(['home', this.udid])
-    this.locked = false
+    this.locked = await this.readLockState()
+    if (this.locked) {
+      throw new Error('Unlock the iPhone on the device')
+    }
+    await realHid.run({op: 'button', name: 'home'})
     return {locked: false}
   }
 
@@ -159,21 +198,30 @@ export class MacIosRuntime {
   }
 
   async power(action: 'reboot' | 'shutdown') {
-    this.assertSimulator()
-    await run('xcrun', ['simctl', 'shutdown', this.udid], 30000)
+    if (this.kind === 'simulator') {
+      await run('xcrun', ['simctl', 'shutdown', this.udid], 30000)
+      this.generation += 1
+      if (action === 'reboot') {
+        await this.bootSimulator()
+        this.state = 'ready'
+      }
+      else {
+        this.state = 'unavailable'
+      }
+      return {action}
+    }
+    if (action === 'shutdown') {
+      await realHid.run({op: 'button', name: 'lock'})
+      this.locked = true
+      return {action}
+    }
+    await run('xcrun', ['devicectl', 'device', 'reboot', '--device', this.udid], 30000)
     this.generation += 1
-    if (action === 'reboot') {
-      await this.bootSimulator()
-      this.state = 'ready'
-    }
-    else {
-      this.state = 'unavailable'
-    }
+    this.state = 'unavailable'
     return {action}
   }
 
   async install(file: string) {
-    this.assertSimulator()
     let app = file
     if (file.toLowerCase().endsWith('.ipa') || file.toLowerCase().endsWith('.zip')) {
       const dest = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-ipa-'))
@@ -185,13 +233,11 @@ export class MacIosRuntime {
       }
       app = path.join(payload, apps[0])
     }
-    await run('xcrun', ['simctl', 'install', this.udid, app], 120000)
-  }
-
-  private assertSimulator() {
-    if (this.kind !== 'simulator') {
-      throw new Error('This control path currently supports iOS simulators on macOS')
+    if (this.kind === 'simulator') {
+      await run('xcrun', ['simctl', 'install', this.udid, app], 120000)
+      return
     }
+    await run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', this.udid, app], 120000)
   }
 
   private async bootSimulator() {
@@ -212,6 +258,26 @@ export class MacIosRuntime {
     }
   }
 
+  private async readLockState() {
+    const file = path.join(os.tmpdir(), `stf-mac-lock-${this.udid}.json`)
+    try {
+      await run('xcrun', [
+        'devicectl', 'device', 'info', 'lockState', '--device', this.udid
+      , '--json-output', file, '--omit-deprecated-fields-in-json'
+      ], 15000)
+      const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
+        result?: {locked?: boolean, lockState?: string}
+      }
+      if (typeof json.result?.locked === 'boolean') {
+        return json.result.locked
+      }
+      return /lock/i.test(String(json.result?.lockState || ''))
+    }
+    catch {
+      return false
+    }
+  }
+
   private async readInfo(): Promise<MacDeviceInfo> {
     if (this.kind === 'simulator') {
       const json = JSON.parse(await run('xcrun', ['simctl', 'list', 'devices', 'available', '-j'], 15000)) as {
@@ -226,6 +292,26 @@ export class MacIosRuntime {
       }
       throw new Error('Simulator ' + this.udid + ' is not available')
     }
-    return {ProductType: 'iPhone', ProductVersion: 'unknown', DeviceName: this.udid}
+    const file = path.join(os.tmpdir(), `stf-mac-info-${this.udid}.json`)
+    await run('xcrun', [
+      'devicectl', 'device', 'info', 'details', '--device', this.udid
+    , '--json-output', file, '--omit-deprecated-fields-in-json'
+    ], 20000)
+    const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
+      result?: {
+        properties?: {
+          hardware?: {marketingName?: string, productType?: string, udid?: string}
+          software?: {osVersionNumber?: {stringValue?: string}}
+          state?: {name?: string}
+        }
+      }
+    }
+    const properties = json.result?.properties
+    const version = properties?.software?.osVersionNumber?.stringValue || 'unknown'
+    return {
+      ProductType: properties?.hardware?.productType || properties?.hardware?.marketingName || 'iPhone'
+    , ProductVersion: version
+    , DeviceName: properties?.state?.name || properties?.hardware?.marketingName || this.udid
+    }
   }
 }
