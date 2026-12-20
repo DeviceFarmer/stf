@@ -6,6 +6,7 @@ import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
 import {prepareLocalIos} from '../../units/ios-provider/local.js'
+import {prepareMacIos} from '../../units/ios-provider/mac-local.js'
 import cookieutil from '../../util/cookieutil.js'
 
 var require = createRequire(import.meta.url)
@@ -199,6 +200,11 @@ var builder = function(yargs: Argv) {
     .option('ios-state-dir', {
       describe: 'Private persistent iOS state directory (default ~/.stf-ios-local).'
     , type: 'string'
+    })
+    .option('ios', {
+      describe: 'On macOS, expose booted iOS simulators in the device list. Negate with --no-ios.'
+    , type: 'boolean'
+    , default: true
     })
     .option('provider-max-port', {
       describe: 'Highest port number for device workers to use.'
@@ -401,17 +407,23 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   // default limit of 10. So, it's not a leak, but a refactor wouldn't hurt.
   process.setMaxListeners(20)
 
+  const iosPorts = [argv.port, argv.appPort, argv.apiPort, argv.authPort, argv.websocketPort
+    , argv.storagePort, argv.storagePluginImagePort, argv.storagePluginApkPort
+    , ...Array.from({length: Math.max(0, argv.providerMaxPort - argv.providerMinPort + 1)}
+      , (_, index) => argv.providerMinPort + index)]
   const ios = argv.iosConfig ? await prepareLocalIos({
     configFile: argv.iosConfig
   , ...(argv.iosStateDir ? {stateDirectory: argv.iosStateDir} : {})
   , apiPort: argv.apiPort, storagePort: argv.storagePort
   , push: argv.bindDevPull, sub: argv.bindDevPub
-  , excludedPorts: [argv.port, argv.appPort, argv.apiPort, argv.authPort, argv.websocketPort
-    , argv.storagePort, argv.storagePluginImagePort, argv.storagePluginApkPort
-    , ...Array.from({length: Math.max(0, argv.providerMaxPort - argv.providerMinPort + 1)}
-      , (_, index) => argv.providerMinPort + index)]
+  , excludedPorts: iosPorts
+  }) : process.platform === 'darwin' && argv.ios ? await prepareMacIos({
+    publicOrigin: util.format('http://%s:%d', argv.publicIp, argv.port)
+  , apiPort: argv.apiPort, storagePort: argv.storagePort
+  , push: argv.bindDevPull, sub: argv.bindDevPub
+  , excludedPorts: iosPorts
   }) : undefined
-  if (ios) {
+  if (argv.iosConfig && ios && 'config' in ios) {
     const origin = new URL(ios.config.publicOrigin)
     argv.port = Number(origin.port || 80)
     argv.publicIp = origin.hostname

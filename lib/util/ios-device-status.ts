@@ -17,6 +17,7 @@ export interface IosDeviceStatus {
     expiresAt: string | null
     checkedAt: string | null
   }
+  screen?: 'mjpeg' | 'coredevice'
 }
 
 export const wdaProfileWarningWindowMs = 48 * 3600000
@@ -73,7 +74,8 @@ export function decodeIosDeviceStatus(input: unknown): IosDeviceStatus | null {
           typeof battery.externalPower !== 'boolean' || typeof battery.full !== 'boolean')) ||
         (storage !== null && (!storage || !Number.isFinite(storage.total) ||
           !Number.isFinite(storage.free) || storage.total <= 0 || storage.free < 0 ||
-          storage.free > storage.total))) {
+          storage.free > storage.total)) ||
+        (value.screen !== undefined && value.screen !== 'mjpeg' && value.screen !== 'coredevice')) {
       return null
     }
     return {phase: value.phase, reason: value.reason, attempts: value.attempts
@@ -84,7 +86,8 @@ export function decodeIosDeviceStatus(input: unknown): IosDeviceStatus | null {
       , storage: storage && {total: storage.total, free: storage.free}
       , wda: {installed: value.wda.installed, bundleId: value.wda.bundleId
         , version: value.wda.version, profile: value.wda.profile
-        , expiresAt: value.wda.expiresAt, checkedAt: value.wda.checkedAt}}
+        , expiresAt: value.wda.expiresAt, checkedAt: value.wda.checkedAt}
+      , ...(value.screen === 'mjpeg' || value.screen === 'coredevice' ? {screen: value.screen} : {})}
   }
   catch {
     return null

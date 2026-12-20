@@ -70,7 +70,7 @@ export function DeviceScreen({
 
   const readOnly = control.readOnly
   const iphone = device.platform === 'iOS'
-  const wdaScreen = iphone && iosUsesWdaScreen(device.version)
+  const wdaScreen = iphone && (iosUsesWdaScreen(device.version) || device.ios?.screen === 'mjpeg')
   const singleTouch = iphone || androidDisplay?.singleTouch === true
   const androidReady = streamStatus === null &&
     (androidDisplay ? androidInputRevision === androidDisplay.selected.revision : hasFrame)
@@ -205,7 +205,7 @@ export function DeviceScreen({
   }
 
   return (
-    <div ref={rootRef} className='device-screen'>
+    <div ref={rootRef} className={`device-screen${iphone ? ' iphone' : ''}`}>
       <div ref={positionerRef} className='positioner'>
         <canvas ref={canvasRef} className='screen' />
         <canvas className='hacky-stretcher' width={1} height={1} />
