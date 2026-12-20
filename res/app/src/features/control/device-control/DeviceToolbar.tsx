@@ -95,7 +95,7 @@ export function DeviceToolbar({
       <DeviceNameMenu device={device} actions={actions} />
       <Group gap={6} wrap={postureButtons ? 'wrap' : 'nowrap'} justify='flex-end'
         className={`${rightButtons} stf-vnc-right-buttons`}>
-        {device.platform !== 'iOS' && <>
+        {(device.platform !== 'iOS' || device.ios?.rotatable) && <>
         <ActionIcon.Group>
           <Tooltip label={`${t('Portrait')}${rotationSuffix}`} position='bottom'>
             <ActionIcon

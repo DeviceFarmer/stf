@@ -24,6 +24,27 @@ function run(command: string, args: string[], timeout = 20000) {
   })
 }
 
+// STF counts rotation counterclockwise, so 90 is the device's landscape-left.
+const orientations: Record<number, string> = {
+  0: 'portrait', 90: 'landscape-left', 180: 'pud', 270: 'landscape-right'
+}
+const rotationSettleMs = 700
+
+function imageSize(image: Buffer) {
+  if (image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') {
+    return {width: image.readUInt32BE(16), height: image.readUInt32BE(20)}
+  }
+  let offset = 2
+  while (offset + 9 < image.length && image[offset] === 0xff) {
+    const marker = image[offset + 1]!
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return {width: image.readUInt16BE(offset + 7), height: image.readUInt16BE(offset + 5)}
+    }
+    offset += 2 + image.readUInt16BE(offset + 2)
+  }
+  return null
+}
+
 export class MacIosRuntime {
   readonly instance = randomUUID()
   readonly udid: string
@@ -33,6 +54,8 @@ export class MacIosRuntime {
   lastError: string | null = null
   info: MacDeviceInfo | null = null
   locked = false
+  orientation = 0
+  rotation = 0
 
   constructor(udid: string, kind: 'simulator' | 'real') {
     this.udid = udid
@@ -71,6 +94,7 @@ export class MacIosRuntime {
     , generation: this.generation
     , instance: this.instance
     , screen: 'mjpeg' as const
+    , rotation: this.rotation
     , simulator: this.kind === 'simulator'
     , info: this.info || undefined
     , error: this.lastError
@@ -94,31 +118,66 @@ export class MacIosRuntime {
         , checkedAt: null
         }
       , screen: 'mjpeg' as const
+      , rotatable: true
       }
     }
   }
 
+  // Captures are upright, as the screen stream promises STF; their shape gives the rotation STF
+  // needs to turn touches back to the portrait panel.
   async screenshot(format: 'png' | 'jpeg') {
-    const png = path.join(os.tmpdir(), `stf-mac-${this.udid}.png`)
-    if (this.kind === 'simulator') {
-      const args = ['simctl', 'io', this.udid, 'screenshot']
-      if (format === 'jpeg') {
-        args.push('--type=jpeg')
+    const base = path.join(os.tmpdir(), `stf-mac-${this.udid}-${randomUUID()}`)
+    const files = [base + '.png', base + '.jpg']
+    try {
+      let image: Buffer
+      if (this.kind === 'simulator') {
+        const file = format === 'png' ? files[0]! : files[1]!
+        await run('xcrun', [
+          'simctl', 'io', this.udid, 'screenshot', ...(format === 'jpeg' ? ['--type=jpeg'] : []), file
+        ], 15000)
+        image = await fs.readFile(file)
       }
-      const file = path.join(os.tmpdir(), `stf-mac-${this.udid}.${format === 'png' ? 'png' : 'jpg'}`)
-      args.push(file)
-      await run('xcrun', args, 15000)
-      return fs.readFile(file)
+      else {
+        await run('xcrun', [
+          'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid, '--destination', files[0]!
+        ], 20000)
+        image = await fs.readFile(files[0]!)
+        if (format === 'jpeg') {
+          this.frameRotation(imageSize(image))
+          await run('sips', ['-s', 'format', 'jpeg', files[0]!, '--out', files[1]!], 15000)
+          return await fs.readFile(files[1]!)
+        }
+      }
+      this.frameRotation(imageSize(image))
+      return image
     }
-    await run('xcrun', [
-      'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid, '--destination', png
-    ], 20000)
-    if (format === 'png') {
-      return fs.readFile(png)
+    finally {
+      await Promise.all(files.map(file => fs.rm(file, {force: true})))
     }
-    const jpeg = path.join(os.tmpdir(), `stf-mac-${this.udid}.jpg`)
-    await run('sips', ['-s', 'format', 'jpeg', png, '--out', jpeg], 15000)
-    return fs.readFile(jpeg)
+  }
+
+  // A landscape frame shows the app followed the device; which way comes from the last request.
+  private frameRotation(size: {width: number, height: number} | null) {
+    if (size) {
+      this.rotation = size.width <= size.height ? 0 : this.orientation === 270 ? 270 : 90
+    }
+  }
+
+  async rotate(rotation: number) {
+    const orientation = orientations[rotation]
+    if (!orientation) {
+      throw new Error('Expected rotation 0, 90, 180 or 270')
+    }
+    if (this.kind === 'simulator') {
+      await hid.run(['orient', this.udid, orientation])
+    }
+    else {
+      await realHid.run({op: 'rotate', rotation})
+    }
+    this.orientation = rotation
+    await new Promise(resolve => setTimeout(resolve, rotationSettleMs))
+    await this.screenshot('jpeg')
+    return {rotation: this.rotation}
   }
 
   async tap(x: number, y: number) {

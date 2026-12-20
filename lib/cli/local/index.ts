@@ -202,7 +202,8 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     })
     .option('ios', {
-      describe: 'On macOS, expose booted iOS simulators and connected iPhones. Negate with --no-ios.'
+      describe: 'On macOS, expose booted iOS simulators and connected iPhones. ' +
+        'Negate with --no-ios.'
     , type: 'boolean'
     , default: true
     })
@@ -411,18 +412,24 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
     , argv.storagePort, argv.storagePluginImagePort, argv.storagePluginApkPort
     , ...Array.from({length: Math.max(0, argv.providerMaxPort - argv.providerMinPort + 1)}
       , (_, index) => argv.providerMinPort + index)]
-  const ios = argv.iosConfig ? await prepareLocalIos({
-    configFile: argv.iosConfig
-  , ...(argv.iosStateDir ? {stateDirectory: argv.iosStateDir} : {})
-  , apiPort: argv.apiPort, storagePort: argv.storagePort
-  , push: argv.bindDevPull, sub: argv.bindDevPub
-  , excludedPorts: iosPorts
-  }) : process.platform === 'darwin' && argv.ios ? await prepareMacIos({
-    publicOrigin: util.format('http://%s:%d', argv.publicIp, argv.port)
-  , apiPort: argv.apiPort, storagePort: argv.storagePort
-  , push: argv.bindDevPull, sub: argv.bindDevPub
-  , excludedPorts: iosPorts
-  }) : undefined
+  let ios: Awaited<ReturnType<typeof prepareLocalIos | typeof prepareMacIos>> | undefined
+  if (argv.iosConfig) {
+    ios = await prepareLocalIos({
+      configFile: argv.iosConfig
+    , ...(argv.iosStateDir ? {stateDirectory: argv.iosStateDir} : {})
+    , apiPort: argv.apiPort, storagePort: argv.storagePort
+    , push: argv.bindDevPull, sub: argv.bindDevPub
+    , excludedPorts: iosPorts
+    })
+  }
+  else if (process.platform === 'darwin' && argv.ios) {
+    ios = await prepareMacIos({
+      publicOrigin: util.format('http://%s:%d', argv.publicIp, argv.port)
+    , apiPort: argv.apiPort, storagePort: argv.storagePort
+    , push: argv.bindDevPull, sub: argv.bindDevPub
+    , excludedPorts: iosPorts
+    })
+  }
   if (argv.iosConfig && ios && 'config' in ios) {
     const origin = new URL(ios.config.publicOrigin)
     argv.port = Number(origin.port || 80)

@@ -26,6 +26,10 @@ export interface BridgeOptions {
 
 interface Point {x: number, y: number}
 
+function isRotation(value: unknown): value is number {
+  return value === 0 || value === 90 || value === 180 || value === 270
+}
+
 const touchSequenceSize = 100
 const longPressMs = 300
 const screenSleepDelayMs = 30000
@@ -47,6 +51,7 @@ export class IosBridge {
   private state: IosDeviceState | null = null
   private identity: InstanceType<typeof wire.DeviceIdentityMessage> | null = null
   private registered = false
+  private rotation = 0
   private epoch = 0
   private activity = 0
   private timeout: number
@@ -303,6 +308,16 @@ export class IosBridge {
           return job
         }))
       })
+      .on(wire.RotateMessage, (_channel, message) => {
+        if (![0, 90, 180, 270].includes(message.rotation)) {
+          return
+        }
+        this.enqueue(this.epoch, async signal => {
+          const result = await (await this.ownedRequest('/rotate', {rotation: message.rotation}
+            , signal, 30000)).json() as {rotation?: unknown}
+          this.publishRotation(result.rotation)
+        }).catch(this.report)
+      })
       .on(wire.IosShakeMessage, channel => {
         const epoch = this.epoch
         this.transaction(String(channel), () => this.enqueue(epoch, async signal => {
@@ -432,7 +447,8 @@ export class IosBridge {
     const device = this.lastObservation
     const major = iosMajorVersion(device?.info?.ProductVersion)
     const mjpeg = device?.screen === 'mjpeg' || major !== null && major < 27
-    if (!device || major === null || (major >= 27 && !device.coreDevice && device.screen !== 'mjpeg')) {
+    if (!device || major === null ||
+        (major >= 27 && !device.coreDevice && device.screen !== 'mjpeg')) {
       return 'unsupported'
     }
     if (!this.owner || !this.registered || device.state !== 'ready' ||
@@ -763,7 +779,7 @@ export class IosBridge {
     , wire.PasteMessage.$code, wire.ScreenCaptureMessage.$code
     , wire.InstallMessage.$code, wire.IosInstallStatusMessage.$code
     , wire.IosInstallCancelMessage.$code
-    , wire.IosShakeMessage.$code
+    , wire.IosShakeMessage.$code, wire.RotateMessage.$code
     , wire.IosUnlockMessage.$code, wire.IosLockMessage.$code, wire.IosPowerMessage.$code
     ]
     if (!supported.includes(envelope.type)) {
@@ -808,13 +824,17 @@ export class IosBridge {
         const info = state.info || {}
         const model = info.ProductType || 'iPhone'
         const catalog = findCatalogDevice({platform: 'ios', manufacturer: 'Apple', model})
+        // The screenshot is upright, while the display record keeps the portrait panel size.
+        const [width, height] = [image.readUInt32BE(16), image.readUInt32BE(20)]
+        this.rotation = isRotation(state.rotation) ? state.rotation : 0
         this.identity = new wire.DeviceIdentityMessage({
           serial: this.options.serial, platform: 'iOS', manufacturer: 'Apple'
         , model, version: info.ProductVersion || 'unknown'
         , abi: 'arm64', sdk: info.ProductVersion || 'unknown'
         , marketName: this.options.marketName || catalog?.name || model
         , display: new wire.DeviceDisplayMessage({
-            id: 0, width: image.readUInt32BE(16), height: image.readUInt32BE(20), rotation: 0
+            id: 0, width: Math.min(width, height), height: Math.max(width, height)
+          , rotation: this.rotation
           , xdpi: 0, ydpi: 0, fps: 0, density: 1, secure: true, url: this.options.screenUrl
           })
         , phone: new wire.DevicePhoneMessage({})
@@ -829,6 +849,7 @@ export class IosBridge {
       }
       else {
         this.broadcast(new wire.DeviceHeartbeatMessage(this.options.serial))
+        this.publishRotation(state.rotation)
       }
       this.publishHealth(state)
       this.sleepIfIdle()
@@ -859,6 +880,14 @@ export class IosBridge {
       }
       this.report(error)
     }
+  }
+
+  private publishRotation(rotation: unknown) {
+    if (!this.registered || !isRotation(rotation) || rotation === this.rotation) {
+      return
+    }
+    this.rotation = rotation
+    this.broadcast(new wire.RotationEvent(this.options.serial, rotation))
   }
 
   private publishHealth(state: IosDeviceState) {

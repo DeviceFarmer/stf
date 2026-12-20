@@ -202,6 +202,85 @@
   background: linear-gradient(270deg, #5c5c60, #2c2c2e 45%, #1a1a1c);
 }
 
+/* Turned counterclockwise (rotation 90): the left-side buttons face down, the power button up. */
+.iphoneLandscape {
+  width: min(
+    100%,
+    calc((100cqh - 2 * var(--iphone-bezel)) * 2622 / 1206 + 2 * var(--iphone-bezel))
+  );
+}
+
+.iphoneLandscape .iphoneScreen {
+  aspect-ratio: 2622 / 1206;
+}
+
+.iphoneLandscape .iphoneSilent,
+.iphoneLandscape .iphoneVolUp,
+.iphoneLandscape .iphoneVolDown {
+  top: auto;
+  bottom: -3px;
+  height: 3px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(0deg, #5c5c60, #2c2c2e 45%, #1a1a1c);
+}
+
+.iphoneLandscape .iphoneSilent {
+  left: 18%;
+  width: 4.2%;
+}
+
+.iphoneLandscape .iphoneVolUp {
+  left: 26%;
+  width: 8.4%;
+}
+
+.iphoneLandscape .iphoneVolDown {
+  left: 36.2%;
+  width: 8.4%;
+}
+
+.iphoneLandscape .iphonePower {
+  top: -3px;
+  right: auto;
+  left: 27%;
+  width: 12.5%;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, #5c5c60, #2c2c2e 45%, #1a1a1c);
+}
+
+/* Turned clockwise (rotation 270): the mirror image. */
+.iphoneLandscapeRight .iphoneSilent,
+.iphoneLandscapeRight .iphoneVolUp,
+.iphoneLandscapeRight .iphoneVolDown {
+  top: -3px;
+  bottom: auto;
+  left: auto;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, #5c5c60, #2c2c2e 45%, #1a1a1c);
+}
+
+.iphoneLandscapeRight .iphoneSilent {
+  right: 18%;
+}
+
+.iphoneLandscapeRight .iphoneVolUp {
+  right: 26%;
+}
+
+.iphoneLandscapeRight .iphoneVolDown {
+  right: 36.2%;
+}
+
+.iphoneLandscapeRight .iphonePower {
+  top: auto;
+  bottom: -3px;
+  left: auto;
+  right: 27%;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(0deg, #5c5c60, #2c2c2e 45%, #1a1a1c);
+}
+
 .dragover {
   opacity: 0.7;
   outline: 2px dashed var(--mantine-primary-color-filled);

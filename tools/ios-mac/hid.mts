@@ -8,10 +8,12 @@ const source = path.join(root, 'native/sim-hid.swift')
 const helper = path.join(root, 'native/sim-hid')
 
 function ensureHelper() {
-  if (fs.existsSync(helper)) {
+  if (fs.existsSync(helper) && fs.statSync(helper).mtimeMs >= fs.statSync(source).mtimeMs) {
     return helper
   }
-  const result = spawnSync('swiftc', ['-O', source, '-o', helper, '-framework', 'Foundation'], {
+  const result = spawnSync('swiftc', [
+    '-O', source, '-o', helper, '-framework', 'Foundation', '-framework', 'IOKit'
+  ], {
     encoding: 'utf8'
   })
   if (result.status !== 0) {
