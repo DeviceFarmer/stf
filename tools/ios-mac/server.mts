@@ -97,6 +97,14 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
         res.end()
         return
       }
+      if (route === 'GET /logs') {
+        const abort = new AbortController()
+        res.on('close', () => abort.abort())
+        res.writeHead(200, {'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store'})
+        await runtime.logs(abort.signal, entry => res.write(JSON.stringify(entry) + '\n'))
+        res.end()
+        return
+      }
       if (req.method === 'POST' && req.url?.startsWith('/installations/')) {
         const input = await readBody(req)
         if (req.url === '/installations/start') {

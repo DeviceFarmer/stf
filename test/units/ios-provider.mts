@@ -74,6 +74,7 @@ describe('Linux iOS integration', function() {
     const errors: unknown[] = []
     const screens: http.ServerResponse[] = []
     const wdaScreens: http.ServerResponse[] = []
+    const logStreams: http.ServerResponse[] = []
     const sent: {channel: string, envelope: ReturnType<typeof wire.Envelope.decode>}[] = []
     const png = Buffer.alloc(24)
     Buffer.from('89504e470d0a1a0a', 'hex').copy(png)
@@ -108,6 +109,11 @@ describe('Linux iOS integration', function() {
         res.writeHead(200, {'Content-Type': 'multipart/x-mixed-replace; boundary=frame'})
         wdaScreens.push(res)
         res.write(jpegPart)
+      }
+      else if (req.url === '/logs') {
+        res.writeHead(200, {'Content-Type': 'application/x-ndjson'})
+        res.flushHeaders()
+        logStreams.push(res)
       }
       else if (req.method === 'GET') {
         requests.push({path: req.url!, body: null})
@@ -254,7 +260,7 @@ describe('Linux iOS integration', function() {
     , connectInput: (id, signal, fail) => bridge.connectCoreDeviceInput(id, signal, fail)
     })
     return {bridge, state, requests, sent, send, transact, register, join, requestGroup, gesture
-      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens
+      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens, logStreams
       , holdAutomation: () => {
         let finish!: (status: number) => void
         appiumResponse = new Promise(resolve => {
@@ -318,6 +324,51 @@ describe('Linux iOS integration', function() {
     await f.bridge.poll()
     await f.bridge.poll()
     assert.deepEqual(rotations(), [90, 0])
+  })
+
+  it('streams iOS logs to the owner group until logging stops or the owner leaves', async() => {
+    const f = await fixture()
+    const logs = new wire.LogcatStartMessage([])
+    f.send(logs, true)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(f.logStreams.length, 0)
+    await f.join()
+    assert.equal((await f.transact(logs)).success, true)
+    assert.equal(f.logStreams.length, 1)
+    const entries = () => f.sent.filter(item =>
+      item.envelope.type === wire.DeviceLogcatEntryMessage.$code)
+      .map(item => ({channel: item.channel
+        , ...wire.DeviceLogcatEntryMessage.decode(item.envelope.message)}))
+    const line = (tag: string, priority: number, message: string) => JSON.stringify({
+      date: 1766226000.25, pid: 42, tid: 7, priority, tag, message
+    }) + '\n'
+    const [first, second] = [line('SpringBoard', 4, 'hello'), line('Preferences', 6, 'boom')]
+    f.logStreams[0]!.write(first.slice(0, 20))
+    f.logStreams[0]!.write(first.slice(20) + 'not json\n' + second)
+    await until(() => entries().length === 2)
+    assert.deepEqual(entries().map(({channel, serial, date, pid, tid, priority, tag, message}) =>
+      ({channel, serial, date, pid, tid, priority, tag, message})), [
+      {channel: owner.group, serial, date: 1766226000.25, pid: 42, tid: 7, priority: 4
+        , tag: 'SpringBoard', message: 'hello'}
+    , {channel: owner.group, serial, date: 1766226000.25, pid: 42, tid: 7, priority: 6
+        , tag: 'Preferences', message: 'boom'}
+    ])
+
+    assert.equal((await f.transact(new wire.LogcatApplyFiltersMessage([
+      new wire.LogcatFilter('*', 6)
+    ]))).success, true)
+    f.logStreams[0]!.write(line('SpringBoard', 4, 'quiet') + line('SpringBoard', 7, 'loud'))
+    await until(() => entries().length === 3)
+    assert.equal(entries()[2]!.message, 'loud')
+
+    assert.equal((await f.transact(new wire.LogcatStopMessage())).success, true)
+    await until(() => f.logStreams[0]!.destroyed)
+    assert.equal((await f.transact(new wire.LogcatApplyFiltersMessage([]))).success, false)
+
+    assert.equal((await f.transact(logs)).success, true)
+    await f.bridge.leave('ungroup_request')
+    await until(() => f.logStreams[1]!.destroyed)
+    assert.deepEqual(f.errors, [])
   })
 
   it('records the portrait panel size when the iPhone starts in landscape', async() => {

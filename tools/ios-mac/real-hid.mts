@@ -7,7 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 const venvPython = path.join(root, '.venv/bin/python')
 const script = path.join(root, 'coredevice_hid.py')
 
-function ensurePython() {
+export function ensurePython() {
   if (fs.existsSync(venvPython)) {
     return venvPython
   }

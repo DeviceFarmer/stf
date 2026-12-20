@@ -61,7 +61,7 @@ vi.mock('./device-control/DeviceControlPanel', async() => {
   }
   return {default: MockDeviceControlPanel}
 })
-import ControlPage from './ControlPage'
+import ControlPage, {panesFor} from './ControlPage'
 
 function phone(overrides: Partial<Device> = {}): Device {
   return enhanceDevice({serial: 'phone', channel: 'device-channel', present: true, status: 3
@@ -132,6 +132,11 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     root = createRoot(host)
     await render(path)
   }
+  it('shows the Logs pane for iOS only when the iPhone streams logs', () => {
+    const ids = (device: Device) => panesFor(device).map(pane => pane.id)
+    expect(ids(phone({platform})).includes('logs')).toBe(platform === 'Android')
+    expect(ids(phone({platform, ios: {logs: true} as NonNullable<Device['ios']>}))).toContain('logs')
+  })
   it('opens automation without an invite and only leaves watch mode after a successful Use', async() => {
     await render()
     expect(location()).toBe('/control/phone?mode=watch')

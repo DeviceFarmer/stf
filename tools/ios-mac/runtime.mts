@@ -1,15 +1,56 @@
-import {execFile} from 'node:child_process'
+import {execFile, spawn} from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import readline from 'node:readline'
 import {randomUUID} from 'node:crypto'
+import {fileURLToPath} from 'node:url'
 import {hid} from './hid.mts'
-import {realHid} from './real-hid.mts'
+import {ensurePython, realHid} from './real-hid.mts'
 
 export interface MacDeviceInfo {
   ProductType: string
   ProductVersion: string
   DeviceName: string
+}
+
+export interface MacLogEntry {
+  date: number
+  pid: number
+  tid: number
+  priority: number
+  tag: string
+  message: string
+}
+
+const syslogScript = path.join(path.dirname(fileURLToPath(import.meta.url)), 'coredevice_syslog.py')
+
+// Android logcat priorities, which the STF log pane understands.
+const simulatorPriorities: Record<string, number> = {
+  Debug: 3, Info: 4, Default: 4, Error: 6, Fault: 7
+}
+
+function simulatorLogEntry(line: string): MacLogEntry | null {
+  let event: Record<string, unknown>
+  try {
+    event = JSON.parse(line) as Record<string, unknown>
+  }
+  catch {
+    return null
+  }
+  if (event.eventType !== 'logEvent') {
+    return null
+  }
+  const date = Date.parse(String(event.timestamp).replace(' ', 'T')
+    .replace(/(\.\d{3})\d*/, '$1').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+  return {
+    date: Number.isNaN(date) ? Date.now() / 1000 : date / 1000
+  , pid: Number(event.processID) || 0
+  , tid: Number(event.threadID) || 0
+  , priority: simulatorPriorities[String(event.messageType)] ?? 4
+  , tag: path.basename(String(event.processImagePath || ''))
+  , message: String(event.eventMessage ?? '')
+  }
 }
 
 function run(command: string, args: string[], timeout = 20000) {
@@ -119,6 +160,7 @@ export class MacIosRuntime {
         }
       , screen: 'mjpeg' as const
       , rotatable: true
+      , logs: true
       }
     }
   }
@@ -178,6 +220,38 @@ export class MacIosRuntime {
     await new Promise(resolve => setTimeout(resolve, rotationSettleMs))
     await this.screenshot('jpeg')
     return {rotation: this.rotation}
+  }
+
+  // Streams info level and above; debug output would swamp the log pane.
+  async logs(signal: AbortSignal, onEntry: (entry: MacLogEntry) => void) {
+    const child = this.kind === 'simulator' ?
+      spawn('xcrun', [
+        'simctl', 'spawn', this.udid, 'log', 'stream', '--style', 'ndjson', '--level', 'info'
+      ], {stdio: ['ignore', 'pipe', 'ignore']}) :
+      spawn(ensurePython(), [syslogScript, this.udid], {stdio: ['ignore', 'pipe', 'inherit']})
+    const stop = () => child.kill('SIGTERM')
+    signal.addEventListener('abort', stop, {once: true})
+    const exited = new Promise<number | null>(resolve => {
+      child.once('error', () => resolve(null))
+      child.once('exit', code => resolve(code))
+    })
+    try {
+      for await (const line of readline.createInterface({input: child.stdout})) {
+        const entry = this.kind === 'simulator' ?
+          simulatorLogEntry(line) : JSON.parse(line) as MacLogEntry
+        if (entry) {
+          onEntry(entry)
+        }
+      }
+      const code = await exited
+      if (!signal.aborted && code !== 0) {
+        throw new Error('iOS log stream exited with code ' + code)
+      }
+    }
+    finally {
+      signal.removeEventListener('abort', stop)
+      stop()
+    }
   }
 
   async tap(x: number, y: number) {

@@ -101,6 +101,14 @@ export const panes: PaneDefinition[] = [
   }
 ]
 
+export function panesFor(device: Device): PaneDefinition[] {
+  if (device.platform !== 'iOS') {
+    return panes
+  }
+  return panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id) ||
+    (pane.id === 'logs' && device.ios?.logs === true))
+}
+
 function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}: {
   device: Device
   reconnecting?: boolean
@@ -174,8 +182,7 @@ function ControlWorkspace({device, control}: PaneProps) {
   const {t} = useTranslation()
   const [activePane, setActivePane] = useSetting<string>('controlActivePane', 'dashboard')
   const split = useSplit(Math.round(window.innerWidth * 0.34))
-  const visiblePanes = device.platform === 'iOS' ?
-    panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id)) : panes
+  const visiblePanes = panesFor(device)
   const selectedPane = visiblePanes.some((pane) => pane.id === activePane) ? activePane : 'dashboard'
   const current = control.readOnly ? 'info' : selectedPane
 
