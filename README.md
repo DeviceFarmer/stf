@@ -3,6 +3,7 @@
 [![Build Status](https://travis-ci.org/DeviceFarmer/stf.svg?branch=master&status=created)](https://travis-ci.org/github/DeviceFarmer/stf)
 [![Docker Pulls](https://img.shields.io/docker/pulls/devicefarmer/stf.svg)](https://hub.docker.com/r/devicefarmer/stf/)
 [![npm](https://img.shields.io/npm/v/@devicefarmer/stf)](https://www.npmjs.com/package/@devicefarmer/stf)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/koral--?style=flat&label=Sponsor)](https://github.com/sponsors/koral--)
 
 **STF** (or Smartphone Test Farm) is a web application for debugging smartphones, smartwatches and other gadgets remotely, from the comfort of your browser.
 
@@ -510,7 +511,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## History
 
-Project was previously developed as [OpenSTF](https://github.com/openstf) and supported by [CyberAgent](https://www.cyberagent.co.jp/en/), [HeadSpin](https://performance.headspin.io/) and [other individual contributors](https://opencollective.com/openstf).
+Project was previously developed as [OpenSTF](https://github.com/openstf) and supported by [CyberAgent](https://www.cyberagent.co.jp/en/), [HeadSpin](https://performance.headspin.io/) and other individual contributors.
 
 See [Credits](doc/CREDITS.md) for more details.
 
@@ -535,7 +536,11 @@ No. Exceptionally, on npmjs the last OpenSTF version is 3.4.1.
 
 #### What about sponsorship?
 
-DeviceFarmer team have no access to OpenSTF donations collected using [Open Collective](https://opencollective.com/openstf). At the time of writing DeviceFarmer do not collect any donations.
+DeviceFarmer maintenance can be supported via [GitHub Sponsors](https://github.com/sponsors/koral--), see [Support](#support).
+
+## Support
+
+STF is maintained in my spare time. If you find it useful and want to support ongoing maintenance, you can do so via [GitHub Sponsors](https://github.com/sponsors/koral--).
 
 ## License
 

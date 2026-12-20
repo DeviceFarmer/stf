@@ -1,10 +1,12 @@
 # Donation transparency report
 
+> **Historical record.** This report covers the OpenSTF project only. To support DeviceFarmer maintenance today, see [GitHub Sponsors](https://github.com/sponsors/koral--).
+
 OpenSTF project used to accept financial and hardware donations.
 
 Here we attempt to list, to the best of our abilities, the team's use of donated funds and goods.
 
-[Check out OpenSTF on Open Collective](https://opencollective.com/openstf).
+The record of financial contributions to OpenSTF is available on [Open Collective](https://opencollective.com/openstf).
 
 ## Hardware purchases
 

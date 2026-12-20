@@ -22,6 +22,10 @@
     "type": "git",
     "url": "https://github.com/DeviceFarmer/stf.git"
   },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/koral--"
+  },
   "bin": {
     "stf": "./bin/stf"
   },
@@ -241,9 +245,5 @@
     "gm": "~1",
     "adb": "~1"
   },
-  "preferGlobal": true,
-  "collective": {
-    "type": "opencollective",
-    "url": "https://opencollective.com/openstf"
-  }
+  "preferGlobal": true
 }
