@@ -137,6 +137,12 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(ids(phone({platform})).includes('logs')).toBe(platform === 'Android')
     expect(ids(phone({platform, ios: {logs: true} as NonNullable<Device['ios']>}))).toContain('logs')
   })
+  it('shows the Inspector pane for iOS only when the backend can read the UI hierarchy', () => {
+    const ids = (device: Device) => panesFor(device).map(pane => pane.id)
+    expect(ids(phone({platform})).includes('inspector')).toBe(platform === 'Android')
+    expect(ids(phone({platform, ios: {inspectable: true} as NonNullable<Device['ios']>})))
+      .toContain('inspector')
+  })
   it('opens automation without an invite and only leaves watch mode after a successful Use', async() => {
     await render()
     expect(location()).toBe('/control/phone?mode=watch')

@@ -75,6 +75,7 @@ describe('Linux iOS integration', function() {
     const screens: http.ServerResponse[] = []
     const wdaScreens: http.ServerResponse[] = []
     const logStreams: http.ServerResponse[] = []
+    const source = {status: 200, body: {source: '<AppiumAUT/>'} as object}
     const sent: {channel: string, envelope: ReturnType<typeof wire.Envelope.decode>}[] = []
     const png = Buffer.alloc(24)
     Buffer.from('89504e470d0a1a0a', 'hex').copy(png)
@@ -114,6 +115,10 @@ describe('Linux iOS integration', function() {
         res.writeHead(200, {'Content-Type': 'application/x-ndjson'})
         res.flushHeaders()
         logStreams.push(res)
+      }
+      else if (req.url === '/source') {
+        requests.push({path: req.url, body: null})
+        res.writeHead(source.status).end(JSON.stringify(source.body))
       }
       else if (req.method === 'GET') {
         requests.push({path: req.url!, body: null})
@@ -260,7 +265,7 @@ describe('Linux iOS integration', function() {
     , connectInput: (id, signal, fail) => bridge.connectCoreDeviceInput(id, signal, fail)
     })
     return {bridge, state, requests, sent, send, transact, register, join, requestGroup, gesture
-      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens, logStreams
+      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens, logStreams, source
       , holdAutomation: () => {
         let finish!: (status: number) => void
         appiumResponse = new Promise(resolve => {
@@ -368,6 +373,32 @@ describe('Linux iOS integration', function() {
     assert.equal((await f.transact(logs)).success, true)
     await f.bridge.leave('ungroup_request')
     await until(() => f.logStreams[1]!.destroyed)
+    assert.deepEqual(f.errors, [])
+  })
+
+  it('returns the simulator UI hierarchy to its owner only', async() => {
+    const f = await fixture()
+    f.send(new wire.IosSourceMessage(), true)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(f.requests.length, 0)
+    await f.join()
+    const hierarchy = '<AppiumAUT><XCUIElementTypeApplication name="Settings"/></AppiumAUT>'
+    f.source.body = {source: hierarchy}
+    const done = await f.transact(new wire.IosSourceMessage())
+    assert.equal(done.success, true)
+    assert.deepEqual(JSON.parse(done.body!), {source: hierarchy})
+    assert.deepEqual(f.requests.map(req => req.path), ['/source'])
+
+    f.source.status = 409
+    f.source.body = {error: 'IOS_SOURCE_UNSUPPORTED'}
+    const unsupported = await f.transact(new wire.IosSourceMessage())
+    assert.equal(unsupported.success, false)
+    assert.equal(unsupported.data, 'IOS_SOURCE_UNSUPPORTED')
+
+    f.source.status = 200
+    f.source.body = {}
+    const missing = await f.transact(new wire.IosSourceMessage())
+    assert.equal(missing.data, 'IOS_SOURCE_UNAVAILABLE')
     assert.deepEqual(f.errors, [])
   })
 

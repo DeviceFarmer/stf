@@ -786,7 +786,7 @@ describe('wire protobuf', function() {
         , IosShakeMessage: 99, IosUnlockMessage: 100
         , IosLockMessage: 101, IosPowerMessage: 102
         , AdbKeyRejectedMessage: 103, FoldablePostureMessage: 104
-        , FileSystemPushMessage: 105
+        , FileSystemPushMessage: 105, IosSourceMessage: 106
         , AutomationLeaseMessage: 1300})
     })
 

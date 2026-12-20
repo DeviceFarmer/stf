@@ -5,6 +5,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
+import {AppiumSource} from './appium.mts'
 import {hid} from './hid.mts'
 import {ensurePython, realHid} from './real-hid.mts'
 
@@ -97,10 +98,24 @@ export class MacIosRuntime {
   locked = false
   orientation = 0
   rotation = 0
+  // Real iPhones would need a signed WebDriverAgent for a page source.
+  private readonly inspector: AppiumSource | null
 
   constructor(udid: string, kind: 'simulator' | 'real') {
     this.udid = udid
     this.kind = kind
+    this.inspector = kind === 'simulator' ? new AppiumSource(udid) : null
+  }
+
+  async source() {
+    if (!this.inspector) {
+      throw new Error('IOS_SOURCE_UNSUPPORTED')
+    }
+    return {source: await this.inspector.source()}
+  }
+
+  close() {
+    this.inspector?.close()
   }
 
   async prepare() {
@@ -161,6 +176,7 @@ export class MacIosRuntime {
       , screen: 'mjpeg' as const
       , rotatable: true
       , logs: true
+      , inspectable: this.inspector !== null
       }
     }
   }

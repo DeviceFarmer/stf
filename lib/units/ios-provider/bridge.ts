@@ -38,6 +38,7 @@ function uint(value: unknown) {
 }
 
 const touchSequenceSize = 100
+const iosSourceTimeoutMs = 400000
 const longPressMs = 300
 const screenSleepDelayMs = 30000
 const screenLockRetryDelayMs = 60000
@@ -355,6 +356,22 @@ export class IosBridge {
           }
           return (await this.ownedRequest('/power', {action: message.action}, signal, 20000)).json()
         }, true))
+      })
+      .on(wire.IosSourceMessage, channel => {
+        const epoch = this.epoch
+        const signal = this.ownerAbort.signal
+        // Kept off the command queue: the first source can wait minutes for WebDriverAgent.
+        this.transaction(String(channel), async() => {
+          const response = await this.ownedRequest('/source', {}, signal, iosSourceTimeoutMs)
+          const body = await response.json() as {source?: unknown}
+          if (epoch !== this.epoch) {
+            throw new Error('Device session changed')
+          }
+          if (typeof body.source !== 'string') {
+            throw new Error('IOS_SOURCE_UNAVAILABLE')
+          }
+          return {source: body.source}
+        })
       })
       .on(wire.IosInstallStatusMessage, (channel, message) => {
         this.installationCommand(String(channel), '/installations/status', message.id || undefined)
@@ -875,7 +892,7 @@ export class IosBridge {
     , wire.IosShakeMessage.$code, wire.RotateMessage.$code
     , wire.IosUnlockMessage.$code, wire.IosLockMessage.$code, wire.IosPowerMessage.$code
     , wire.LogcatStartMessage.$code, wire.LogcatApplyFiltersMessage.$code
-    , wire.LogcatStopMessage.$code
+    , wire.LogcatStopMessage.$code, wire.IosSourceMessage.$code
     ]
     if (!supported.includes(envelope.type)) {
       if (envelope.channel) {

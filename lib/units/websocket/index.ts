@@ -159,6 +159,7 @@ interface WebsocketClientEvents {
   'device.unlock': TransactionDataEvent<Record<string, never>>
   'device.lock': TransactionDataEvent<Record<string, never>>
   'device.iosPower': TransactionDataEvent<{action: string}>
+  'device.source': TransactionEvent
   'device.uninstall': TransactionDataEvent<UninstallMessageFields>
   'storage.upload': TransactionDataEvent<{url: string}>
   'forward.test': TransactionDataEvent<ForwardTestMessageFields>
@@ -1325,6 +1326,13 @@ export default function(options: WebsocketOptions) {
           joinChannel(responseChannel)
           push.send([channel, wireutil.transaction(responseChannel,
             new wire.IosPowerMessage(data.action))])
+        })
+        .on('device.source', function(channel, responseChannel) {
+          if (!channel.startsWith('ios:')) {
+            return
+          }
+          joinChannel(responseChannel)
+          push.send([channel, wireutil.transaction(responseChannel, new wire.IosSourceMessage())])
         })
         .on('device.install.status', function(channel, responseChannel, data) {
           if (!channel.startsWith('ios:')) {

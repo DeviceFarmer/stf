@@ -23,6 +23,7 @@ import {
   , IconListDetails
   , IconRefresh
   , IconRoute
+  , IconScanEye
   , IconSitemap
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
@@ -76,6 +77,13 @@ export const panes: PaneDefinition[] = [
     , component: lazy(() => import('./panes/screenshots/ScreenshotsPane'))
   }
   , {
+    id: 'inspector'
+    , title: gettext('Inspector')
+    , icon: IconScanEye
+    , component: lazy(() => import('./panes/inspector/InspectorPane'))
+    , fill: true
+  }
+  , {
     id: 'automation'
     , title: gettext('Automation')
     , icon: IconRoute
@@ -106,7 +114,8 @@ export function panesFor(device: Device): PaneDefinition[] {
     return panes
   }
   return panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id) ||
-    (pane.id === 'logs' && device.ios?.logs === true))
+    (pane.id === 'logs' && device.ios?.logs === true) ||
+    (pane.id === 'inspector' && device.ios?.inspectable === true))
 }
 
 function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}: {

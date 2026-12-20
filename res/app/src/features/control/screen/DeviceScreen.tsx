@@ -9,6 +9,7 @@ import {useTranslation} from '@/core/i18n'
 import {scalingCoordinator} from '@/core/scaling'
 import {NothingToShow} from '@/ui/NothingToShow'
 import {iosUsesWdaScreen} from '../../../../../../lib/util/ios-device-status'
+import {InspectorOverlay} from '../panes/inspector/InspectorOverlay'
 import {bindScreenKeyboard} from './screen-keyboard'
 import {startScreenStream, type AndroidDisplayState, type DisplayError, type FoldSwitchScreen,
   type ScreenGeometry, type ScreenStream, type ScreenStreamStatus} from './screen-stream'
@@ -210,6 +211,7 @@ export function DeviceScreen({
         <canvas ref={canvasRef} className='screen' />
         <canvas className='hacky-stretcher' width={1} height={1} />
       </div>
+      {showScreen && hasFrame && <InspectorOverlay serial={device.serial} rootRef={rootRef} canvasRef={canvasRef} />}
       {!hasFrame && showScreen && !displayError && !streamStatus && (
         <div className='screen-placeholder screen-loading'>
           <Loader color='gray' type='dots' />

@@ -25,6 +25,7 @@ await runtime.prepare()
 const server = createMacServer(runtime, token, values['storage-url'])
 const port = Number(values.port)
 const stop = () => {
+  runtime.close()
   server.close()
   process.exit(0)
 }

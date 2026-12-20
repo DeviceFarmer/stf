@@ -171,6 +171,9 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
       case '/rotate':
         json(200, await runtime.rotate(Number(input.rotation)))
         return
+      case '/source':
+        json(200, await runtime.source())
+        return
       case '/power':
         json(200, await runtime.power(input.action === 'shutdown' ? 'shutdown' : 'reboot'))
         return

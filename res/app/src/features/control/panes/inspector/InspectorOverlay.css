@@ -1,0 +1,27 @@
+.stf-inspector-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.stf-inspector-overlay.picking {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.stf-inspector-highlight {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.stf-inspector-highlight.selected {
+  border: 2px solid #228be6;
+  background: rgba(34, 139, 230, 0.18);
+}
+
+.stf-inspector-highlight.hovered {
+  border: 2px dashed #fd7e14;
+  background: rgba(253, 126, 20, 0.12);
+}
