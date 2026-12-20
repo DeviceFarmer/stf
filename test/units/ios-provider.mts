@@ -343,6 +343,19 @@ describe('Linux iOS integration', function() {
       assert.deepEqual({from, to}, {from: {x: 0.5, y: 0.75}, to: {x: 0.5, y: 0.25}})
       assert.ok(durationMs >= 50 && durationMs <= 5000)
 
+      const press = f.gesture(3, null)
+      f.send(new wire.GestureStartMessage({seq: 0, ...press}))
+      f.send(new wire.TouchDownMessage({seq: 1, contact: 0, x: 0.375, y: 0.625, ...press}))
+      f.send(new wire.TouchCommitMessage({seq: 2, ...press}))
+      await new Promise(resolve => setTimeout(resolve, 400))
+      f.send(new wire.TouchUpMessage({seq: 3, contact: 0, ...press}))
+      f.send(new wire.GestureStopMessage({seq: 4, ...press}))
+      await until(() => f.requests.length === 3)
+      assert.equal(f.requests[2]!.path, '/swipe')
+      const held = f.requests[2]!.body
+      assert.deepEqual({from: held.from, to: held.to}, {from: {x: 0.375, y: 0.625}, to: {x: 0.375, y: 0.625}})
+      assert.ok(held.durationMs >= 300 && held.durationMs <= 5000)
+
       const closed = once(f.wdaScreens[0]!, 'close')
       ws.send('off')
       await closed

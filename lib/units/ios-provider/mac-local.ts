@@ -47,28 +47,56 @@ async function discover(): Promise<MacDevice[]> {
     }
   }
   try {
-    const out = await execute('xcrun', ['xctrace', 'list', 'devices'])
-    let section = 'other'
-    for (const line of out.split('\n')) {
-      if (line.startsWith('== Devices ==')) {
-        section = 'devices'
+    const file = path.join(os.tmpdir(), 'stf-mac-devicectl-devices.json')
+    await execute('xcrun', [
+      'devicectl', 'list', 'devices', '--json-output', file, '--omit-deprecated-fields-in-json'
+    ])
+    const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
+      result?: {devices?: Array<{
+        identifier?: string
+        hardwareProperties?: {udid?: string, reality?: string, fidelity?: string, platform?: string
+          , osPlatform?: string, marketingName?: string}
+        connectionProperties?: {state?: string}
+        deviceProperties?: {name?: string, bootState?: string}
+        properties?: {
+          hardware?: {udid?: string, reality?: string, fidelity?: string, platform?: string
+            , osPlatform?: string, marketingName?: string, deviceType?: string}
+          connection?: {state?: string}
+          state?: {name?: string, bootState?: string}
+        }
+      }>}
+    }
+    const seen = new Set(devices.map(device => device.udid))
+    for (const device of json.result?.devices || []) {
+      const hardware = device.properties?.hardware || device.hardwareProperties || {}
+      const connection = device.properties?.connection || device.connectionProperties || {}
+      const state = device.properties?.state || device.deviceProperties || {}
+      const reality = ('reality' in hardware ? hardware.reality : undefined) ||
+        ('fidelity' in hardware ? hardware.fidelity : undefined) ||
+        device.hardwareProperties?.reality || device.hardwareProperties?.fidelity
+      const platform = ('platform' in hardware ? hardware.platform : undefined) ||
+        ('osPlatform' in hardware ? hardware.osPlatform : undefined) ||
+        device.hardwareProperties?.platform || device.hardwareProperties?.osPlatform
+      const udid = hardware.udid || device.hardwareProperties?.udid || device.identifier
+      if (!udid || seen.has(udid) || reality === 'simulated' || platform !== 'iOS') {
         continue
       }
-      if (line.startsWith('== Simulators ==')) {
-        section = 'simulators'
+      if (connection.state && connection.state !== 'connected') {
         continue
       }
-      if (section !== 'devices') {
+      if (state.bootState && state.bootState !== 'booted') {
         continue
       }
-      const match = /^(.*) \(([\d.]+)\) \(([0-9A-Fa-f-]+)\)$/.exec(line.trim())
-      if (match && !/MacBook|Mac mini|iMac|Mac Pro|Mac Studio/i.test(match[1] || '')) {
-        devices.push({udid: match[3]!, name: match[1]!.trim(), kind: 'real'})
-      }
+      seen.add(udid)
+      devices.push({
+        udid
+      , name: state.name || hardware.marketingName || device.hardwareProperties?.marketingName || udid
+      , kind: 'real'
+      })
     }
   }
   catch {
-    // Real-device discovery is optional when xctrace is unavailable.
+    // Real-device discovery is optional when CoreDevice is unavailable.
   }
   return devices
 }
@@ -79,10 +107,10 @@ export async function prepareMacIos(options: MacLocalOptions) {
   }
   let devices: MacDevice[] = []
   try {
-    devices = (await discover()).filter(device => device.kind === 'simulator')
+    devices = await discover()
   }
   catch (error) {
-    process.stderr.write('Unable to discover iOS simulators: ' + String(error) + '\n')
+    process.stderr.write('Unable to discover iOS devices: ' + String(error) + '\n')
   }
   const reservation = await reserveIosPorts(devices.length * 2, options.excludedPorts)
   const root = path.resolve(import.meta.dirname, '../../..')

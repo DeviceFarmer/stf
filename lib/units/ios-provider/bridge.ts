@@ -27,6 +27,7 @@ export interface BridgeOptions {
 interface Point {x: number, y: number}
 
 const touchSequenceSize = 100
+const longPressMs = 300
 const screenSleepDelayMs = 30000
 const screenLockRetryDelayMs = 60000
 const screenLockMaxAttempts = 3
@@ -406,16 +407,19 @@ export class IosBridge {
       return
     }
     const {from, to, started} = touch
-    const tap = Math.hypot(to.x - from.x, to.y - from.y) < 0.005
-    if (!tap && arrived < started) {
+    const held = arrived - started
+    const still = Math.hypot(to.x - from.x, to.y - from.y) < 0.005
+    if (!still && arrived < started) {
       // Reordering cannot recover a hold time when Up arrived before Down.
       this.report(new Error('Touch swipe duration is unknown; retry the gesture'))
       return
     }
+    // A still press held past the threshold is a long press: a swipe that ends where it starts.
+    const tap = still && held < longPressMs
     this.enqueue(this.epoch, async signal => {
       if (this.screenMode() === 'wda') {
-        const body = tap ? to : {from, to
-          , durationMs: Math.max(50, Math.min(5000, Math.round(arrived - started)))}
+        const body = tap ? to : {from, to: still ? from : to
+          , durationMs: Math.max(50, Math.min(5000, Math.round(held)))}
         await this.ownedRequest(tap ? '/tap' : '/swipe', body, signal)
       }
     }, true).catch(this.report)

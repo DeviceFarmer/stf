@@ -24,6 +24,12 @@ const runtime = new MacIosRuntime(values.udid, values.kind === 'real' ? 'real' :
 await runtime.prepare()
 const server = createMacServer(runtime, token, values['storage-url'])
 const port = Number(values.port)
+const stop = () => {
+  server.close()
+  process.exit(0)
+}
+process.on('SIGTERM', stop)
+process.on('SIGINT', stop)
 server.listen(port, '127.0.0.1', () => {
   process.stdout.write(`Mac iOS runtime listening on ${port} for ${values.udid}\n`)
 })
