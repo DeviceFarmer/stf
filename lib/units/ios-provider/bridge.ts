@@ -13,6 +13,7 @@ import type {IosOwner} from './access.js'
 import {findCatalogDevice} from '../../util/device-catalog.js'
 import {iosMajorVersion} from '../../util/ios-device-status.js'
 import {CoreDeviceInput} from './coredevice-input.js'
+import type {LogcatFilter} from '../../types/wire.js'
 
 export interface BridgeOptions {
   serial: string
@@ -26,8 +27,14 @@ export interface BridgeOptions {
 
 interface Point {x: number, y: number}
 
+interface LogStream {stop: AbortController, filters: LogcatFilter[]}
+
 function isRotation(value: unknown): value is number {
   return value === 0 || value === 90 || value === 180 || value === 270
+}
+
+function uint(value: unknown) {
+  return Math.min(0xffffffff, Math.max(0, Math.trunc(Number(value) || 0)))
 }
 
 const touchSequenceSize = 100
@@ -52,6 +59,7 @@ export class IosBridge {
   private identity: InstanceType<typeof wire.DeviceIdentityMessage> | null = null
   private registered = false
   private rotation = 0
+  private logs: LogStream | null = null
   private epoch = 0
   private activity = 0
   private timeout: number
@@ -375,7 +383,91 @@ export class IosBridge {
           return body.resources.file
         }, true))
       })
+      .on(wire.LogcatStartMessage, (channel, message) => {
+        const epoch = this.epoch
+        this.transaction(String(channel), () => this.enqueue(epoch, async signal => {
+          this.stopLogs()
+          const logs: LogStream = {stop: new AbortController(), filters: message.filters || []}
+          this.logs = logs
+          const connecting = setTimeout(() => logs.stop.abort(), 15000)
+          try {
+            const response = await this.client.request('/logs', undefined
+            , AbortSignal.any([signal, logs.stop.signal]))
+            this.pumpLogs(response, logs, this.owner!.group).catch(this.report)
+          }
+          catch (error) {
+            if (this.logs === logs) {
+              this.logs = null
+            }
+            throw error
+          }
+          finally {
+            clearTimeout(connecting)
+          }
+        }, true))
+      })
+      .on(wire.LogcatApplyFiltersMessage, (channel, message) => {
+        this.transaction(String(channel), async() => {
+          if (!this.logs) {
+            throw new Error('Logcat is not running')
+          }
+          this.logs.filters = message.filters || []
+        })
+      })
+      .on(wire.LogcatStopMessage, channel => {
+        this.transaction(String(channel), async() => this.stopLogs())
+      })
     this.route = router.handler()
+  }
+
+  private stopLogs() {
+    this.logs?.stop.abort()
+    this.logs = null
+  }
+
+  private async pumpLogs(response: Response, logs: LogStream, group: string) {
+    const decoder = new TextDecoder()
+    let buffer = ''
+    try {
+      for await (const chunk of response.body!) {
+        buffer += decoder.decode(chunk, {stream: true})
+        const lines = buffer.split('\n')
+        buffer = lines.pop()!
+        for (const line of lines) {
+          this.publishLog(line, logs, group)
+        }
+      }
+    }
+    catch (error) {
+      if (!logs.stop.signal.aborted) {
+        throw error
+      }
+    }
+    finally {
+      if (this.logs === logs) {
+        this.logs = null
+      }
+    }
+  }
+
+  private publishLog(line: string, logs: LogStream, group: string) {
+    let entry: Record<string, unknown>
+    try {
+      entry = JSON.parse(line) as Record<string, unknown>
+    }
+    catch {
+      return
+    }
+    const priority = uint(entry.priority)
+    const tag = String(entry.tag ?? '')
+    if (logs.filters.length && !logs.filters.some(filter =>
+      (filter.tag === '*' || filter.tag === tag) && priority >= filter.priority)) {
+      return
+    }
+    this.send(group, wireutil.envelope(new wire.DeviceLogcatEntryMessage(
+      this.options.serial, Number(entry.date) || Date.now() / 1000, uint(entry.pid), uint(entry.tid)
+    , priority, tag, String(entry.message ?? '')
+    )))
   }
 
   private point(point: Point) {
@@ -713,6 +805,7 @@ export class IosBridge {
 
   private leaveNow(reason: string) {
     this.ownerAbort.abort()
+    this.stopLogs()
     const owner = this.owner
     const automationLeaseId = reason === 'device_absent' ? null : this.automationLeaseId
     const id = this.installId
@@ -781,6 +874,8 @@ export class IosBridge {
     , wire.IosInstallCancelMessage.$code
     , wire.IosShakeMessage.$code, wire.RotateMessage.$code
     , wire.IosUnlockMessage.$code, wire.IosLockMessage.$code, wire.IosPowerMessage.$code
+    , wire.LogcatStartMessage.$code, wire.LogcatApplyFiltersMessage.$code
+    , wire.LogcatStopMessage.$code
     ]
     if (!supported.includes(envelope.type)) {
       if (envelope.channel) {
