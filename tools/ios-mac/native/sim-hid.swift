@@ -1,8 +1,10 @@
 import Foundation
 import ObjectiveC
 import Darwin
+import IOKit
 
 private let digitizerService = "com.apple.coredevice.feature.remote.hid.digitizer"
+private let vendorService = "com.apple.coredevice.feature.remote.hid.vendordefined"
 
 private enum HidError: Error, CustomStringConvertible {
   case message(String)
@@ -128,6 +130,7 @@ private typealias DictSetBool = @convention(c) (XPCObject, UnsafePointer<CChar>,
 private typealias DictSetDouble = @convention(c) (XPCObject, UnsafePointer<CChar>, Double) -> Void
 private typealias DictSetUInt64 = @convention(c) (XPCObject, UnsafePointer<CChar>, UInt64) -> Void
 private typealias DictSetValue = @convention(c) (XPCObject, UnsafePointer<CChar>, XPCObject) -> Void
+private typealias DataCreate = @convention(c) (UnsafeRawPointer?, Int) -> XPCObject
 private typealias GetType = @convention(c) (XPCObject) -> UnsafeRawPointer
 private typealias ErrorDesc = @convention(c) (XPCObject) -> UnsafePointer<CChar>?
 
@@ -146,6 +149,7 @@ private struct XPC {
   let dictSetDouble: DictSetDouble
   let dictSetUInt64: DictSetUInt64
   let dictSetValue: DictSetValue
+  let dataCreate: DataCreate
   let getType: GetType
   let errorType: UnsafeRawPointer
   let errorDescription: ErrorDesc
@@ -187,6 +191,7 @@ private struct XPC {
       dictSetDouble: try sym("xpc_dictionary_set_double", as: DictSetDouble.self),
       dictSetUInt64: try sym("xpc_dictionary_set_uint64", as: DictSetUInt64.self),
       dictSetValue: try sym("xpc_dictionary_set_value", as: DictSetValue.self),
+      dataCreate: try sym("xpc_data_create", as: DataCreate.self),
       getType: try sym("xpc_get_type", as: GetType.self),
       errorType: UnsafeRawPointer(errorTypePtr),
       errorDescription: try sym("xpc_dictionary_get_string", as: ErrorDesc.self)
@@ -243,10 +248,12 @@ private let hidMap: [Character: (UInt64, Bool)] = {
 private final class DigitizerClient {
   let xpc: XPC
   let connection: XPCObject
+  let service: String
 
-  init(device: NSObject) throws {
+  init(device: NSObject, service: String = digitizerService) throws {
     self.xpc = try XPC.load()
-    let port = try lookupPort(device: device, service: digitizerService)
+    self.service = service
+    let port = try lookupPort(device: device, service: service)
     guard let endpoint = xpc.endpointFromPort(port, 0, 0)?.takeRetainedValue(),
           let connection = xpc.connectionFromEndpoint(endpoint)?.takeRetainedValue()
     else {
@@ -271,7 +278,7 @@ private final class DigitizerClient {
     let message = dictionary()
     xpc.dictSetString(message, "messageType", messageType)
     xpc.dictSetBool(message, "isBarrier", barrier)
-    xpc.dictSetString(message, "featureIdentifier", digitizerService)
+    xpc.dictSetString(message, "featureIdentifier", service)
     xpc.dictSetValue(message, "payload", payload)
     return message
   }
@@ -362,6 +369,27 @@ private final class DigitizerClient {
     usleep(20_000)
   }
 
+  // The orientation picker of a runtime that reports device motion; value is portrait, pud,
+  // landscape-left or landscape-right in the physical device convention.
+  func vendorOrientation(_ value: String) throws {
+    let report: [String: Any] = [
+      "provider": "com.apple.Virtualization.VirtualMachines",
+      "source": "orientation-picker-control",
+      "type": "enum",
+      "value": value,
+    ]
+    guard let serialized = IOCFSerialize(report as CFDictionary, 1) as Data? else {
+      throw HidError.message("Unable to serialize orientation report")
+    }
+    let payload = dictionary()
+    xpc.dictSetUInt64(payload, "usagePage", 0xff61)
+    xpc.dictSetUInt64(payload, "usage", 0x5b)
+    xpc.dictSetUInt64(payload, "version", 0)
+    let data = serialized.withUnsafeBytes { xpc.dataCreate($0.baseAddress, $0.count) }
+    xpc.dictSetValue(payload, "data", data)
+    post(envelope(messageType: "IndigoVendorDefinedEvent", payload: payload, barrier: false))
+  }
+
   func swipe(nx1: Double, ny1: Double, nx2: Double, ny2: Double, durationMs: Int) {
     let steps = max(4, durationMs / 16)
     touch(nx: nx1, ny: ny1, eventType: 0)
@@ -375,20 +403,96 @@ private final class DigitizerClient {
   }
 }
 
+// GSEvent orientation for runtimes without device motion, sent to SpringBoard's PurpleWorkspacePort.
+// Purple numbers landscape the interface way: 3 is the device's landscape-left, 4 its landscape-right.
+private func purpleOrientation(device: NSObject, value: String) throws {
+  let codes = ["portrait": UInt32(1), "pud": 2, "landscape-left": 3, "landscape-right": 4]
+  guard let code = codes[value] else {
+    throw HidError.message("Unknown orientation \(value)")
+  }
+  let port = try lookupPort(device: device, service: "PurpleWorkspacePort")
+  var buf = [UInt8](repeating: 0, count: 112)
+  func write(_ value: UInt32, at offset: Int) {
+    withUnsafeBytes(of: value.littleEndian) { buf.replaceSubrange(offset..<offset + 4, with: $0) }
+  }
+  write(0x13, at: 0x00)
+  write(108, at: 0x04)
+  write(port, at: 0x08)
+  write(0x7B, at: 0x14)
+  write(50 | 0x2_0000, at: 0x18)
+  write(4, at: 0x48)
+  write(code, at: 0x4C)
+  let result = buf.withUnsafeMutableBytes { raw -> kern_return_t in
+    let header = raw.baseAddress!.assumingMemoryBound(to: mach_msg_header_t.self)
+    return mach_msg(header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, header.pointee.msgh_size, 0,
+                    mach_port_t(MACH_PORT_NULL), 2000, mach_port_t(MACH_PORT_NULL))
+  }
+  if result != KERN_SUCCESS {
+    throw HidError.message("Orientation event failed: \(String(cString: mach_error_string(result)))")
+  }
+}
+
 private final class HidRuntime {
+  private var devices: [String: NSObject] = [:]
   private var clients: [String: DigitizerClient] = [:]
+  private var vendorClients: [String: DigitizerClient] = [:]
+
+  func device(for udid: String) throws -> NSObject {
+    let key = udid.uppercased()
+    if let existing = devices[key] {
+      return existing
+    }
+    let found = try findDevice(udid: udid)
+    devices[key] = found
+    return found
+  }
 
   func client(for udid: String) throws -> DigitizerClient {
     let key = udid.uppercased()
     if let existing = clients[key] {
       return existing
     }
-    let created = try DigitizerClient(device: try findDevice(udid: udid))
+    let created = try DigitizerClient(device: try device(for: udid))
     clients[key] = created
     return created
   }
 
+  // Runtimes differ in which event they act on, and each sets an absolute orientation, so
+  // send both unless one is asked for.
+  func orient(udid: String, value: String, backend: String?) throws {
+    let key = udid.uppercased()
+    var failures: [String] = []
+    if backend != "vendor" {
+      do {
+        try purpleOrientation(device: try device(for: udid), value: value)
+      } catch {
+        failures.append(String(describing: error))
+      }
+    }
+    if backend != "purple" {
+      do {
+        let vendor = try vendorClients[key] ?? DigitizerClient(device: try device(for: udid), service: vendorService)
+        vendorClients[key] = vendor
+        try vendor.vendorOrientation(value)
+        vendor.flush()
+      } catch {
+        failures.append(String(describing: error))
+      }
+    }
+    let attempts = backend == nil ? 2 : 1
+    if failures.count == attempts {
+      throw HidError.message(failures.joined(separator: "; "))
+    }
+  }
+
   func run(command: String, udid: String, rest: [String]) throws {
+    if command == "orient" {
+      guard let value = rest.first else {
+        throw HidError.message("Usage: orient <udid> <portrait|pud|landscape-left|landscape-right> [vendor|purple]")
+      }
+      try orient(udid: udid, value: value, backend: rest.count > 1 ? rest[1] : nil)
+      return
+    }
     let hid = try client(for: udid)
     switch command {
     case "tap":
@@ -451,7 +555,7 @@ do {
     exit(0)
   }
   guard args.count >= 3 else {
-    fail("Usage: sim-hid <serve|tap|swipe|type|home|lock|ping|delete|enter> <udid> ...")
+    fail("Usage: sim-hid <serve|tap|swipe|type|home|lock|ping|delete|enter|orient> <udid> ...")
   }
   try runtime.run(command: args[1], udid: args[2], rest: Array(args.dropFirst(3)))
   print("ok")

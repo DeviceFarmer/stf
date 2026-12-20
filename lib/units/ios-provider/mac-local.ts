@@ -36,7 +36,8 @@ function execute(binary: string, args: string[]) {
 
 async function discover(): Promise<MacDevice[]> {
   const devices: MacDevice[] = []
-  const json = JSON.parse(await execute('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'])) as {
+  const booted = await execute('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'])
+  const json = JSON.parse(booted) as {
     devices: Record<string, Array<{udid: string, name: string, state: string}>>
   }
   for (const list of Object.values(json.devices || {})) {
@@ -90,7 +91,8 @@ async function discover(): Promise<MacDevice[]> {
       seen.add(udid)
       devices.push({
         udid
-      , name: state.name || hardware.marketingName || device.hardwareProperties?.marketingName || udid
+      , name: state.name || hardware.marketingName ||
+          device.hardwareProperties?.marketingName || udid
       , kind: 'real'
       })
     }

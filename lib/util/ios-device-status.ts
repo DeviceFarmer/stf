@@ -18,6 +18,7 @@ export interface IosDeviceStatus {
     checkedAt: string | null
   }
   screen?: 'mjpeg' | 'coredevice'
+  rotatable?: boolean
 }
 
 export const wdaProfileWarningWindowMs = 48 * 3600000
@@ -87,7 +88,8 @@ export function decodeIosDeviceStatus(input: unknown): IosDeviceStatus | null {
       , wda: {installed: value.wda.installed, bundleId: value.wda.bundleId
         , version: value.wda.version, profile: value.wda.profile
         , expiresAt: value.wda.expiresAt, checkedAt: value.wda.checkedAt}
-      , ...(value.screen === 'mjpeg' || value.screen === 'coredevice' ? {screen: value.screen} : {})}
+      , ...(value.screen === 'mjpeg' || value.screen === 'coredevice' ? {screen: value.screen} : {})
+      , ...(value.rotatable === true ? {rotatable: true} : {})}
   }
   catch {
     return null

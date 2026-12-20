@@ -181,6 +181,10 @@ describe('Linux iOS integration', function() {
         else if (req.url === '/unlock') {
           response = {locked: false}
         }
+        else if (req.url === '/rotate') {
+          state.rotation = body.rotation
+          response = {rotation: body.rotation}
+        }
         res.end(JSON.stringify(response))
       }
     })
@@ -295,6 +299,37 @@ describe('Linux iOS integration', function() {
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Type: image/jpeg\r\n\r\n')))
   })
 
+  it('rotates a Mac iPhone and reports the rotation its frames show', async() => {
+    const f = await fixture()
+    f.state.screen = 'mjpeg'
+    f.state.rotation = 0
+    await f.join()
+    const rotations = () => f.sent.filter(item => item.envelope.type === wire.RotationEvent.$code)
+      .map(item => wire.RotationEvent.decode(item.envelope.message).rotation)
+    f.send(new wire.RotateMessage({rotation: 45}))
+    f.send(new wire.RotateMessage({rotation: 90}))
+    await until(() => rotations().length === 1)
+    assert.deepEqual(f.requests.filter(r => r.path === '/rotate').map(r => r.body)
+      , [{rotation: 90}])
+    assert.deepEqual(rotations(), [90])
+
+    // A turn the app makes by itself arrives with the next poll; an unchanged one stays quiet.
+    f.state.rotation = 0
+    await f.bridge.poll()
+    await f.bridge.poll()
+    assert.deepEqual(rotations(), [90, 0])
+  })
+
+  it('records the portrait panel size when the iPhone starts in landscape', async() => {
+    const f = await fixture()
+    f.state.rotation = 90
+    await f.register()
+    f.send(new wire.ProbeMessage())
+    const identity = f.sent.find(item => item.envelope.type === wire.DeviceIdentityMessage.$code)
+    const {display} = wire.DeviceIdentityMessage.decode(identity!.envelope.message)
+    assert.deepEqual([display.width, display.height, display.rotation], [1290, 2796, 90])
+  })
+
   it('uses WDA frames and completed gestures for a locked iPhone on iOS 26', async() => {
     const f = await fixture()
     f.state.info!.ProductVersion = '26.7.1'
@@ -353,7 +388,8 @@ describe('Linux iOS integration', function() {
       await until(() => f.requests.length === 3)
       assert.equal(f.requests[2]!.path, '/swipe')
       const held = f.requests[2]!.body
-      assert.deepEqual({from: held.from, to: held.to}, {from: {x: 0.375, y: 0.625}, to: {x: 0.375, y: 0.625}})
+      const spot = {x: 0.375, y: 0.625}
+      assert.deepEqual({from: held.from, to: held.to}, {from: spot, to: spot})
       assert.ok(held.durationMs >= 300 && held.durationMs <= 5000)
 
       const closed = once(f.wdaScreens[0]!, 'close')

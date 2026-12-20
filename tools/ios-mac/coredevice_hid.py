@@ -16,7 +16,15 @@ from pymobiledevice3.remote.core_device.hid_service import (
     IndigoHIDService,
     touch_session,
 )
+from pymobiledevice3.remote.core_device.orientation_service import (
+    ROTATE_LEFT,
+    ROTATE_RIGHT,
+    OrientationService,
+)
 from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
+
+# Each ROTATE_LEFT step turns the device 90 degrees counterclockwise, the way STF counts rotation.
+ORIENTATIONS = {"portrait": 0, "landscapeLeft": 90, "portraitUpsideDown": 180, "landscapeRight": 270}
 
 BUTTONS = {
     "home": (0x0C, 0x40, 0.05),
@@ -42,6 +50,8 @@ class DeviceHid:
         self.buttons = None
         self.keyboard = None
         self.session = None
+        self.orientation_service = None
+        self.orientation = None
 
     async def start(self):
         self.tunnel = UserspaceRsdTunnel(serial=self.udid)
@@ -52,6 +62,9 @@ class DeviceHid:
         await self.buttons.__aenter__()
 
     async def close(self):
+        if self.orientation_service is not None:
+            await self.orientation_service.close()
+            self.orientation_service = None
         if self.buttons is not None:
             await self.buttons.__aexit__(None, None, None)
             self.buttons = None
@@ -90,6 +103,23 @@ class DeviceHid:
         await self.buttons.send_button(usage_page, usage_code, HID_BUTTON_STATE_DOWN)
         await asyncio.sleep(hold)
         await self.buttons.send_button(usage_page, usage_code, HID_BUTTON_STATE_UP)
+
+    async def turn(self, direction):
+        reply = await self.orientation_service.rotate(direction)
+        self.orientation = ORIENTATIONS.get(reply.get("currentDeviceOrientation"))
+
+    async def rotate(self, target):
+        if target not in ORIENTATIONS.values():
+            raise ValueError("rotation must be 0, 90, 180 or 270")
+        if self.orientation_service is None:
+            self.orientation_service = OrientationService(self.rsd)
+            await self.orientation_service.connect()
+        # The service only turns relative to where the device is; one turn reports that.
+        if self.orientation is None:
+            await self.turn(ROTATE_LEFT)
+        steps = ((target - (self.orientation or 0)) % 360) // 90
+        for direction in {1: [ROTATE_LEFT], 2: [ROTATE_LEFT, ROTATE_LEFT], 3: [ROTATE_RIGHT]}.get(steps, []):
+            await self.turn(direction)
 
     async def ensure_keyboard(self):
         if self.keyboard is None:
@@ -145,6 +175,8 @@ async def serve(udid):
                     await device.button(command["name"])
                 elif op == "text":
                     await device.text(command.get("value", ""))
+                elif op == "rotate":
+                    await device.rotate(int(command["rotation"]))
                 else:
                     raise ValueError("unknown command")
                 sys.stdout.write("ok\n")

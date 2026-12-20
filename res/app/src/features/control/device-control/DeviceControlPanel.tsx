@@ -80,7 +80,13 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     activeRequest.current = null
   }, [])
 
-  useControlHotkeys(control, actions, ios, control.readOnly)
+  useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
+  const iosRotation = ios ? device.display?.rotation : undefined
+  const chassisClass = [
+    classes.iphoneChassis
+  , iosRotation === 90 || iosRotation === 270 ? classes.iphoneLandscape : ''
+  , iosRotation === 270 ? classes.iphoneLandscapeRight : ''
+  ].join(' ')
 
   function onDragOver(event: DragEvent) {
     if (!control.readOnly && hasFiles(event)) {
@@ -192,7 +198,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         onDrop={onDrop}
       >
         {ios ?
-          <div className={classes.iphoneChassis}>
+          <div className={chassisClass}>
             <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
             <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
             <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />

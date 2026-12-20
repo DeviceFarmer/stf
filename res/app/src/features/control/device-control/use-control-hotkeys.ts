@@ -30,9 +30,15 @@ function typesSpace(target: EventTarget | null) {
   return takesText(target) && !(target as HTMLElement).classList.contains('stf-screen-keyboard')
 }
 
-export function useControlHotkeys(control: Control, actions: DeviceActions, ios = false, readOnly = false) {
+export function useControlHotkeys(
+  control: Control, actions: DeviceActions, ios = false, readOnly = false, rotatable = !ios
+) {
   const navigate = useNavigate()
   const [platform, setPlatform] = usePlatform()
+  const rotation: Parameters<typeof useHotkeys>[0] = readOnly || !rotatable ? [] : [
+    ['meta+ArrowLeft', () => actions.rotateBy(-90)]
+    , ['meta+ArrowRight', () => actions.rotateBy(90)]
+  ]
   const androidOnly: Parameters<typeof useHotkeys>[0] = ios || readOnly ? [] : [
     ['shift+space', (event) => {
       if (!typesSpace(event.target)) {
@@ -40,8 +46,6 @@ export function useControlHotkeys(control: Control, actions: DeviceActions, ios 
         control.keyPress('switch_charset')
       }
     }, {preventDefault: false}]
-    , ['meta+ArrowLeft', () => actions.rotateBy(-90)]
-    , ['meta+ArrowRight', () => actions.rotateBy(90)]
     , ['meta+shift+M', () => control.menu()]
     , ['meta+shift+B', () => control.back()]
   ]
@@ -60,6 +64,7 @@ export function useControlHotkeys(control: Control, actions: DeviceActions, ios 
       }
     }, {preventDefault: false}]
     , ...common
+    , ...rotation
     , ...androidOnly
   ], ignoredTags)
 }

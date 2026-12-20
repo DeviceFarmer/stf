@@ -11,6 +11,7 @@ export interface IosDeviceState {
   ios?: IosDeviceStatus
   info?: {ProductType?: string, ProductVersion?: string, DeviceName?: string}
   screen?: 'mjpeg' | 'coredevice'
+  rotation?: number
   simulator?: boolean
 }
 

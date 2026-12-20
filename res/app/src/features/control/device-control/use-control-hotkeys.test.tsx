@@ -85,6 +85,24 @@ describe('device control keyboard shortcuts', () => {
     expect(home.defaultPrevented).toBe(!readOnly)
     expect(control.home).toHaveBeenCalledTimes(readOnly ? 0 : 1)
   })
+
+  it('rotates an iPhone that can rotate, without the Android-only keys', () => {
+    const control = {keyPress: vi.fn(), home: vi.fn(), menu: vi.fn(), back: vi.fn()} as unknown as Control
+    const actions = {rotateBy: vi.fn()} as unknown as DeviceActions
+    function Fixture() {
+      useControlHotkeys(control, actions, true, false, true)
+      return null
+    }
+    render(<Fixture />)
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key, metaKey: true, bubbles: true}))
+    }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'M', metaKey: true, shiftKey: true
+      , bubbles: true}))
+    expect(actions.rotateBy).toHaveBeenNthCalledWith(1, -90)
+    expect(actions.rotateBy).toHaveBeenNthCalledWith(2, 90)
+    expect(control.menu).not.toHaveBeenCalled()
+  })
 })
 
 describe('typing shortcuts in text fields', () => {
