@@ -87,6 +87,11 @@ function imageSize(image: Buffer) {
   return null
 }
 
+// CoreDevice reports a locked phone as one that needs its passcode.
+export function isLocked(json: {result?: {passcodeRequired?: boolean}}) {
+  return json.result?.passcodeRequired === true
+}
+
 export class MacIosRuntime {
   readonly instance = randomUUID()
   readonly udid: string
@@ -349,6 +354,8 @@ export class MacIosRuntime {
   async power(action: 'reboot' | 'shutdown') {
     if (this.kind === 'simulator') {
       await run('xcrun', ['simctl', 'shutdown', this.udid], 30000)
+      // The helper's clients belong to the old boot, which takes input and does nothing with it.
+      await hid.reset()
       this.generation += 1
       if (action === 'reboot') {
         await this.bootSimulator()
@@ -372,21 +379,29 @@ export class MacIosRuntime {
 
   async install(file: string) {
     let app = file
-    if (file.toLowerCase().endsWith('.ipa') || file.toLowerCase().endsWith('.zip')) {
-      const dest = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-ipa-'))
-      await run('unzip', ['-qo', file, '-d', dest], 30000)
-      const payload = path.join(dest, 'Payload')
-      const apps = (await fs.readdir(payload)).filter(name => name.endsWith('.app'))
-      if (!apps[0]) {
-        throw new Error('IPA does not contain an .app bundle')
+    let unpacked: string | null = null
+    try {
+      if (file.toLowerCase().endsWith('.ipa') || file.toLowerCase().endsWith('.zip')) {
+        unpacked = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-ipa-'))
+        await run('unzip', ['-qo', file, '-d', unpacked], 30000)
+        const payload = path.join(unpacked, 'Payload')
+        const apps = (await fs.readdir(payload)).filter(name => name.endsWith('.app'))
+        if (!apps[0]) {
+          throw new Error('IPA does not contain an .app bundle')
+        }
+        app = path.join(payload, apps[0])
       }
-      app = path.join(payload, apps[0])
+      if (this.kind === 'simulator') {
+        await run('xcrun', ['simctl', 'install', this.udid, app], 120000)
+        return
+      }
+      await run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', this.udid, app], 120000)
     }
-    if (this.kind === 'simulator') {
-      await run('xcrun', ['simctl', 'install', this.udid, app], 120000)
-      return
+    finally {
+      if (unpacked) {
+        await fs.rm(unpacked, {recursive: true, force: true})
+      }
     }
-    await run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', this.udid, app], 120000)
   }
 
   private async bootSimulator() {
@@ -414,13 +429,7 @@ export class MacIosRuntime {
         'devicectl', 'device', 'info', 'lockState', '--device', this.udid
       , '--json-output', file, '--omit-deprecated-fields-in-json'
       ], 15000)
-      const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
-        result?: {locked?: boolean, lockState?: string}
-      }
-      if (typeof json.result?.locked === 'boolean') {
-        return json.result.locked
-      }
-      return /lock/i.test(String(json.result?.lockState || ''))
+      return isLocked(JSON.parse(await fs.readFile(file, 'utf8')))
     }
     catch {
       return false

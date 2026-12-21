@@ -6,21 +6,25 @@ import {fileURLToPath} from 'node:url'
 const root = path.dirname(fileURLToPath(import.meta.url))
 const venvPython = path.join(root, '.venv/bin/python')
 const script = path.join(root, 'coredevice_hid.py')
+const requirement = 'pymobiledevice3==11.32.0'
+// Written only after pip succeeds, so a failed or interrupted install runs again next time.
+const installed = path.join(root, '.venv', '.stf-installed-' + requirement)
 
 export function ensurePython() {
-  if (fs.existsSync(venvPython)) {
+  if (fs.existsSync(installed)) {
     return venvPython
   }
-  const created = spawnSync('python3', ['-m', 'venv', path.join(root, '.venv')], {encoding: 'utf8'})
-  if (created.status !== 0) {
-    throw new Error(created.stderr || 'Unable to create the iOS CoreDevice Python environment')
+  if (!fs.existsSync(venvPython)) {
+    const created = spawnSync('python3', ['-m', 'venv', path.join(root, '.venv')], {encoding: 'utf8'})
+    if (created.status !== 0) {
+      throw new Error(created.stderr || 'Unable to create the iOS CoreDevice Python environment')
+    }
   }
-  const installed = spawnSync(venvPython, ['-m', 'pip', 'install', 'pymobiledevice3==11.32.0'], {
-    encoding: 'utf8'
-  })
-  if (installed.status !== 0) {
-    throw new Error(installed.stderr || 'Unable to install pymobiledevice3 for iPhone control')
+  const pip = spawnSync(venvPython, ['-m', 'pip', 'install', requirement], {encoding: 'utf8'})
+  if (pip.status !== 0) {
+    throw new Error(pip.stderr || 'Unable to install pymobiledevice3 for iPhone control')
   }
+  fs.writeFileSync(installed, '')
   return venvPython
 }
 
@@ -63,9 +67,13 @@ class RealHidBridge {
       process.stderr.write(chunk)
     })
     proc.stdout.setEncoding('utf8')
+    let timedOut = false
     this.ready = new Promise((resolve, reject) => {
+      // Kill a helper that does not start rather than keep it: its exit rejects this start, and
+      // the next command spawns a fresh one.
       const timer = setTimeout(() => {
-        reject(new Error('Timed out starting CoreDevice HID for the iPhone'))
+        timedOut = true
+        proc.kill('SIGKILL')
       }, 45000)
       this.startWaiters.push({
         resolve: () => {
@@ -111,7 +119,8 @@ class RealHidBridge {
       }
     })
     proc.on('exit', () => {
-      const error = new Error('CoreDevice HID helper exited')
+      const error = new Error(timedOut ? 'Timed out starting CoreDevice HID for the iPhone' :
+        'CoreDevice HID helper exited')
       for (const waiter of this.startWaiters.splice(0)) {
         waiter.reject(error)
       }

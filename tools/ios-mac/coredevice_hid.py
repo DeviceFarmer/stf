@@ -112,8 +112,10 @@ class DeviceHid:
         if target not in ORIENTATIONS.values():
             raise ValueError("rotation must be 0, 90, 180 or 270")
         if self.orientation_service is None:
-            self.orientation_service = OrientationService(self.rsd)
-            await self.orientation_service.connect()
+            # Keep the service only once it connects, so a failed connect is retried next time.
+            service = OrientationService(self.rsd)
+            await service.connect()
+            self.orientation_service = service
         # The service only turns relative to where the device is; one turn reports that.
         if self.orientation is None:
             await self.turn(ROTATE_LEFT)

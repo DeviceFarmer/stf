@@ -999,6 +999,10 @@ export class IosBridge {
       return
     }
     this.rotation = rotation
+    // A probe rebroadcasts the identity, so it has to carry the current rotation too.
+    if (this.identity?.display) {
+      this.identity.display.rotation = rotation
+    }
     this.broadcast(new wire.RotationEvent(this.options.serial, rotation))
   }
 

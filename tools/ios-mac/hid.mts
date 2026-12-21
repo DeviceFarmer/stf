@@ -11,15 +11,20 @@ function ensureHelper() {
   if (fs.existsSync(helper) && fs.statSync(helper).mtimeMs >= fs.statSync(source).mtimeMs) {
     return helper
   }
+  // Link to a file of our own and rename it into place, so runtimes that start together never
+  // run or overwrite each other's half-written binary.
+  const output = `${helper}.${process.pid}.tmp`
   const result = spawnSync('swiftc', [
-    '-O', source, '-o', helper, '-framework', 'Foundation', '-framework', 'IOKit'
+    '-O', source, '-o', output, '-framework', 'Foundation', '-framework', 'IOKit'
   ], {
     encoding: 'utf8'
   })
   if (result.status !== 0) {
+    fs.rmSync(output, {force: true})
     throw new Error(result.stderr || 'Unable to compile simulator HID helper')
   }
-  fs.chmodSync(helper, 0o755)
+  fs.chmodSync(output, 0o755)
+  fs.renameSync(output, helper)
   return helper
 }
 
@@ -31,6 +36,20 @@ class HidBridge {
 
   run(args: string[]) {
     const next = this.chain.then(() => this.send(args))
+    this.chain = next.catch(() => undefined)
+    return next
+  }
+
+  // Stops the helper once queued commands finish; the next command starts a fresh one.
+  reset() {
+    const next = this.chain.then(async() => {
+      const proc = this.proc
+      if (proc) {
+        const exited = new Promise(resolve => proc.once('exit', resolve))
+        proc.kill()
+        await exited
+      }
+    })
     this.chain = next.catch(() => undefined)
     return next
   }

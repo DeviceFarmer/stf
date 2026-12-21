@@ -412,6 +412,21 @@ describe('Linux iOS integration', function() {
     assert.deepEqual([display.width, display.height, display.rotation], [1290, 2796, 90])
   })
 
+  it('reports the latest rotation when probed after a turn', async() => {
+    const f = await fixture()
+    f.state.screen = 'mjpeg'
+    f.state.rotation = 0
+    await f.join()
+    f.send(new wire.RotateMessage({rotation: 90}))
+    await until(() => f.sent.some(item => item.envelope.type === wire.RotationEvent.$code))
+    f.sent.length = 0
+    f.send(new wire.ProbeMessage())
+    await until(() => f.sent.some(item => item.envelope.type === wire.DeviceIdentityMessage.$code))
+    const identity = f.sent.find(item => item.envelope.type === wire.DeviceIdentityMessage.$code)
+    const {display} = wire.DeviceIdentityMessage.decode(identity!.envelope.message)
+    assert.equal(display.rotation, 90)
+  })
+
   it('uses WDA frames and completed gestures for a locked iPhone on iOS 26', async() => {
     const f = await fixture()
     f.state.info!.ProductVersion = '26.7.1'

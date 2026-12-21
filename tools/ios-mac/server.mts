@@ -1,5 +1,4 @@
 import {timingSafeEqual, randomUUID} from 'node:crypto'
-import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
@@ -101,6 +100,8 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
         const abort = new AbortController()
         res.on('close', () => abort.abort())
         res.writeHead(200, {'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store'})
+        // Send the headers now: the bridge gives up on a response without them after 15 s.
+        res.flushHeaders()
         await runtime.logs(abort.signal, entry => res.write(JSON.stringify(entry) + '\n'))
         res.end()
         return
@@ -204,18 +205,24 @@ async function installJob(
   if (!artifact?.id || !artifact.name) {
     throw new Error('IOS_INSTALL_INVALID_REQUEST')
   }
-  const dest = path.join(os.tmpdir(), `stf-mac-install-${job.id}.ipa`)
-  const url = new URL(`/s/blob/${artifact.id}/${artifact.name}`, storageUrl)
-  const response = await fetch(url)
-  if (!response.ok) {
-    throw new Error('Unable to download install artifact')
+  // The job id comes from the client, so it must not name the file.
+  const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'stf-mac-install-'))
+  const dest = path.join(directory, 'app.ipa')
+  try {
+    const url = new URL(`/s/blob/${artifact.id}/${artifact.name}`, storageUrl)
+    const response = await fetch(url)
+    if (!response.ok) {
+      throw new Error('Unable to download install artifact')
+    }
+    await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()))
+    job.state = 'installing_app'
+    job.progress = 70
+    await runtime.install(dest)
+    job.state = 'installed'
+    job.progress = 100
+    job.settled = true
   }
-  await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()))
-  job.state = 'installing_app'
-  job.progress = 70
-  await runtime.install(dest)
-  job.state = 'installed'
-  job.progress = 100
-  job.settled = true
-  fs.unlink(dest, () => undefined)
+  finally {
+    await fsp.rm(directory, {recursive: true, force: true})
+  }
 }

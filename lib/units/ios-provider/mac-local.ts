@@ -40,7 +40,10 @@ async function discover(): Promise<MacDevice[]> {
   const json = JSON.parse(booted) as {
     devices: Record<string, Array<{udid: string, name: string, state: string}>>
   }
-  for (const list of Object.values(json.devices || {})) {
+  // Paired watches and other platforms' simulators boot too; only iOS ones can be served.
+  const lists = Object.entries(json.devices || {})
+    .filter(([runtime]) => /\.SimRuntime\.iOS-/.test(runtime))
+  for (const [, list] of lists) {
     for (const device of list) {
       if (device.state === 'Booted') {
         devices.push({udid: device.udid, name: device.name, kind: 'simulator'})
