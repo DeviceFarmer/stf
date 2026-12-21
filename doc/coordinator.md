@@ -156,8 +156,12 @@ Select an installed Android app with `appium:appPackage` and
 Other accepted Appium options are
 `appium:appWaitPackage`, `appium:appWaitActivity`, `appium:appWaitDuration`,
 `appium:appWaitForLaunch`, `appium:autoGrantPermissions`,
-`appium:disableWindowAnimation`, `appium:language`, `appium:locale` and
-`appium:skipDeviceInitialization`. Host paths, app upload through session
+`appium:disableWindowAnimation`, `appium:language`, `appium:locale`,
+`appium:skipDeviceInitialization`, `appium:deviceName`,
+`appium:autoAcceptAlerts`, `appium:autoDismissAlerts`,
+`appium:orientation` (`PORTRAIT` or `LANDSCAPE`), `appium:waitForIdleTimeout`,
+`appium:wdaEventloopIdleDelay` and `appium:appLaunchStateTimeoutSec` (greater
+than 0 and less than 240). Host paths, app upload through session
 capabilities, and emulator options are rejected.
 
 If Appium refuses a session, for example because the app isn't installed, the
@@ -256,3 +260,5 @@ loaded at startup. Restart the single coordinator after changing these files.
 When rotating credentials, retain the STF account identity until all leases
 captured by it have confirmed cleanup. The Helm deployment allows 120 seconds for shutdown and cleanup and preserves unfinished work in state
 for recovery after replacement.
+
+See also: [AI agents and MCP servers](ai-agents.md).
