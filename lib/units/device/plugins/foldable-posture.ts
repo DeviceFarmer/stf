@@ -11,8 +11,8 @@ import groupSyrup from './group.js'
 import {isDeviceStateId, parseFoldableStates, type FoldableStates} from './foldable-states.js'
 
 // Keep recovery of overrides left by the original Fold4 implementation.
-const postureMarkerPath = '/data/local/tmp/stf-fold4-posture-v1'
-const rotationMarkerPath = '/data/local/tmp/stf-foldable-rotation-v1'
+export const postureMarkerPath = '/data/local/tmp/stf-fold4-posture-v1'
+export const rotationMarkerPath = '/data/local/tmp/stf-foldable-rotation-v1'
 const shellTimeoutMs = 1200
 const probeTimeoutMs = 2000
 const startupProbeTimeoutMs = 5000

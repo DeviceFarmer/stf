@@ -6,6 +6,7 @@ import type {Response} from 'express'
 import type {ApiRequest} from '../../lib/types/units-api.js'
 import wire from '../../lib/wire/index.js'
 import wireutil from '../../lib/wire/util.js'
+import {deviceCleanupTimeoutMs} from '../../lib/util/cleanup-timeout.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 const loadDevice = sinon.stub()
@@ -210,6 +211,9 @@ describe('conditional device release API', function() {
       }
       assert.equal(f.push.send.calledOnce, true)
       assert.equal(f.channelRouter.listenerCount(wireutil.global), 1)
+      // The device cleans up after its owner before it confirms the release.
+      await clock.tickAsync(deviceCleanupTimeoutMs)
+      assert.equal(respond.callCount, 0)
       await clock.tickAsync(5000)
       await f.responded
       assert.equal(f.response.statusCode, 504)
