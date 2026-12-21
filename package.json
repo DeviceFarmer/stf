@@ -107,7 +107,7 @@
     "split": "^1.0.0",
     "temp": "^0.9.4",
     "transliteration": "^2.2.0",
-    "url-join": "6.0.0",
+    "url-join": "6.0.1",
     "utf-8-validate": "^6.0.6",
     "uuid": "^14.0.2",
     "ws": "^8.21.3",
