@@ -31,6 +31,10 @@ Thank you to all the people who have already contributed to STF!
     * Live screen, touch/text/Home, signed IPA installation, device health and iPhone controls
     * [Local Compose/native setup](docker/ios/README.md) and [provider behavior and limits](doc/ios-provider.md)
     * Requires a signed WebDriverAgent prepared with Xcode; no Mac runtime node is needed
+  - Experimental iOS on a macOS host with `stf local`, listed next to your Android devices
+    * Booted iOS simulators and USB-connected iPhones (iOS 17+); iPhones are driven through CoreDevice, without WebDriverAgent
+    * Live screen, touch and long press, typing, Home and Lock, rotation, device logs, app installation and power controls
+    * See [iOS devices on macOS](#ios-devices-on-macos) for requirements and setup
 * Remote control any device from your browser
   - Real-time screen view
     * Refresh speed can reach 30-40 FPS depending on specs and Android version. See [minicap](https://github.com/devicefarmer/minicap) for more information.
@@ -50,6 +54,7 @@ Thank you to all the people who have already contributed to STF!
     * Default browser is detected automatically if selected by the user
   - Execute shell commands and see real-time output
   - Display and filter device logs
+  - Inspect the UI hierarchy and copy Appium locators for any element, picked straight from the live screen (Android and iOS simulators). See [Element inspector](#element-inspector)
   - Use `adb connect` to connect to a remote device as if it was plugged in to your computer, regardless of [ADB](http://developer.android.com/tools/help/adb.html) mode and whether you're connected to the same network
     * [Configure the optional ADB gateway](doc/adb-gateway.md) for device reservations and ADB tunneling over HTTPS with the standalone `stc` CLI
     * Run any `adb` command locally, including shell access
@@ -112,7 +117,7 @@ Here are some things we are planning to address ASAP.
 
 ### Long term goals
 
-1. Expand experimental iOS support (landscape, multi-touch and Appium integration)
+1. Expand experimental iOS support (multi-touch, landscape on the Linux USB host, and inspecting physical iPhones)
 
 ## A quick note about security
 
@@ -264,6 +269,60 @@ If you want to access STF from other machines, you can add the `--public-ip` opt
 ```bash
 stf local --public-ip <your_internal_network_ip_here>
 ```
+
+### iOS devices on macOS
+
+On a Mac, `stf local` also lists booted iOS simulators and USB-connected iPhones next to your Android devices, so one STF page serves both. It's on by default on macOS; pass `--no-ios` to turn it off. Devices are discovered when STF starts, so boot your simulators and connect your iPhones first, and restart `stf local` to pick up new ones. This only runs on a macOS host with `stf local`; it isn't part of the Docker images.
+
+![An iPhone simulator and an Android emulator in the same STF device list](doc/mac-ios-media/device-list.png)
+
+You'll need Xcode with its command line tools, since STF uses `xcrun simctl` for simulators and `xcrun devicectl` for iPhones. A small Swift helper for simulator input is compiled on first use.
+
+A USB iPhone also needs:
+
+- iOS 17 or later, with the Mac trusted on the phone and Developer Mode turned on
+- the phone unlocked, and its developer disk image mounted (opening the device in Xcode does this)
+- Python 3: on first use, STF creates `tools/ios-mac/.venv` and installs [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) there for touch, buttons, rotation and logs
+
+What each kind of device supports:
+
+| Feature | Simulator | iPhone |
+| --- | --- | --- |
+| Live screen | Yes | Yes |
+| Touch, long press and swipe | Yes | Yes |
+| Typing, Home and Lock | Yes | Yes |
+| Rotation | Yes | Yes |
+| Device logs | Yes | Yes |
+| App installation | Yes | Yes |
+| Power | Reboot and shut down | Reboot |
+| Element inspector | Yes, with Appium | No |
+
+Rotation turns the device itself, so apps lay themselves out again as if the phone had been turned, which helps catch landscape layout bugs. The Logs tab streams the unified log, with Apple's levels mapped to logcat priorities and the process name in the Tag column.
+
+![Controlling an iPhone simulator in STF](doc/mac-ios-media/ios-control.png)
+
+![The iPhone simulator rotated to landscape with Safari open](doc/mac-ios-media/ios-landscape.png)
+
+![The Logs tab streaming the iPhone's unified log](doc/mac-ios-media/ios-logs.png)
+
+### Element inspector
+
+The Inspector tab captures the current screen's UI hierarchy, shows it as a filterable tree, and lists [Appium](https://appium.io/) locators for the selected element, each with a copy button and the number of elements it matches on screen. Turn on **Select element** and click the live screen to pick an element; the click highlights the element and isn't sent to the device.
+
+![The inspector with the Fitness icon picked on an iPhone simulator](doc/mac-ios-media/ios-inspector.png)
+
+![The inspector with the Chrome icon picked on an Android emulator](doc/mac-ios-media/android-inspector.png)
+
+- Android offers `id`, `accessibility id`, `-android uiautomator`, `xpath` and `class name` locators. It needs nothing extra, since STF reads the hierarchy with `uiautomator dump`.
+- iOS simulators offer `accessibility id`, `-ios predicate string`, `-ios class chain`, `xpath` and `class name` locators, and need Appium with the XCUITest driver:
+
+  ```bash
+  npm install -g appium
+  appium driver install xcuitest
+  ```
+
+  STF starts Appium the first time you inspect a simulator and stops it with the device. Set `STF_IOS_APPIUM` to use an `appium` binary that isn't on your `PATH`. The first capture takes 20–40 seconds while WebDriverAgent starts; later ones take a few seconds.
+- Physical iPhones can't be inspected, because that would need a signed WebDriverAgent.
 
 ## Updating
 
