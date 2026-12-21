@@ -80,7 +80,13 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     activeRequest.current = null
   }, [])
 
-  useControlHotkeys(control, actions, ios, control.readOnly)
+  useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
+  const iosRotation = ios ? device.display?.rotation : undefined
+  const chassisClass = [
+    classes.iphoneChassis
+  , iosRotation === 90 || iosRotation === 270 ? classes.iphoneLandscape : ''
+  , iosRotation === 270 ? classes.iphoneLandscapeRight : ''
+  ].join(' ')
 
   function onDragOver(event: DragEvent) {
     if (!control.readOnly && hasFiles(event)) {
@@ -168,26 +174,40 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     </div>
   )
 
+  const screen = (
+    <DeviceScreen
+      device={device}
+      control={control}
+      showScreen={showScreen}
+      androidDisplay={androidDisplay}
+      posturePending={posturePending}
+      onAndroidDisplayChange={updateAndroidDisplay}
+      onAndroidInputReady={updateAndroidInput}
+      onFoldSwitchInterrupted={finishPostureRequest}
+      foldSwitchRef={foldSwitchRef}
+    />
+  )
+
   const stage = (
     <DeviceContextMenu device={device} control={control} rotationActions={actions}
       onStopUsing={() => actions.stopUsing(device)}>
       <div
-        className={`${classes.stage} ${dragOver ? `${classes.dragover} dragover` : ''}`}
+        className={`${classes.stage} ${ios ? classes.iosStage : ''} ${dragOver ? `${classes.dragover} dragover` : ''}`}
         onDragOver={onDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        <DeviceScreen
-          device={device}
-          control={control}
-          showScreen={showScreen}
-          androidDisplay={androidDisplay}
-          posturePending={posturePending}
-          onAndroidDisplayChange={updateAndroidDisplay}
-          onAndroidInputReady={updateAndroidInput}
-          onFoldSwitchInterrupted={finishPostureRequest}
-          foldSwitchRef={foldSwitchRef}
-        />
+        {ios ?
+          <div className={chassisClass}>
+            <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
+            <div className={classes.iphoneScreen}>
+              {screen}
+            </div>
+          </div> :
+          screen}
       </div>
     </DeviceContextMenu>
   )

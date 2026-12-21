@@ -95,6 +95,7 @@ enum MessageType {
   AdbKeyRejectedMessage       = 103;
   FoldablePostureMessage         = 104;
   FileSystemPushMessage      = 105;
+  IosSourceMessage           = 106;
   GroupUserChangeMessage     = 1200;
   DeviceGroupChangeMessage   = 1201;
   DeviceOriginGroupMessage   = 1202;
@@ -744,6 +745,9 @@ message IosLockMessage {
 
 message IosPowerMessage {
   required string action = 1;
+}
+
+message IosSourceMessage {
 }
 
 message UninstallMessage {

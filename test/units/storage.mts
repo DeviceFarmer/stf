@@ -249,6 +249,38 @@ var formidable: typeof Formidable = require('formidable')
   })
 })
 
+describe('storage image transform', function() {
+  it('drops the alpha channel before resizing a screenshot', async function() {
+    var calls: unknown[][] = []
+    var chain: Record<string, unknown> = {
+      stream: function(callback: (err: Error | null, stdout: Readable) => void) {
+        callback(null, Readable.from([]))
+      }
+    }
+    ;['out', 'gravity', 'geometry', 'crop'].forEach(function(name) {
+      chain[name] = function(...args: unknown[]) {
+        calls.push([name, ...args])
+        return chain
+      }
+    })
+    var restore = mockModule(new URL(import.meta.resolve('gm')), {
+      default: function() {
+        return chain
+      }
+    })
+    try {
+      var transform = (await importFresh(
+        new URL('../../lib/units/storage/plugins/image/task/transform.js', import.meta.url)
+      )).default
+      await transform(Readable.from([]), {crop: {width: 540, height: 0}, gravity: null})
+    }
+    finally {
+      restore()
+    }
+    assert.deepEqual(calls, [['out', '+matte'], ['geometry', 540, 0, '^'], ['crop', 540, 0, 0, 0]])
+  })
+})
+
 describe('storage image plugin', function() {
   var blobServer: http.Server, server: http.Server, origin: string
   var bytes = Buffer.from([255, 216, 255, 217])

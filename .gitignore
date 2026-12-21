@@ -23,3 +23,5 @@ yarn.lock
 /lib/types/stfservice-wire.d.ts
 /res/common/lang/translations/
 __pycache__/
+/tools/ios-mac/.venv/
+/tools/ios-mac/native/sim-hid

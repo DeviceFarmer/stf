@@ -23,6 +23,7 @@ import {
   , IconListDetails
   , IconRefresh
   , IconRoute
+  , IconScanEye
   , IconSitemap
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
@@ -76,6 +77,13 @@ export const panes: PaneDefinition[] = [
     , component: lazy(() => import('./panes/screenshots/ScreenshotsPane'))
   }
   , {
+    id: 'inspector'
+    , title: gettext('Inspector')
+    , icon: IconScanEye
+    , component: lazy(() => import('./panes/inspector/InspectorPane'))
+    , fill: true
+  }
+  , {
     id: 'automation'
     , title: gettext('Automation')
     , icon: IconRoute
@@ -100,6 +108,15 @@ export const panes: PaneDefinition[] = [
     , component: lazy(() => import('./panes/info/InfoPane'))
   }
 ]
+
+export function panesFor(device: Device): PaneDefinition[] {
+  if (device.platform !== 'iOS') {
+    return panes
+  }
+  return panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id) ||
+    (pane.id === 'logs' && device.ios?.logs === true) ||
+    (pane.id === 'inspector' && device.ios?.inspectable === true))
+}
 
 function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}: {
   device: Device
@@ -174,8 +191,7 @@ function ControlWorkspace({device, control}: PaneProps) {
   const {t} = useTranslation()
   const [activePane, setActivePane] = useSetting<string>('controlActivePane', 'dashboard')
   const split = useSplit(Math.round(window.innerWidth * 0.34))
-  const visiblePanes = device.platform === 'iOS' ?
-    panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id)) : panes
+  const visiblePanes = panesFor(device)
   const selectedPane = visiblePanes.some((pane) => pane.id === activePane) ? activePane : 'dashboard'
   const current = control.readOnly ? 'info' : selectedPane
 

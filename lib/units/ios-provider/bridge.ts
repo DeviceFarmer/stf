@@ -13,6 +13,7 @@ import type {IosOwner} from './access.js'
 import {findCatalogDevice} from '../../util/device-catalog.js'
 import {iosMajorVersion} from '../../util/ios-device-status.js'
 import {CoreDeviceInput} from './coredevice-input.js'
+import type {LogcatFilter} from '../../types/wire.js'
 
 export interface BridgeOptions {
   serial: string
@@ -26,7 +27,19 @@ export interface BridgeOptions {
 
 interface Point {x: number, y: number}
 
+interface LogStream {stop: AbortController, filters: LogcatFilter[]}
+
+function isRotation(value: unknown): value is number {
+  return value === 0 || value === 90 || value === 180 || value === 270
+}
+
+function uint(value: unknown) {
+  return Math.min(0xffffffff, Math.max(0, Math.trunc(Number(value) || 0)))
+}
+
 const touchSequenceSize = 100
+const iosSourceTimeoutMs = 400000
+const longPressMs = 300
 const screenSleepDelayMs = 30000
 const screenLockRetryDelayMs = 60000
 const screenLockMaxAttempts = 3
@@ -46,6 +59,8 @@ export class IosBridge {
   private state: IosDeviceState | null = null
   private identity: InstanceType<typeof wire.DeviceIdentityMessage> | null = null
   private registered = false
+  private rotation = 0
+  private logs: LogStream | null = null
   private epoch = 0
   private activity = 0
   private timeout: number
@@ -302,6 +317,16 @@ export class IosBridge {
           return job
         }))
       })
+      .on(wire.RotateMessage, (_channel, message) => {
+        if (![0, 90, 180, 270].includes(message.rotation)) {
+          return
+        }
+        this.enqueue(this.epoch, async signal => {
+          const result = await (await this.ownedRequest('/rotate', {rotation: message.rotation}
+            , signal, 30000)).json() as {rotation?: unknown}
+          this.publishRotation(result.rotation)
+        }).catch(this.report)
+      })
       .on(wire.IosShakeMessage, channel => {
         const epoch = this.epoch
         this.transaction(String(channel), () => this.enqueue(epoch, async signal => {
@@ -332,6 +357,22 @@ export class IosBridge {
           return (await this.ownedRequest('/power', {action: message.action}, signal, 20000)).json()
         }, true))
       })
+      .on(wire.IosSourceMessage, channel => {
+        const epoch = this.epoch
+        const signal = this.ownerAbort.signal
+        // Kept off the command queue: the first source can wait minutes for WebDriverAgent.
+        this.transaction(String(channel), async() => {
+          const response = await this.ownedRequest('/source', {}, signal, iosSourceTimeoutMs)
+          const body = await response.json() as {source?: unknown}
+          if (epoch !== this.epoch) {
+            throw new Error('Device session changed')
+          }
+          if (typeof body.source !== 'string') {
+            throw new Error('IOS_SOURCE_UNAVAILABLE')
+          }
+          return {source: body.source}
+        })
+      })
       .on(wire.IosInstallStatusMessage, (channel, message) => {
         this.installationCommand(String(channel), '/installations/status', message.id || undefined)
       })
@@ -359,7 +400,91 @@ export class IosBridge {
           return body.resources.file
         }, true))
       })
+      .on(wire.LogcatStartMessage, (channel, message) => {
+        const epoch = this.epoch
+        this.transaction(String(channel), () => this.enqueue(epoch, async signal => {
+          this.stopLogs()
+          const logs: LogStream = {stop: new AbortController(), filters: message.filters || []}
+          this.logs = logs
+          const connecting = setTimeout(() => logs.stop.abort(), 15000)
+          try {
+            const response = await this.client.request('/logs', undefined
+            , AbortSignal.any([signal, logs.stop.signal]))
+            this.pumpLogs(response, logs, this.owner!.group).catch(this.report)
+          }
+          catch (error) {
+            if (this.logs === logs) {
+              this.logs = null
+            }
+            throw error
+          }
+          finally {
+            clearTimeout(connecting)
+          }
+        }, true))
+      })
+      .on(wire.LogcatApplyFiltersMessage, (channel, message) => {
+        this.transaction(String(channel), async() => {
+          if (!this.logs) {
+            throw new Error('Logcat is not running')
+          }
+          this.logs.filters = message.filters || []
+        })
+      })
+      .on(wire.LogcatStopMessage, channel => {
+        this.transaction(String(channel), async() => this.stopLogs())
+      })
     this.route = router.handler()
+  }
+
+  private stopLogs() {
+    this.logs?.stop.abort()
+    this.logs = null
+  }
+
+  private async pumpLogs(response: Response, logs: LogStream, group: string) {
+    const decoder = new TextDecoder()
+    let buffer = ''
+    try {
+      for await (const chunk of response.body!) {
+        buffer += decoder.decode(chunk, {stream: true})
+        const lines = buffer.split('\n')
+        buffer = lines.pop()!
+        for (const line of lines) {
+          this.publishLog(line, logs, group)
+        }
+      }
+    }
+    catch (error) {
+      if (!logs.stop.signal.aborted) {
+        throw error
+      }
+    }
+    finally {
+      if (this.logs === logs) {
+        this.logs = null
+      }
+    }
+  }
+
+  private publishLog(line: string, logs: LogStream, group: string) {
+    let entry: Record<string, unknown>
+    try {
+      entry = JSON.parse(line) as Record<string, unknown>
+    }
+    catch {
+      return
+    }
+    const priority = uint(entry.priority)
+    const tag = String(entry.tag ?? '')
+    if (logs.filters.length && !logs.filters.some(filter =>
+      (filter.tag === '*' || filter.tag === tag) && priority >= filter.priority)) {
+      return
+    }
+    this.send(group, wireutil.envelope(new wire.DeviceLogcatEntryMessage(
+      this.options.serial, Number(entry.date) || Date.now() / 1000, uint(entry.pid), uint(entry.tid)
+    , priority, tag, String(entry.message ?? '')
+    )))
   }
 
   private point(point: Point) {
@@ -406,16 +531,19 @@ export class IosBridge {
       return
     }
     const {from, to, started} = touch
-    const tap = Math.hypot(to.x - from.x, to.y - from.y) < 0.005
-    if (!tap && arrived < started) {
+    const held = arrived - started
+    const still = Math.hypot(to.x - from.x, to.y - from.y) < 0.005
+    if (!still && arrived < started) {
       // Reordering cannot recover a hold time when Up arrived before Down.
       this.report(new Error('Touch swipe duration is unknown; retry the gesture'))
       return
     }
+    // A still press held past the threshold is a long press: a swipe that ends where it starts.
+    const tap = still && held < longPressMs
     this.enqueue(this.epoch, async signal => {
       if (this.screenMode() === 'wda') {
-        const body = tap ? to : {from, to
-          , durationMs: Math.max(50, Math.min(5000, Math.round(arrived - started)))}
+        const body = tap ? to : {from, to: still ? from : to
+          , durationMs: Math.max(50, Math.min(5000, Math.round(held)))}
         await this.ownedRequest(tap ? '/tap' : '/swipe', body, signal)
       }
     }, true).catch(this.report)
@@ -427,15 +555,16 @@ export class IosBridge {
     }
     const device = this.lastObservation
     const major = iosMajorVersion(device?.info?.ProductVersion)
-    if (!device || major === null || (major >= 27 && !device.coreDevice)) {
+    const mjpeg = device?.screen === 'mjpeg' || major !== null && major < 27
+    if (!device || major === null ||
+        (major >= 27 && !device.coreDevice && device.screen !== 'mjpeg')) {
       return 'unsupported'
     }
-    const legacy = major < 27
     if (!this.owner || !this.registered || device.state !== 'ready' ||
-        (!legacy && device.ios?.locked !== false)) {
+        (!mjpeg && device.ios?.locked !== false)) {
       return 'unavailable'
     }
-    return legacy ? 'wda' : 'control'
+    return mjpeg ? 'wda' : 'control'
   }
 
   connectCoreDeviceInput(
@@ -693,6 +822,7 @@ export class IosBridge {
 
   private leaveNow(reason: string) {
     this.ownerAbort.abort()
+    this.stopLogs()
     const owner = this.owner
     const automationLeaseId = reason === 'device_absent' ? null : this.automationLeaseId
     const id = this.installId
@@ -759,8 +889,10 @@ export class IosBridge {
     , wire.PasteMessage.$code, wire.ScreenCaptureMessage.$code
     , wire.InstallMessage.$code, wire.IosInstallStatusMessage.$code
     , wire.IosInstallCancelMessage.$code
-    , wire.IosShakeMessage.$code
+    , wire.IosShakeMessage.$code, wire.RotateMessage.$code
     , wire.IosUnlockMessage.$code, wire.IosLockMessage.$code, wire.IosPowerMessage.$code
+    , wire.LogcatStartMessage.$code, wire.LogcatApplyFiltersMessage.$code
+    , wire.LogcatStopMessage.$code, wire.IosSourceMessage.$code
     ]
     if (!supported.includes(envelope.type)) {
       if (envelope.channel) {
@@ -804,13 +936,17 @@ export class IosBridge {
         const info = state.info || {}
         const model = info.ProductType || 'iPhone'
         const catalog = findCatalogDevice({platform: 'ios', manufacturer: 'Apple', model})
+        // The screenshot is upright, while the display record keeps the portrait panel size.
+        const [width, height] = [image.readUInt32BE(16), image.readUInt32BE(20)]
+        this.rotation = isRotation(state.rotation) ? state.rotation : 0
         this.identity = new wire.DeviceIdentityMessage({
           serial: this.options.serial, platform: 'iOS', manufacturer: 'Apple'
         , model, version: info.ProductVersion || 'unknown'
         , abi: 'arm64', sdk: info.ProductVersion || 'unknown'
         , marketName: this.options.marketName || catalog?.name || model
         , display: new wire.DeviceDisplayMessage({
-            id: 0, width: image.readUInt32BE(16), height: image.readUInt32BE(20), rotation: 0
+            id: 0, width: Math.min(width, height), height: Math.max(width, height)
+          , rotation: this.rotation
           , xdpi: 0, ydpi: 0, fps: 0, density: 1, secure: true, url: this.options.screenUrl
           })
         , phone: new wire.DevicePhoneMessage({})
@@ -825,6 +961,7 @@ export class IosBridge {
       }
       else {
         this.broadcast(new wire.DeviceHeartbeatMessage(this.options.serial))
+        this.publishRotation(state.rotation)
       }
       this.publishHealth(state)
       this.sleepIfIdle()
@@ -855,6 +992,18 @@ export class IosBridge {
       }
       this.report(error)
     }
+  }
+
+  private publishRotation(rotation: unknown) {
+    if (!this.registered || !isRotation(rotation) || rotation === this.rotation) {
+      return
+    }
+    this.rotation = rotation
+    // A probe rebroadcasts the identity, so it has to carry the current rotation too.
+    if (this.identity?.display) {
+      this.identity.display.rotation = rotation
+    }
+    this.broadcast(new wire.RotationEvent(this.options.serial, rotation))
   }
 
   private publishHealth(state: IosDeviceState) {
