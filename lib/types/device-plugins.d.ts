@@ -275,4 +275,6 @@ export interface CleanupPlugin {
   disableBluetooth(): Bluebird<void>
   cleanBluetoothBonds(): Bluebird<void>
   cleanFolders(): Bluebird<string[]>
+  killLeftoverProcesses(baseline: ReadonlySet<number>): Bluebird<unknown>
+  removeTmpLeftovers(baseline: ReadonlySet<string>): Bluebird<unknown>
 }

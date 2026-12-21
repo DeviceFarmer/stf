@@ -30,8 +30,9 @@ var builder = function(yargs: Argv) {
     , default: 60000
     })
     .option('cleanup', {
-      describe: 'Attempt to reset the device between uses by uninstalling' +
-        'apps, resetting accounts and clearing caches. Does not do a perfect ' +
+      describe: 'Attempt to reset the device between uses by uninstalling ' +
+        'apps, stopping processes left running over adb, removing new files ' +
+        'from /data/local/tmp and clearing caches. Does not do a perfect ' +
         'job currently. Negate with --no-cleanup.'
     , type: 'boolean'
     , default: true
