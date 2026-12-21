@@ -9,7 +9,8 @@ interface TransformOptions {
 
 export default function(stream: Readable, options: TransformOptions) {
   return new Promise<Readable>(function(resolve, reject) {
-    var transform = gm(stream)
+    // Screens are opaque, and GraphicsMagick 1.3.48 garbles the RGBA PNGs iOS devices capture
+    var transform = gm(stream).out('+matte')
 
     if (options.gravity) {
       transform.gravity(options.gravity)
