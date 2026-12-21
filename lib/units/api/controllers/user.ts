@@ -23,6 +23,7 @@ import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
 
 import apiutil from '../../../util/apiutil.js'
+import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
 import {getUserUsage} from './usage.js'
 import jwtutil from '../../../util/jwtutil.js'
 import type {AccessTokenDocument, DeviceDocument, UserDocument} from '../../../types/stf.js'
@@ -49,6 +50,11 @@ function reservationTimeout(device: DeviceDocument, screenLifecycle = false) {
     return screenLifecycle ? iosScreenLifecycleCaptureTimeoutMs : iosAutomationCaptureTimeoutMs
   }
   return 5000
+}
+
+function releaseTimeout(device: DeviceDocument) {
+  // An Android device first cleans up after its owner.
+  return device.platform === 'iOS' ? reservationTimeout(device) : deviceCleanupTimeoutMs + 5000
 }
 
 function getUser(req: ApiRequest, res: Response) {
@@ -559,7 +565,7 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
           success: false
         , description: 'Device is not responding'
       })
-    }, reservationTimeout(device))
+    }, releaseTimeout(device))
 
     messageListener = wirerouter()
       .on(wire.LeaveGroupMessage, function(channel, message) {

@@ -11,6 +11,7 @@ import util from 'util'
 import type {
   Adb
 , CleanupPlugin
+, ConnectPlugin
 , DevicePluginOptions
 , GroupPlugin
 , ServicePlugin
@@ -20,13 +21,20 @@ import adbSyrup from '../support/adb.js'
 import serviceResourceSyrup from '../resources/service.js'
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
+import connectSyrup from './connect.js'
 import {rotationBaselinePath} from './util/rotation-state.js'
 import {SCRCPY_SERVER_DEST} from '../resources/scrcpy.js'
+import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
 import {postureMarkerPath, rotationMarkerPath} from './foldable-posture.js'
 import {
-  PS_COMMAND
+  ADB_ROOT_COMMAND
+, PS_COMMAND
 , PS_FALLBACK_COMMAND
+, PS_LABEL_COMMAND
+, UNROOT_COMMAND
+, isToolboxPs
 , killCommand
+, parseAdbRoot
 , parsePs
 , selectLeftoverProcesses
 , selectNewEntries
@@ -35,6 +43,20 @@ import {
 } from './util/leftovers.js'
 
 const TMP_FOLDER = '/data/local/tmp'
+
+export const cleanupTimings = {
+  // How long adbd gets to end the shells of a closed Remote ADB connection, so
+  // that what they started in the background is reparented to init before ps.
+  orphanSettleMs: 1000
+  // Release waits for cleanup. A device that does not answer must not stay
+  // owned, so cleanup stops after this long and the device is released.
+, timeoutMs: deviceCleanupTimeoutMs
+}
+
+// What is left of a cleanup that ran out of time must not touch the next owner.
+function stopped(signal?: AbortSignal) {
+  return !!signal && signal.aborted
+}
 
 // Files STF itself keeps in /data/local/tmp, some of them written mid-session
 // (the scrcpy server on first H.264 use, rotation and posture markers).
@@ -56,12 +78,14 @@ export default syrup.serial()
   .dependency(serviceResourceSyrup)
   .dependency(groupSyrup)
   .dependency(serviceSyrup)
+  .dependency(connectSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
   , stfservice: StfServiceResource
   , group: GroupPlugin
   , service: ServicePlugin
+  , connect: ConnectPlugin
   ) {
     var log = logger.createLogger('device:plugins:cleanup')
     var plugin = Object.create(null) as CleanupPlugin
@@ -95,7 +119,10 @@ export default syrup.serial()
       return adb.getPackages(options.serial)
     }
 
-    function uninstallPackage(pkg: string) {
+    function uninstallPackage(pkg: string, signal?: AbortSignal) {
+      if (stopped(signal)) {
+        return Promise.resolve(false)
+      }
       log.info('Cleaning up package "%s"', pkg)
       return adb.uninstall(options.serial, pkg)
         .catch(function(err) {
@@ -103,7 +130,10 @@ export default syrup.serial()
           return true
         })
     }
-    function removeFile(filename: string) {
+    function removeFile(filename: string, signal?: AbortSignal) {
+      if (stopped(signal)) {
+        return Promise.resolve()
+      }
       return adb
         // get file size
         .shell(options.serial, util.format('du -h %s', shellQuote(filename)))
@@ -111,6 +141,9 @@ export default syrup.serial()
         .then(function(output) {
           // output is in format: size filename. extract size;
           var size = output.toString().split('\t')[0]
+          if (stopped(signal)) {
+            return Promise.resolve(Buffer.alloc(0))
+          }
           log.info('Removing %s (%s)', filename, size)
           return adb
             .shell(options.serial, util.format('rm -rf %s', shellQuote(filename)))
@@ -139,11 +172,13 @@ export default syrup.serial()
               })
            })
     }
-    function cleanFolder(folder: string) {
+    function cleanFolder(folder: string, signal?: AbortSignal) {
       log.info('Cleanup %s folder', folder)
       return listFiles(folder, STF_TMP_FILES)
         .then(function(files) {
-          return Promise.map(files, removeFile)
+          return Promise.map(files, function(file) {
+            return removeFile(file, signal)
+          })
         })
         .catch(function(err) {
           log.warn('Unable to clean %s folder', folder, err)
@@ -158,11 +193,21 @@ export default syrup.serial()
         })
     }
 
+    function nonEmpty(procs: DeviceProcess[]) {
+      if (!procs.length) {
+        throw new Error('ps listed no processes')
+      }
+      return procs
+    }
+
     function listProcesses(): Promise<DeviceProcess[]> {
       return readShell(PS_COMMAND)
         .then(function(output) {
           var procs = parsePs(output)
-          return procs.length ? procs : readShell(PS_FALLBACK_COMMAND).then(parsePs)
+          if (procs.length || !isToolboxPs(output)) {
+            return nonEmpty(procs)
+          }
+          return readShell(PS_FALLBACK_COMMAND).then(parsePs).then(nonEmpty)
         })
     }
 
@@ -170,34 +215,52 @@ export default syrup.serial()
       return listFiles(TMP_FOLDER)
     }
 
-    // What was on the device when the current owner got it. Taken at join, and
-    // once at startup for an owner restored before this plugin loaded.
-    var baseline = {
-      pids: null as Set<number> | null
-    , tmpEntries: null as Set<string> | null
+    interface Baseline {
+      pids: Set<number> | null
+      tmpEntries: Set<string> | null
     }
 
+    // What was on the device when the current owner got it. Taken before each
+    // join, and once at startup for an owner restored before this plugin loaded.
+    var baseline: Baseline = {pids: null, tmpEntries: null}
+    // Only the newest listing may set the baseline: the one from startup can
+    // still be running when the first join or leave comes.
+    var baselineRun = 0
+
     function takeBaseline() {
+      var run = ++baselineRun
       return Promise.all([
         listProcesses()
           .then(function(procs) {
-            baseline.pids = new Set(procs.map(function(proc) {
+            return new Set(procs.map(function(proc) {
               return proc.pid
             }))
           })
           .catch(function(err) {
-            baseline.pids = null
             log.warn('Unable to list processes for cleanup', err)
+            return null
           })
       , listTmpEntries()
           .then(function(entries) {
-            baseline.tmpEntries = new Set(entries)
+            return new Set(entries)
           })
           .catch(function(err) {
-            baseline.tmpEntries = null
             log.warn('Unable to list %s for cleanup', TMP_FOLDER, err)
+            return null
           })
       ])
+        .then(function([pids, tmpEntries]) {
+          if (run === baselineRun) {
+            baseline = {pids, tmpEntries}
+          }
+        })
+    }
+
+    function takeOverBaseline() {
+      var taken = baseline
+      baselineRun++
+      baseline = {pids: null, tmpEntries: null}
+      return taken
     }
 
     return takeBaseline()
@@ -205,11 +268,13 @@ export default syrup.serial()
       .then(function(initialPackages) {
         initialPackages.push(stfservice.pkg)
 
-        plugin.removePackages = function() {
+        plugin.removePackages = function(signal) {
           return listPackages()
             .then(function(currentPackages) {
               var remove = _.difference(currentPackages, initialPackages)
-              return Promise.map(remove, uninstallPackage)
+              return Promise.map(remove, function(pkg) {
+                return uninstallPackage(pkg, signal)
+              })
             })
         }
         plugin.disableBluetooth = function() {
@@ -233,18 +298,44 @@ export default syrup.serial()
           return service.cleanBluetoothBonds()
         }
 
-        plugin.cleanFolders = function() {
-          return Promise.each(options.cleanupFolder, cleanFolder)
+        plugin.cleanFolders = function(signal) {
+          return Promise.each(options.cleanupFolder, function(folder) {
+            return cleanFolder(folder, signal)
+          })
         }
 
         // Background processes started over adb (`adb shell 'cmd &'`) outlive
         // the session, and a leftover one can hold resources such as
         // UiAutomation that the next user needs.
-        plugin.killLeftoverProcesses = function(pids) {
-          return listProcesses()
-            .then(function(procs) {
-              var leftovers = selectLeftoverProcesses(procs, pids)
-              if (!leftovers.length) {
+        // Labels tell root leftovers from root services. Without them, only
+        // shell-uid leftovers are found.
+        interface Listing {
+          procs: DeviceProcess[]
+          labelled: boolean
+        }
+
+        function listLabelledProcesses(): Promise<Listing> {
+          return readShell(PS_LABEL_COMMAND)
+            .then(function(output): Promise<Listing> | Listing {
+              var procs = parsePs(output)
+              if (procs.some(function(proc) {
+                return 'label' in proc
+              })) {
+                return {procs, labelled: true}
+              }
+              return listProcesses().then(function(listed) {
+                return {procs: listed, labelled: false}
+              })
+            })
+        }
+
+        plugin.killLeftoverProcesses = function(pids, signal, root) {
+          return (root ? listLabelledProcesses() : listProcesses().then(function(procs): Listing {
+            return {procs, labelled: false}
+          }))
+            .then(function({procs, labelled}) {
+              var leftovers = selectLeftoverProcesses(procs, pids, labelled)
+              if (!leftovers.length || stopped(signal)) {
                 return Promise.resolve('')
               }
               leftovers.forEach(function(proc) {
@@ -256,53 +347,100 @@ export default syrup.serial()
             })
         }
 
-        plugin.removeTmpLeftovers = function(entries) {
+        plugin.removeTmpLeftovers = function(entries, signal) {
           return listTmpEntries()
             .then(function(current) {
-              return Promise.map(selectNewEntries(entries, current, STF_TMP_FILES), removeFile)
+              return Promise.map(selectNewEntries(entries, current, STF_TMP_FILES), function(file) {
+                return removeFile(file, signal)
+              })
             })
         }
 
-        // The group plugin does not wait for cleanup, so the next owner can
-        // join while it still runs. Each join starts a new generation: leftover
-        // steps of an older one would take the new owner's processes and files
-        // for leftovers, so they are skipped instead, and what they would have
-        // removed lands in the new owner's baseline.
-        var generation = 0
+        // The group plugin waits for both hooks: the baseline is complete
+        // before the owner gets the device, and the next owner cannot join
+        // before this cleanup is done.
+        // A session that ran `adb root` hands adbd back as it found it, after
+        // the release: adbd restarts, and the device worker with it.
+        var unrootAfterLeave = false
+        var unrooting = false
 
-        group.on('join', function() {
-          generation++
-          takeBaseline()
+        group.beforeJoin(function() {
+          if (unrooting) {
+            return Promise.reject(new Error('adbd is switching back from root'))
+          }
+          return takeBaseline()
         })
 
         group.on('leave', function() {
-          var left = generation
-          var pids = baseline.pids
-          var tmpEntries = baseline.tmpEntries
-          baseline.pids = null
-          baseline.tmpEntries = null
+          if (!unrootAfterLeave) {
+            return
+          }
+          unrootAfterLeave = false
+          unrooting = true
+          log.important('Switching adbd back from root')
+          // The connection ends as adbd restarts, so the command never answers.
+          readShell(UNROOT_COMMAND).catch(function() {
+            return ''
+          })
+        })
 
-          function leftovers<T>(snapshot: T | null, step: (snapshot: T) => Promise<unknown>) {
-            return function() {
-              if (!snapshot) {
-                return Promise.resolve()
-              }
-              if (left !== generation) {
-                log.info('Skipping leftover cleanup, the device has a new owner')
-                return Promise.resolve()
-              }
-              return step(snapshot)
-            }
+        function readAdbRoot() {
+          return readShell(ADB_ROOT_COMMAND)
+            .then(parseAdbRoot)
+            .catch(function(err) {
+              log.warn('Unable to check whether adbd runs as root', err)
+              return {requested: false, root: false}
+            })
+        }
+
+        group.beforeLeave(function(_owner, signal) {
+          var taken = takeOverBaseline()
+          unrootAfterLeave = false
+          var stop = AbortSignal.any([signal, AbortSignal.timeout(cleanupTimings.timeoutMs)])
+          var abandoned = new Promise<void>(function(resolve) {
+            stop.addEventListener('abort', function() {
+              resolve()
+            }, {once: true})
+          })
+
+          function killLeftovers() {
+            // The owner's Remote ADB connection ends first: until then, what
+            // its shells run in the background is not an orphan yet.
+            return connect.stop()
+              .then(readAdbRoot)
+              .then(function(adbRoot) {
+                unrootAfterLeave = adbRoot.requested && !stop.aborted
+                const pids = taken.pids
+                return pids ?
+                  Promise.delay(cleanupTimings.orphanSettleMs).then(function() {
+                    return plugin.killLeftoverProcesses(pids, stop, adbRoot.root)
+                  }) :
+                  Promise.resolve()
+              })
           }
 
-          Promise.each([
-              leftovers(pids, plugin.killLeftoverProcesses)
-            , leftovers(tmpEntries, plugin.removeTmpLeftovers)
-            , plugin.removePackages
-            , plugin.cleanBluetoothBonds
-            , plugin.disableBluetooth
-            , plugin.cleanFolders
-          ], function(fn: () => Promise<unknown>) {
+          function removeTmpLeftovers() {
+            const entries = taken.tmpEntries
+            return entries ? plugin.removeTmpLeftovers(entries, stop) : Promise.resolve()
+          }
+
+          var steps: Array<() => PromiseLike<unknown>> = [
+            killLeftovers
+          , removeTmpLeftovers
+          , function() {
+              return plugin.removePackages(stop)
+            }
+          , plugin.cleanBluetoothBonds
+          , plugin.disableBluetooth
+          , function() {
+              return plugin.cleanFolders(stop)
+            }
+          ]
+
+          var done = Promise.each(steps, function(fn) {
+            if (stop.aborted) {
+              return Promise.resolve()
+            }
             // One failing step must not skip the others.
             return Promise.resolve()
               .then(fn)
@@ -310,7 +448,18 @@ export default syrup.serial()
                 log.warn('Cleanup step failed', err)
               })
           })
+
+          return Promise.race([done.return(), abandoned])
             .then(function() {
+              if (signal.aborted) {
+                return
+              }
+              if (stop.aborted) {
+                log.warn(
+                  'Cleanup did not finish in %dms, releasing anyway', cleanupTimings.timeoutMs
+                )
+                return
+              }
               log.info('Cleanup done')
             })
         })

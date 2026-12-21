@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import {
-  killCommand
+  isToolboxPs
+, killCommand
+, parseAdbRoot
 , parsePs
 , selectLeftoverProcesses
 , selectNewEntries
@@ -37,6 +39,21 @@ const toolboxPs = [
 , 'shell     950   1     9000   800   hrtimer_na 00000000 S sleep'
 ].join('\n')
 
+// toybox ps with labels on an Android 12 emulator after `adb root`, with
+// `nohup sh -c "sleep 811 & sleep 812" &` left behind.
+const rootPs = [
+  '  PID  PPID USER         LABEL                          NAME                       '
+, '    1     0 root         u:r:init:s0                    init'
+, '  191     1 root         u:r:vold:s0                    vold'
+, '  345     1 root         u:r:zygote:s0                  zygote64'
+, ' 1975     1 root         u:r:su:s0                      adbd'
+, ' 2001  1975 root         u:r:su:s0                      minitouch'
+, ' 1989     1 root         u:r:su:s0                      sh'
+, ' 1990  1989 root         u:r:su:s0                      sleep'
+, ' 1991  1989 root         u:r:su:s0                      sleep'
+, ' 1995     1 shell        u:r:shell:s0                   sleep'
+].join('\n')
+
 const pidsOf = (procs: {pid: number}[]) => procs.map((proc) => proc.pid).sort((a, b) => a - b)
 
 describe('device cleanup leftovers', () => {
@@ -57,10 +74,29 @@ describe('device cleanup leftovers', () => {
       ])
     })
 
+    it('reads the SELinux label when listed', () => {
+      const procs = parsePs(rootPs)
+      assert.deepEqual(procs[3], {
+        pid: 1975, ppid: 1, user: 'root', name: 'adbd', label: 'u:r:su:s0'
+      })
+      assert.equal(procs.length, 9)
+      assert.ok(!('label' in parsePs(toyboxPs)[0]!))
+    })
+
     it('returns nothing for output it does not recognise', () => {
       assert.deepEqual(parsePs(''), [])
       assert.deepEqual(parsePs('bad pid\n'), [])
       assert.deepEqual(parsePs('ps: unknown option -A\n'), [])
+    })
+  })
+
+  describe('isToolboxPs', () => {
+    it('falls back to plain ps only for a toolbox header', () => {
+      // toolbox ignores -A -o and prints just its header
+      assert.ok(isToolboxPs(toolboxPs.split('\n')[0] + '\n'))
+      // toybox lists only the caller's processes without -A: never a fallback
+      assert.ok(!isToolboxPs('  PID  PPID USER         NAME\n'))
+      assert.ok(!isToolboxPs(''))
     })
   })
 
@@ -103,6 +139,33 @@ describe('device cleanup leftovers', () => {
       ]
       assert.deepEqual(pidsOf(selectLeftoverProcesses(procs, new Set())), [10])
     })
+  })
+
+  describe('selectLeftoverProcesses for a root adbd', () => {
+    const baseline = new Set([1, 191, 345, 1975, 2001])
+
+    it('also selects root orphans from adb shells and what runs below them', () => {
+      assert.deepEqual(
+        pidsOf(selectLeftoverProcesses(parsePs(rootPs), baseline, true))
+      , [1989, 1990, 1991, 1995]
+      )
+    })
+
+    it('keeps root services, adbd and root orphans when adbd is not root', () => {
+      const services = parsePs(rootPs).map((proc) => ({...proc}))
+      // a service init restarted during the session: new, root, parent init
+      services.push({pid: 2100, ppid: 1, user: 'root', name: 'vold', label: 'u:r:vold:s0'})
+      const selected = pidsOf(selectLeftoverProcesses(services, baseline, true))
+      assert.ok(!selected.includes(2100))
+      assert.ok(!selected.includes(1975))
+      assert.deepEqual(pidsOf(selectLeftoverProcesses(services, baseline)), [1995])
+    })
+  })
+
+  it('reads whether adbd was switched to root', () => {
+    assert.deepEqual(parseAdbRoot('1\n0\n'), {requested: true, root: true})
+    assert.deepEqual(parseAdbRoot('\n0\n'), {requested: false, root: true})
+    assert.deepEqual(parseAdbRoot('0\r\n2000\r\n'), {requested: false, root: false})
   })
 
   it('builds a TERM then KILL command', () => {

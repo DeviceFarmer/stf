@@ -271,10 +271,12 @@ export interface FilesystemPlugin {
 }
 
 export interface CleanupPlugin {
-  removePackages(): Bluebird<unknown[]>
+  removePackages(signal?: AbortSignal): Bluebird<unknown[]>
   disableBluetooth(): Bluebird<void>
   cleanBluetoothBonds(): Bluebird<void>
-  cleanFolders(): Bluebird<string[]>
-  killLeftoverProcesses(baseline: ReadonlySet<number>): Bluebird<unknown>
-  removeTmpLeftovers(baseline: ReadonlySet<string>): Bluebird<unknown>
+  cleanFolders(signal?: AbortSignal): Bluebird<string[]>
+  killLeftoverProcesses(
+    baseline: ReadonlySet<number>, signal?: AbortSignal, root?: boolean
+  ): Bluebird<unknown>
+  removeTmpLeftovers(baseline: ReadonlySet<string>, signal?: AbortSignal): Bluebird<unknown>
 }
