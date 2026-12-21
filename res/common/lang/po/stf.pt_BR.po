@@ -175,6 +175,22 @@ msgstr "Instalar Aplicativo"
 msgid "App switch"
 msgstr "Alternar aplicativos"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium could not start WebDriverAgent on the simulator. Check the provider "
+"log."
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Appium could not start on the provider. Check the provider log."
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium is not installed on the provider. Run \"npm install -g appium\" and "
+"\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "Aplicativos"
@@ -189,6 +205,10 @@ msgstr ""
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device?"
 msgstr "Você tem certeza que deseja reiniciar o dispositivo?"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Attributes"
+msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
@@ -315,6 +335,14 @@ msgstr "Câmera"
 msgid "Cancel"
 msgstr "Cancelar"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Capture the UI hierarchy to browse elements and copy their locators."
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Captured {{time}}"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
@@ -358,6 +386,10 @@ msgstr "Limpar dispositivos Bluetooth pareados"
 #: res/app/src/ui/Pager.tsx
 msgid "Clear"
 msgstr "Limpar"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Click an element on the device screen to select it"
+msgstr ""
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
@@ -670,6 +702,10 @@ msgstr "Duração"
 msgid "E-mail"
 msgstr "E-mail"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Elements this locator finds on the current screen"
+msgstr ""
+
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -770,6 +806,14 @@ msgstr "Explorador de Arquivos"
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "File Name"
 msgstr "Nome do Arquivo"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter by type, id, text…"
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter elements"
+msgstr ""
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -1030,6 +1074,18 @@ msgstr "Informações"
 msgid "Information"
 msgstr "Informação"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspect screen"
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspecting is available on iOS simulators only."
+msgstr ""
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Inspector"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
 msgstr "Instale o runner assinado do WebDriverAgent."
@@ -1127,6 +1183,10 @@ msgstr "Configurações Locais"
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "Localização"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Locators"
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1325,6 +1385,10 @@ msgstr "Nenhuma tela de dispositivo"
 #: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "No devices connected"
 msgstr "Nenhum dispositivo conectado"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "No elements match the filter."
+msgstr ""
 
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
@@ -1664,6 +1728,10 @@ msgstr "Recentes"
 msgid "Reconnecting…"
 msgstr "Reconectando..."
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Refresh"
+msgstr ""
+
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 msgid "Regex syntax"
@@ -1909,6 +1977,16 @@ msgstr "Selecione um IPA válido para um iPhone físico."
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Select all"
 msgstr "Selecionar todos"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Select an element in the tree, or use Select element and click the device "
+"screen."
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Select element"
+msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -2202,6 +2280,12 @@ msgstr ""
 msgid "The file is larger than the storage allows."
 msgstr ""
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"The first inspection of a simulator starts WebDriverAgent through Appium, "
+"which can take a minute or more."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
 msgstr "Não foi possível montar a imagem de desenvolvedor do iOS."
@@ -2455,6 +2539,10 @@ msgstr "O usuário compartilhado solicitado não existe."
 msgid "The schedule can only be changed while the group is pending"
 msgstr "O agendamento só pode ser alterado enquanto o grupo estiver pendente"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid ""
 "The system failed to install the package because its packaged native code "
@@ -2567,6 +2655,10 @@ msgstr "Tentar reconectar"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "Tipo"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "UI hierarchy"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2851,6 +2943,14 @@ msgstr "Controles do iPhone"
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "Estado do iPhone"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "unique"
+msgstr ""
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "{{count}} matches"
+msgstr ""
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
