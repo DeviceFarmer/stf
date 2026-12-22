@@ -1,6 +1,5 @@
-import Promise from 'bluebird'
-
 import logger from './logger.js'
+import {TimeoutError, withTimeout} from './timeout.js'
 var log = logger.createLogger('util:lifecycle')
 import _ from 'lodash'
 
@@ -71,14 +70,26 @@ class Lifecycle {
   settle() {
     var timeout = this.shutdownTimeout
 
-    return Promise.all(this.observers.map(function(fn) {
-      return Promise.try(fn).catch(function(err) {
-        log.error('Shutdown observer failed', err && err.stack || err)
-      })
-    }))
-    .timeout(timeout)
-    .catch(Promise.TimeoutError, function() {
+    return withTimeout(Promise.all(this.observers.map(async function(fn) {
+      try {
+        await fn()
+      }
+      catch (err) {
+        log.error('Shutdown observer failed', err instanceof Error && err.stack || err)
+      }
+    })), timeout)
+    .catch(function(err) {
+      if (!(err instanceof TimeoutError)) {
+        throw err
+      }
       log.warn('Shutdown observers did not finish in %dms; exiting anyway', timeout)
+
+      // An observer may have a time limit of its own that ran out just now, as when the provider
+      // stops a hung device worker. Bluebird runs its callbacks in setImmediate, so wait for that
+      // or the process exits before the worker gets its SIGKILL.
+      return new Promise<void>(function(resolve) {
+        setImmediate(resolve)
+      })
     })
   }
 
