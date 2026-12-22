@@ -1,5 +1,3 @@
-import Promise from 'bluebird'
-
 import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
 import wireutil from '../../wire/util.js'
@@ -34,7 +32,7 @@ export default function(options: ReaperOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -42,7 +40,7 @@ export default function(options: ReaperOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
@@ -56,7 +54,7 @@ export default function(options: ReaperOptions) {
 
   // Output
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -64,7 +62,7 @@ export default function(options: ReaperOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -93,7 +91,7 @@ export default function(options: ReaperOptions) {
   function loadInitialState() {
     return dbapi.loadPresentDevices()
       .then(function(cursor) {
-        return Promise.promisify<DeviceDocument[]>(cursor.toArray, {context: cursor})()
+        return cursor.toArray<DeviceDocument>()
           .then(function(list) {
             var now = Date.now()
             list.forEach(function(device) {

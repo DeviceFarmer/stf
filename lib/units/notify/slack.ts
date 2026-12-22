@@ -5,7 +5,6 @@
 import util from 'util'
 
 import {WebClient} from '@slack/web-api'
-import Promise from 'bluebird'
 
 import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
@@ -33,7 +32,7 @@ export default function(options: NotifySlackOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -41,6 +40,9 @@ export default function(options: NotifySlackOptions) {
         return Promise.resolve(true)
       })
     })
+  }))
+  .catch(function(err) {
+    log.error('Unable to connect to sub endpoint', err)
   })
 
     // Establish always-on channels

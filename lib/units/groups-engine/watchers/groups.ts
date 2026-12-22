@@ -3,7 +3,6 @@
 **/
 
 import wirerouter from '../../../wire/router.js'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import r from 'rethinkdb'
 import logger from '../../../util/logger.js'
@@ -124,37 +123,37 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
   }
 
   function doUpdateDevicesGroupName(group: WatchedGroup) {
-    return Promise.map(group.devices, function(serial) {
+    return Promise.all(group.devices.map(async function(serial) {
       return dbapi.updateDeviceGroupName(serial, group)
-    })
+    }))
   }
 
   function doUpdateDevicesCurrentGroup(group: WatchedGroup, devices: string[]) {
-    return Promise.map(devices, function(serial) {
+    return Promise.all(devices.map(async function(serial) {
       return dbapi.updateDeviceCurrentGroup(serial, group)
-    })
+    }))
   }
 
   function doUpdateDevicesCurrentGroupFromOrigin(devices: string[]) {
-    return Promise.map(devices, function(serial) {
+    return Promise.all(devices.map(async function(serial) {
       return dbapi.updateDeviceCurrentGroupFromOrigin(serial)
-    })
+    }))
   }
 
   function doUpdateDevicesCurrentGroupDates(group: WatchedGroup) {
     if (apiutil.isOriginGroup(group.class)) {
-      return Promise.map(group.devices, function(serial) {
+      return Promise.all(group.devices.map(async function(serial) {
         return dbapi.loadDeviceBySerial(serial).then<r.WriteResult[] | false>(function(device) {
           return device!.group.id === group.id ?
             doUpdateDevicesCurrentGroup(group, [serial]) :
             false
         })
-      })
+      }))
     }
     else {
-      return Promise.map(group.devices, function(serial) {
+      return Promise.all(group.devices.map(async function(serial) {
         return doUpdateDevicesCurrentGroup(group, [serial])
-      })
+      }))
     }
   }
 
@@ -164,8 +163,8 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
   , isActive: boolean
   , isAddedUser: boolean) {
     if (isActive) {
-      return Promise.map(users, function(email) {
-        return Promise.map(group.devices, function(serial) {
+      return Promise.all(users.map(async function(email) {
+        return Promise.all(group.devices.map(async function(serial) {
           return dbapi.loadDeviceBySerial(serial).then(function(device) {
             if (device && device.group.id === group.id) {
               if (!isAddedUser && device.owner && device.owner.email === email) {
@@ -195,7 +194,7 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
             }
             return false
           })
-        })
+        }))
         .then(function(devices) {
           sendGroupUsersChange(
             group
@@ -204,7 +203,7 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
           , isAddedUser
           , 'GroupUser(s)Updated')
         })
-      })
+      }))
     }
     else {
       return sendGroupUsersChange(group, users, [], isAddedUser, 'GroupUser(s)Updated')
@@ -232,9 +231,9 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
   function treatGroupDeletion(group: WatchedGroup) {
     if (apiutil.isOriginGroup(group.class)) {
       return dbapi.getRootGroup().then(function(rootGroup) {
-        return Promise.map(group.devices, function(serial) {
+        return Promise.all(group.devices.map(async function(serial) {
           return dbapi.updateDeviceOriginGroup(serial, rootGroup)
-        })
+        }))
         .then(function() {
           sendGroupUsersChange(group, group.users, [], false, 'GroupDeletedLater')
         })
@@ -358,30 +357,35 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
         }
       }
 
+      let update: PromiseLike<unknown> | void | null = null
       if (isUpdatedDeviceOriginGroup) {
-        return doUpdateDeviceOriginGroup(data.new_val!)
+        update = doUpdateDeviceOriginGroup(data.new_val!)
       }
       else if (isBecomeActive && data.new_val!.devices.length) {
-        return doUpdateDevicesCurrentGroup(data.new_val!, data.new_val!.devices)
+        update = doUpdateDevicesCurrentGroup(data.new_val!, data.new_val!.devices)
       }
       else if (isBecomeUnactive && data.new_val!.devices.length) {
-        return doUpdateDevicesCurrentGroupFromOrigin(data.new_val!.devices)
+        update = doUpdateDevicesCurrentGroupFromOrigin(data.new_val!.devices)
       }
       else if (devices.length && isActive && !apiutil.isOriginGroup(data.old_val.class)) {
-        return treatGroupDevicesChange(data.old_val, data.new_val, devices, isAddedDevice)
+        update = treatGroupDevicesChange(data.old_val, data.new_val, devices, isAddedDevice)
       }
       else if (data.new_val === null) {
-        return treatGroupDeletion(data.old_val)
+        update = treatGroupDeletion(data.old_val)
       }
       else if (isChangedDates && isActive) {
-        return doUpdateDevicesCurrentGroupDates(data.new_val)
+        update = doUpdateDevicesCurrentGroupDates(data.new_val)
       }
       else if (users.length) {
-        return treatGroupUsersChange(data.old_val, users, isActive, isAddedUser)
+        update = treatGroupUsersChange(data.old_val, users, isActive, isAddedUser)
       }
       else if (isChangedName) {
-        return doUpdateDevicesGroupName(data.new_val)
+        update = doUpdateDevicesGroupName(data.new_val)
       }
+      // The feed ignores what this returns
+      Promise.resolve(update).catch(function(err) {
+        log.error('Unable to treat a group change', err.stack)
+      })
       return true
     })
   })

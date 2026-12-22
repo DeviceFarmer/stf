@@ -57,6 +57,10 @@ type PublishedDevice = Omit<WatchedDevice, 'channel' | 'owner' | 'group'> & {
 export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitter) {
   const log = logger.createLogger('watcher-devices')
 
+  function logFailure(err: Error) {
+    log.error('Unable to treat a device change', err.stack)
+  }
+
   function sendReleaseDeviceControl(serial: string, channel: string) {
     push.send([
       channel
@@ -209,7 +213,7 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
       const isDeleted = data.new_val === null
       const id = isDeleted ? data.old_val.group.id : data.new_val.group.id
 
-      return dbapi.getGroup(id).then(function(group) {
+      dbapi.getGroup(id).then(function(group) {
         function sendDeviceGroupChangeOnDeviceDeletion() {
           const fakeGroup = Object.assign({}, group)
 
@@ -276,14 +280,18 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
           if (isChangeOriginGroup) {
             dbapi.getGroup(data.old_val.group.origin).then(function(originGroup) {
               if (originGroup) {
-                dbapi.removeOriginGroupDevice(originGroup, data.new_val.serial)
+                return dbapi.removeOriginGroupDevice(originGroup, data.new_val.serial)
               }
+              return null
             })
+            .catch(logFailure)
             dbapi.getGroup(data.new_val.group.origin).then(function(originGroup) {
               if (originGroup) {
-                dbapi.addOriginGroupDevice(originGroup, data.new_val.serial)
+                return dbapi.addOriginGroupDevice(originGroup, data.new_val.serial)
               }
+              return null
             })
+            .catch(logFailure)
             if (!isChangeCurrentGroup) {
               sendDeviceGroupChange(
                 data.new_val.group.id
@@ -295,6 +303,8 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
           }
         }
       })
+      .catch(logFailure)
+      return true
     })
   })
   .catch(function(err) {
