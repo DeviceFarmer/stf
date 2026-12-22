@@ -12,7 +12,6 @@ import serveStatic from 'serve-static'
 // default from 1.16.1 on. Accept both, the declared range allows both.
 import * as csurf from '@dr.pogodin/csurf'
 var csrf = csurf.default || (csurf as unknown as typeof csurf.default)
-import Promise from 'bluebird'
 
 import logger from '../../util/logger.js'
 import requtil from '../../util/requtil.js'
@@ -40,16 +39,18 @@ interface LdapAuthOptions extends CookieUnitOptions {
 export default function(options: LdapAuthOptions) {
   var log = logger.createLogger('auth-ldap')
   var app = express()
-  var server = Promise.promisifyAll(http.createServer(app))
+  var server = http.createServer(app)
 
   cookieutil.warnIfInsecureSameSiteNone(options, log)
 
   lifecycle.observe(function() {
     log.info('Waiting for client connections to end')
-    return server.closeAsync()
-      .catch(function() {
-        // Okay
+    return new Promise<void>(function(resolve) {
+      // Fails only if the server is closed already, which is fine here
+      server.close(function() {
+        resolve()
       })
+    })
   })
 
   app.set('view engine', 'pug')
@@ -140,7 +141,10 @@ export default function(options: LdapAuthOptions) {
                 })
               })
           })
-          .catch(requtil.ValidationError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof requtil.ValidationError)) {
+              throw err
+            }
             res.status(400)
               .json({
                 success: false
@@ -148,15 +152,17 @@ export default function(options: LdapAuthOptions) {
               , validationErrors: err.errors
               })
           })
-          .catch(ldaputil.InvalidCredentialsError, function(err) {
-            log.warn('Authentication failure for "%s"', err.user)
-            res.status(400)
-              .json({
-                success: false
-              , error: 'InvalidCredentialsError'
-              })
-          })
+          // Separate, as the handler above can fail too
           .catch(function(err) {
+            if (err instanceof ldaputil.InvalidCredentialsError) {
+              log.warn('Authentication failure for "%s"', err.user)
+              res.status(400)
+                .json({
+                  success: false
+                , error: 'InvalidCredentialsError'
+                })
+              return
+            }
             log.error('Unexpected error', err.stack)
             res.status(500)
               .json({

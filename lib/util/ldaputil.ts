@@ -1,7 +1,6 @@
 import util from 'util'
 
 import * as ldapts from 'ldapts'
-import Promise from 'bluebird'
 
 interface InvalidCredentialsError extends Error {
   user: string
@@ -59,8 +58,10 @@ var login = function(options: LdapOptions, username: string, password: string) {
       return Promise.resolve(client)
     }
 
-    return Promise.resolve(client.bind(options.bind.dn, options.bind.credentials))
-      .return(client)
+    return client.bind(options.bind.dn, options.bind.credentials)
+      .then(function() {
+        return client
+      })
   }
 
   function tryFind(client: ldapts.Client) {
@@ -81,10 +82,10 @@ var login = function(options: LdapOptions, username: string, password: string) {
       filter.filters.push(ldapts.FilterParser.parseString(options.search.filter))
     }
 
-    return Promise.resolve(client.search(options.search.dn, {
+    return client.search(options.search.dn, {
         scope: options.search.scope
       , filter: filter
-      }))
+      })
       .then(function(result) {
         if (!result.searchEntries.length) {
           throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
@@ -95,9 +96,10 @@ var login = function(options: LdapOptions, username: string, password: string) {
   }
 
   function tryBind(client: ldapts.Client, user: ldapts.Entry) {
-    return Promise.resolve(client.bind(user.dn, password))
-      .return(user)
-      .catch(function() {
+    return client.bind(user.dn, password)
+      .then(function() {
+        return user
+      }, function() {
         throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
       })
   }

@@ -4,10 +4,12 @@
 
 import util from 'util'
 
-import Promise from 'bluebird'
+import logger from './logger.js'
 import type {Request} from 'express'
 import {body, validationResult} from 'express-validator'
 import type {Result} from 'express-validator'
+
+var log = logger.createLogger('util:requtil')
 
 interface ValidationError extends Error {
   errors: Result
@@ -67,7 +69,12 @@ var limit = function<A extends unknown[]>(
   function maybeNext() {
     while (running < limit && queue.length) {
       running += 1
-      handler.apply(null, queue.shift() as unknown as A).finally(done)
+      handler.apply(null, queue.shift() as unknown as A)
+        // A rejection nobody handles is fatal, and one bad request must not stop the unit
+        .catch(function(err) {
+          log.error('Unhandled error in a limited handler', err && err.stack || err)
+        })
+        .then(done)
     }
   }
 

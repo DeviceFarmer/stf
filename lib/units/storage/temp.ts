@@ -11,7 +11,6 @@ import crypto from 'crypto'
 import express from 'express'
 import bodyParser from 'body-parser'
 import type * as Formidable from 'formidable'
-import Promise from 'bluebird'
 
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
@@ -88,7 +87,10 @@ export default function(options: TempStorageOptions) {
             }
           })
       })
-      .catch(requtil.ValidationError, function(err) {
+      .catch(function(err) {
+        if (!(err instanceof requtil.ValidationError)) {
+          throw err
+        }
         res.status(400)
           .json({
             success: false
@@ -96,6 +98,7 @@ export default function(options: TempStorageOptions) {
           , validationErrors: err.errors
           })
       })
+      // Separate, as the handler above can fail too
       .catch(function(err) {
         log.error('Error storing resource', err.stack)
         res.status(500)
@@ -129,15 +132,10 @@ export default function(options: TempStorageOptions) {
       var md5 = crypto.createHash('md5')
       file.originalFilename = md5.update(file.originalFilename || '').digest('hex')
     })
-    Promise.promisify<
-      [Formidable.Fields, Formidable.Files], http.IncomingMessage
-    >(form.parse, {context: form, multiArgs: true})(req)
-      .spread(function(
-        fields: Formidable.Fields | Formidable.Files
-      , files: Formidable.Fields | Formidable.Files
-      ) {
+    form.parse(req)
+      .then(function([, files]) {
         return Object.keys(files).map(function(field) {
-          var uploaded = (files as Formidable.Files)[field]!.reduce(function(latest, candidate) {
+          var uploaded = files[field]!.reduce(function(latest, candidate) {
             return candidate.submissionSequence! > latest.submissionSequence! ?
               candidate : latest
           })
