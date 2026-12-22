@@ -360,16 +360,14 @@ function getGroupDevice(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
-    else if (group.devices.indexOf(serial) < 0) {
-      apiutil.respond(res, 404, 'Not Found (device)')
+    if (group.devices.indexOf(serial) < 0) {
+      return apiutil.respond(res, 404, 'Not Found (device)')
     }
-    else {
-      getDevice(req, serial).then(function(device) {
-        apiutil.respond(res, 200, 'Device Information', {device: device})
-      })
-    }
+    return getDevice(req, serial).then(function(device) {
+      return apiutil.respond(res, 200, 'Device Information', {device: device})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group device: ', err.stack)
@@ -401,18 +399,19 @@ function getGroupUsers(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
-    else {
-      Promise.map(group.users, function(email) {
-        return usersapi.getUserInfo(req, email).then(function(user) {
-          return user || Promise.reject(`Group user not found: ${email}`)
-        })
+    return Promise.map(group.users, function(email) {
+      return usersapi.getUserInfo(req, email).then(function(user) {
+        if (!user) {
+          throw new Error(`Group user not found: ${email}`)
+        }
+        return user
       })
-      .then(function(users) {
-        apiutil.respond(res, 200, 'Users Information', {users: users})
-      })
-    }
+    })
+    .then(function(users) {
+      return apiutil.respond(res, 200, 'Users Information', {users: users})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group users: ', err.stack)
@@ -662,7 +661,7 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
   checkSchedule(res, null, _class, req.user.email, repetitions, req.user.privilege,
     start, stop).then(function(checkingSuccessed) {
     if (!checkingSuccessed) {
-      return
+      return null
     }
     const name =
       typeof req.body.name === 'undefined' ?
@@ -676,7 +675,7 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
     const duration = 0
     const dates = apiutil.computeGroupDates({start: start, stop: stop}, _class, repetitions)
 
-    dbapi.createUserGroup({
+    return dbapi.createUserGroup({
       name: name
     , owner: {
         email: req.user.email
@@ -698,9 +697,9 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
         apiutil.respond(res, 403, 'Forbidden (groups number quota is reached)')
       }
     })
-    .catch(function(err) {
-      apiutil.internalError(res, 'Failed to create group: ', err.stack)
-    })
+  })
+  .catch(function(err) {
+    apiutil.internalError(res, 'Failed to create group: ', err.stack)
   })
 }
 
@@ -935,20 +934,17 @@ function getGroupDevices(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
-      return
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
     if (bookable) {
       if (apiutil.isOriginGroup(group.class)) {
-        apiutil.respond(res, 400, 'Bad Request (group is not transient)')
-        return
+        return apiutil.respond(res, 400, 'Bad Request (group is not transient)')
       }
       if (req.user.privilege === apiutil.ADMIN && req.user.email !== group.owner.email) {
-        groupApiWrapper(group.owner.email, getGroupDevices, req, res)
-        return
+        return groupApiWrapper(group.owner.email, getGroupDevices, req, res)
       }
-      dbapi.loadBookableDevices(req.user.groups.subscribed).then(function(devices) {
-        Promise.map(devices, function(device: DeviceDocument) {
+      return dbapi.loadBookableDevices(req.user.groups.subscribed).then(function(devices) {
+        return Promise.map(devices, function(device: DeviceDocument) {
           return device.serial
         })
         .then(function(serials) {
@@ -974,14 +970,12 @@ function getGroupDevices(req: ApiRequest, res: Response) {
         })
       })
     }
-    else {
-      Promise.map(group.devices, function(serial) {
-        return getDevice(req, serial)
-      })
-      .then(function(devices) {
-        apiutil.respond(res, 200, 'Devices Information', {devices: devices})
-      })
-    }
+    return Promise.map(group.devices, function(serial) {
+      return getDevice(req, serial)
+    })
+    .then(function(devices) {
+      apiutil.respond(res, 200, 'Devices Information', {devices: devices})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group devices: ', err.stack)

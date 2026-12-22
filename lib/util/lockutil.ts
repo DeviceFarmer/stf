@@ -5,6 +5,7 @@
 import type Promise from 'bluebird'
 
 import apiutil from './apiutil.js'
+import logger from './logger.js'
 import dbapi from '../db/api.js'
 import type {Response} from 'express'
 import type {WriteResult} from 'rethinkdb'
@@ -46,10 +47,21 @@ interface LockUtil {
 }
 
 const lockutil: LockUtil = Object.create(null)
+const log = logger.createLogger('util:lockutil')
+
+// Nobody waits for an unlock, so its failure is only logged
+async function unlock(what: string, id: string, operation: PromiseLike<unknown>) {
+  try {
+    await operation
+  }
+  catch (err) {
+    log.error('Unable to unlock %s "%s"', what, id, (err as Error).stack)
+  }
+}
 
 lockutil.unlockDevice = function(lock: apiutil.Holder) {
   if (lock.device) {
-    dbapi.unlockDevice(lock.device.serial)
+    unlock('device', lock.device.serial, dbapi.unlockDevice(lock.device.serial))
   }
 }
 
@@ -62,7 +74,7 @@ lockutil.lockUser = function(email: string, res: Response, lock: apiutil.Holder)
 
 lockutil.unlockUser = function(lock: apiutil.Holder) {
   if (lock.user) {
-    dbapi.unlockUser(lock.user.email)
+    unlock('user', lock.user.email, dbapi.unlockUser(lock.user.email))
   }
 }
 
@@ -90,7 +102,7 @@ lockutil.lockGroup = function(req: GroupLockRequest, res: Response, lock: apiuti
 
 lockutil.unlockGroup = function(lock: apiutil.Holder) {
   if (lock.group) {
-    dbapi.unlockGroup(lock.group.id)
+    unlock('group', lock.group.id, dbapi.unlockGroup(lock.group.id))
   }
 }
 

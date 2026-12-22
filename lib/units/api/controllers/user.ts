@@ -868,7 +868,7 @@ function getAccessToken(req: ApiRequest, res: Response) {
 
 function getAccessTokens(req: ApiRequest, res: Response) {
   dbapi.loadAccessTokens(req.user.email).then(function(cursor) {
-    Promise.promisify<
+    return Promise.promisify<
       AccessTokenDocument[]
     >(cursor.toArray, {context: cursor})().then(function(tokens) {
       const tokenList: Partial<AccessTokenDocument>[] = []
@@ -936,22 +936,18 @@ function deleteAccessToken(req: ApiRequest, res: Response) {
 
   dbapi.loadAccessToken(id).then(function(token) {
     if (!token || token.email !== req.user.email) {
-      apiutil.respond(res, 404, 'Not Found (access token)')
+      return apiutil.respond(res, 404, 'Not Found (access token)')
     }
-    else {
-      dbapi.removeAccessToken(id).then(function(stats) {
-        if (!stats.deleted) {
-          apiutil.respond(res, 404, 'Not Found (access token)')
-        }
-        else {
-          req.options.pushdev.send([
-            req.user.group
-          , wireutil.envelope(new wire.UpdateAccessTokenMessage())
-          ])
-          apiutil.respond(res, 200, 'Deleted (access token)')
-        }
-      })
-    }
+    return dbapi.removeAccessToken(id).then(function(stats) {
+      if (!stats.deleted) {
+        return apiutil.respond(res, 404, 'Not Found (access token)')
+      }
+      req.options.pushdev.send([
+        req.user.group
+      , wireutil.envelope(new wire.UpdateAccessTokenMessage())
+      ])
+      return apiutil.respond(res, 200, 'Deleted (access token)')
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to delete access token "%s": ', id, err.stack)
