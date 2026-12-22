@@ -17,11 +17,13 @@ import sinon from 'sinon'
 import s3sdk from '@aws-sdk/client-s3'
 import ApkReader from '@devicefarmer/adbkit-apkreader'
 
+import requtil from '../../lib/util/requtil.js'
 import Storage from '../../lib/util/storage.js'
 import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
 import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 interface UploadFile {
   field?: string
@@ -113,6 +115,7 @@ var formidable: typeof Formidable = require('formidable')
           port: 0
         , maxFileSize: 16
         , saveDir: directory
+        , cacheDir: directory
         , region: 'us-east-1'
         , bucket: 'multipart-test'
         })
@@ -138,7 +141,8 @@ var formidable: typeof Formidable = require('formidable')
         storage.stop()
       }
       sandbox.restore()
-      await fs.rm(directory, {recursive: true, force: true})
+      // A failed download may still be removing its partial file
+      await fs.rm(directory, {recursive: true, force: true, maxRetries: 5})
     })
 
     async function upload(files: UploadFile[]) {
@@ -258,6 +262,105 @@ var formidable: typeof Formidable = require('formidable')
         })
       })
       expect(Buffer.concat(chunks)).to.deep.equal(bytes)
+    })
+
+    it('should answer an upload that is not a form with a server error', async function() {
+      var response = await fetch(origin + '/s/upload/apk', {
+        method: 'POST'
+      , headers: {'Content-Type': 'application/x-unknown'}
+      , body: 'bytes'
+      })
+      expect(response.status).to.equal(500)
+      expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
+    })
+
+    async function downloadFrom(url?: string) {
+      return fetch(origin + '/s/download/apk', {
+        method: 'POST'
+      , headers: {'Content-Type': 'application/json'}
+      , body: JSON.stringify({url: url})
+      , signal: AbortSignal.timeout(1000)
+      })
+    }
+
+    // The unit may answer before it removes the file
+    async function expectNoNewFiles(before: string[]) {
+      var added: string[] = []
+      for (var i = 0; i < 20; i++) {
+        added = (await fs.readdir(directory)).filter(name => !before.includes(name))
+        if (!added.length) {
+          return
+        }
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+      expect(added).to.eql([])
+    }
+
+    if (backend === 's3') {
+      it('should remove the local copy of an uploaded file', async function() {
+        var before = await fs.readdir(directory)
+        var response = await upload([{name: 'sample.apk', bytes: bytes}])
+        expect(response.status).to.equal(201)
+        await expectNoNewFiles(before)
+      })
+    }
+
+    it('should store a file downloaded from a URL', async function() {
+      var source = http.createServer(function(req, res) {
+        res.end(bytes)
+      })
+      await new Promise<void>(function(resolve) {
+        source.listen(0, '127.0.0.1', resolve)
+      })
+      try {
+        var url = 'http://127.0.0.1:' + (source.address() as AddressInfo).port + '/app.apk'
+        var before = await fs.readdir(directory)
+        var response = await downloadFrom(url)
+        expect(response.status).to.equal(201)
+        var resource = (await response.json() as {resource: Resource}).resource
+        expect(resource.name).to.equal(crypto.createHash('md5').update(url).digest('hex'))
+        expect(await read(resource)).to.deep.equal(bytes)
+        if (backend === 's3') {
+          await expectNoNewFiles(before)
+        }
+      }
+      finally {
+        await new Promise(function(resolve) {
+          source.close(resolve)
+        })
+      }
+    })
+
+    it('should reject a download without a URL', async function() {
+      var response = await downloadFrom()
+      expect(response.status).to.equal(400)
+      expect((await response.json() as {error: string}).error).to.equal('ValidationError')
+    })
+
+    it('should answer with a server error when it cannot send the form errors', async function() {
+      // JSON cannot represent a circular object
+      var errors: Record<string, unknown> = {}
+      errors.url = errors
+      var stub = sinon.stub(requtil, 'validate')
+        .rejects(new requtil.ValidationError('validation error', errors as never))
+      try {
+        var unhandled = await unhandledRejections(async function() {
+          var response = await downloadFrom()
+          expect(response.status).to.equal(500)
+          expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
+        })
+        expect(unhandled).to.eql([])
+      }
+      finally {
+        stub.restore()
+      }
+    })
+
+    it('should answer a failed download with a server error', async function() {
+      // Port 1 is reserved, so nothing answers there
+      var response = await downloadFrom('http://127.0.0.1:1/app.apk')
+      expect(response.status).to.equal(500)
+      expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
     })
 
     if (backend === 'temp') {

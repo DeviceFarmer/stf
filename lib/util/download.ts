@@ -6,7 +6,6 @@ import fs from 'fs'
 import type http from 'http'
 import legacyUrl from 'url'
 
-import Promise from 'bluebird'
 import request from '@cypress/request'
 import temp from 'temp'
 
@@ -72,6 +71,14 @@ export default function download(url: string, options: temp.AffixOptions | strin
     callback(null, true)
   }
 
+  function removeListeners() {
+    // The request can still fail after the download has, and an error without a listener is fatal
+    req?.on('error', function() {})
+    req?.removeListener('error', errorListener)
+    save?.removeListener('error', errorListener)
+    save?.removeListener('close', closeListener)
+  }
+
   try {
     // The request body is not checked, and an array would pass for the URL it holds
     if (typeof url !== 'string') {
@@ -89,11 +96,8 @@ export default function download(url: string, options: temp.AffixOptions | strin
       .on('error', errorListener)
       .on('close', closeListener)
 
-    promise.finally(function() {
-      req?.removeListener('error', errorListener)
-      save?.removeListener('error', errorListener)
-      save?.removeListener('close', closeListener)
-    })
+    // Not .finally(): it would pass a failure on to a promise nobody handles, which is fatal
+    promise.then(removeListeners, removeListeners)
   }
   catch (err) {
     reject_(err)

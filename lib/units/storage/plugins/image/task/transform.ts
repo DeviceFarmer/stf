@@ -1,5 +1,4 @@
 import gm from 'gm'
-import Promise from 'bluebird'
 import type {Readable} from 'stream'
 
 interface TransformOptions {

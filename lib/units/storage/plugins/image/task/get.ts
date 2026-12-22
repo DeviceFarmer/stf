@@ -6,7 +6,6 @@ import util from 'util'
 import stream from 'stream'
 import url from 'url'
 
-import Promise from 'bluebird'
 import request from '@cypress/request'
 
 export default function(path: string, options: {storageUrl: string}) {
