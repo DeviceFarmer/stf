@@ -3,13 +3,13 @@
 **/
 
 import _ from 'lodash'
-import Promise from 'bluebird'
 
 import dbapi from '../../../db/api.js'
 import logger from '../../../util/logger.js'
 var log = logger.createLogger('api:controllers:devices')
 
 import apiutil from '../../../util/apiutil.js'
+import eachInOrder from '../../../util/each-in-order.js'
 import lockutil from '../../../util/lockutil.js'
 import util from 'util'
 import * as uuid from 'uuid'
@@ -57,43 +57,24 @@ function getDeviceFilteredGroups(
 , bookingOnly: boolean
 ) {
   return dbapi.getDeviceGroups(serial).then(function(groups: GroupDocument[]) {
-    return Promise.map(groups, function(group) {
-      return !bookingOnly || !apiutil.isOriginGroup(group.class) ?
-        group :
-        'filtered'
+    return groups.filter(function(group) {
+      return !bookingOnly || !apiutil.isOriginGroup(group.class)
     })
-    .then(function(groups) {
-      return (_.without(groups, 'filtered') as GroupDocument[]).map(function(group) {
-        if (fields) {
-          return _.pick(apiutil.publishGroup(group), fields.split(','))
-        }
-        return apiutil.publishGroup(group)
-      })
+    .map(function(group) {
+      if (fields) {
+        return _.pick(apiutil.publishGroup(group), fields.split(','))
+      }
+      return apiutil.publishGroup(group)
     })
   })
 }
 
 function extractStandardizableDevices(devices: DeviceDocument[]) {
   return dbapi.getTransientGroups().then(function(groups: GroupDocument[]) {
-    return Promise.map(devices, function(device: DeviceDocument) {
-      return Promise.map(groups, function(group) {
-        if (group.devices.indexOf(device.serial) > -1) {
-          return Promise.reject('booked')
-        }
-        return true
+    return devices.filter(function(device) {
+      return !groups.some(function(group) {
+        return group.devices.indexOf(device.serial) > -1
       })
-      .then(function() {
-        return device
-      })
-      .catch(function(err) {
-         if (err !== 'booked') {
-          throw err
-        }
-        return err
-      })
-    })
-    .then(function(devices) {
-      return _.without(devices, 'booked')
     })
   })
 }
@@ -194,7 +175,7 @@ function removeDevice(serial: string, req: ApiRequest, res: Response) {
       if (groups.length && !anyBookingState && !bookingState) {
         return 'unchanged'
       }
-      return Promise.each(groups, function(group) {
+      return eachInOrder(groups, function(group) {
         return deleteGroupDevice(group.owner.email, group.id)
       })
       .then(function() {
@@ -371,7 +352,7 @@ function addOriginGroupDevices(req: ApiRequest<SerialsBody>, res: Response) {
   function updateDevicesOriginGroup(group: GroupDocument, serials: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(serials, function(serial) {
+    return eachInOrder(serials, function(serial) {
       return updateDeviceOriginGroup(group, serial).then(function(result) {
         results.push(result)
       })
@@ -511,7 +492,7 @@ function deleteDevices(req: ApiRequest<SerialsBody>, res: Response) {
   function removeDevices(serials: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(serials, function(serial) {
+    return eachInOrder(serials, function(serial) {
       return removeDevice(serial, req, res).then(function(result) {
         if (result === 'not deleted') {
           apiutil.respond(res, 503, 'Server too busy [code: 2], please try again later')

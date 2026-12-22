@@ -4,6 +4,7 @@
 
 import logger from '../../../util/logger.js'
 import apiutil from '../../../util/apiutil.js'
+import eachInOrder from '../../../util/each-in-order.js'
 import db from '../../../db/index.js'
 import dbapi from '../../../db/api.js'
 import r from 'rethinkdb'
@@ -12,12 +13,6 @@ import type {GroupDocument} from '../../../types/stf.js'
 type LockedUpdate = r.WriteResult | false
 type LockedDeletion = r.WriteResult | 'deleted' | 'forbidden'
 type Instant = Date & number
-
-async function eachInOrder<T>(items: T[], fn: (item: T) => unknown) {
-  for (const item of items) {
-    await fn(item)
-  }
-}
 
 export default function() {
   const log = logger.createLogger('groups-scheduler')
