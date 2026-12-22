@@ -2,8 +2,6 @@
 * Copyright © 2019-2025 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
-import Promise from 'bluebird'
-
 import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
 import wirerouter from '../../wire/router.js'
@@ -90,7 +88,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
   }
 
   var appDealer = zmqutil.socket('dealer')
-  Promise.map(options.endpoints.appDealer, function(endpoint) {
+  Promise.all(options.endpoints.appDealer.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('App dealer connected to "%s"', record.url)
@@ -98,7 +96,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to app dealer endpoint', err)
     lifecycle.fatal()
@@ -111,7 +109,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     devDealer.send([channel, data])
   })
 
-  Promise.map(options.endpoints.devDealer, function(endpoint) {
+  Promise.all(options.endpoints.devDealer.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Device dealer connected to "%s"', record.url)
@@ -119,7 +117,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to dev dealer endpoint', err)
     lifecycle.fatal()

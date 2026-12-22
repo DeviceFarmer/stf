@@ -18,14 +18,17 @@ const feed = {each() {}, toArray: async() => []}
 
 const units: Record<string, (options: object) => void> = {}
 for (const name of ['groups-engine/index', 'reaper/index', 'log/rethinkdb', 'notify/slack'
-  , 'api/index']) {
+  , 'api/index', 'processor/index']) {
   const restore = [
     mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
       saveDeviceLog
     , loadPresentDevices: async() => feed
     , unlockBookingObjects: () => new Promise(() => {})
     }})
-  , mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {run: async() => feed}})
+  , mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
+      run: async() => feed
+    , ensureConnectivity: (unit: unknown) => unit
+    }})
     // The API loads its controllers, and with them the real database, through this
   , mockModule(new URL(import.meta.resolve('autodesk-forks-swagger-express-mw'))
     , {default: {create() {}}})
@@ -59,7 +62,8 @@ function start(name: string, endpoint: string) {
   , channel: 'channel'
   , port: 0
   , secret: 'secret'
-  , endpoints: {push: [endpoint], sub: [endpoint], pushdev: [endpoint], subdev: [endpoint]}
+  , endpoints: {push: [endpoint], sub: [endpoint], pushdev: [endpoint], subdev: [endpoint]
+    , appDealer: [endpoint], devDealer: [endpoint]}
   })
   return new Promise(resolve => setTimeout(resolve, 20))
 }
@@ -80,10 +84,12 @@ describe('unit endpoints', function() {
   })
 
   Object.entries({'groups-engine/index': 4, 'reaper/index': 2, 'log/rethinkdb': 1
-  , 'notify/slack': 1, 'api/index': 4}).forEach(function([name, count]) {
+  , 'notify/slack': 1, 'api/index': 4
+  , 'processor/index': 2}).forEach(function([name, count]) {
     it(name + ' should connect to each', async function() {
       await start(name, 'tcp://127.0.0.1:7150')
       expect(connect.args).to.eql(Array(count).fill(['tcp://127.0.0.1:7150']))
+      expect(new Set(connect.thisValues).size).to.equal(count)
       expect(fatal.callCount).to.equal(0)
     })
 
