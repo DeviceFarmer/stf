@@ -8,6 +8,11 @@ declare module '@cypress/request' {
       url: string
       json?: boolean
       body?: unknown
+      followRedirect?: (
+        this: Request
+      , response: http.IncomingMessage
+      , callback: (error: Error | null, follow?: boolean) => void
+      ) => void
     }
 
     interface TextOptions extends Options {
@@ -17,6 +22,7 @@ declare module '@cypress/request' {
     type Callback = (error: Error | null, response: http.IncomingMessage, body: string) => void
 
     class Request extends stream.Stream {
+      uri: {href: string}
       pipe<T extends NodeJS.WritableStream>(destination: T, options?: {end?: boolean}): T
       form(): FormData
       abort(): void

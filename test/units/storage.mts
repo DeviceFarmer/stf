@@ -81,7 +81,7 @@ var formidable: typeof Formidable = require('formidable')
             var body = Buffer.concat(chunks)
             expect(input.ContentLength).to.equal(body.length)
             expect(input.Metadata.plugin).to.equal('apk')
-            expect(input.Metadata.name).to.be.a('string')
+            expect(input.Metadata).to.have.property('name')
             objects.set(input.Key, body)
             return {}
           }
@@ -196,6 +196,31 @@ var formidable: typeof Formidable = require('formidable')
       var response = await upload([{name: 'empty.apk', bytes: ''}])
       expect(response.status).to.equal(201)
       expect(await read((await response.json() as UploadResult).resources.file)).to.have.length(0)
+    })
+
+    async function uploadPart(headers: string) {
+      return fetch(origin + '/s/upload/apk', {
+        method: 'POST'
+      , headers: {'Content-Type': 'multipart/form-data; boundary=x'}
+      , body: '--x\r\nContent-Disposition: form-data; name="file"\r\n' + headers +
+          '\r\n\r\nabc\r\n--x--\r\n'
+      , signal: AbortSignal.timeout(1000)
+      })
+    }
+
+    it('should accept a file without a name', async function() {
+      var response = await uploadPart('Content-Type: application/octet-stream')
+      expect(response.status).to.equal(201)
+      var resource = (await response.json() as UploadResult).resources.file
+      if (backend === 'temp') {
+        expect(await read(resource)).to.deep.equal(Buffer.from('abc'))
+      }
+    })
+
+    it('should answer a part it cannot decode with a server error', async function() {
+      var response = await uploadPart('Content-Transfer-Encoding: 7bit')
+      expect(response.status).to.equal(500)
+      expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
     })
 
     it('should reject files beyond the configured size limit', async function() {
