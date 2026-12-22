@@ -2,8 +2,6 @@
 * Copyright © 2026 Matan Baruch <matan.baruch@unity3d.com> - Licensed under the Apache license 2.0
 **/
 
-import Promise from 'bluebird'
-
 import dbapi from '../../../db/api.js'
 import apiutil from '../../../util/apiutil.js'
 import metrics from '../../../util/metrics.js'

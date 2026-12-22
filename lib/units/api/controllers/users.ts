@@ -5,8 +5,8 @@
 import dbapi from '../../../db/api.js'
 import _ from 'lodash'
 import apiutil from '../../../util/apiutil.js'
+import eachInOrder from '../../../util/each-in-order.js'
 import lockutil from '../../../util/lockutil.js'
-import Promise from 'bluebird'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import * as userapi from './user.js'
@@ -96,23 +96,12 @@ function removeUser(email: string, req: ApiRequest, res: Response) {
 
   function computeUserGroupOwnership(groups: GroupDocument[]) {
     if (anyGroupOwnerState) {
-      return Promise.resolve(true)
+      return true
     }
-    return Promise.map(groups, function(group) {
-      if (!groupOwnerState && group.owner.email === email) {
-        return Promise.reject('filtered')
-      }
-      return !groupOwnerState || group.owner.email === email
+    const ownsGroup = groups.some(function(group) {
+      return group.owner.email === email
     })
-    .then(function(results) {
-      return _.without(results, false).length > 0
-    })
-    .catch(function(err) {
-      if (err === 'filtered') {
-        return false
-      }
-      throw err
-    })
+    return groupOwnerState ? ownsGroup : groups.length > 0 && !ownsGroup
   }
 
   if (req.user.email === email) {
@@ -125,16 +114,14 @@ function removeUser(email: string, req: ApiRequest, res: Response) {
     const user: UserDocument = lock.user = stats.changes[0]!.new_val
 
     return dbapi.getGroupsByUser(user.email).then(function(groups: GroupDocument[]) {
-      return computeUserGroupOwnership(groups).then(function(doContinue) {
-        if (!doContinue) {
-          return 'unchanged'
-        }
-        return Promise.each(groups, function(group) {
-          return removeGroupUser(group.owner.email, group.id)
-        })
-        .then(function() {
-          return deleteUserInDatabase(user.group)
-        })
+      if (!computeUserGroupOwnership(groups)) {
+        return 'unchanged'
+      }
+      return eachInOrder(groups, function(group) {
+        return removeGroupUser(group.owner.email, group.id)
+      })
+      .then(function() {
+        return deleteUserInDatabase(user.group)
       })
     })
   })
@@ -381,7 +368,7 @@ function deleteUsers(req: ApiRequest<EmailsBody>, res: Response) {
   function removeUsers(emails: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(emails, function(email) {
+    return eachInOrder(emails, function(email) {
       return removeUser(email, req, res).then(function(result) {
         results.push(result)
       })

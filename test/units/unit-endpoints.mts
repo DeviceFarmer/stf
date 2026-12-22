@@ -1,4 +1,5 @@
 import EventEmitter from 'node:events'
+import net from 'node:net'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -16,7 +17,8 @@ const stops: (() => void)[] = []
 const feed = {each() {}, toArray: async() => []}
 
 const units: Record<string, (options: object) => void> = {}
-for (const name of ['groups-engine/index', 'reaper/index', 'log/rethinkdb', 'notify/slack']) {
+for (const name of ['groups-engine/index', 'reaper/index', 'log/rethinkdb', 'notify/slack'
+  , 'api/index']) {
   const restore = [
     mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
       saveDeviceLog
@@ -24,6 +26,11 @@ for (const name of ['groups-engine/index', 'reaper/index', 'log/rethinkdb', 'not
     , unlockBookingObjects: () => new Promise(() => {})
     }})
   , mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {run: async() => feed}})
+    // The API loads its controllers, and with them the real database, through this
+  , mockModule(new URL(import.meta.resolve('autodesk-forks-swagger-express-mw'))
+    , {default: {create() {}}})
+  , mockModule(new URL(import.meta.resolve('@targetprocess/swagger-tools/middleware/swagger-ui.js'))
+    , {default() {}})
   , mockModule(new URL('../../lib/util/lifecycle.js', import.meta.url), {default: {
       observe: (stop: () => void) => stops.push(stop)
     , fatal
@@ -50,6 +57,8 @@ function start(name: string, endpoint: string) {
   , priority: 1
   , token: 'token'
   , channel: 'channel'
+  , port: 0
+  , secret: 'secret'
   , endpoints: {push: [endpoint], sub: [endpoint], pushdev: [endpoint], subdev: [endpoint]}
   })
   return new Promise(resolve => setTimeout(resolve, 20))
@@ -61,14 +70,17 @@ describe('unit endpoints', function() {
     fatal.reset()
     saveDeviceLog.reset()
     sockets.length = 0
+    // The API never closes its server, which would keep mocha from exiting
+    sinon.stub(net.Server.prototype, 'listen')
   })
 
   afterEach(function() {
+    sinon.restore()
     stops.splice(0).forEach(stop => stop())
   })
 
   Object.entries({'groups-engine/index': 4, 'reaper/index': 2, 'log/rethinkdb': 1
-  , 'notify/slack': 1}).forEach(function([name, count]) {
+  , 'notify/slack': 1, 'api/index': 4}).forEach(function([name, count]) {
     it(name + ' should connect to each', async function() {
       await start(name, 'tcp://127.0.0.1:7150')
       expect(connect.args).to.eql(Array(count).fill(['tcp://127.0.0.1:7150']))

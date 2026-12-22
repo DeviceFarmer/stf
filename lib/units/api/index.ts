@@ -11,7 +11,6 @@ import express from 'express'
 import swaggerExpress from 'autodesk-forks-swagger-express-mw'
 import swaggerUi from '@targetprocess/swagger-tools/middleware/swagger-ui.js'
 import cookieSession from 'cookie-session'
-import Promise from 'bluebird'
 import _ from 'lodash'
 
 import logger from '../../util/logger.js'
@@ -29,7 +28,7 @@ export default function(options: ApiUnitOptions) {
   channelRouter.setMaxListeners(0)
 
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -37,7 +36,7 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -45,7 +44,7 @@ export default function(options: ApiUnitOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -53,14 +52,14 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
   })
 
   var pushdev = zmqutil.socket('push')
-  Promise.map(options.endpoints.pushdev, function(endpoint) {
+  Promise.all(options.endpoints.pushdev.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -68,14 +67,14 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to pushdev endpoint', err)
     lifecycle.fatal()
   })
 
   var subdev = zmqutil.socket('sub')
-  Promise.map(options.endpoints.subdev, function(endpoint) {
+  Promise.all(options.endpoints.subdev.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -83,7 +82,7 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to subdev endpoint', err)
     lifecycle.fatal()
