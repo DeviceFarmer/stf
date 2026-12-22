@@ -27,6 +27,8 @@ describe('H.264 log', () => {
     assert.equal(encoderFailure(started + encoderError + socketEnded), reason)
     assert.equal(encoderFailure(started +
       line('scrcpy-server failed (1/3): no frame within 6 s of start') + encoderError), reason)
+    assert.equal(encoderFailure(started + encoderError +
+      line('scrcpy-server failed (1/3): no keyframe within 3 s of a reset')), reason)
     assert.ok(h264Failure(started + encoderError))
   })
 
