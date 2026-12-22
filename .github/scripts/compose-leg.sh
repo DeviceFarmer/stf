@@ -13,6 +13,10 @@ collect_logs() {
     kill "$RELAY_PID" 2>/dev/null || true
     wait "$RELAY_PID" 2>/dev/null || true
   fi
+  if [ -n "${LOGS_PID:-}" ]; then
+    kill "$LOGS_PID" 2>/dev/null || true
+    wait "$LOGS_PID" 2>/dev/null || true
+  fi
 }
 trap collect_logs EXIT
 
@@ -103,11 +107,17 @@ check_services() {
 
 check_services
 
+# The H.264 check reads here whether the stream had to be restarted.
+docker compose logs --follow --no-color --no-log-prefix provider \
+  > test-results/compose/provider.log 2>&1 &
+LOGS_PID=$!
+
 (
+  STF_LOG="$PWD/test-results/compose/provider.log"
   cd test/playwright
   # the image bundles scrcpy-server (STF_INCLUDE_SCRCPY=true): run the H.264 check
   ADB_SERVER_SOCKET=tcp:127.0.0.1:15037 STF_URL=http://127.0.0.1:7100 STF_COMPOSE=1 \
-    STF_SCRCPY_SERVER=/app/scrcpy/scrcpy-server.jar \
+    STF_SCRCPY_SERVER=/app/scrcpy/scrcpy-server.jar STF_LOG="$STF_LOG" \
     npx playwright test ui.spec.ts device.spec.ts compose.spec.ts --retries=0
 )
 
@@ -119,7 +129,7 @@ node .github/scripts/playwright-checks.mts \
 node -e '
   const report = require("./test-results/compose/playwright-checks.json")
   const required = ["stf_device_present", "stf_device_usable", "screen_stream",
-    "touch_roundtrip", "device_shell", "playwright_ui", "compose_api", "compose_storage",
+    "h264_screen", "touch_roundtrip", "device_shell", "playwright_ui", "compose_api", "compose_storage",
     "compose_adb_gateway"]
   if (!report.total || report.skipped || report.suite_errors || report.failed.length ||
       required.some(key => report.checks[key] !== "pass")) {

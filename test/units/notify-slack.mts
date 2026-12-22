@@ -10,6 +10,7 @@ import logger from '../../lib/util/logger.js'
 import zmqutil from '../../lib/util/zmqutil.js'
 import wire from '../../lib/wire/index.js'
 import wireutil from '../../lib/wire/util.js'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 type FakeSocket = EventEmitter & {subscribe: sinon.SinonSpy, close: sinon.SinonSpy}
 
@@ -66,5 +67,37 @@ describe('Slack notifier', function() {
     cleanup!()
     cleanup = null
     expect(socket.close.calledOnce).to.equal(true)
+  })
+
+  it('should survive a refused message and send the next one', async function() {
+    var errors: string[] = []
+    function collectErrors(entry: {priority: number, message: string}) {
+      if (entry.priority === logger.Level.ERROR) {
+        errors.push(entry.message.split('\n')[0]!)
+      }
+    }
+    function notify() {
+      socket.emit('message', wireutil.global, wireutil.envelope(new wire.DeviceLogMessage(
+        'serial', Date.now(), logger.Level.WARNING, 'test', 123, 'message', 'device'
+      )))
+      clock.tick(1000)
+    }
+    apiCall.onFirstCall().rejects(new Error('channel_not_found'))
+    logger.on('entry', collectErrors)
+    try {
+      notifySlack({
+        token: 'test-token'
+      , channel: 'test-channel'
+      , priority: logger.Level.WARNING
+      , endpoints: {sub: []}
+      })
+      expect(await unhandledRejections(notify)).to.eql([])
+      expect(await unhandledRejections(notify)).to.eql([])
+    }
+    finally {
+      logger.removeListener('entry', collectErrors)
+    }
+    expect(apiCall.callCount).to.equal(2)
+    expect(errors).to.eql(['Unable to send a message to Slack Error: channel_not_found'])
   })
 })

@@ -1,8 +1,9 @@
 //
-// Turn a Playwright JSON report into a {check: pass|fail|skip} map.
+// Turn a Playwright JSON report into a {check: pass|fail|skip|na: reason} map.
 //
 // Test titles tag themselves with [check:<key>]; a key passes only if every
-// test carrying it passed.
+// test carrying it passed. A test that passes with a `not-applicable`
+// annotation reached the layer and found that the device cannot do it, and why.
 //
 // usage: node playwright-checks.mts <report.json> [out.json]
 //
@@ -24,7 +25,13 @@ interface TestResult {
   status: string
 }
 
+interface Annotation {
+  type: string
+  description?: string
+}
+
 interface Test {
+  annotations?: Annotation[]
   status?: string
   results?: TestResult[]
 }
@@ -107,6 +114,16 @@ function specStatus(spec: Spec) {
   return 'pass'
 }
 
+function notApplicableReason(spec: Spec) {
+  return (spec.tests || []).flatMap(function(t) {
+    return t.annotations || []
+  }).filter(function(annotation) {
+    return annotation.type === 'not-applicable' && annotation.description
+  }).map(function(annotation) {
+    return annotation.description!
+  })[0]
+}
+
 function main() {
   var reportPath = process.argv[2]
   var outPath = process.argv[3] || 'playwright-checks.json'
@@ -153,7 +170,11 @@ function main() {
       return
     }
     var key = tag[1]!
-    summary.checks[key] = layers.merge(summary.checks[key], status)
+    var reason = status === 'pass' && notApplicableReason(spec)
+    summary.checks[key] = layers.merge(
+      summary.checks[key]
+    , reason ? layers.notApplicable(reason) : status
+    )
   })
 
   fs.writeFileSync(outPath, JSON.stringify(summary, null, 2))

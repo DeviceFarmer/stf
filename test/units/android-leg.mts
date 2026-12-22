@@ -55,6 +55,7 @@ function runLeg(states: string[]) {
     , '    ;;'
     , '  .github/scripts/stf-devices.mts:*) exit 0 ;;'
     , '  .github/scripts/playwright-checks.mts:*) exit 0 ;;'
+    , '  .github/scripts/session-checks.mts:*) exit 0 ;;'
     , '  .github/scripts/merge-checks.mts:*) exit 0 ;;'
     , 'esac'
     , 'exec "$SIM_TEST_NODE" "$@"'

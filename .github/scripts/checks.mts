@@ -5,7 +5,7 @@
 // by walking it, and render-report.mts renders one table column per entry in the
 // same order. Splitting the list across files let the two disagree.
 //
-// The first nine are device capability, most fundamental first. `teardown` is
+// All but the last are device capability, most fundamental first. `teardown` is
 // last because it is about the runner rather than the device, and it is only
 // knowable once the leg script has exited.
 //
@@ -23,13 +23,15 @@ export interface Layer {
   blurb: string
 }
 
+// A value is `pass`, `fail`, `warn`, `skip` (the leg never got there) or
+// `na: <reason>`: the layer was reached, and this Android version cannot do it.
 export type Checks = Record<string, string | undefined>
 
 // seed    what a leg records before it has reached the layer. `image` is the
 //         exception: reaching the leg script at all proves the image exists,
 //         and an unpublished one is recorded by the workflow instead.
-// gating  whether a failure fails the leg. The dashboard shell widget is a
-//         convenience, not part of "is this device usable".
+// gating  whether a failure fails the leg. A new check can start without it until
+//         it has a clean history.
 // failure how android-verdict.mts words a failure of this layer.
 // blurb   how the report's legend explains the column.
 var LAYERS: Layer[] = [
@@ -100,14 +102,26 @@ var LAYERS: Layer[] = [
     key: 'device_shell'
   , label: 'Shell'
   , seed: 'skip'
-  , gating: false
+  , gating: true
   , failure: 'the shell widget did not run a command'
   , blurb: 'the dashboard shell widget ran a command on it'
+  }
+, {
+    key: 'h264_screen'
+  , label: 'H.264'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'the screen did not stream H.264'
+  , blurb: 'the browser drew the H.264 stream from scrcpy-server, and it lasted. On API 21 ' +
+      'and 22, whose images have no working encoder, the minicap fallback is ' +
+      'accepted if the STF log says why'
   }
 , {
     key: 'file_upload'
   , label: 'Upload'
   , seed: 'skip'
+    // Not yet: on API 24 to 27 the test's own adb calls fail now and then,
+    // probably because adbd ends a shell without its exit code.
   , gating: false
   , failure: 'the File Explorer did not upload a file to the device'
   , blurb: 'a file uploaded from the File Explorer reached `/data/local/tmp` with the same bytes'
@@ -121,6 +135,26 @@ var LAYERS: Layer[] = [
   , blurb: 'the rest of the Playwright web UI suite'
   }
 , {
+    key: 'remote_adb'
+  , label: 'Remote ADB'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'Remote ADB did not work as on the device itself'
+  , blurb: 'over `adb connect` to STF, `adb features` and exit codes were what ' +
+      'that API level supports (`shell_v2` from API 24), 8 MiB came back from a ' +
+      'push and pull unchanged, and an APK installed'
+  }
+, {
+    key: 'session_cleanup'
+  , label: 'Cleanup'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'a released session left something behind'
+  , blurb: 'a release removed the app, the file and the background process of ' +
+      'the session, kept STF running, and undid `adb root` (API 24 up, older ' +
+      'images run adbd as root from boot)'
+  }
+, {
     key: 'teardown'
   , label: 'Teardown'
   , seed: 'skip'
@@ -130,13 +164,35 @@ var LAYERS: Layer[] = [
   }
 ]
 
+function notApplicable(reason: string) {
+  if (!reason.trim()) {
+    throw new Error('a check that does not apply needs a reason')
+  }
+  return 'na: ' + reason.trim()
+}
+
+function reasonOf(value: string | undefined) {
+  var match = /^na: ([^]*\S)/.exec(value || '')
+  return match ? match[1]! : null
+}
+
+// `na` without a reason is not a status, so it counts as unreached.
+function statusOf(value: string | undefined) {
+  return reasonOf(value) ? 'na' : value
+}
+
 // Precedence when two sources report the same layer: a failure anywhere wins,
 // and one source reaching a layer beats another that never got to it. So a
-// single `pass` does promote a `skip`; it is only `fail` that is sticky.
-var RANK: Record<string, number> = {fail: 3, pass: 2, skip: 1}
+// single `pass` does promote a `skip`; it is only `fail` that is sticky. A part
+// that does not apply is not hidden by one that passed.
+var RANK: Record<string, number> = {fail: 4, na: 3, pass: 2, skip: 1}
+
+function rank(value: string | undefined) {
+  return RANK[statusOf(value) || ''] || 0
+}
 
 function merge(current: string | undefined, incoming: string) {
-  return RANK[incoming]! > (RANK[String(current)] || 0) ? incoming : current
+  return rank(incoming) > rank(current) ? incoming : current
 }
 
 function seed() {
@@ -156,6 +212,9 @@ function legend() {
 export {
   LAYERS
 , merge
+, notApplicable
+, reasonOf
+, statusOf
 , seed
 , legend
 }
