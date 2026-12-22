@@ -5,7 +5,7 @@
 // by walking it, and render-report.mts renders one table column per entry in the
 // same order. Splitting the list across files let the two disagree.
 //
-// The first nine are device capability, most fundamental first. `teardown` is
+// All but the last are device capability, most fundamental first. `teardown` is
 // last because it is about the runner rather than the device, and it is only
 // knowable once the leg script has exited.
 //
@@ -23,6 +23,8 @@ export interface Layer {
   blurb: string
 }
 
+// A value is `pass`, `fail`, `warn`, `skip` (the leg never got there) or
+// `na: <reason>`: the layer was reached, and this Android version cannot do it.
 export type Checks = Record<string, string | undefined>
 
 // seed    what a leg records before it has reached the layer. `image` is the
@@ -130,13 +132,35 @@ var LAYERS: Layer[] = [
   }
 ]
 
+function notApplicable(reason: string) {
+  if (!reason.trim()) {
+    throw new Error('a check that does not apply needs a reason')
+  }
+  return 'na: ' + reason.trim()
+}
+
+function reasonOf(value: string | undefined) {
+  var match = /^na: ([^]*\S)/.exec(value || '')
+  return match ? match[1]! : null
+}
+
+// `na` without a reason is not a status, so it counts as unreached.
+function statusOf(value: string | undefined) {
+  return reasonOf(value) ? 'na' : value
+}
+
 // Precedence when two sources report the same layer: a failure anywhere wins,
 // and one source reaching a layer beats another that never got to it. So a
-// single `pass` does promote a `skip`; it is only `fail` that is sticky.
-var RANK: Record<string, number> = {fail: 3, pass: 2, skip: 1}
+// single `pass` does promote a `skip`; it is only `fail` that is sticky. A part
+// that does not apply is not hidden by one that passed.
+var RANK: Record<string, number> = {fail: 4, na: 3, pass: 2, skip: 1}
+
+function rank(value: string | undefined) {
+  return RANK[statusOf(value) || ''] || 0
+}
 
 function merge(current: string | undefined, incoming: string) {
-  return RANK[incoming]! > (RANK[String(current)] || 0) ? incoming : current
+  return rank(incoming) > rank(current) ? incoming : current
 }
 
 function seed() {
@@ -156,6 +180,9 @@ function legend() {
 export {
   LAYERS
 , merge
+, notApplicable
+, reasonOf
+, statusOf
 , seed
 , legend
 }

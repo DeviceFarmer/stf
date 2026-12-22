@@ -28,11 +28,14 @@ function main() {
   var failed = gating.filter(function(layer) {
     return checks[layer.key] === 'fail'
   })
-  // Anything that is not an explicit pass counts as unreached, not just "skip".
+  // Anything that is not an explicit result counts as unreached, not just "skip".
   // A gating key that is missing entirely means the seed never landed, and
   // treating that as satisfied would report a leg green having done nothing.
   var unreached = gating.filter(function(layer) {
-    return checks[layer.key] !== 'pass' && checks[layer.key] !== 'fail'
+    return ['pass', 'fail', 'na'].indexOf(layers.statusOf(checks[layer.key]) || '') === -1
+  })
+  var notApplicable = layers.LAYERS.filter(function(layer) {
+    return layers.reasonOf(checks[layer.key])
   })
   // Read before the teardown write below, which would otherwise make an empty
   // checks.json look populated.
@@ -96,6 +99,11 @@ function main() {
           return layer.failure
         }).join('; ') + ')'
       }
+      if (notApplicable.length) {
+        details += '; not applicable: ' + notApplicable.map(function(layer) {
+          return layer.label + ' (' + layers.reasonOf(checks[layer.key]) + ')'
+        }).join('; ')
+      }
     }
   }
 
@@ -125,7 +133,9 @@ function main() {
 
   var out = [
     'status=' + status
-  , 'details=' + details.replace(/\r?\n/g, ' ')
+    // ci.yml puts the details between single quotes in a shell command, and a
+    // reason can carry text from the device log.
+  , 'details=' + details.replace(/\s+/g, ' ').replace(/'/g, '')
   , 'extra=' + JSON.stringify(extra)
   ].join('\n') + '\n'
 

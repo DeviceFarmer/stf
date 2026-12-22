@@ -66,6 +66,11 @@ so adding a layer is one edit rather than four.
 7. `device_shell` : the dashboard shell widget ran a command on it
 8. `playwright_ui` : the rest of the web UI suite
 
+A layer that was reached but cannot work on that Android version is recorded as
+`na: <reason>` rather than as a pass. It does not fail the leg, and the report
+marks it and prints the reason. `skip` still means the leg never got there, which
+does fail it.
+
 Notes that matter when changing the matrix:
 
 - `default` (AOSP) is the smallest image and the only AOSP one published across
