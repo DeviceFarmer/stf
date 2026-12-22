@@ -156,6 +156,9 @@ async function poll(serial: string) {
     const output = await shell(poller.control, statusCommand(state.monitoring, Boolean(run)))
     if (pollers.get(serial) !== poller) {
       return
+    const output = await shell(poller.control, statusCommand(state.monitoring, Boolean(run)))
+    if (pollers.get(serial) !== poller) {
+      return
     }
     poller.failures = 0
     const time = Date.now()
