@@ -92,7 +92,7 @@ export default syrup.serial()
             clearTimeout(timer)
           })
         })
-        .error(function(err) {
+        .catch(function(err) {
           log.error('Shell command "%s" failed', message.command, err.stack)
           push.send([
             channel

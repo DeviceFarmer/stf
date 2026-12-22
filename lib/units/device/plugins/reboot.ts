@@ -33,7 +33,7 @@ export default syrup.serial()
           , reply.okay()
           ])
         })
-        .error(function(err) {
+        .catch(function(err) {
           log.error('Reboot failed', err.stack)
           push.send([
             channel
