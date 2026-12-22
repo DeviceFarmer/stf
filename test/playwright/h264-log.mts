@@ -25,7 +25,7 @@ const STF_FAILURE = new RegExp(
   'Unable to (?:install scrcpy-server|(?:re)?start H\\.264 screen)): .+|' +
   'scrcpy-server jar .* has sha256 .*)$', 'gm')
 // STF sees these whatever made scrcpy stop, so they say nothing about the cause.
-const CONSEQUENCE = /: (?:(?:video|control) socket (?:ended|closed)|no frame within .*)$/
+const CONSEQUENCE = /: (?:(?:video|control) socket (?:ended|closed)|no (?:key)?frame within .*)$/
 
 function matches(log: string, pattern: RegExp) {
   return Array.from(log.matchAll(pattern), m => m[1]!.trim())
