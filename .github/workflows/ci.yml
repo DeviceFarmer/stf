@@ -747,9 +747,11 @@ jobs:
         env:
           LEG_DETAILS: ${{ steps.leg.outputs.details }}
         run: |
-          rm -rf stf-logs-attempt-1 checks-attempt-1.json
+          rm -rf stf-logs-attempt-1 checks-attempt-1.json test-results/playwright-attempt-1
           mv stf-logs stf-logs-attempt-1 2>/dev/null || true
           mv checks.json checks-attempt-1.json 2>/dev/null || true
+          # If Playwright dies in the second attempt, its report must not be this one.
+          mv test-results/playwright test-results/playwright-attempt-1 2>/dev/null || true
           # A leg killed by the step timeout can leave the emulator alive, and a
           # second one cannot bind the ports it is still holding.
           adb kill-server 2>/dev/null || true
@@ -813,6 +815,7 @@ jobs:
             checks.json
             checks-attempt-1.json
             test-results/playwright
+            test-results/playwright-attempt-1
           retention-days: 5
           if-no-files-found: warn
 
