@@ -149,3 +149,5 @@ Use a disposable Android test device and two STF accounts with access to it, one
 6. Run `stc auth logout` in both terminals and revoke the test tokens in STF.
 
 If connecting fails or is cancelled before the CLI confirms the connection, STF releases a reservation that the gateway made for it; existing reservations stay. A device in [maintenance](device-states.md#maintenance-maintenance) is not listed and cannot be reserved, even by an administrator, unless you already hold it.
+
+See also: [AI agents and MCP servers](ai-agents.md).
