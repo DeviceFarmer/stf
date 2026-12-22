@@ -6,7 +6,6 @@ import util from 'util'
 import {setTimeout as delay} from 'node:timers/promises'
 
 import _ from 'lodash'
-import Promise from 'bluebird'
 import * as uuid from 'uuid'
 import adbutil from '../../../util/adbutil.js'
 import dbapi from '../../../db/api.js'
@@ -71,8 +70,8 @@ function getUserDevices(req: ApiRequest, res: Response) {
 
   dbapi.loadUserDevices(req.user.email)
     .then(function(cursor) {
-      return Promise.promisify<DeviceDocument[]>(cursor.toArray, {context: cursor})()
-        .then(function(list) {
+      return cursor.toArray()
+        .then(function(list: DeviceDocument[]) {
           var deviceList: Partial<DeviceDocument>[] = []
 
           list.forEach(function(device) {
@@ -739,8 +738,8 @@ function remoteDisconnectUserDeviceBySerial(req: ApiRequest, res: Response) {
 function getUserAccessTokens(req: ApiRequest, res: Response) {
   dbapi.loadAccessTokens(req.user.email)
     .then(function(cursor) {
-      return Promise.promisify<AccessTokenDocument[]>(cursor.toArray, {context: cursor})()
-        .then(function(list) {
+      return cursor.toArray()
+        .then(function(list: AccessTokenDocument[]) {
           var titles: string[] = []
           list.forEach(function(token) {
             titles.push(token.title)
@@ -772,7 +771,7 @@ function adbKeysUpdated(req: ApiRequest, removedFingerprint?: string) {
 
 function addAdbPublicKey(req: ApiRequest, res: Response) {
   var data = req.swagger.params.adb.value
-  Promise.try(function() {
+  Promise.resolve().then(function() {
     return adb.util.parsePublicKey(data.publickey)
   })
     .catch(function(err) {
@@ -821,7 +820,11 @@ function addAdbPublicKey(req: ApiRequest, res: Response) {
             })
         })
     })
-    .catch(InvalidAdbKeyError, function(err) {
+    // Kept apart from the next catch, which also covers a failure to answer here
+    .catch(function(err) {
+      if (!(err instanceof InvalidAdbKeyError)) {
+        throw err
+      }
       apiutil.respond(res, 400, 'Bad Request (invalid adb public key: ' + err.message + ')')
     })
     .catch(function(err) {
@@ -878,9 +881,7 @@ function getAccessToken(req: ApiRequest, res: Response) {
 
 function getAccessTokens(req: ApiRequest, res: Response) {
   dbapi.loadAccessTokens(req.user.email).then(function(cursor) {
-    return Promise.promisify<
-      AccessTokenDocument[]
-    >(cursor.toArray, {context: cursor})().then(function(tokens) {
+    return cursor.toArray().then(function(tokens: AccessTokenDocument[]) {
       const tokenList: Partial<AccessTokenDocument>[] = []
 
       tokens.forEach(function(token) {
