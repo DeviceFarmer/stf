@@ -45,6 +45,10 @@ msgstr ""
 msgid "ADB key {{key}} is already registered to another account."
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Aborted"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Access Tokens"
 msgstr ""
@@ -75,6 +79,7 @@ msgid "Active groups"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
 msgid "Activity"
 msgstr ""
 
@@ -231,6 +236,10 @@ msgstr ""
 msgid "Available users"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Average {{average}} · Peak {{peak}}"
+msgstr ""
+
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Back"
@@ -292,6 +301,7 @@ msgid "Busy Devices"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
 msgid "CPU"
 msgstr ""
 
@@ -363,6 +373,7 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/ui/Pager.tsx
@@ -387,6 +398,10 @@ msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Cold"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Collecting the first samples…"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
@@ -467,6 +482,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Could not shake the iPhone. Keep it unlocked and use the standard AssistiveTouch menu in English or Russian. Release and reconnect the device if the session ended."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Crashed"
 msgstr ""
 
 #: res/app/src/features/settings/groups/GroupList.tsx
@@ -651,6 +670,10 @@ msgstr ""
 msgid "Display"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Download log"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr ""
@@ -726,6 +749,10 @@ msgstr ""
 msgid "End maintenance"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/monkey.ts
+msgid "Enter a valid package name, such as com.example.app."
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
@@ -744,6 +771,14 @@ msgstr ""
 msgid "Ethernet"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Events"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/monkey.ts
+msgid "Events must be a whole number from 1 to 1,000,000."
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Executes remote shell commands"
 msgstr ""
@@ -753,6 +788,10 @@ msgstr ""
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Expiration Date"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Export CSV"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
@@ -822,6 +861,14 @@ msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Frames per second"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Frames the app rendered between samples. An idle screen renders none."
 msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -1096,6 +1143,14 @@ msgstr ""
 msgid "Items per page"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Janky frames"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Keep going after crashes and ANRs"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr ""
@@ -1221,6 +1276,10 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Memory (PSS)"
+msgstr ""
+
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Menu"
 msgstr ""
@@ -1249,6 +1308,26 @@ msgstr ""
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Model"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Monitor without monkey"
+msgstr ""
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Monkey"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/monkey-store.ts
+msgid "Monkey did not start."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Monkey sends random taps, swipes and key presses to one app and reports any crash or ANR."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Monkey test"
 msgstr ""
 
 #: res/app/src/core/common.ts
@@ -1325,6 +1404,10 @@ msgstr ""
 msgid "No access tokens"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/monkey-store.ts
+msgid "No app is in the foreground."
+msgstr ""
+
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No available devices"
 msgstr ""
@@ -1341,6 +1424,10 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 #: res/app/src/features/control/screen/screen-keyboard.ts
 msgid "No clipboard data"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "No crashes or ANRs."
 msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
@@ -1400,6 +1487,10 @@ msgstr ""
 #: res/app/src/features/docs/DocsPage.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "Not Found"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Not responding"
 msgstr ""
 
 #: res/app/src/features/device-list/cells.tsx
@@ -1483,7 +1574,12 @@ msgid "PID"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
 msgid "Package"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Passed"
 msgstr ""
 
 #: res/app/src/features/auth/SignInForm.tsx
@@ -1506,6 +1602,14 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "Pending groups"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Performance"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Performance of {{app}}"
 msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1626,6 +1730,10 @@ msgstr ""
 msgid "Profile expires"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Proportional set size of the app's main process, from dumpsys meminfo."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Pushing app..."
 msgstr ""
@@ -1640,6 +1748,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ROM"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Random"
 msgstr ""
 
 #: res/app/src/features/group-list/columns.tsx
@@ -1803,6 +1915,10 @@ msgstr ""
 msgid "Restart this iPhone? Control will end. After startup, iOS may require the first unlock on the phone."
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Result"
+msgstr ""
+
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
 msgstr ""
@@ -1829,6 +1945,10 @@ msgstr ""
 msgid "Run"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Run again with the same seed to repeat these exact events."
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 msgid "Run the following on your command line to debug the device from your Browser"
 msgstr ""
@@ -1839,6 +1959,10 @@ msgstr ""
 
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Run this command to copy the key to your clipboard"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Running"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
@@ -1912,6 +2036,18 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Seed"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/monkey.ts
+msgid "Seed must be a whole number."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Seed {{seed}}"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Select a valid IPA for a physical iPhone."
 msgstr ""
@@ -1977,6 +2113,10 @@ msgstr ""
 msgid "Shake phone"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Share of frames that missed their deadline since monitoring started, from dumpsys gfxinfo."
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
 msgstr ""
@@ -2038,9 +2178,17 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Start a monkey test, or monitor an app while you use it, to see CPU, memory and frame stats every 3 seconds."
+msgstr ""
+
 #: res/app/src/ui/MaintenanceBadge.tsx
 #: res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Start monkey"
 msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2067,6 +2215,7 @@ msgstr ""
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
 msgid "Stop"
 msgstr ""
 
@@ -2083,8 +2232,16 @@ msgstr ""
 msgid "Stop Using"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Stop monitoring"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Stopped"
 msgstr ""
 
 #: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
@@ -2161,6 +2318,10 @@ msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The app was not found on the iPhone after installation."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "The app's share of all CPU cores between samples."
 msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
@@ -2445,6 +2606,14 @@ msgstr ""
 msgid "This iPhone is not included in the provisioning profile."
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Throttle (ms)"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/monkey.ts
+msgid "Throttle must be from 0 to 10,000 ms."
+msgstr ""
+
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Time"
@@ -2575,6 +2744,10 @@ msgstr ""
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Use the app on screen"
 msgstr ""
 
 #: res/app/src/features/device-list/columns.tsx
@@ -2790,6 +2963,10 @@ msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "{{name}} put this device into maintenance: {{reason}}. You can keep using it, but once you stop or it restarts, only an administrator can use it."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "{{sent}} of {{total}} events"
 msgstr ""
 
 #: res/app/src/features/group-list/GroupStats.tsx

@@ -1,0 +1,60 @@
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.foreground {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+}
+
+.foregroundLabel {
+  flex: 0 0 52px;
+}
+
+.code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.issue {
+  max-height: 180px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre;
+  color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4));
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.metricValue {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.sparkline {
+  width: 100%;
+  height: 36px;
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: var(--mantine-color-grape-6);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}

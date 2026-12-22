@@ -16,6 +16,7 @@ import {
 } from '@mantine/core'
 import {
   IconBolt
+  , IconBug
   , IconCamera
   , IconFolderOpen
   , IconGauge
@@ -82,6 +83,12 @@ export const panes: PaneDefinition[] = [
     , icon: IconScanEye
     , component: lazy(() => import('./panes/inspector/InspectorPane'))
     , fill: true
+  }
+  , {
+    id: 'monkey'
+    , title: gettext('Monkey')
+    , icon: IconBug
+    , component: lazy(() => import('./panes/monkey/MonkeyPane'))
   }
   , {
     id: 'automation'
