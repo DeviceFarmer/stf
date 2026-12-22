@@ -91,9 +91,12 @@ describe('device cleanup leftovers', () => {
   })
 
   describe('isToolboxPs', () => {
-    it('falls back to plain ps only for a toolbox header', () => {
+    it('falls back to plain ps only for toolbox', () => {
       // toolbox ignores -A -o and prints just its header
       assert.ok(isToolboxPs(toolboxPs.split('\n')[0] + '\n'))
+      // the toolbox of Android 7 takes -A for a pid
+      assert.ok(isToolboxPs("bad pid '-A'\n"))
+      assert.ok(isToolboxPs("bad pid '-A'\r\n"))
       // toybox lists only the caller's processes without -A: never a fallback
       assert.ok(!isToolboxPs('  PID  PPID USER         NAME\n'))
       assert.ok(!isToolboxPs(''))
