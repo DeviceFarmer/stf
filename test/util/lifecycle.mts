@@ -1,6 +1,7 @@
 import * as chai from 'chai'
 var expect = chai.expect
 import sinon from 'sinon'
+import Bluebird from 'bluebird'
 
 import lifecycle from '../../lib/util/lifecycle.js'
 
@@ -69,6 +70,20 @@ describe('lifecycle', function() {
         expect(Date.now() - started).to.be.within(100, 2000)
         expect(finished).to.equal(false)
       })
+    })
+
+    // The provider kills a hung device worker this way, and by default both limits are 10 seconds
+    it('should let an observer with the same time limit run its fallback', async function() {
+      var fellBack = false
+      lifecycle.observe(function() {
+        return new Bluebird(function() {}).timeout(lifecycle.shutdownTimeout).catch(function() {
+          fellBack = true
+          return new Bluebird(function() {})
+        })
+      })
+
+      await lifecycle.settle()
+      expect(fellBack).to.equal(true)
     })
 
     it('should still run the others when one of them fails', function() {
