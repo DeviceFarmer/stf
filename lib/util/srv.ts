@@ -25,7 +25,7 @@ interface Srv {
   NEXT: typeof NEXT
   sort<R extends SrvRecord>(records: R[]): R[]
   resolve(domain: string): Promise<ResolvedRecord[]>
-  attempt<R, T>(records: R[], fn: (record: R) => Promise<T>): Promise<T>
+  attempt<R, T>(records: R[], fn: (record: R) => PromiseLike<T>): Promise<T>
 }
 
 var srv: Srv = Object.create(null)
@@ -134,13 +134,14 @@ srv.resolve = function(domain: string) {
   }
 }
 
-srv.attempt = function<R, T>(records: R[], fn: (record: R) => Promise<T>) {
+srv.attempt = function<R, T>(records: R[], fn: (record: R) => PromiseLike<T>) {
   function next(i: number): Promise<T> {
     if (i >= records.length) {
       throw new Error('No more records left to try')
     }
 
-    return fn(records[i]!).catch(srv.NEXT, function() {
+    // The callback may return a native promise, whose .catch() takes no class
+    return Promise.resolve(fn(records[i]!)).catch(srv.NEXT, function() {
       return next(i + 1)
     })
   }

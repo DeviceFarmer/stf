@@ -2,7 +2,6 @@
 * Copyright © 2019 code initially contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
-import Promise from 'bluebird'
 import logger from '../../../util/logger.js'
 import apiutil from '../../../util/apiutil.js'
 import db from '../../../db/index.js'
@@ -13,6 +12,12 @@ import type {GroupDocument} from '../../../types/stf.js'
 type LockedUpdate = r.WriteResult | false
 type LockedDeletion = r.WriteResult | 'deleted' | 'forbidden'
 type Instant = Date & number
+
+async function eachInOrder<T>(items: T[], fn: (item: T) => unknown) {
+  for (const item of items) {
+    await fn(item)
+  }
+}
 
 export default function() {
   const log = logger.createLogger('groups-scheduler')
@@ -124,7 +129,7 @@ export default function() {
       const now = Date.now()
 
       dbapi.getReadyGroupsOrderByIndex('startTime').then(function(groups: GroupDocument[]) {
-        Promise.each(groups, (function(group) {
+        return eachInOrder(groups, function(group) {
           if (apiutil.isOriginGroup(group.class)) {
             if (now >= group.dates[0]!.stop.getTime()) {
               return updateOriginGroupLifetime(group)
@@ -155,11 +160,14 @@ export default function() {
             }
           }
           return false
-        }))
+        })
       })
       .catch(function(err) {
         log.error('An error occured during groups scheduling', err.stack)
       })
     }, 1000)
+  })
+  .catch(function(err: Error) {
+    log.error('Unable to unlock the booking objects', err.stack)
   })
 }

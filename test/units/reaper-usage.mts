@@ -5,6 +5,8 @@ import {importFresh, mockModule} from '../helpers/module-mock.mts'
 const sweepDeviceUsage = sinon.stub()
 const pruneDeviceUsage = sinon.stub()
 const loadPresentDevices = sinon.stub()
+const fatal = sinon.stub()
+const send = sinon.stub()
 const observers: Array<() => void> = []
 const mocks = [
   mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
@@ -14,10 +16,10 @@ const mocks = [
     observe(fn: () => void) {
       observers.push(fn)
     }
-  , fatal() {}
+  , fatal
   }})
 , mockModule(new URL('../../lib/util/zmqutil.js', import.meta.url), {default: {socket() {
-    return {connect() {}, subscribe() {}, on() {}, close() {}, send() {}}
+    return {connect() {}, subscribe() {}, on() {}, close() {}, send}
   }}})
 , mockModule(new URL('../../lib/util/srv.js', import.meta.url), {default: {
     resolve: () => Promise.resolve([])
@@ -33,6 +35,36 @@ finally {
   mocks.forEach(restore => restore())
 }
 
+describe('reaper', function() {
+  afterEach(function() {
+    observers.splice(0).forEach(fn => fn())
+    loadPresentDevices.reset()
+    fatal.reset()
+    send.reset()
+  })
+
+  function start() {
+    startReaper({heartbeatTimeout: 20, endpoints: {sub: [], push: []}})
+    return new Promise(resolve => setTimeout(resolve, 100))
+  }
+
+  it('reaps a device that was present at start and never reports', async function() {
+    loadPresentDevices.resolves({toArray: async() => [{serial: 'silent'}]})
+    await start()
+    assert.equal(send.callCount, 1)
+    assert.match(send.firstCall.args[0][1].toString(), /silent/)
+    assert.equal(fatal.callCount, 0)
+  })
+
+  it('gives up when it cannot load the present devices', async function() {
+    loadPresentDevices.resolves({toArray: async() => {
+      throw new Error('db is down')
+    }})
+    await start()
+    assert.equal(fatal.callCount, 1)
+  })
+})
+
 describe('reaper usage sweep', function() {
   let clock: sinon.SinonFakeTimers
 
@@ -46,7 +78,7 @@ describe('reaper usage sweep', function() {
     sweepDeviceUsage.resolves({closed: 0, opened: 0})
     pruneDeviceUsage.resolves({deleted: 0})
     loadPresentDevices.resolves({
-      toArray: (cb: (err: null, list: object[]) => void) => cb(null, [])
+      toArray: async() => []
     })
     observers.length = 0
   })
