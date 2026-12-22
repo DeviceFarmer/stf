@@ -7,12 +7,12 @@ import http from 'http'
 import util from 'util'
 import path from 'path'
 import fs from 'fs'
+import {stat, unlink} from 'fs/promises'
 import crypto from 'crypto'
 
 import express from 'express'
 import bodyParser from 'body-parser'
 import type * as Formidable from 'formidable'
-import Promise from 'bluebird'
 import * as uuid from 'uuid'
 import s3sdk from '@aws-sdk/client-s3'
 import credentialProviders from '@aws-sdk/credential-providers'
@@ -68,14 +68,12 @@ export default function(options: S3StorageOptions) {
   function putObject(plugin: string, file: UploadedFile) {
     var id = uuid.v4()
 
-    return Promise.promisify<
-      fs.Stats, fs.PathLike
-    >(fs.stat, fs as Promise.PromisifyOptions)(file.path)
-      .then(function(stat) {
+    return stat(file.path)
+      .then(function(stats) {
         return s3.send(new s3sdk.PutObjectCommand({
           Key: id
         , Body: fs.createReadStream(file.path)
-        , ContentLength: stat.size
+        , ContentLength: stats.size
         , Bucket: options.bucket
         , Metadata: {
             plugin: plugin
@@ -123,15 +121,10 @@ export default function(options: S3StorageOptions) {
     form.on('fileBegin', function(name, file) {
       file.submissionSequence = sequence++
     })
-    Promise.promisify<
-      [Formidable.Fields, Formidable.Files], http.IncomingMessage
-    >(form.parse, {context: form, multiArgs: true})(req)
-      .spread(function(
-        fields: Formidable.Fields | Formidable.Files
-      , files: Formidable.Fields | Formidable.Files
-      ) {
+    form.parse(req)
+      .then(function([, files]) {
         var requests = Object.keys(files).map(function(field) {
-          var uploaded = (files as Formidable.Files)[field]!.reduce(function(latest, candidate) {
+          var uploaded = files[field]!.reduce(function(latest, candidate) {
             return candidate.submissionSequence! > latest.submissionSequence! ?
               candidate : latest
           })
@@ -173,7 +166,7 @@ export default function(options: S3StorageOptions) {
       })
       .then(function(storedFiles) {
         return Promise.all(storedFiles.map(function(file) {
-          return Promise.promisify(fs.unlink, {context: fs})(file.temppath)
+          return unlink(file.temppath)
             .catch(function(err) {
               log.warn('Unable to clean up "%s"', file.temppath, err.stack)
               return true
@@ -234,15 +227,16 @@ export default function(options: S3StorageOptions) {
           return file
         })
         .then(function(file) {
-          return Promise.promisify<
-            void, fs.PathLike
-          >(fs.unlink, fs as Promise.PromisifyOptions)(file.temppath)
+          return unlink(file.temppath)
             .catch(function(err) {
               log.warn('Unable to clean up "%s"', file.temppath, err.stack)
               return true
             })
         })
-        .catch(requtil.ValidationError, function(err) {
+        .catch(function(err) {
+          if (!(err instanceof requtil.ValidationError)) {
+            throw err
+          }
           res.status(400)
             .json({
               success: false
@@ -250,6 +244,7 @@ export default function(options: S3StorageOptions) {
             , validationErrors: err.errors
             })
         })
+        // Separate, as the handler above can fail too
         .catch(function(err) {
           log.error('Error storing resource', err.stack)
           res.status(500)
@@ -261,10 +256,10 @@ export default function(options: S3StorageOptions) {
     })
 
   app.get('/s/blob/:id/:name', function(req, res) {
-    Promise.resolve(s3.send(new s3sdk.GetObjectCommand({
+    s3.send(new s3sdk.GetObjectCommand({
       Key: req.params.id
     , Bucket: options.bucket
-    })))
+    }))
       .then(function(data) {
         if (data.ContentType) {
           res.set('Content-Type', data.ContentType)

@@ -9,7 +9,6 @@ import cp from 'child_process'
 import fs from 'fs'
 import path from 'path'
 
-import Promise from 'bluebird'
 import yauzl from 'yauzl'
 
 import logger from './logger.js'

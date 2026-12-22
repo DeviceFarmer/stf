@@ -6,6 +6,7 @@ import os from 'node:os'
 import {expect} from 'chai'
 
 import download from '../../lib/util/download.js'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 describe('download', function() {
   it('should reject instead of crashing when the source is unreachable', async function() {
@@ -18,13 +19,15 @@ describe('download', function() {
       server.close(resolve)
     })
 
-    var error = await download('http://127.0.0.1:' + port + '/missing.apk', {dir: os.tmpdir()})
-      .then(function() {
-        return null
-      }, function(err) {
-        return err
-      })
+    var error: any
+    var unhandled = await unhandledRejections(function() {
+      return download('http://127.0.0.1:' + port + '/missing.apk', {dir: os.tmpdir()})
+        .catch(function(err) {
+          error = err
+        })
+    })
 
+    expect(unhandled).to.eql([])
     expect(error).to.be.an('error')
     expect(error.code).to.equal('ECONNREFUSED')
   })
@@ -116,5 +119,45 @@ describe('download', function() {
         await closed
       })
     })
+  })
+
+  // Neither failure may end up as an uncaught 'error' event, whichever comes first
+  it('should survive the source failing after the file could not be written', async function() {
+    var source = http.createServer(function(req) {
+      setTimeout(function() {
+        req.socket.destroy()
+      }, 50)
+    })
+    await new Promise<void>(function(resolve) {
+      source.listen(0, '127.0.0.1', resolve)
+    })
+    var uncaught: unknown[] = []
+    var listener = function(err: unknown) {
+      uncaught.push(err)
+    }
+    var previous = process.listeners('uncaughtException')
+    process.removeAllListeners('uncaughtException')
+    process.on('uncaughtException', listener)
+
+    try {
+      var url = 'http://127.0.0.1:' + (source.address() as AddressInfo).port + '/app.apk'
+      var error = await download(url, {dir: os.tmpdir() + '/stf-missing-directory'})
+        .then(function() {
+          return null
+        }, function(err) {
+          return err
+        })
+      expect(error).to.have.property('code', 'ENOENT')
+
+      await new Promise(resolve => setTimeout(resolve, 150))
+      expect(uncaught).to.eql([])
+    }
+    finally {
+      process.removeListener('uncaughtException', listener)
+      previous.forEach(other => process.on('uncaughtException', other))
+      await new Promise(function(resolve) {
+        source.close(resolve)
+      })
+    }
   })
 })
