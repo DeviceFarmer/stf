@@ -161,32 +161,25 @@ function getUserInfo(req: ApiRequest, email: string) {
 function updateUsersAlertMessage(req: ApiRequest<AlertMessageBody>, res: Response) {
   const lock: ApiLock = {}
 
-  return dbapi.lockUser(req.user.email).then<void | 'not found'>(function(stats) {
+  return dbapi.lockUser(req.user.email).then(function(stats) {
     if (!stats.replaced) {
-      return apiutil.lightComputeStats(res, stats)
+      return apiutil.computeStats(res, stats, 'user')
     }
     lock.user = stats.changes[0]!.new_val
 
     return dbapi.updateUsersAlertMessage(req.body).then(function(stats) {
       if (stats.unchanged) {
-        dbapi.loadUser(req.user.email).then(function(user) {
-          apiutil.respond(res, 200, 'Unchanged (users alert message)',
+        return dbapi.loadUser(req.user.email).then(function(user) {
+          return apiutil.respond(res, 200, 'Unchanged (users alert message)',
             {alertMessage: user!.settings.alertMessage})
         })
       }
-      else {
-        apiutil.respond(res, 200, 'Updated (users alert message)',
-          {alertMessage: stats.changes[0]!.new_val.settings.alertMessage})
-      }
-    })
-    .catch(function(err) {
-      apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
+      return apiutil.respond(res, 200, 'Updated (users alert message)',
+        {alertMessage: stats.changes[0]!.new_val.settings.alertMessage})
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
-      throw err
-    }
+    apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
   })
   .finally(function() {
     lockutil.unlockUser(lock)
@@ -203,7 +196,8 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
 
         return dbapi.lockUser(req.user.email).then(function(stats) {
           if (!stats.replaced) {
-            return apiutil.lightComputeStats(res, stats)
+            apiutil.computeStats(res, stats, 'user')
+            return Promise.reject('answered')
           }
           lock.user = stats.changes[0]!.new_val
           const alertMessage = {
@@ -238,7 +232,7 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
+    if (err !== 'answered') {
       apiutil.internalError(res, 'Failed to get users alert message: ', err.stack)
     }
   })
@@ -403,7 +397,7 @@ function deleteUsers(req: ApiRequest<EmailsBody>, res: Response) {
       }
       results = _.without(results, 'forbidden')
       if (!results.length) {
-        apiutil.respond(res, 403, `Forbidden (${target})`)
+        return apiutil.respond(res, 403, `Forbidden (${target})`)
       }
       return apiutil.respond(res, 200, `Deleted (${target})`)
     })

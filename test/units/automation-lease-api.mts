@@ -12,9 +12,9 @@ import wireutil from '../../lib/wire/util.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 let device: any, receipt: string | null
-const loadDevice = sinon.spy(() => Bluebird.resolve({next(callback: any) {
-  callback(device ? null : new Error('missing'), device && {...device})
-}}))
+const loadDevice = sinon.spy(() => Bluebird.resolve({
+  toArray: async() => device ? [{...device}] : []
+}))
 const hasDeviceAutomationRelease = sinon.spy(
   async(serial: string, email: string, leaseId: string) => {
     return serial === 'device' && email === 'runner@example.test' && receipt === leaseId
@@ -36,7 +36,12 @@ const {addUserDevice, renewAutomationLease, releaseAutomationLease, deleteUserDe
   await importFresh(new URL('../../lib/units/api/controllers/user.js', import.meta.url))
 restoreMock()
 restoreLock()
-const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+// The database promises take a few turns of the event loop
+const flush = async() => {
+  for (let i = 0; i < 5; ++i) {
+    await new Promise<void>(resolve => setImmediate(resolve))
+  }
+}
 
 function fixture(body: AutomationLeaseBody = {leaseId: 'lease-a', timeout: 180000}) {
   const router = new events.EventEmitter()

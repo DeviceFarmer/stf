@@ -753,7 +753,9 @@ paths:
           description: >
             Unexpected Error:
               * 401: Unauthorized => bad credentials
+              * 404: Not Found => unknown user
               * 500: Internal Server Error
+              * 503: Service Unavailable => server too busy or a lock on a resource is pending
           schema:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
@@ -781,7 +783,9 @@ paths:
             Unexpected Error:
               * 400: Bad Request
               * 401: Unauthorized => bad credentials
+              * 404: Not Found => unknown user
               * 500: Internal Server Error
+              * 503: Service Unavailable => server too busy or a lock on a resource is pending
           schema:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:

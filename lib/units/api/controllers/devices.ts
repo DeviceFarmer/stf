@@ -100,7 +100,7 @@ function extractStandardizableDevices(devices: DeviceDocument[]) {
 
 function getStandardizableDevices(req: ApiRequest, res: Response) {
   dbapi.loadDevicesByOrigin(req.user.groups.subscribed).then(function(devices) {
-    extractStandardizableDevices(devices).then(function(devices) {
+    return extractStandardizableDevices(devices).then(function(devices) {
       filterGenericDevices(req, res, devices)
     })
   })
@@ -239,29 +239,24 @@ function getDeviceBySerial(req: ApiRequest, res: Response) {
 
   dbapi.loadDevice(req.user.groups.subscribed, serial)
     .then(function(cursor) {
-      cursor.next(function(err: Error, device: DeviceDocument) {
-        if (err) {
-          return res.status(404).json({
-            success: false
-          , description: 'Device not found'
-          })
-        }
-        let responseDevice: Partial<DeviceDocument> = apiutil.publishDevice(device, req.user)
+      return cursor.toArray()
+    })
+    .then(function([device]) {
+      if (!device) {
+        return apiutil.respond(res, 404, 'Device not found')
+      }
+      let responseDevice: Partial<DeviceDocument> = apiutil.publishDevice(device, req.user)
 
-        if (fields) {
-          responseDevice = _.pick(device, fields.split(','))
-        }
-        return res.json({
-          success: true
-        , device: responseDevice
-        })
+      if (fields) {
+        responseDevice = _.pick(device, fields.split(','))
+      }
+      return res.json({
+        success: true
+      , device: responseDevice
       })
     })
     .catch(function(err) {
-      log.error('Failed to load device "%s": ', serial, err.stack)
-      res.status(500).json({
-        success: false
-      })
+      apiutil.internalError(res, 'Failed to load device "%s": ', serial, err.stack)
     })
 }
 
@@ -274,14 +269,12 @@ function getDeviceGroups(req: ApiRequest, res: Response) {
   })
   .then(function(devices) {
     if (!devices.length) {
-      apiutil.respond(res, 404, 'Not Found (device)')
+      return apiutil.respond(res, 404, 'Not Found (device)')
     }
-    else {
-      getDeviceFilteredGroups(serial, fields, false)
-        .then(function(groups) {
-          return apiutil.respond(res, 200, 'Groups Information', {groups: groups})
-        })
-    }
+    return getDeviceFilteredGroups(serial, fields, false)
+      .then(function(groups) {
+        return apiutil.respond(res, 200, 'Groups Information', {groups: groups})
+      })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get device groups: ', err.stack)
@@ -297,14 +290,12 @@ function getDeviceBookings(req: ApiRequest, res: Response) {
   })
   .then(function(devices) {
     if (!devices.length) {
-      apiutil.respond(res, 404, 'Not Found (device)')
+      return apiutil.respond(res, 404, 'Not Found (device)')
     }
-    else {
-      getDeviceFilteredGroups(serial, fields, true)
-        .then(function(bookings) {
-          apiutil.respond(res, 200, 'Bookings Information', {bookings: bookings})
-        })
-    }
+    return getDeviceFilteredGroups(serial, fields, true)
+      .then(function(bookings) {
+        return apiutil.respond(res, 200, 'Bookings Information', {bookings: bookings})
+      })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get device bookings: ', err.stack)
@@ -340,12 +331,17 @@ function addOriginGroupDevices(req: ApiRequest<SerialsBody>, res: Response) {
                 resolve(apiutil.publishDevice(device!, req.user))
               }
             })
+            .catch(reject)
           }
         })
         .handler()
 
       req.options.channelRouter.on(wireutil.global, messageListener)
-      return dbapi.askUpdateDeviceOriginGroup(serial, group, signature)
+      dbapi.askUpdateDeviceOriginGroup(serial, group, signature).catch(function(err) {
+        clearTimeout(responseTimer)
+        req.options.channelRouter.removeListener(wireutil.global, messageListener)
+        reject(err)
+      })
     })
   }
 
@@ -468,6 +464,9 @@ function removeOriginGroupDevices(req: ApiRequest<SerialsBody>, res: Response) {
       })
     }
     return false
+  })
+  .catch(function(err) {
+    apiutil.internalError(res, 'Failed to remove devices from origin group: ', err.stack)
   })
   .finally(function() {
     lockutil.unlockGroup(lock)
