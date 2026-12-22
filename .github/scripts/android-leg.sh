@@ -8,7 +8,11 @@
 #
 #   emulator_boot -> stf_device_present -> stf_device_usable
 #     -> subscriber_properties
-#     -> screen_stream / touch_roundtrip / device_shell / file_upload / playwright_ui
+#     -> screen_stream / touch_roundtrip / device_shell / h264_screen / file_upload
+#        / playwright_ui
+#     -> remote_adb / session_cleanup
+#
+# With STF_SCRCPY_SERVER set to a scrcpy-server jar, STF can stream H.264.
 #
 # Never exits non-zero for a test failure. The verdict is $CHECKS_FILE; the
 # workflow decides pass/fail from that.
@@ -110,11 +114,10 @@ echo "abi:       $ABI"
 set_check emulator_boot pass
 
 # minitouch has to open /dev/input/event* for writing, which the shell user
-# cannot do on these images ("Unable to open device /dev/input/eventN for
+# cannot do on many of these images ("Unable to open device /dev/input/eventN for
 # inspection open: Permission denied"), so touch silently does nothing without
-# this. Do it before STF starts watching adb: `adb root` restarts adbd, and a
-# transport flap while the provider is tracking leaves STF holding a stale
-# device record it never reaps.
+# this. Do it before STF starts watching adb: `adb root` restarts adbd, and that
+# takes the device away from STF until its worker has started again.
 note "getting adb root so minitouch can open /dev/input"
 adb -s "$SERIAL" root 2>&1 | sed 's/^/  /' || true
 
@@ -138,6 +141,9 @@ echo "  adb shell runs as: ${whoami_on_device:-unknown}"
 if [ "$rooted" != "yes" ]; then
   echo "::warning::adb is not root on $SERIAL, minitouch will not be able to open /dev/input and touch will fail"
 fi
+# 1 only where `adb root` changed something: the images below API 24 run adbd as
+# root from boot. STF undoes it when the Playwright session ends.
+ADB_ROOT_REQUESTED="$(adb -s "$SERIAL" shell getprop service.adb.root | tr -d '\r\n')"
 
 # Without this the tap recording is a single frame of a static launcher, because
 # screenrecord only encodes what SurfaceFlinger repaints and a tap on the
@@ -211,11 +217,15 @@ fi
 node .github/scripts/stf-devices.mts list > "$LOG_DIR/stf-devices.json" \
   2> "$LOG_DIR/stf-devices.err" || true
 
+STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100"
+STF_LOG="$(cd "$LOG_DIR" && pwd)/stf-local.log"
+
 note "running the Playwright suite against $SERIAL"
 (
   cd test/playwright
   STF_DEVICE_SERIAL="$SERIAL" \
-  STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100" \
+  STF_URL="$STF_URL" \
+  STF_LOG="$STF_LOG" \
   npx playwright test
 ) || echo "::warning::playwright reported failures"
 
@@ -226,5 +236,15 @@ node .github/scripts/playwright-checks.mts \
 
 node .github/scripts/merge-checks.mts \
   "$CHECKS_FILE" "$LOG_DIR/playwright-checks.json"
+
+# After Playwright, not before: its touch checks need the root adbd, and its
+# release has to switch adbd back. This session then runs as on a real device.
+note "checking Remote ADB and what a session leaves behind on $SERIAL"
+ADB_ROOT_REQUESTED="$ADB_ROOT_REQUESTED" STF_WAIT="$STF_WAIT" \
+  node .github/scripts/session-checks.mts \
+  "$SERIAL" "$STF_URL" "$LOG_DIR/session-checks.json" || true
+
+node .github/scripts/merge-checks.mts \
+  "$CHECKS_FILE" "$LOG_DIR/session-checks.json"
 
 exit 0

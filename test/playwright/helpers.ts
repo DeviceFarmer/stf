@@ -8,10 +8,12 @@
 //   screen widget   res/app/src/features/control/screen/DeviceScreen.tsx
 //
 
-import {spawn} from 'child_process'
+import {execFileSync, spawn} from 'child_process'
 import type {ChildProcess} from 'child_process'
 import fs from 'fs'
 import type {Page, TestInfo} from '@playwright/test'
+
+import * as h264Log from './h264-log.mts'
 
 export interface Capture {
   text(): string
@@ -202,6 +204,35 @@ function adb(args: string[], rest: string[]) {
       resolve(-1)
     })
   })
+}
+
+function deviceProp(serial: string, name: string) {
+  return execFileSync(
+    'adb', ['-s', serial, 'shell', 'getprop ' + name], {timeout: 30000}
+  ).toString().trim()
+}
+
+// See h264-log.mts.
+function acceptH264Failure(serial: string, log: string) {
+  return h264Log.acceptH264Failure(
+    Number(deviceProp(serial, 'ro.build.version.sdk'))
+  , deviceProp(serial, 'ro.product.cpu.abi')
+  , log
+  )
+}
+
+// Unlike a gesture on the launcher, this changes the picture on every Android
+// version. The exit code does not matter, the canvas shows whether it worked.
+function openSettings(serial: string) {
+  return adb(['-s', serial], ['shell', 'am start -a android.settings.SETTINGS'])
+}
+
+// minicap sends a frame only when the picture changes, so a still launcher can
+// leave the canvas empty. Recent apps and back home makes it change.
+async function nudgeScreen(page: Page, pause = 500) {
+  await page.click('[device-control-key="app_switch"]')
+  await page.waitForTimeout(pause)
+  await page.click('[device-control-key="home"]')
 }
 
 // pidof exits non-zero once nothing matches, and also when the image has no
@@ -522,4 +553,7 @@ export {
 , toFractions
 , tapDeviceScreen
 , swipeDeviceScreen
+, acceptH264Failure
+, openSettings
+, nudgeScreen
 }
