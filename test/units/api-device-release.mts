@@ -43,7 +43,7 @@ function fixture(privilege = 'admin', expected: Record<string, string> = {
   const device = {serial: 'device', present: true, ready: true
     , owner: {...owner}, channel: 'runtime-one', usage: 'automation'}
   loadDevice.reset()
-  loadDevice.returns(Bluebird.resolve({next: (callback: Function) => callback(null, device)}))
+  loadDevice.returns(Bluebird.resolve({toArray: async() => [device]}))
   let resolveResponse!: () => void
   const responded = new Promise<void>(resolve => {
     resolveResponse = resolve
@@ -169,9 +169,7 @@ describe('conditional device release API', function() {
 
   it('does not expose a device outside subscribed groups', async function() {
     const f = fixture()
-    loadDevice.returns(Bluebird.resolve({
-      next: (callback: Function) => callback(new Error('missing'))
-    }))
+    loadDevice.returns(Bluebird.resolve({toArray: async() => []}))
     f.release()
     await f.responded
     assert.equal(f.response.statusCode, 404)

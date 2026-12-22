@@ -106,21 +106,20 @@ function withVisibleDevice(
 , serial: string
 , handler: (device: DeviceDocument) => unknown
 ) {
-  const fail = (err: Error) =>
-    apiutil.internalError(res, 'Failed to load device "%s": ', serial, err.stack)
   return dbapi.loadDevice(req.user.groups.subscribed, serial)
     .then(function(cursor) {
-      cursor.next(function(err: Error, device: DeviceDocument) {
-        if (err || !device) {
-          apiutil.respond(res, 404, 'Device not found')
-          return
-        }
-
-        datautil.normalize(device, req.user)
-        Promise.try(() => handler(device)).catch(fail)
-      })
+      return cursor.toArray()
     })
-    .catch(fail)
+    .then(function([device]) {
+      if (!device) {
+        return apiutil.respond(res, 404, 'Device not found')
+      }
+      datautil.normalize(device, req.user)
+      return handler(device)
+    })
+    .catch(function(err) {
+      apiutil.internalError(res, 'Failed to load device "%s": ', serial, err.stack)
+    })
 }
 
 function withOwnedDevice(
@@ -677,6 +676,12 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
           )
         ])
       })
+      .catch(function(err) {
+        clearTimeout(timer)
+        req.options.sub.unsubscribe(responseChannel)
+        req.options.channelRouter.removeListener(responseChannel, messageListener)
+        apiutil.internalError(res, 'Failed to connect to device "%s": ', serial, err.stack)
+      })
   })
 }
 
@@ -862,7 +867,7 @@ function getAccessToken(req: ApiRequest, res: Response) {
     }
   })
   .catch(function(err) {
-    apiutil.internalError(res, 'Failed to delete access token "%s": ', id, err.stack)
+    apiutil.internalError(res, 'Failed to get access token "%s": ', id, err.stack)
   })
 }
 

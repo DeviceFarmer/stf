@@ -161,9 +161,9 @@ function getUserInfo(req: ApiRequest, email: string) {
 function updateUsersAlertMessage(req: ApiRequest<AlertMessageBody>, res: Response) {
   const lock: ApiLock = {}
 
-  return dbapi.lockUser(req.user.email).then<boolean | 'not found'>(function(stats) {
+  return dbapi.lockUser(req.user.email).then(function(stats) {
     if (!stats.replaced) {
-      return apiutil.lightComputeStats(res, stats)
+      return apiutil.computeStats(res, stats, 'user')
     }
     lock.user = stats.changes[0]!.new_val
 
@@ -179,9 +179,7 @@ function updateUsersAlertMessage(req: ApiRequest<AlertMessageBody>, res: Respons
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
-      apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
-    }
+    apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
   })
   .finally(function() {
     lockutil.unlockUser(lock)
@@ -198,7 +196,8 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
 
         return dbapi.lockUser(req.user.email).then(function(stats) {
           if (!stats.replaced) {
-            return apiutil.lightComputeStats(res, stats)
+            apiutil.computeStats(res, stats, 'user')
+            return Promise.reject('answered')
           }
           lock.user = stats.changes[0]!.new_val
           const alertMessage = {
@@ -233,7 +232,7 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
+    if (err !== 'answered') {
       apiutil.internalError(res, 'Failed to get users alert message: ', err.stack)
     }
   })

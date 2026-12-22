@@ -71,6 +71,7 @@ const locked = (what: object) => async() => ({replaced: 1, changes: [{new_val: w
 
 describe('API requests that fail', function() {
   let errors: string[], channelRouter: EventEmitter
+  , timers: sinon.SinonSpy, cleared: sinon.SinonSpy
 
   function collectErrors(entry: {priority: number, message: string}) {
     if (entry.priority === logger.Level.ERROR) {
@@ -84,16 +85,20 @@ describe('API requests that fail', function() {
       , unlockDevice: async() => {}})
     usersapi.getUserInfo.reset()
     channelRouter = new EventEmitter()
+    timers = sinon.spy(globalThis, 'setTimeout')
+    cleared = sinon.spy(globalThis, 'clearTimeout')
     errors = []
     logger.on('entry', collectErrors)
   })
 
   afterEach(function() {
     logger.removeListener('entry', collectErrors)
+    sinon.restore()
   })
 
   // Returns the answers, of which there must be one, and the failures nobody handled
-  async function call(handler: Handler, params: object = {}, body: object = {}) {
+  async function call(handler: Handler, params: object = {}, body: object = {}
+  , options: object = {}) {
     const answers: {status: number, body: Record<string, unknown>}[] = []
     const unhandled = await unhandledRejections(async function() {
       const swagger: Record<string, {value: unknown}> = {}
@@ -115,7 +120,7 @@ describe('API requests that fail', function() {
         }
       }
       handler({swagger: {params: swagger}, user: {...user}, body
-        , options: {channelRouter, pushdev: {send() {}}}} as unknown as ApiRequest
+        , options: {channelRouter, pushdev: {send() {}}, ...options}} as unknown as ApiRequest
       , res as unknown as Response)
       await new Promise(resolve => setTimeout(resolve, 30))
     })
@@ -129,6 +134,16 @@ describe('API requests that fail', function() {
       [{status: 500, body: {success: false, description: 'Internal Server Error'}}])
     expect(errors).to.have.length(1)
     expect(errors[0]).to.include('db is down')
+    expectNothingLeft()
+  }
+
+  // A listener or a response timer that stays would answer the request again later
+  function expectNothingLeft() {
+    expect(channelRouter.eventNames()).to.eql([])
+    const stopped = cleared.getCalls().map(call => call.args[0])
+    timers.getCalls().filter(call => call.args[1] >= 1000).forEach(function(call) {
+      expect(stopped).to.include(call.returnValue)
+    })
   }
 
   const cases: [string, string, string, Database, object?, object?][] = [
@@ -162,6 +177,10 @@ describe('API requests that fail', function() {
   , ['groups', 'createGroup', 'reading the quotas', {loadUser: fail}]
   , ['groups', 'createGroup', 'saving the group', {
       loadUser: async() => ({groups: {quotas: {repetitions: 0}}}), createUserGroup: fail}]
+  , ['devices', 'getDeviceBySerial', 'reading the row', {
+      loadDevice: async() => cursor(new Error('db is down'))}]
+  , ['user', 'getUserDeviceBySerial', 'reading the row', {
+      loadDevice: async() => cursor(new Error('db is down'))}]
   , ['user', 'getAccessTokens', 'reading the rows', {
       loadAccessTokens: async() => cursor(new Error('db is down'))}]
   , ['user', 'deleteAccessToken', 'deleting the token', {
@@ -171,7 +190,6 @@ describe('API requests that fail', function() {
     it(name + ' should answer when ' + step + ' fails', async function() {
       Object.assign(dbapi, database)
       await expectServerError(controllers[controller]![name]!, params, body)
-      expect(channelRouter.eventNames()).to.eql([])
     })
   })
 
@@ -193,6 +211,67 @@ describe('API requests that fail', function() {
     , loadDeviceBySerial: fail
     })
     await expectServerError(controllers.devices!.addOriginGroupDevices!, {}, {serials: 'one'})
+  })
+
+  it('a device request should answer 404 without an error for an unknown device'
+  , async function() {
+    dbapi.loadDevice = async() => cursor([])
+    for (const handler of [controllers.devices!.getDeviceBySerial!
+      , controllers.user!.getUserDeviceBySerial!]) {
+      const {answers, unhandled} = await call(handler)
+      expect(unhandled).to.eql([])
+      expect(answers).to.eql(
+        [{status: 404, body: {success: false, description: 'Device not found'}}])
+      expect(errors).to.eql([])
+    }
+  })
+
+  it('remoteConnectUserDeviceBySerial should answer when the message cannot be sent'
+  , async function() {
+    dbapi.loadDevice = async() => cursor([{serial: 'one', channel: 'one', present: true, ready: true
+      , status: 3, owner: {email: user.email, group: user.group}}])
+    dbapi.loadUserAdbPublicKeys = async() => []
+    const unsubscribe = sinon.spy()
+    const {answers, unhandled} = await call(controllers.user!.remoteConnectUserDeviceBySerial!
+    , {serial: 'one'}, {}, {sub: {subscribe() {}, unsubscribe}, push: {send() {
+        throw new Error('cannot send')
+      }}})
+    expect(unhandled).to.eql([])
+    expect(answers.map(answer => answer.status)).to.eql([500])
+    expect(errors).to.have.length(1)
+    expect(errors[0]).to.include('cannot send')
+    sinon.assert.calledOnce(unsubscribe)
+    expectNothingLeft()
+  })
+
+  it('the alert message should answer once when the user cannot be locked', async function() {
+    dbapi.getRootGroup = async() => group()
+    dbapi.loadUser = async() => user
+    for (const handler of [controllers.users!.updateUsersAlertMessage!
+      , controllers.users!.getUsersAlertMessage!]) {
+      for (const [stats, status] of [[{locked: true}, 503], [{skipped: 1}, 404]] as const) {
+        dbapi.lockUser = async() => ({replaced: 0, ...stats})
+        const {answers, unhandled} = await call(handler)
+        expect(unhandled).to.eql([])
+        expect(answers.map(answer => answer.status)).to.eql([status])
+        expect(errors).to.eql([])
+      }
+    }
+  })
+
+  it('removeOriginGroupDevices should hold its lock until the devices moved', async function() {
+    const unlocked: string[] = []
+    Object.assign(dbapi, {
+      lockGroupByOwner: async(_email: string, id: string) =>
+        locked(group({id, class: 'bookable', devices: id === 'root' ? [] : ['one']}))()
+    , getRootGroup: async() => ({id: 'root'})
+    , lockDeviceByOrigin: locked({serial: 'one'})
+    , isUpdateDeviceOriginGroupAllowed: () => new Promise(resolve => setTimeout(resolve, 10))
+    , unlockGroup: async(id: string) => unlocked.push(id)
+    })
+    const {answers} = await call(controllers.devices!.removeOriginGroupDevices!, {id: 'group'})
+    expect(answers.map(answer => answer.status)).to.eql([403])
+    expect(unlocked).to.eql(['root', 'group'])
   })
 
   it('deleteUsers should answer once when the user is the caller', async function() {
