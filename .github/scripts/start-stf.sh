@@ -22,7 +22,6 @@ echo "starting stf local on $PUBLIC_IP (extra args: $*)"
 nohup node lib/cli/index.js local \
   --public-ip "$PUBLIC_IP" \
   --auth-type mock \
-  --no-cleanup \
   "$@" > "$LOG" 2>&1 &
 
 STF_PID=$!

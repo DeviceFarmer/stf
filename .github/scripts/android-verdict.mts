@@ -93,7 +93,8 @@ function main() {
     }
     else {
       status = 'pass'
-      details = 'usable device, screen streaming, touch confirmed on the device'
+      details = 'usable device, screen streaming, touch confirmed on the device, ' +
+        'Remote ADB, session cleanup'
       if (softFailed.length) {
         details += ' (but ' + softFailed.map(function(layer) {
           return layer.failure

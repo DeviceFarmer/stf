@@ -72,6 +72,8 @@ so adding a layer is one edit rather than four.
 10. `file_upload` : a file uploaded from the File Explorer arrived unchanged.
     Not gating
 11. `playwright_ui` : the rest of the web UI suite
+12. `remote_adb` : `adb connect` to STF worked as adb on the device does
+13. `session_cleanup` : releasing the device removed what the session left
 
 A layer that was reached but cannot work on that Android version is recorded as
 `na: <reason>` rather than as a pass. It does not fail the leg, and the report
@@ -112,6 +114,29 @@ Notes that matter when changing the matrix:
   the report says so. The probe fails open: if `sdkmanager` cannot be read at
   all the leg still runs, because a probe that fails closed would let the whole
   matrix self-skip and report green.
+
+### The second session
+
+The Playwright suite needs a root adbd for its touch checks. STF undoes
+`adb root` when a session ends: it restarts adbd, and the device worker with it.
+`session-checks.mts` therefore runs after the suite. It first checks that the
+release did switch adbd back, then takes the device again through the API, as a
+remote user would, and leaves an app, a file and a background process behind. By
+then STF has dropped the device and registered it again. That session is without
+touch on the images where only root can open `/dev/input`, so it must not test it.
+
+What it expects depends on the API level:
+
+| | API 21 to 23 | API 24 and up |
+|---|---|---|
+| `adb root` | does nothing, the images run adbd as root from boot | undone by the release |
+| `adb features` over Remote ADB | empty | lists `shell_v2` |
+| `adb shell "exit 7"` | exits 0, the old protocol has no exit code | exits 7 |
+| background process | started as the shell user with `su`, because STF does not kill root ones it cannot tell from services | started from a plain `adb shell` |
+
+adbd on Android 7 and 8 now and then ends an `adb shell` without its exit code
+(about 1 in 150 on an API 24 emulator), and adb then exits 255. The script asks
+again in that case only, and goes by a marker in the output everywhere else.
 
 ### Android 4.1 to 4.4 are parked, and it is not the emulator's fault
 
@@ -307,7 +332,11 @@ npx playwright test ui.spec.ts               # no device needed
 STF_DEVICE_SERIAL=emulator-5554 npx playwright test
 ```
 
-`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set.
+`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set. After it, with
+the device free again, `ADB_ROOT_REQUESTED=1 node
+.github/scripts/session-checks.mts emulator-5554 http://127.0.0.1:7100 out.json`
+runs the Remote ADB and cleanup checks. `ADB_ROOT_REQUESTED` says that
+`adb root` switched adbd to root before the suite; leave it out below API 24.
 
 ## The report
 

@@ -133,6 +133,26 @@ var LAYERS: Layer[] = [
   , blurb: 'the rest of the Playwright web UI suite'
   }
 , {
+    key: 'remote_adb'
+  , label: 'Remote ADB'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'Remote ADB did not work as on the device itself'
+  , blurb: 'over `adb connect` to STF, `adb features` and exit codes were what ' +
+      'that API level supports (`shell_v2` from API 24), 8 MiB came back from a ' +
+      'push and pull unchanged, and an APK installed'
+  }
+, {
+    key: 'session_cleanup'
+  , label: 'Cleanup'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'a released session left something behind'
+  , blurb: 'a release removed the app, the file and the background process of ' +
+      'the session, kept STF running, and undid `adb root` (API 24 up, older ' +
+      'images run adbd as root from boot)'
+  }
+, {
     key: 'teardown'
   , label: 'Teardown'
   , seed: 'skip'
