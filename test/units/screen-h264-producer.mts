@@ -37,6 +37,8 @@ function fakeAdb() {
     , heldShells: [] as (() => void)[]
     , holdServerShell: false
     , hangPkill: false
+    // what dumpsys power says
+    , wakefulness: 'Awake'
     , shell(_serial: string, cmd: string | string[]) {
       adb.shells.push(cmd)
       if (Array.isArray(cmd) && adb.hangPkill) {
@@ -45,7 +47,7 @@ function fakeAdb() {
       const out = new PassThrough()
       adb.shellStreams.push(out)
       if (Array.isArray(cmd)) {
-        out.end()
+        out.end(cmd[0] === 'dumpsys' ? `  mWakefulness=${adb.wakefulness}\r\n` : '')
       }
       if (!Array.isArray(cmd) && adb.holdServerShell) {
         return new Promise<PassThrough>(resolve => adb.heldShells.push(() => resolve(out)))
@@ -249,8 +251,15 @@ describe('H264Producer', () => {
     await producer.start(1920)
     const video = sock(adb, 0)
     video.push(streamStart())
-    await clock.tickAsync(0)
+    await clock.tickAsync(1000)
     return {...p, adb, clock, video, control: sock(adb, 1)}
+  }
+
+  // In small steps: what dumpsys says arrives in real time, between the ticks.
+  async function pass(ms: number) {
+    for (let left = ms; left > 0; left -= 50) {
+      await clock!.tickAsync(Math.min(50, left))
+    }
   }
 
   const servers = (adb: ReturnType<typeof fakeAdb>) =>
@@ -318,6 +327,97 @@ describe('H264Producer', () => {
     assert.deepEqual(sock(adb, 1).written, [RESET])
   })
 
+  it('delays a request that arrives just after the first key of the stream', async() => {
+    clock = sinon.useFakeTimers()
+    const adb = fakeAdb()
+    producer = makeProducer(adb).producer
+    await producer.start(1920)
+    sock(adb, 0).push(streamStart())
+    await clock.tickAsync(100)
+    producer.requestKeyframe()
+    await clock.tickAsync(899)
+    assert.deepEqual(sock(adb, 1).written, [])
+    await clock.tickAsync(1)
+    assert.deepEqual(sock(adb, 1).written, [RESET])
+  })
+
+  // scrcpy starts a new session by itself when the screen rotates
+  it('sends no reset while the first key after a rotation is on its way', async() => {
+    const {producer: p, adb, video, control, events} = await streaming()
+    video.push(Buffer.concat([session(2400, 1080), configPacket()]))
+    await clock!.tickAsync(0)
+    p.requestKeyframe()
+    assert.deepEqual(control.written, [])
+    video.push(keyPacket(Buffer.from([0, 0, 0, 1, 0x65, 4])))
+    await pass(10000)
+    assert.deepEqual(control.written, [])
+    assert.equal(events.stops, 0)
+    // and it does not wait forever for that key
+    video.push(Buffer.concat([session(1080, 2400), configPacket()]))
+    await pass(4500)
+    assert.equal(events.stops, 1)
+    assert.equal(servers(adb), 2)
+  })
+
+  it('waits for the key while the screen is off, and a while after it turns on', async() => {
+    const {producer: p, adb, video, events} = await streaming()
+    adb.wakefulness = 'Asleep'
+    p.requestKeyframe()
+    await pass(60000)
+    assert.equal(events.stops, 0)
+    adb.wakefulness = 'Awake'
+    await pass(3000)
+    assert.equal(events.stops, 0)
+    video.push(newSession())
+    await pass(10000)
+    assert.equal(events.stops, 0)
+    assert.equal(events.unavailable.length, 0)
+  })
+
+  it('waits longer while packets still arrive, but not forever', async() => {
+    const {producer: p, video, events} = await streaming()
+    const deltas = async(seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        video.push(deltaPacket(Buffer.from([0, 0, 0, 1, 0x41])))
+        await pass(1000)
+      }
+    }
+    p.requestKeyframe()
+    await deltas(10)
+    assert.equal(events.stops, 0)
+    video.push(newSession())
+    await pass(5000)
+    assert.equal(events.stops, 0)
+    p.requestKeyframe()
+    await deltas(16)
+    assert.equal(events.stops, 1)
+  })
+
+  it('gives up on H.264 after three resets in a row without an answer', async() => {
+    const {producer: p, adb, events} = await streaming()
+    const hang = async(servers: number) => {
+      p.requestKeyframe()
+      await pass(4500)
+      if (adb.sockets[servers * 2]) {
+        sock(adb, servers * 2).push(streamStart())
+        await pass(1000)
+      }
+    }
+    await hang(1)
+    await hang(2)
+    // an answered reset starts the count again
+    p.requestKeyframe()
+    sock(adb, 4).push(newSession())
+    await pass(1000)
+    await hang(3)
+    await hang(4)
+    assert.equal(p.available, true)
+    assert.equal(events.unavailable.length, 0)
+    await hang(5)
+    assert.equal(p.available, false)
+    assert.equal(events.unavailable.length, 1)
+  })
+
   it('sends no second reset while the key of the last one is on its way', async() => {
     const {producer: p, clock: c, video, control} = await streaming()
     p.requestKeyframe()
@@ -332,17 +432,17 @@ describe('H264Producer', () => {
   })
 
   it('restarts scrcpy when a reset brings no new session', async() => {
-    const {producer: p, clock: c, adb, video, events} = await streaming()
+    const {producer: p, adb, video, events} = await streaming()
     p.requestKeyframe()
     video.push(deltaPacket(Buffer.from([0, 0, 0, 1, 0x41])))
-    await c.tickAsync(2999)
+    await pass(2950)
     assert.equal(events.stops, 0)
-    await c.tickAsync(1)
+    await pass(100)
     assert.equal(events.stops, 1)
-    await c.tickAsync(1000)
+    await pass(1000)
     assert.equal(servers(adb), 2)
     sock(adb, 2).push(streamStart())
-    await c.tickAsync(10000)
+    await pass(10000)
     assert.equal(events.frames.at(-1)!.kind, 2)
     assert.equal(events.unavailable.length, 0)
     assert.equal(events.stops, 1)
