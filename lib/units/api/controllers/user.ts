@@ -634,9 +634,11 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
     req.options.sub.subscribe(responseChannel)
 
     var messageListener: MessageListener
+    var timedOut = false
 
 	// Timer will be called if no JoinGroupMessage is received till 5 seconds
     var timer = setTimeout(function() {
+      timedOut = true
       req.options.channelRouter.removeListener(responseChannel, messageListener)
       req.options.sub.unsubscribe(responseChannel)
       return res.status(504).json({
@@ -668,6 +670,9 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
         return []
       })
       .then(function(adbPublicKeys) {
+        if (timedOut) {
+          return
+        }
         req.options.push.send([
           device.channel
         , wireutil.transaction(

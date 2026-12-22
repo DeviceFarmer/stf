@@ -244,6 +244,25 @@ describe('API requests that fail', function() {
     expectNothingLeft()
   })
 
+  it('remoteConnectUserDeviceBySerial should send nothing after it timed out', async function() {
+    dbapi.loadDevice = async() => cursor([{serial: 'one', channel: 'one', present: true, ready: true
+      , status: 3, owner: {email: user.email, group: user.group}}])
+    dbapi.loadUserAdbPublicKeys = async() => {
+      // The keys arrive after the response timer
+      const timer = timers.getCalls().find(call => call.args[1] === 5000)!
+      clearTimeout(timer.returnValue)
+      timer.args[0]()
+      return []
+    }
+    const send = sinon.stub().throws(new Error('cannot send'))
+    const {answers, unhandled} = await call(controllers.user!.remoteConnectUserDeviceBySerial!
+    , {serial: 'one'}, {}, {sub: {subscribe() {}, unsubscribe() {}}, push: {send}})
+    expect(unhandled).to.eql([])
+    expect(answers.map(answer => answer.status)).to.eql([504])
+    expect(errors).to.eql([])
+    sinon.assert.notCalled(send)
+  })
+
   it('the alert message should answer once when the user cannot be locked', async function() {
     dbapi.getRootGroup = async() => group()
     dbapi.loadUser = async() => user
