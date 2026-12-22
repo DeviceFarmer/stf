@@ -89,9 +89,45 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
+// The device ends a shell command after 10 s, so no reply by now means it was lost.
+const shellTimeout = 15000
+
 async function shell(control: Control, command: string) {
-  const result = await control.shell(command)
-  return result.data.join('')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(gettext('The device did not respond.'))), shellTimeout)
+  })
+  try {
+    const result = await Promise.race([control.shell(command), timeout])
+    return result.data.join('')
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
+// Every poll counts as activity on the device, so monitoring alone would keep an unused device
+// reserved. It stops once nobody has used STF for a while or the tab has stayed hidden.
+const idleLimit = 10 * 60 * 1000
+const hiddenLimit = 60 * 1000
+let lastInput = Date.now()
+let hiddenSince: number | null = null
+
+function noteInput() {
+  lastInput = Date.now()
+}
+
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    window.addEventListener(type, noteInput, {capture: true, passive: true})
+  }
+  document.addEventListener('visibilitychange', () => {
+    hiddenSince = document.hidden ? Date.now() : null
+  })
+}
+
+function unattended(time: number) {
+  return time - lastInput > idleLimit || (hiddenSince !== null && time - hiddenSince > hiddenLimit)
 }
 
 function stopPolling(serial: string) {
@@ -109,10 +145,18 @@ async function poll(serial: string) {
   if (!poller || poller.busy || !state.monitoring) {
     return
   }
-  poller.busy = true
   const run = state.run && state.run.endedAt === null ? state.run : null
+  if (!run && unattended(Date.now())) {
+    stopPolling(serial)
+    update(serial, () => ({error: gettext('Monitoring stopped because STF was not used for a while.')}))
+    return
+  }
+  poller.busy = true
   try {
     const output = await shell(poller.control, statusCommand(state.monitoring, Boolean(run)))
+    if (pollers.get(serial) !== poller) {
+      return
+    }
     poller.failures = 0
     const time = Date.now()
     const counters = parseCounters(output)
@@ -139,6 +183,9 @@ async function poll(serial: string) {
     }
   }
   catch (error) {
+    if (pollers.get(serial) !== poller) {
+      return
+    }
     poller.failures += 1
     if (poller.failures >= maxFailures) {
       stopPolling(serial)
@@ -197,14 +244,25 @@ export async function detectForeground(serial: string, control: Control) {
   }
 }
 
-/** Picks up a run that is still going after the page reloads. */
+function endRun(serial: string) {
+  update(serial, ({run}) => run && run.endedAt === null ?
+    {run: {...run, endedAt: Date.now(), status: {...run.status, running: false, result: 'stopped'}}} :
+    {})
+}
+
+/** Picks up a run that is still going after the page reloads or the device is taken again. */
 export async function resumeRun(serial: string, control: Control) {
-  if (current(serial).run || pollers.has(serial)) {
+  const known = current(serial).run
+  if (pollers.has(serial) || (known && known.endedAt !== null)) {
     return
   }
   try {
     const found = parseResume(await shell(control, resumeCommand))
-    if (!found?.running || current(serial).run) {
+    if (pollers.has(serial) || current(serial).run !== known) {
+      return
+    }
+    if (!found?.running) {
+      endRun(serial)
       return
     }
     update(serial, device => ({
@@ -260,17 +318,29 @@ export async function stopMonkey(serial: string, control: Control) {
   }
   catch (error) {
     update(serial, () => ({error: message(error)}))
+    return
   }
-  // The next poll records how the run ended.
-  poll(serial)
+  if (pollers.has(serial)) {
+    // The next poll records how the run ended.
+    poll(serial)
+  }
+  else {
+    endRun(serial)
+  }
 }
 
-export function startMonitoring(serial: string, control: Control) {
+export async function startMonitoring(serial: string, control: Control) {
   const {options} = current(serial)
-  const invalid = validateOptions({...options, events: 1})
+  const invalid = validateOptions({...defaultOptions, packageName: options.packageName})
   if (invalid) {
     update(serial, () => ({error: invalid}))
     return
+  }
+  try {
+    await shell(control, `dumpsys gfxinfo ${options.packageName} reset >/dev/null 2>&1`)
+  }
+  catch {
+    // Monitoring still works, but the janky share includes earlier frames.
   }
   startPolling(serial, control, options.packageName)
 }

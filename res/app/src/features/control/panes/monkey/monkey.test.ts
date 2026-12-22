@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest'
+import {describe, expect, it, vi} from 'vitest'
 import {
   parseCounters, parseForeground, parseMonkeyStatus, parsePackages, parseResume, resumeCommand, samplesCsv,
   startCommand, statusCommand, stopCommand, toSample, validateOptions, type MonkeyOptions
@@ -26,12 +26,27 @@ describe('monkey options', () => {
   it('starts monkey detached, with only the chosen flags', () => {
     const command = startCommand({...options, seed: 42, ignoreErrors: true})
     expect(command).toContain('dumpsys gfxinfo com.android.chrome reset')
-    expect(command).toContain('nohup monkey -p com.android.chrome --throttle 300 -s 42 --ignore-crashes ' +
-      '--ignore-timeouts --ignore-security-exceptions -v 500 < /dev/null > /data/local/tmp/stf-monkey.log 2>&1 & ' +
-      'echo started')
+    expect(command).toContain('nohup monkey -p com.android.chrome --throttle 300 -s 42 --pct-syskeys 0 ' +
+      '--ignore-crashes --ignore-timeouts --ignore-security-exceptions -v 500 < /dev/null > ' +
+      '/data/local/tmp/stf-monkey.log 2>&1 & echo started')
     expect(command).not.toContain('&;')
     expect(command.indexOf('trap \'\' HUP')).toBeLessThan(command.indexOf('nohup'))
     expect(startCommand(options)).not.toMatch(/-s |--ignore/)
+  })
+
+  it('refuses to start where it could not report or stop the run', () => {
+    const command = startCommand(options)
+    expect(command.startsWith('for tool in pgrep pkill pidof; do command -v $tool >/dev/null || ' +
+      '{ echo "$tool is missing on this Android version"; exit 1; }; done; ')).toBe(true)
+    expect(command).toContain('true > /data/local/tmp/stf-monkey.log || exit 1')
+    expect(command.indexOf('|| exit 1;')).toBeLessThan(command.indexOf('echo started'))
+  })
+
+  it('reports monkey before the dumpsys calls that can block, and one app pid', () => {
+    const command = statusCommand('com.app', true)
+    expect(command.indexOf('@monkey')).toBeLessThan(command.indexOf('dumpsys'))
+    expect(command).toContain('pidof -s com.app')
+    expect(statusCommand('com.app', false)).not.toContain('@monkey')
   })
 
   it('never names the monkey process in a way pgrep and pkill would match on their own shell', () => {
@@ -121,9 +136,19 @@ describe('device lookups', () => {
     expect(parseForeground('')).toBeNull()
   })
 
-  it('picks up a run left on the device', () => {
-    expect(parseResume('@monkey 4167\ncom.android.chrome 500 1766300000\n'))
-      .toEqual({running: true, packageName: 'com.android.chrome', events: 500, startedAt: 1766300000000})
-    expect(parseResume('@monkey \n')).toBeNull()
+  it('picks up a run left on the device, timed by the device clock', () => {
+    vi.useFakeTimers({now: 1766300000000})
+    try {
+      // The device runs an hour ahead of the browser and the run started 90 s ago on its clock.
+      expect(parseResume('@monkey 4167\n@now 1766303690\ncom.android.chrome 500 1766303600\n'))
+        .toEqual({running: true, packageName: 'com.android.chrome', events: 500, startedAt: 1766300000000 - 90000})
+      expect(parseResume('@monkey \n@now 1766300000\ncom.android.chrome 500 1766300100\n'))
+        .toEqual({running: false, packageName: 'com.android.chrome', events: 500, startedAt: 1766300000000})
+      expect(parseResume('@monkey \n')).toBeNull()
+      expect(parseResume('@monkey 4167\ncom.android.chrome 500 1766300000\n')).toBeNull()
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -1314,12 +1314,20 @@ msgstr ""
 msgid "Monitor without monkey"
 msgstr ""
 
+#: res/app/src/features/control/panes/monkey/monkey-store.ts
+msgid "Monitoring stopped because STF was not used for a while."
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Monkey"
 msgstr ""
 
 #: res/app/src/features/control/panes/monkey/monkey-store.ts
 msgid "Monkey did not start."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
+msgid "Monkey reports progress every 100 events."
 msgstr ""
 
 #: res/app/src/features/control/panes/monkey/MonkeyPane.tsx
@@ -2339,6 +2347,10 @@ msgstr ""
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
+msgstr ""
+
+#: res/app/src/features/control/panes/monkey/monkey-store.ts
+msgid "The device did not respond."
 msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts

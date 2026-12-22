@@ -74,19 +74,26 @@ export function validateOptions(options: MonkeyOptions): string | null {
 /**
  * Starts monkey detached from the shell session and resets the app's frame stats so they cover this
  * run only. STF's shell runs on a terminal whose hangup can kill monkey before nohup takes effect,
- * so the hangup is ignored first and every child inherits that.
+ * so the hangup is ignored first and every child inherits that. System keys are off because monkey
+ * aborts at once on devices without physical keys, and the log must be writable before "started"
+ * is printed, so a run that never began can't look like a pass.
  */
 export function startCommand(options: MonkeyOptions) {
   const args = [
     `-p ${options.packageName}`
     , `--throttle ${options.throttle}`
     , options.seed === null ? '' : `-s ${options.seed}`
+    , '--pct-syskeys 0'
     , options.ignoreErrors ? '--ignore-crashes --ignore-timeouts --ignore-security-exceptions' : ''
     , '-v'
     , String(options.events)
   ].filter(Boolean).join(' ')
   return [
-    killMonkey
+    'for tool in pgrep pkill pidof; do command -v $tool >/dev/null || ' +
+      '{ echo "$tool is missing on this Android version"; exit 1; }; done'
+    , killMonkey
+    , `rm -f ${monkeyLog}`
+    , `true > ${monkeyLog} || exit 1`
     , 'trap \'\' HUP'
     , `dumpsys gfxinfo ${options.packageName} reset >/dev/null 2>&1`
     , `echo "${options.packageName} ${options.events} $(date +%s)" > ${monkeyMeta}`
@@ -96,32 +103,37 @@ export function startCommand(options: MonkeyOptions) {
 
 export const stopCommand = `${killMonkey}; echo stopped`
 
-/** Reports a run already on the device, so a reloaded page can pick it up again. */
-export const resumeCommand = `echo "@monkey ${findMonkey}"; cat ${monkeyMeta} 2>/dev/null`
+/**
+ * Reports a run already on the device, so a reloaded page can pick it up again. The device's clock
+ * may differ from the browser's, so its current time comes along to work out the elapsed time.
+ */
+export const resumeCommand = `echo "@monkey ${findMonkey}"; echo "@now $(date +%s)"; cat ${monkeyMeta} 2>/dev/null`
 
 export const packagesCommand = 'pm list packages -3'
 
 export const foregroundCommand =
   'dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"'
 
-/** One round trip per poll: monkey progress plus the counters behind the performance numbers. */
+/**
+ * One round trip per poll: monkey progress plus the counters behind the performance numbers. STF
+ * cuts a shell command off after 10 s, and dumpsys can block on a frozen app, so monkey's status
+ * comes first.
+ */
 export function statusCommand(packageName: string, withMonkey: boolean) {
-  const lines = [
-    `pid=$(pidof ${packageName})`
+  const lines = withMonkey ? [
+    `echo "@monkey ${findMonkey}"`
+    , `echo "@sent $(grep "Sending event #" ${monkeyLog} | tail -1)"`
+    , `grep -m1 "^:Monkey: seed=" ${monkeyLog}`
+    , `grep -E "^Events injected:|^// Monkey finished|^\\*\\* |aborted" ${monkeyLog} | tail -5`
+    , `grep -A 8 -E "^// (CRASH|NOT RESPONDING)" ${monkeyLog} | head -60`
+  ] : []
+  lines.push(
+    `pid=$(pidof -s ${packageName})`
     , 'head -1 /proc/stat'
     , '[ -n "$pid" ] && echo "@proc $(cat /proc/$pid/stat)"'
     , `dumpsys meminfo ${packageName} | grep -m1 -E "TOTAL PSS:|^ *TOTAL "`
     , `dumpsys gfxinfo ${packageName} | grep -E "^(Total frames rendered|Janky frames):"`
-  ]
-  if (withMonkey) {
-    lines.push(
-      `echo "@monkey ${findMonkey}"`
-      , `echo "@sent $(grep "Sending event #" ${monkeyLog} | tail -1)"`
-      , `grep -m1 "^:Monkey: seed=" ${monkeyLog}`
-      , `grep -E "^Events injected:|^// Monkey finished|^\\*\\* |aborted" ${monkeyLog} | tail -5`
-      , `grep -A 8 -E "^// (CRASH|NOT RESPONDING)" ${monkeyLog} | head -60`
-    )
-  }
+  )
   return lines.join('; ')
 }
 
@@ -239,10 +251,12 @@ export interface FoundRun {
 export function parseResume(output: string): FoundRun | null {
   const running = /^@monkey \d+/m.test(output)
   const meta = output.match(/^([\w.]+) (\d+) (\d+)$/m)
-  if (!meta || !isPackageName(meta[1]!)) {
+  const deviceNow = lastNumber(output, /^@now (\d+)/m)
+  if (!meta || deviceNow === null || !isPackageName(meta[1]!)) {
     return null
   }
-  return {running, packageName: meta[1]!, events: Number(meta[2]), startedAt: Number(meta[3]) * 1000}
+  const elapsed = Math.max(0, deviceNow - Number(meta[3])) * 1000
+  return {running, packageName: meta[1]!, events: Number(meta[2]), startedAt: Date.now() - elapsed}
 }
 
 export function parsePackages(output: string): string[] {

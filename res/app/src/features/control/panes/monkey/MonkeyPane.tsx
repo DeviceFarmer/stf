@@ -83,14 +83,32 @@ function Metric({label, unit, values, digits = 0, help}: {
   )
 }
 
-function PerformanceCard({samples, monitoring, canMonitor, onStart, onStop}: {
+function PerformanceCard({samples, monitoring, running, canMonitor, onStart, onStop}: {
   samples: PerfSample[]
   monitoring: string | null
+  running: boolean
   canMonitor: boolean
   onStart: () => void
   onStop: () => void
 }) {
   const {t} = useTranslation()
+  let toggle = null
+  if (monitoring && !running) {
+    toggle = (
+      <Button size='compact-xs' variant='light' color='red' leftSection={<IconPlayerStop size={14} />}
+        onClick={onStop}>
+        {t('Stop monitoring')}
+      </Button>
+    )
+  }
+  else if (!monitoring) {
+    toggle = (
+      <Button size='compact-xs' variant='light' leftSection={<IconPlayerPlay size={14} />}
+        disabled={!canMonitor} onClick={onStart}>
+        {t('Monitor without monkey')}
+      </Button>
+    )
+  }
   return (
     <WidgetCard
       className='stf-monkey-performance'
@@ -99,15 +117,7 @@ function PerformanceCard({samples, monitoring, canMonitor, onStart, onStop}: {
       title={monitoring ? t('Performance of {{app}}', {app: monitoring}) : t('Performance')}
       actions={(
         <Group gap={6} wrap='nowrap'>
-          {monitoring ?
-            <Button size='compact-xs' variant='light' color='red' leftSection={<IconPlayerStop size={14} />}
-              onClick={onStop}>
-              {t('Stop monitoring')}
-            </Button> :
-            <Button size='compact-xs' variant='light' leftSection={<IconPlayerPlay size={14} />}
-              disabled={!canMonitor} onClick={onStart}>
-              {t('Monitor without monkey')}
-            </Button>}
+          {toggle}
           <Button
             size='compact-xs'
             variant='subtle'
@@ -287,6 +297,9 @@ export default function MonkeyPane({device, control}: PaneProps) {
                 {t('{{sent}} of {{total}} events', {sent: sent.toLocaleString(), total: run.events.toLocaleString()})}
                 {status.seed !== null && <> · {t('Seed {{seed}}', {seed: status.seed})}</>}
               </Text>
+              {running && (
+                <Text size='xs' c='dimmed'>{t('Monkey reports progress every 100 events.')}</Text>
+              )}
               {status.issues.map(issue => (
                 <Code block key={issue} className={`${classes.issue} stf-monkey-issue`}>{issue}</Code>
               ))}
@@ -306,6 +319,7 @@ export default function MonkeyPane({device, control}: PaneProps) {
       <PerformanceCard
         samples={monkey.samples}
         monitoring={monkey.monitoring}
+        running={running}
         canMonitor={Boolean(options.packageName)}
         onStart={() => startMonitoring(serial, control)}
         onStop={() => stopMonitoring(serial)}
