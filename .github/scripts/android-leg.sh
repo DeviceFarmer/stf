@@ -240,7 +240,7 @@ node .github/scripts/merge-checks.mts \
 # After Playwright, not before: its touch checks need the root adbd, and its
 # release has to switch adbd back. This session then runs as on a real device.
 note "checking Remote ADB and what a session leaves behind on $SERIAL"
-ADB_ROOT_REQUESTED="$ADB_ROOT_REQUESTED" \
+ADB_ROOT_REQUESTED="$ADB_ROOT_REQUESTED" STF_WAIT="$STF_WAIT" \
   node .github/scripts/session-checks.mts \
   "$SERIAL" "$STF_URL" "$LOG_DIR/session-checks.json" || true
 

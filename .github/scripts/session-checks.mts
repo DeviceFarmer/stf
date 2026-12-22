@@ -6,7 +6,8 @@
 //
 // Runs after the Playwright suite, whose release ends a session on a device that
 // android-leg.sh switched to root. ADB_ROOT_REQUESTED carries what
-// service.adb.root was before that session.
+// service.adb.root was before that session, and STF_WAIT how many seconds STF may
+// take to start its worker for the device.
 //
 // Writes {checks: {remote_adb, session_cleanup}} for merge-checks.mts. All parts
 // of a check run even if an earlier one failed, so the log shows every problem.
@@ -27,6 +28,7 @@ const PACKAGE = 'com.devicefarmer.stf.citest'
 const FILE_SIZE = 8 * 1024 * 1024
 const FILE_NAME = 'stf-ci-leftover.bin'
 const FILE_PATH = '/data/local/tmp/' + FILE_NAME
+const STF_WAIT = Number(process.env.STF_WAIT) || 420
 // What STF keeps running on a device while nobody uses it.
 const STF_PROCESSES = ['stf.agent', 'minitouch', 'minirev']
 const USER = {
@@ -405,10 +407,11 @@ async function main() {
       root = /^uid=0\b/.test(await shell(serial, 'id'))
     })
 
-    // The worker restarts with adbd, so the first answers can be a refusal. After a
+    // The worker restarts with adbd and sets the device up from scratch, so the first
+    // answers can be a refusal, for as long as the first start may take. After a
     // timeout (504) the device can still become ours, and then STF refuses every
     // further claim.
-    await until('STF to hand the device over', 60, async function() {
+    await until('STF to hand the device over', STF_WAIT, async function() {
       const claim = await api('POST', '/user/devices', {serial})
       return claim.status === 200 || await owned() ? true : null
     })

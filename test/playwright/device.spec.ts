@@ -404,9 +404,13 @@ test.describe('STF against a real device', function() {
       .toContainText('tmp', {timeout: 30000})
 
     try {
-      const chooser = page.waitForEvent('filechooser')
-      await page.click('.stf-explorer-upload')
-      await (await chooser).setFiles({name, mimeType: 'application/octet-stream', buffer: bytes})
+      // Together, or a click that hangs leaves the wait to reject on its own, which
+      // fails the test past the catch below.
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser')
+      , page.click('.stf-explorer-upload')
+      ])
+      await chooser.setFiles({name, mimeType: 'application/octet-stream', buffer: bytes})
 
       await expect(
         page.locator('.stf-explorer-table tr').filter({hasText: name})
