@@ -30,8 +30,8 @@ export type Checks = Record<string, string | undefined>
 // seed    what a leg records before it has reached the layer. `image` is the
 //         exception: reaching the leg script at all proves the image exists,
 //         and an unpublished one is recorded by the workflow instead.
-// gating  whether a failure fails the leg. The dashboard shell widget is a
-//         convenience, not part of "is this device usable".
+// gating  whether a failure fails the leg. A new check can start without it until
+//         it has a clean history.
 // failure how android-verdict.mts words a failure of this layer.
 // blurb   how the report's legend explains the column.
 var LAYERS: Layer[] = [
@@ -102,7 +102,7 @@ var LAYERS: Layer[] = [
     key: 'device_shell'
   , label: 'Shell'
   , seed: 'skip'
-  , gating: false
+  , gating: true
   , failure: 'the shell widget did not run a command'
   , blurb: 'the dashboard shell widget ran a command on it'
   }
@@ -120,6 +120,8 @@ var LAYERS: Layer[] = [
     key: 'file_upload'
   , label: 'Upload'
   , seed: 'skip'
+    // Not yet: on API 24 to 27 the test's own adb calls fail now and then,
+    // probably because adbd ends a shell without its exit code.
   , gating: false
   , failure: 'the File Explorer did not upload a file to the device'
   , blurb: 'a file uploaded from the File Explorer reached `/data/local/tmp` with the same bytes'

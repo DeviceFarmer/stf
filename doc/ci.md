@@ -64,13 +64,13 @@ so adding a layer is one edit rather than four.
 6. `screen_stream` : minicap frames reached the browser canvas and kept changing
 7. `touch_roundtrip` : a browser tap and swipe showed up in `getevent` on the
    device itself, at the coordinates they were aimed at
-8. `device_shell` : the dashboard shell widget ran a command on it. Not
-   gating
+8. `device_shell` : the dashboard shell widget ran a command on it
 9. `h264_screen` : the browser drew the H.264 stream from scrcpy-server, and the
    stream ran without a restart while the test used it. On API 21 and 22 minicap
    may take over if the STF log names an encoder failure
 10. `file_upload` : a file uploaded from the File Explorer arrived unchanged.
-    Not gating
+    Not gating: on API 24 to 27 its own adb calls fail now and then, probably
+    from the missing exit codes described below
 11. `playwright_ui` : the rest of the web UI suite
 12. `remote_adb` : `adb connect` to STF worked as adb on the device does
 13. `session_cleanup` : releasing the device removed what the session left
