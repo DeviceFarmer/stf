@@ -107,6 +107,15 @@ function configOnly() {
   ])
 }
 
+// what a reset brings: a new session with its own config and key
+function newSession() {
+  return Buffer.concat([
+    session(1080, 2400), configPacket(), keyPacket(Buffer.from([0, 0, 0, 1, 0x65, 2]))
+  ])
+}
+
+const RESET = Buffer.from([0x11])
+
 function sock(adb: ReturnType<typeof fakeAdb>, i: number) {
   const socket = adb.sockets[i]
   assert.ok(socket, `no socket ${i}`)
@@ -230,58 +239,129 @@ describe('H264Producer', () => {
     assert.ok(cmdline.length <= 240, `${cmdline.length} bytes: ${cmdline}`)
   })
 
-  it('rate-limits keyframe requests to one per second', async() => {
+  // a producer whose stream has started, and its video and control sockets
+  async function streaming() {
     clock = sinon.useFakeTimers()
     const adb = fakeAdb()
     const p = makeProducer(adb)
     producer = p.producer
     producer.requestKeyframe() // not started: no-op
     await producer.start(1920)
-    const control = sock(adb, 1)
+    const video = sock(adb, 0)
+    video.push(streamStart())
+    await clock.tickAsync(0)
+    return {...p, adb, clock, video, control: sock(adb, 1)}
+  }
 
-    producer.requestKeyframe()
-    assert.deepEqual(control.written, [Buffer.from([0x11])])
-    await clock.tickAsync(1500)
-    producer.requestKeyframe()
+  const servers = (adb: ReturnType<typeof fakeAdb>) =>
+    adb.shells.filter(c => !Array.isArray(c)).length
+
+  it('rate-limits keyframe requests to one per second', async() => {
+    const {producer: p, clock: c, video, control} = await streaming()
+    p.requestKeyframe()
+    assert.deepEqual(control.written, [RESET])
+    video.push(newSession())
+    await c.tickAsync(1500)
+    p.requestKeyframe()
     assert.equal(control.written.length, 2)
   })
 
   it('sends a keyframe request made inside the 1 s window once the window ends', async() => {
-    clock = sinon.useFakeTimers()
-    const adb = fakeAdb()
-    const p = makeProducer(adb)
-    producer = p.producer
-    await producer.start(1920)
-    const control = sock(adb, 1)
-
-    producer.requestKeyframe()
-    await clock.tickAsync(400)
+    const {producer: p, clock: c, video, control} = await streaming()
+    p.requestKeyframe()
+    video.push(newSession())
+    await c.tickAsync(400)
     // a viewer joining now still needs a key: one request, sent at 1 s
-    producer.requestKeyframe()
-    producer.requestKeyframe()
+    p.requestKeyframe()
+    p.requestKeyframe()
     assert.equal(control.written.length, 1)
-    await clock.tickAsync(599)
+    await c.tickAsync(599)
     assert.equal(control.written.length, 1)
-    await clock.tickAsync(1)
-    assert.deepEqual(control.written, [Buffer.from([0x11]), Buffer.from([0x11])])
-    await clock.tickAsync(5000)
+    await c.tickAsync(1)
+    assert.deepEqual(control.written, [RESET, RESET])
+    video.push(newSession())
+    await c.tickAsync(5000)
     assert.equal(control.written.length, 2)
   })
 
   it('drops a delayed keyframe request when the producer stops', async() => {
+    const {producer: p, clock: c, video, control} = await streaming()
+    p.requestKeyframe()
+    video.push(newSession())
+    await c.tickAsync(0)
+    p.requestKeyframe()
+    const stopped = p.stop()
+    await c.tickAsync(0)
+    await stopped
+    await c.tickAsync(5000)
+    assert.equal(control.written.length, 1)
+  })
+
+  // The browser asks as soon as its decoder is ready, often between the header and
+  // the first key. A reset that early can hang the encoder of Android 6 to 7.1.
+  it('sends no reset while the first key of the stream is on its way', async() => {
     clock = sinon.useFakeTimers()
     const adb = fakeAdb()
     const p = makeProducer(adb)
     producer = p.producer
     await producer.start(1920)
-    const control = sock(adb, 1)
     producer.requestKeyframe()
-    producer.requestKeyframe()
-    const stopped = producer.stop()
+    sock(adb, 0).push(configOnly())
     await clock.tickAsync(0)
-    await stopped
+    assert.equal(p.events.headers.length, 1)
+    producer.requestKeyframe()
+    sock(adb, 0).push(keyPacket(Buffer.from([0, 0, 0, 1, 0x65, 1])))
     await clock.tickAsync(5000)
+    assert.deepEqual(p.events.frames.map(f => f.kind), [2])
+    assert.deepEqual(sock(adb, 1).written, [])
+    producer.requestKeyframe()
+    assert.deepEqual(sock(adb, 1).written, [RESET])
+  })
+
+  it('sends no second reset while the key of the last one is on its way', async() => {
+    const {producer: p, clock: c, video, control} = await streaming()
+    p.requestKeyframe()
+    // a key of the old session does not answer the reset
+    video.push(keyPacket(Buffer.from([0, 0, 0, 1, 0x65, 3])))
+    await c.tickAsync(1500)
+    p.requestKeyframe()
+    video.push(session(1080, 2400))
+    await c.tickAsync(500)
+    p.requestKeyframe()
     assert.equal(control.written.length, 1)
+  })
+
+  it('restarts scrcpy when a reset brings no new session', async() => {
+    const {producer: p, clock: c, adb, video, events} = await streaming()
+    p.requestKeyframe()
+    video.push(deltaPacket(Buffer.from([0, 0, 0, 1, 0x41])))
+    await c.tickAsync(2999)
+    assert.equal(events.stops, 0)
+    await c.tickAsync(1)
+    assert.equal(events.stops, 1)
+    await c.tickAsync(1000)
+    assert.equal(servers(adb), 2)
+    sock(adb, 2).push(streamStart())
+    await c.tickAsync(10000)
+    assert.equal(events.frames.at(-1)!.kind, 2)
+    assert.equal(events.unavailable.length, 0)
+    assert.equal(events.stops, 1)
+  })
+
+  it('leaves scrcpy alone when a reset is answered, or the producer stops first', async() => {
+    const {producer: p, clock: c, adb, video, events} = await streaming()
+    p.requestKeyframe()
+    await c.tickAsync(2000)
+    video.push(newSession())
+    await c.tickAsync(10000)
+    assert.equal(events.stops, 0)
+    p.requestKeyframe()
+    const stopped = p.stop()
+    await c.tickAsync(0)
+    await stopped
+    await c.tickAsync(10000)
+    assert.equal(servers(adb), 1)
+    assert.equal(events.unavailable.length, 0)
   })
 
   it('no jar → unavailable without touching adb', async() => {

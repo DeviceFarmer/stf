@@ -18,6 +18,9 @@ const FIRST_FRAME_TIMEOUT = 6000
 // in-place retries this long to bring a frame back, then switch to minicap
 const RECOVERY_TIMEOUT = 6000
 const KEYFRAME_MIN_INTERVAL = 1000
+// a reset brings a new session within a few 100 ms. The encoder of Android 6 to 7.1
+// can hang on one instead, and scrcpy waits for it forever
+const RESET_TIMEOUT = 3000
 // the socket appears once app_process runs, which takes seconds on a cold
 // API 21-23 device or a fresh jar: retry until the start watchdog ends it
 const CONNECT_DELAY = 100
@@ -74,6 +77,10 @@ interface Attempt {
   done: boolean
   // emitted a frame, so a failure from here on is a mid-stream one
   streaming: boolean
+  // the first key of a session is on its way: at the start and after a reset
+  keyDue: boolean
+  // set by a reset until the first key of the session it brings
+  resetTimer: ReturnType<typeof setTimeout> | null
 }
 
 // pkill is missing from the SDK 21-22 toolbox (exit 127): scan /proc there.
@@ -224,8 +231,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   requestKeyframe(): void {
-    const control = this.attempt?.control
-    if (!control) {
+    const attempt = this.attempt
+    const control = attempt?.control
+    // Every viewer gets the key that is due. The browser asks before the first one
+    // if its decoder is ready by then, and a reset that early can hang the encoder.
+    if (!control || attempt.keyDue) {
       return
     }
     const now = Date.now()
@@ -241,7 +251,19 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     this.clearKeyframeTimer()
     this.lastKeyframeAt = now
+    attempt.keyDue = true
+    attempt.resetTimer = setTimeout(
+      () => this.fail(attempt, `no keyframe within ${RESET_TIMEOUT / 1000} s of a reset`)
+    , RESET_TIMEOUT
+    )
     control.write(RESET_VIDEO)
+  }
+
+  private clearResetTimer(attempt: Attempt) {
+    if (attempt.resetTimer) {
+      clearTimeout(attempt.resetTimer)
+      attempt.resetTimer = null
+    }
   }
 
   private clearKeyframeTimer() {
@@ -299,7 +321,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     const scid = crypto.randomInt(0, 0x80000000).toString(16).padStart(8, '0')
     const attempt: Attempt = {
       scid, shell: null, video: null, control: null, watchdog: null, done: false
-    , streaming: false
+    , streaming: false, keyDue: true, resetTimer: null
     }
     this.attempt = attempt
 
@@ -430,7 +452,11 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       this.clearRecovery()
       if (p.key) {
         const kind = sessionKeyPending ? 2 : 0
-        sessionKeyPending = false
+        if (sessionKeyPending) {
+          sessionKeyPending = false
+          attempt.keyDue = false
+          this.clearResetTimer(attempt)
+        }
         this.emit('frame', kind, config ? Buffer.concat([config, p.data]) : p.data)
       }
       else {
@@ -517,6 +543,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       clearTimeout(attempt.watchdog)
       attempt.watchdog = null
     }
+    this.clearResetTimer(attempt)
     discard(attempt.video)
     discard(attempt.control)
     discard(attempt.shell)
