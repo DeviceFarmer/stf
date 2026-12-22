@@ -612,6 +612,22 @@ jobs:
       - name: Wait for RethinkDB
         run: bash .github/scripts/wait-for-port.sh 28015 60 rethinkdb
 
+      # Without the jar stf streams minicap only. The Dockerfile pins the version
+      # and checksum, and the script checks a cached jar against them too.
+      - name: Cache scrcpy-server
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/scrcpy-server
+          key: scrcpy-server-${{ hashFiles('Dockerfile') }}
+
+      - name: Fetch scrcpy-server for the H.264 screen
+        timeout-minutes: 5
+        run: |
+          jar="$HOME/.cache/scrcpy-server/scrcpy-server.jar"
+          bash .github/scripts/retry.sh 3 \
+            bash .github/scripts/fetch-scrcpy-server.sh "$jar"
+          echo "STF_SCRCPY_SERVER=$jar" >> "$GITHUB_ENV"
+
       # The image ships cmdline-tools 12.0, which cannot parse a dotted API level
       # and writes target=android-0 into the AVD. That mis-configures gfxstream
       # and SurfaceFlinger aborts in mapper.ranchu, so every Android 17 leg

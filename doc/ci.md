@@ -60,11 +60,18 @@ so adding a layer is one edit rather than four.
 3. `stf_device_present` : STF's provider registered the device
 4. `stf_device_usable` : STF marked it present and ready, offered it as
    available, and handed control over
-5. `screen_stream` : minicap frames reached the browser canvas and kept changing
-6. `touch_roundtrip` : a browser tap and swipe showed up in `getevent` on the
+5. `subscriber_properties` : the SIM identifiers reached the device document
+6. `screen_stream` : minicap frames reached the browser canvas and kept changing
+7. `touch_roundtrip` : a browser tap and swipe showed up in `getevent` on the
    device itself, at the coordinates they were aimed at
-7. `device_shell` : the dashboard shell widget ran a command on it
-8. `playwright_ui` : the rest of the web UI suite
+8. `device_shell` : the dashboard shell widget ran a command on it. Not
+   gating
+9. `h264_screen` : the browser drew the H.264 stream from scrcpy-server, and the
+   stream ran without a restart while the test used it. On API 21 and 22 minicap
+   may take over if the STF log names an encoder failure
+10. `file_upload` : a file uploaded from the File Explorer arrived unchanged.
+    Not gating
+11. `playwright_ui` : the rest of the web UI suite
 
 A layer that was reached but cannot work on that Android version is recorded as
 `na: <reason>` rather than as a pass. It does not fail the leg, and the report
@@ -93,10 +100,11 @@ Notes that matter when changing the matrix:
   minute step budget without booting. minicap and minitouch both ship `x86`
   prebuilts, so STF works fine on it.
 - The device needs `adb root` before `stf local` starts, because minitouch has
-  to open `/dev/input/event*` and the shell user cannot. Without it every
-  gesture is silently dropped and the device otherwise looks healthy. Taking
-  root before STF is watching matters too: `adb root` restarts adbd, and a
-  transport flap while the provider is tracking leaves a stale device record.
+  to open `/dev/input/event*` and on many images the shell user cannot
+  (measured on the arm64 ones of API 31, 36 and 37; on 24 to 28 it can).
+  Without it every gesture is silently dropped and the device otherwise looks
+  healthy. Taking root before STF is watching saves a restart: `adb root`
+  restarts adbd, STF drops the device and registers it again with a new worker.
 - `@devicefarmer/minicap-prebuilt` only ships a native `minicap.so` up to
   `android-30`. Above that, STF's default `auto` screen grabber goes straight
   to the `app_process` apk grabber.
@@ -287,6 +295,9 @@ For the Playwright suite you need a running `stf local`:
 
 ```bash
 docker run -d --name rethinkdb -p 28015:28015 rethinkdb:2.4.2
+# optional, for the H.264 screen
+export STF_SCRCPY_SERVER="$HOME/.cache/scrcpy-server/scrcpy-server.jar"
+bash .github/scripts/fetch-scrcpy-server.sh "$STF_SCRCPY_SERVER"
 bash .github/scripts/start-stf.sh            # add a serial to limit it to one device
 node .github/scripts/stf-devices.mts list     # what STF thinks it has
 

@@ -8,7 +8,10 @@
 #
 #   emulator_boot -> stf_device_present -> stf_device_usable
 #     -> subscriber_properties
-#     -> screen_stream / touch_roundtrip / device_shell / file_upload / playwright_ui
+#     -> screen_stream / touch_roundtrip / device_shell / h264_screen / file_upload
+#        / playwright_ui
+#
+# With STF_SCRCPY_SERVER set to a scrcpy-server jar, STF can stream H.264.
 #
 # Never exits non-zero for a test failure. The verdict is $CHECKS_FILE; the
 # workflow decides pass/fail from that.
@@ -211,11 +214,15 @@ fi
 node .github/scripts/stf-devices.mts list > "$LOG_DIR/stf-devices.json" \
   2> "$LOG_DIR/stf-devices.err" || true
 
+STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100"
+STF_LOG="$(cd "$LOG_DIR" && pwd)/stf-local.log"
+
 note "running the Playwright suite against $SERIAL"
 (
   cd test/playwright
   STF_DEVICE_SERIAL="$SERIAL" \
-  STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100" \
+  STF_URL="$STF_URL" \
+  STF_LOG="$STF_LOG" \
   npx playwright test
 ) || echo "::warning::playwright reported failures"
 

@@ -107,6 +107,16 @@ var LAYERS: Layer[] = [
   , blurb: 'the dashboard shell widget ran a command on it'
   }
 , {
+    key: 'h264_screen'
+  , label: 'H.264'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'the screen did not stream H.264'
+  , blurb: 'the browser drew the H.264 stream from scrcpy-server, and it lasted. On API 21 ' +
+      'and 22, whose images have no working encoder, the minicap fallback is ' +
+      'accepted if the STF log says why'
+  }
+, {
     key: 'file_upload'
   , label: 'Upload'
   , seed: 'skip'

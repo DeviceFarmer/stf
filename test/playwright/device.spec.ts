@@ -10,9 +10,11 @@
 
 import {execFileSync} from 'child_process'
 import crypto from 'crypto'
+import fs from 'fs'
 
 import {test, expect} from '@playwright/test'
 import type {Page} from '@playwright/test'
+import {h264Failure} from './h264-log.mts'
 import * as h from './helpers.ts'
 
 const SERIAL = process.env.STF_DEVICE_SERIAL
@@ -40,6 +42,11 @@ test.describe('STF against a real device', function() {
     })
     page = await context.newPage()
     await h.login(page)
+    // Start on minicap, or a stf with scrcpy-server would stream H.264 from the
+    // first test on and nothing would cover minicap. The H.264 test lifts this.
+    await page.evaluate(function() {
+      localStorage.setItem('stf.screenCodec', 'jpeg')
+    })
   })
 
   test.afterAll(async function() {
@@ -116,14 +123,14 @@ test.describe('STF against a real device', function() {
         })
         if (size === '300x150' && Date.now() >= nextNudge) {
           nextNudge = Date.now() + 10000
-          await page.click('[device-control-key="app_switch"]')
-          await page.waitForTimeout(500)
-          await page.click('[device-control-key="home"]')
+          await h.nudgeScreen(page)
         }
         return size
       }, {timeout: 120000, message: 'canvas never received a frame'})
         .not.toBe('300x150')
 
+      await expect(page.locator(h.SEL.screen), 'the frames come from minicap')
+        .toHaveAttribute('data-screen-codec', 'jpeg')
       await expect(page.locator(h.SEL.screenError)).toHaveCount(0)
 
       // One frame is not a stream. Nudge the device so the picture has to
@@ -131,9 +138,7 @@ test.describe('STF against a real device', function() {
       const before = await canvas.evaluate(function(el: HTMLCanvasElement) {
         return el.toDataURL()
       })
-      await page.click('[device-control-key="app_switch"]')
-      await page.waitForTimeout(2500)
-      await page.click('[device-control-key="home"]')
+      await h.nudgeScreen(page, 2500)
 
       await expect.poll(async function() {
         const now = await canvas.evaluate(function(el: HTMLCanvasElement) {
@@ -142,43 +147,6 @@ test.describe('STF against a real device', function() {
         return now !== before
       }, {timeout: 60000, message: 'canvas pixels never changed'})
         .toBeTruthy()
-    })
-
-  // STF_SCRCPY_SERVER here only says that stf was started with the jar
-  // (--scrcpy-server or the same variable), so the device can stream H.264.
-  test('[check:screen_stream] screen uses h264 when supported',
-    async function() {
-      test.skip(!process.env.STF_SCRCPY_SERVER,
-        'STF_SCRCPY_SERVER is not set, so stf has no scrcpy-server for H.264')
-      const decodes = await page.evaluate(async function() {
-        if (typeof VideoDecoder === 'undefined') {
-          return false
-        }
-        const support = await VideoDecoder.isConfigSupported({codec: 'avc1.42E01E'})
-        return !!support.supported
-      })
-      test.skip(!decodes, 'this browser cannot decode H.264 with WebCodecs')
-
-      await expect(page.locator(h.SEL.screen), 'the screen runs the H.264 stream')
-        .toHaveAttribute('data-screen-codec', 'h264', {timeout: 30000})
-
-      const canvas = page.locator(h.SEL.canvas)
-      const before = await canvas.evaluate(function(el: HTMLCanvasElement) {
-        return el.toDataURL()
-      })
-      // Off centre: the kernel drops an axis value equal to the last one, so a
-      // swipe at x 0.5 would hide X from the touch_roundtrip tap at 0.5, 0.5.
-      await h.swipeDeviceScreen(page, [0.3, 0.75], [0.3, 0.25])
-      await expect.poll(async function() {
-        const now = await canvas.evaluate(function(el: HTMLCanvasElement) {
-          return el.toDataURL()
-        })
-        return now !== before
-      }, {timeout: 30000, message: 'canvas pixels never changed after a swipe'})
-        .toBeTruthy()
-      await expect(page.locator(h.SEL.screen), 'still on H.264 after the swipe')
-        .toHaveAttribute('data-screen-codec', 'h264')
-      await expect(page.locator(h.SEL.screenError)).toHaveCount(0)
     })
 
   test('[check:touch_roundtrip] a tap in the browser becomes a touch on the device',
@@ -326,6 +294,97 @@ test.describe('STF against a real device', function() {
 
       await expect(page.locator(h.SEL.shellResults))
         .toHaveText(/\d+/, {timeout: 60000})
+    })
+
+  // After the checks of the layers that STF cannot do without, so a failure here
+  // does not hide those. One test, not a second one later on, because a failure in
+  // between would skip that one unnoticed.
+  //
+  // STF_SCRCPY_SERVER here only says that stf was started with the jar
+  // (--scrcpy-server or the same variable), so the device can stream H.264.
+  // STF_LOG is the log of that stf. With it, the devices in h264-log.mts may show
+  // minicap instead, if the log says why. Without it, H.264 is required, and a
+  // stream that stf had to restart goes unnoticed.
+  test('[check:h264_screen] the screen streams H.264, or minicap where the encoder fails',
+    async function({}, testInfo) {
+      await page.evaluate(function() {
+        localStorage.removeItem('stf.screenCodec')
+      })
+      test.skip(!process.env.STF_SCRCPY_SERVER,
+        'STF_SCRCPY_SERVER is not set, so stf has no scrcpy-server for H.264')
+      const decodes = await page.evaluate(async function() {
+        if (typeof VideoDecoder === 'undefined') {
+          return false
+        }
+        const support = await VideoDecoder.isConfigSupported({codec: 'avc1.42E01E'})
+        return !!support.supported
+      })
+      test.skip(!decodes, 'this browser cannot decode H.264 with WebCodecs')
+
+      function stfLog() {
+        return process.env.STF_LOG ? fs.readFileSync(process.env.STF_LOG, 'utf8') : ''
+      }
+      const logStart = stfLog().length
+      const newLog = () => stfLog().slice(logStart)
+
+      await page.reload()
+      await expect(page.locator(h.SEL.stopUsing), 'we still hold the device')
+        .toBeVisible({timeout: 90000})
+
+      const screen = page.locator(h.SEL.screen)
+      let nextNudge = Date.now() + 5000
+      await expect.poll(async function() {
+        const shown = await screen.getAttribute('data-screen-codec')
+        if (!shown && Date.now() >= nextNudge) {
+          nextNudge = Date.now() + 10000
+          await h.nudgeScreen(page)
+        }
+        return shown
+      }, {timeout: 60000, message: 'no frame was drawn after the reload'})
+        .toMatch(/^(h264|jpeg)$/)
+      const codec = await screen.getAttribute('data-screen-codec')
+      const shownAt = Date.now()
+
+      // stf restarts a crashed encoder and the page goes on showing H.264, or a frozen
+      // picture, so ask the log. Once it names a failure, the picture says no more.
+      const streamFailed = () => codec === 'h264' && h264Failure(newLog()) !== null
+
+      const canvas = page.locator(h.SEL.canvas)
+      async function expectChange(what: string, action: () => Promise<unknown>) {
+        const before = await canvas.evaluate(function(el: HTMLCanvasElement) {
+          return el.toDataURL()
+        })
+        await action()
+        await expect.poll(async function() {
+          const now = await canvas.evaluate(function(el: HTMLCanvasElement) {
+            return el.toDataURL()
+          })
+          return now !== before || streamFailed()
+        }, {timeout: 30000, message: 'canvas pixels never changed after ' + what})
+          .toBeTruthy()
+      }
+      const goHome = () => page.click('[device-control-key="home"]')
+
+      // Use the stream for a while: an encoder can draw one frame and crash.
+      do {
+        await expectChange('opening the settings', () => h.openSettings(SERIAL!))
+        await expectChange('going home', goHome)
+      } while (codec === 'h264' && !streamFailed() && Date.now() - shownAt < 8000)
+      await expectChange('a swipe', () => h.swipeDeviceScreen(page, [0.5, 0.75], [0.5, 0.25]))
+      await goHome()
+
+      if (process.env.STF_LOG) {
+        expect(newLog(), 'STF_LOG has the log of the device').toContain('Starting scrcpy-server')
+      }
+      if (codec !== 'h264' || streamFailed()) {
+        testInfo.annotations.push({
+          type: 'not-applicable'
+        , description: h.acceptH264Failure(SERIAL!, newLog())
+        })
+        return
+      }
+      await expect(screen, 'still on the same stream').toHaveAttribute('data-screen-codec', codec)
+      await expect(page.locator(h.SEL.screenError)).toHaveCount(0)
     })
 
   test('[check:file_upload] the File Explorer uploads a file to the device',
