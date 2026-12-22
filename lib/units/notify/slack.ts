@@ -67,6 +67,9 @@ export default function(options: NotifySlackOptions) {
       , username: 'STF'
       , icon_url: 'https://openstf.io/favicon.png'
       })
+      .catch(function(err) {
+        log.error('Unable to send a message to Slack', err.stack)
+      })
     })
   }
 

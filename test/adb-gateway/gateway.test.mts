@@ -613,8 +613,10 @@ test('turns off the Remote ADB it started once the tunnel closes', async t => {
   const recorder = stopRecorder(f)
   const session = await f.issue()
   const ws = await f.connect(session)
+  // The socket may close before the response arrives
+  const closed = once(ws, 'close')
   assert.equal((await f.remove(session)).status, 200)
-  await once(ws, 'close')
+  await closed
   assert.deepEqual(recorder.stops, [{token: 'stf-user-token', serial: f.target.serial}])
 })
 
