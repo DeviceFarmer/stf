@@ -60,12 +60,13 @@ function isToolboxHeader(header: string[]): boolean {
   return header[0] === 'USER' && header[1] === 'PID' && header[2] === 'PPID'
 }
 
-// Toolbox ps ignores -A and -o and prints its own header with no rows. Only
-// then is plain ps a complete list: toybox ps without -A lists just the
-// caller's own processes, which would make a partial baseline.
+// Toolbox ps does not know -A and -o. Up to Android 6 it prints its own header
+// with no rows, on Android 7 only "bad pid '-A'". Only then is plain ps a complete
+// list: toybox ps without -A lists just the caller's own processes, which would
+// make a partial baseline.
 export function isToolboxPs(output: string): boolean {
-  var header = psLines(output)[0]
-  return !!header && isToolboxHeader(header.trim().split(/\s+/))
+  var first = psLines(output)[0]?.trim()
+  return !!first && (first === "bad pid '-A'" || isToolboxHeader(first.split(/\s+/)))
 }
 
 export function parsePs(output: string): DeviceProcess[] {
