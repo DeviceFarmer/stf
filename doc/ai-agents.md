@@ -84,10 +84,10 @@ STF also releases a device after 15 minutes without input or ADB traffic, which 
 
 Use this only when you cannot run `stc`. The API reserves a device and returns an address for `adb connect`. Remote ADB also needs your public ADB key under **Settings → Keys → ADB Keys**, as in route A.
 
-Save the access token in `STF_TOKEN_FILE` with an editor, then put it in a private curl config file. This keeps it out of the shell history and the process list:
+Save the access token in `STF_TOKEN_FILE` with an editor and run `chmod 600` on the file, then put the token in a private curl config file. This keeps it out of the shell history and the process list:
 
 ```sh
-(umask 077; printf 'header = "Authorization: Bearer %s"\n' "$(cat STF_TOKEN_FILE)" > stf.conf)
+(rm -f stf.conf; umask 077; printf 'header = "Authorization: Bearer %s"\n' "$(cat STF_TOKEN_FILE)" > stf.conf)
 curl --config stf.conf -X POST \
   --json '{"serial":"DEVICE_SERIAL","timeout":600000}' \
   https://stf.example.org/api/v1/user/devices
@@ -116,7 +116,9 @@ Route B needs the provider ports (7400 to 7700 by default, 7400 to 7500 in the s
 
 ## Route C: appium-mcp through coordinator leases
 
-appium-mcp drives Android and iOS through any Appium server. Here it talks to the [coordinator](coordinator.md), which hands out a device as a lease and relays WebDriver calls to Grid. Set up the coordinator first and keep its URL and a project token at hand. The examples use `https://coordinator.example.org` and a token file `PROJECT_TOKEN_FILE`. Never give an agent the operator token.
+appium-mcp drives Android and iOS through any Appium server. Here it talks to the [coordinator](coordinator.md), which hands out a device as a lease and relays WebDriver calls to Grid. Set up the coordinator first and keep its URL and a project token at hand. The examples use `https://coordinator.example.org` and a token file `PROJECT_TOKEN_FILE` that only you can read (mode `0600`). Never give an agent the operator token.
+
+Ask the operator to raise the coordinator option `--upstream-timeout-seconds`, for example to 110. By default, a WebDriver command that takes longer than 30 seconds ends the lease, and the first session on a device can take that long. Keep it below 120 seconds, because appium-mcp stops waiting then and sends the command again.
 
 appium-mcp 3.3.12 sends the coordinator token only on session creation. Every later command gets `401`, which appium-mcp reports as `WebDriverError: [object Object]`. A small loopback proxy that adds the token to every request fixes this.
 
@@ -139,8 +141,10 @@ const hosts = [`127.0.0.1:${port}`, `localhost:${port}`]
 const allowed = /^\/api\/v1\/leases\/[0-9a-f-]+\/webdriver(\/|$)/
 http.createServer((req, res) => {
   const refuse = (code, text) => res.writeHead(code).end(text)
-  // Browsers send Origin, appium-mcp does not.
-  if (!hosts.includes(req.headers.host) || req.headers.origin) return refuse(403, 'Forbidden')
+  // Browsers send Origin or Sec-Fetch-Site, appium-mcp sends neither.
+  if (!hosts.includes(req.headers.host) || req.headers.origin || req.headers['sec-fetch-site']) {
+    return refuse(403, 'Forbidden')
+  }
   if (!URL.canParse(req.url, target)) return refuse(400, 'Bad request')
   const {pathname, search} = new URL(req.url, target)
   // An encoded slash or backslash could leave the allowed path once a server decodes it.
@@ -232,8 +236,8 @@ Send a request, poll it until it has a `leaseId`, then poll the lease until it i
 Keep the token out of the process list with a private curl config file:
 
 ```sh
-(umask 077; printf 'header = "Authorization: Bearer %s"\n' "$(cat PROJECT_TOKEN_FILE)" > curl.conf)
-KEY=agent-$(date +%s)
+(rm -f curl.conf; umask 077; printf 'header = "Authorization: Bearer %s"\n' "$(cat PROJECT_TOKEN_FILE)" > curl.conf)
+KEY=agent-$(node -p 'crypto.randomUUID()')
 curl --fail --config curl.conf \
   -H 'Content-Type: application/json; charset=utf-8' -H "Idempotency-Key: $KEY" \
   -d "{\"runId\":\"$KEY\",\"runner\":\"appium\",\"platform\":\"Android\",\"maxDurationSeconds\":1800}" \
@@ -244,7 +248,7 @@ curl --fail --config curl.conf \
   https://coordinator.example.org/api/v1/leases/LEASE_ID
 ```
 
-Use a new key for each request. A repeated key returns the earlier request for 7 days, or HTTP 409 if the payload changed.
+Use a new random key for each request. A repeated key returns the earlier request for 7 days, or HTTP 409 if the payload changed. Two agents that use the same key and project token get the same lease, and the first one to finish releases the device under the other.
 
 For iOS, send `"platform":"iOS"`. Two things differ from Android:
 
@@ -287,6 +291,7 @@ With `platform` set to `android` or `ios`, appium-mcp adds capabilities of its o
 
 - Renewing cannot extend a lease past `maxDurationSeconds`, 1800 seconds in the example. The lease's `deadlineAt` shows when it ends. The coordinator allows up to 21600 seconds (6 hours) by default.
 - After more than 120 seconds without a command, the Appium session ends. The lease pins `newCommandTimeout` to 120, and renewing the lease does not change that. The lease keeps the dead session, so a new `create` fails with `Lease already has an Appium session`. Release the lease and request a new one. Tell the agent to keep the session busy, or expect to re-request.
+- A command that takes longer than the coordinator's `--upstream-timeout-seconds` (30 by default) ends the lease, even while you renew it. The coordinator answers 502 and quarantines the lease until it has cleaned up. appium-mcp retries after a 502, so the agent sees only `Lease is no longer active`. Request a new device.
 - Restarting the coordinator ends every lease. `renew.sh` then gets HTTP 409 and stops. Request a new device.
 - If you stop renewing, the lease expires after 180 seconds. The next command fails with `Lease is no longer active`.
 
@@ -339,7 +344,7 @@ The agent gets about the same access as a person at the device.
 | `A session is either terminated or not started`, then `Lease already has an Appium session` on a new `create` | The session ended after 120 seconds idle. Release the lease and request a new one. |
 | An iOS request stays `queued` | The iPhone is busy or not ready, no Grid slot has its UDID and iOS version, or its signing report is missing, too old or expires too soon. See [Request a device](#request-a-device). |
 | `Unable to launch … because the device was not, or could not be, unlocked` | The iPhone is locked. Unlock it and activate the app again. |
-| `Lease is no longer active` | The renew loop stopped, its interval was too long, or the lease reached `maxDurationSeconds`. Request a new device. |
+| `Lease is no longer active` | The renew loop stopped, its interval was too long, the lease reached `maxDurationSeconds`, or a command took longer than the coordinator's `--upstream-timeout-seconds`. Request a new device. |
 | `Invalid remoteServerUrl "…" … Pass a valid http(s) URL without a query or fragment` | The URL does not match `REMOTE_SERVER_URL_ALLOW_REGEX`. Use the proxy URL. |
 | The proxy answers 502 with `self-signed certificate` or `unable to verify the first certificate` | A private CA signed the coordinator's certificate. See [Start the auth proxy](#start-the-auth-proxy). |
-| The proxy answers 403 | The path is not a lease's WebDriver path, the `Host` header is not `127.0.0.1:PORT` or `localhost:PORT`, or the request has an `Origin` header. |
+| The proxy answers 403 | The path is not a lease's WebDriver path, the `Host` header is not `127.0.0.1:PORT` or `localhost:PORT`, or the request has an `Origin` or `Sec-Fetch-Site` header, as requests from a browser do. |
