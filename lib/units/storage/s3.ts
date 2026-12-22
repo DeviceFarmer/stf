@@ -20,6 +20,7 @@ import credentialProviders from '@aws-sdk/credential-providers'
 import logger from '../../util/logger.js'
 import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
+import {reportPartErrors} from './form.js'
 import type {Readable} from 'stream'
 
 var require = createRequire(import.meta.url)
@@ -114,6 +115,7 @@ export default function(options: S3StorageOptions) {
     , minFileSize: 0
     })
     var plugin = req.params.plugin
+    reportPartErrors(form)
     // Formidable appends to files[field] from the write stream flush callback,
     // so the array ends up in completion order. Tag each file as it is announced
     // to recover the actual submission order.

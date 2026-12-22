@@ -16,6 +16,7 @@ import Promise from 'bluebird'
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
+import {reportPartErrors} from './form.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 
@@ -114,6 +115,7 @@ export default function(options: TempStorageOptions) {
     if (options.saveDir) {
       form.uploadDir = options.saveDir
     }
+    reportPartErrors(form)
     // Formidable appends to files[field] from the write stream flush callback,
     // so the array ends up in completion order. Tag each file as it is announced
     // to recover the actual submission order.
@@ -123,8 +125,9 @@ export default function(options: TempStorageOptions) {
       if (/\.aab$/.test(file.originalFilename as string)) {
         file.isAab = true
       }
+      // The name is null when the upload does not give one
       var md5 = crypto.createHash('md5')
-      file.originalFilename = md5.update(file.originalFilename as string).digest('hex')
+      file.originalFilename = md5.update(file.originalFilename || '').digest('hex')
     })
     Promise.promisify<
       [Formidable.Fields, Formidable.Files], http.IncomingMessage
