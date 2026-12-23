@@ -51,6 +51,21 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
   // disagree restores an arbitrary subset of departures, with nothing else to show for it.
   log.info('Automatic owner restore is %s', options.autoRestoreOwner ? 'on' : 'off')
 
+  // RethinkDB can report a failed write in the result instead of rejecting
+  function checkWritten<T extends {errors: number, first_error?: unknown}>(stats: T) {
+    if (stats.errors) {
+      throw new Error(String(stats.first_error))
+    }
+    return stats
+  }
+
+  // For writes that nothing waits for: a failed one is logged and the unit carries on
+  function logFailure(action: string, serial: string, write: Promise<WriteResult>) {
+    write.then(checkWritten).catch(function(err) {
+      log.error('Unable to %s of device "%s"', action, serial, err.stack)
+    })
+  }
+
   // App side
   const ownershipWrites = new Map<string, Promise<void>>()
   function persistOwnership(
@@ -58,10 +73,8 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
   ) {
     const pending: Promise<void> = (ownershipWrites.get(serial) ?? Promise.resolve())
       .then(update)
+      .then(checkWritten)
       .then(stats => {
-        if (stats.errors) {
-          throw new Error(String(stats.first_error))
-        }
         if (stats.applied) {
           publish()
         }
@@ -227,6 +240,11 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     if (!deviceutil.isClaimLive(device, Date.now())) {
       log.info('Not restoring device "%s" to "%s"', device.serial, claim.email)
       return dbapi.clearDeviceRestoreOwner(device.serial)
+        .then(checkWritten)
+        .catch(function(err) {
+          // An expired claim no longer holds the device, so it is announced all the same
+          log.error('Unable to clear the claim on device "%s"', device.serial, err.stack)
+        })
     }
 
     // The claim stays on the row until the join lands and clears it, because it is what stops the
@@ -331,7 +349,8 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     })
     // Workerless messages
     .on(wire.DevicePresentMessage, function(channel, message, data) {
-      dbapi.setDevicePresent(message.serial)
+      logFailure('save the presence', message.serial
+      , dbapi.setDevicePresent(message.serial))
       appDealer.send([channel, data])
     })
     .on(wire.DeviceAbsentMessage, function(channel, message, data) {
@@ -348,15 +367,20 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
             )
           })
       }
-      dbapi.setDeviceAbsent(message.serial)
+      logFailure('save the absence', message.serial
+      , dbapi.setDeviceAbsent(message.serial))
       appDealer.send([channel, data])
     })
     .on(wire.DeviceStatusMessage, function(channel, message, data) {
       dbapi.saveDeviceStatus(message.serial, message.status, message.statusTimeStamp)
+        .then(checkWritten)
         .then(function(stats) {
           if (stats.replaced) {
             appDealer.send([channel, data])
           }
+        })
+        .catch(function(err) {
+          log.error('Unable to save the status of device "%s"', message.serial, err.stack)
         })
     })
     .on(wire.DeviceHeartbeatMessage, function(channel, message, data) {
@@ -365,6 +389,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     // Worker initialized
     .on(wire.DeviceReadyMessage, function(channel, message, data) {
       dbapi.setDeviceReady(message.serial, message.channel)
+        .then(checkWritten)
         .then(function(stats) {
           devDealer.send([
             message.channel
@@ -379,6 +404,9 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
         })
         .then(function() {
           appDealer.send([channel, data])
+        })
+        .catch(function(err) {
+          log.error('Unable to save that device "%s" is ready', message.serial, err.stack)
         })
     })
     // Worker messages
@@ -495,11 +523,13 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
         })
     })
     .on(wire.ConnectStartedMessage, function(channel, message, data) {
-      dbapi.setDeviceConnectUrl(message.serial, message.url)
+      logFailure('save the connect URL', message.serial
+      , dbapi.setDeviceConnectUrl(message.serial, message.url))
       appDealer.send([channel, data])
     })
     .on(wire.ConnectStoppedMessage, function(channel, message, data) {
-      dbapi.unsetDeviceConnectUrl(message.serial)
+      logFailure('clear the connect URL', message.serial
+      , dbapi.unsetDeviceConnectUrl(message.serial))
       appDealer.send([channel, data])
     })
     .on(wire.JoinGroupMessage, function(channel, message, data) {
@@ -527,6 +557,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
         // racing on the same serial, reading the device before the write
         // could emit the same change twice or miss the reverse one.
         dbapi.saveDeviceIdentity(message.serial, message)
+          .then(checkWritten)
           .then(function(stats) {
             var change = stats.changes && stats.changes[0] ?
               stats.changes[0] : null
@@ -560,14 +591,16 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
           })
       }
       else {
-        dbapi.saveDeviceIdentity(message.serial, message)
+        logFailure('save the identity', message.serial
+        , dbapi.saveDeviceIdentity(message.serial, message))
       }
       appDealer.send([channel, data])
     })
     .on(wire.DevicePropertiesMessage, function(channel, message, data) {
       const status = readIosProperties(message.properties)
       if (status) {
-        dbapi.setDeviceIosStatus(message.serial, status)
+        logFailure('save the iOS status', message.serial
+        , dbapi.setDeviceIosStatus(message.serial, status))
         appDealer.send([channel, data])
       }
     })
@@ -588,31 +621,38 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
       appDealer.send([channel, data])
     })
     .on(wire.AirplaneModeEvent, function(channel, message, data) {
-      dbapi.setDeviceAirplaneMode(message.serial, message.enabled)
+      logFailure('save the airplane mode', message.serial
+      , dbapi.setDeviceAirplaneMode(message.serial, message.enabled))
       appDealer.send([channel, data])
     })
     .on(wire.BatteryEvent, function(channel, message, data) {
-      dbapi.setDeviceBattery(message.serial, message)
+      logFailure('save the battery state', message.serial
+      , dbapi.setDeviceBattery(message.serial, message))
       appDealer.send([channel, data])
     })
     .on(wire.DeviceBrowserMessage, function(channel, message, data) {
-      dbapi.setDeviceBrowser(message.serial, message)
+      logFailure('save the browsers', message.serial
+      , dbapi.setDeviceBrowser(message.serial, message))
       appDealer.send([channel, data])
     })
     .on(wire.ConnectivityEvent, function(channel, message, data) {
-      dbapi.setDeviceConnectivity(message.serial, message)
+      logFailure('save the connectivity', message.serial
+      , dbapi.setDeviceConnectivity(message.serial, message))
       appDealer.send([channel, data])
     })
     .on(wire.PhoneStateEvent, function(channel, message, data) {
-      dbapi.setDevicePhoneState(message.serial, message)
+      logFailure('save the phone state', message.serial
+      , dbapi.setDevicePhoneState(message.serial, message))
       appDealer.send([channel, data])
     })
     .on(wire.RotationEvent, function(channel, message, data) {
-      dbapi.setDeviceRotation(message.serial, message.rotation)
+      logFailure('save the rotation', message.serial
+      , dbapi.setDeviceRotation(message.serial, message.rotation))
       appDealer.send([channel, data])
     })
     .on(wire.ReverseForwardsEvent, function(channel, message, data) {
-      dbapi.setDeviceReverseForwards(message.serial, message.forwards)
+      logFailure('save the reverse forwards', message.serial
+      , dbapi.setDeviceReverseForwards(message.serial, message.forwards))
       appDealer.send([channel, data])
     })
     .handler())
