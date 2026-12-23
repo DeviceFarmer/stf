@@ -7,9 +7,9 @@ import {text} from 'node:stream/consumers'
 import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
+import {TimeoutError, withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import promiseutil from '../../../util/promiseutil.js'
@@ -43,7 +43,7 @@ function component(pkg: string, name: string) {
 // The error codes are available at https://github.com/android/
 // platform_frameworks_base/blob/master/core/java/android/content/
 // pm/PackageManager.java
-function InstallationError(err: InstallError) {
+function isInstallationError(err: InstallError) {
   return err.code && /^INSTALL_/.test(err.code)
 }
 
@@ -106,24 +106,22 @@ export default syrup.serial()
       // one too, but not if it never reached the device, and rm -f is cheap.
       var onDevice = false
 
-      function installRemote(apk: string) {
-        return adb.installRemote(options.serial, apk)
-          .then(function(result) {
-            onDevice = false
-            return result
-          })
+      async function installRemote(apk: string) {
+        await withTimeout(adb.installRemote(options.serial, apk), 60000 * 5)
+        onDevice = false
       }
 
-      function removeApp() {
+      async function removeApp() {
         if (!onDevice) {
           return
         }
-        return adb.shell(options.serial, ['rm', '-f', target])
-          .then(adb.util.readAll)
-          .timeout(10000)
-          .catch(function(err: Error) {
-            log.warn('Unable to remove "%s" from the device: %s', target, err.message)
-          })
+        try {
+          await withTimeout(
+            adb.shell(options.serial, ['rm', '-f', target]).then(adb.util.readAll), 10000)
+        }
+        catch (err) {
+          log.warn('Unable to remove "%s" from the device: %s', target, (err as Error).message)
+        }
       }
 
       function sendProgress(data: string, progress: number) {
@@ -157,104 +155,103 @@ export default syrup.serial()
         })
       }
 
-      function reinstall(apk: string) {
-        return adb.uninstall(options.serial, pkg)
-          .timeout(15000)
-          .then(function() {
-            return installRemote(apk)
-              .timeout(60000 * 5)
-          })
+      async function installOrReplace(apk: string) {
+        try {
+          await installRemote(apk)
+        }
+        catch (err) {
+          const {code} = err as InstallError
+          switch (code) {
+          case 'INSTALL_FAILED_UPDATE_INCOMPATIBLE':
+          case 'INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES':
+          case 'INSTALL_FAILED_VERSION_DOWNGRADE':
+            log.info('Uninstalling "%s" first due to %s', pkg, code)
+            // installRemote() removes the APK from the device even
+            // when the install fails, so push it again. Push before
+            // uninstalling: if the push fails, the old app stays.
+            await pushApp(false)
+            await withTimeout(adb.uninstall(options.serial, pkg), 15000)
+            await installRemote(apk)
+            break
+          default:
+            throw err
+          }
+        }
+      }
+
+      async function launch() {
+        const launchers = manifest.application?.launcherActivities
+        if (!message.launch || !launchers?.length) {
+          return
+        }
+        const activity = await findLauncher(pkg, launchers)
+        if (!activity) {
+          return
+        }
+        const launchComponent = component(pkg, activity.name)
+        log.info('Launching activity with action "%s" on component "%s"',
+          mainAction, launchComponent)
+        sendProgress('launching_app', 90)
+        await withTimeout(adb.startActivity(options.serial, {
+          action: mainAction
+        , component: launchComponent
+        , category: [launcherCategory]
+        , flags: 0x10200000
+        }), 30000)
+      }
+
+      async function install() {
+        const apk = await pushApp()
+        const start = 50
+        const end = 90
+        let guesstimate = start
+
+        sendProgress('installing_app', guesstimate)
+        await promiseutil.periodicNotify(
+          installOrReplace(apk)
+        , 250
+        , function() {
+            guesstimate = Math.min(
+              end
+            , guesstimate + 1.5 * (end - guesstimate) / (end - start)
+            )
+            sendProgress('installing_app', guesstimate)
+          }
+        )
+        await launch()
+      }
+
+      // Logs why the installation failed, and returns the code to reply with
+      function failureCode(err: InstallError) {
+        if (err instanceof TimeoutError) {
+          log.error('Installation of package "%s" failed', pkg, err.stack)
+          return 'INSTALL_ERROR_TIMEOUT'
+        }
+        if (isInstallationError(err)) {
+          log.important(
+            'Tried to install package "%s", got "%s"'
+          , pkg
+          , err.code
+          )
+          return err.code
+        }
+        log.error('Installation of package "%s" failed', pkg, err.stack)
+        return 'INSTALL_ERROR_UNKNOWN'
       }
 
       // Progress 0%
       sendProgress('pushing_app', 0)
-      pushApp()
-        .then(function(apk) {
-          var start = 50
-          var end = 90
-          var guesstimate = start
-
-          sendProgress('installing_app', guesstimate)
-          return promiseutil.periodicNotify(
-              installRemote(apk)
-                .timeout(60000 * 5)
-                .catch(function(err) {
-                  switch (err.code) {
-                  case 'INSTALL_FAILED_UPDATE_INCOMPATIBLE':
-                  case 'INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES':
-                  case 'INSTALL_FAILED_VERSION_DOWNGRADE':
-                    log.info(
-                      'Uninstalling "%s" first due to %s'
-                    , pkg
-                    , err.code
-                    )
-                    // installRemote() removes the APK from the device even
-                    // when the install fails, so push it again. Push before
-                    // uninstalling: if the push fails, the old app stays.
-                    return pushApp(false).then(reinstall)
-                  default:
-                    return Promise.reject(err)
-                  }
-                })
-            , 250
-            , function() {
-                guesstimate = Math.min(
-                  end
-                , guesstimate + 1.5 * (end - guesstimate) / (end - start)
-                )
-                sendProgress('installing_app', guesstimate)
-              }
-            )
-        })
-        .then(async function() {
-          const launchers = manifest.application?.launcherActivities
-          if (!message.launch || !launchers?.length) {
-            return
-          }
-          const activity = await findLauncher(pkg, launchers)
-          if (!activity) {
-            return
-          }
-          const launchComponent = component(pkg, activity.name)
-          log.info('Launching activity with action "%s" on component "%s"',
-            mainAction, launchComponent)
-          sendProgress('launching_app', 90)
-          await adb.startActivity(options.serial, {
-            action: mainAction
-          , component: launchComponent
-          , category: [launcherCategory]
-          , flags: 0x10200000
-          }).timeout(30000)
-        })
+      install()
         .then(function() {
           push.send([
             channel
           , reply.okay('INSTALL_SUCCEEDED')
           ])
         })
-        .catch(Promise.TimeoutError, function(err) {
-          log.error('Installation of package "%s" failed', pkg, err.stack)
-          push.send([
-            channel
-          , reply.fail('INSTALL_ERROR_TIMEOUT')
-          ])
-        })
-        .catch(InstallationError as (err: InstallError) => boolean, function(err) {
-          log.important(
-            'Tried to install package "%s", got "%s"'
-          , pkg
-          , err.code
-          )
-          push.send([
-            channel
-          , reply.fail(err.code)
-          ])
-        })
         .catch(function(err) {
-          log.error('Installation of package "%s" failed', pkg, err.stack)
           push.send([
             channel
-          , reply.fail('INSTALL_ERROR_UNKNOWN')
+          , reply.fail(failureCode(err))
           ])
         })
         .finally(removeApp)

@@ -3,9 +3,9 @@ import path from 'path'
 import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
+import {TimeoutError, withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import type {
@@ -55,24 +55,20 @@ export default syrup.serial()
     var log = logger.createLogger('device:plugins:filesystem')
     var plugin = Object.create(null) as FilesystemPlugin
 
-    plugin.retrieve = function(file) {
+    plugin.retrieve = async function(file) {
       log.info('Retrieving file "%s"', file)
 
-      return adb.stat(options.serial, file)
-        .then(function(stats) {
-          return adb.pull(options.serial, file)
-            .then(function(transfer) {
-              // We may have add new storage plugins for various file types
-              // in the future, and add proper detection for the mimetype.
-              // But for now, let's just use application/octet-stream for
-              // everything like it's 2001.
-              return storage.store('blob', transfer, {
-                filename: path.basename(file)
-              , contentType: 'application/octet-stream'
-              , knownLength: stats.size
-              })
-            })
-        })
+      const stats = await adb.stat(options.serial, file)
+      const transfer = await adb.pull(options.serial, file)
+      // We may have add new storage plugins for various file types
+      // in the future, and add proper detection for the mimetype.
+      // But for now, let's just use application/octet-stream for
+      // everything like it's 2001.
+      return storage.store('blob', transfer, {
+        filename: path.basename(file)
+      , contentType: 'application/octet-stream'
+      , knownLength: stats.size
+      })
     }
 
     router.on(wire.FileSystemGetMessage, function(channel, message) {
@@ -95,62 +91,58 @@ export default syrup.serial()
 
     // Pushes to a temporary file next to the target and renames it once complete, so a
     // failed upload neither leaves a partial file nor destroys the one it would replace.
-    plugin.store = function(href, file, onProgress) {
+    plugin.store = async function(href, file, onProgress) {
       var dir = path.posix.dirname(file)
       var temp = path.posix.join(dir, '.stf-upload-' + randomUUID())
       log.info('Storing "%s" as "%s"', href, file)
 
-      return pushFromStorage({
-        adb
-      , serial: options.serial
-      , storageUrl: options.storageUrl
-      , href
-      , target: temp
-      , log
-      , downloadErrorCode: 'FS_ERROR_DOWNLOAD'
-      , allowEmpty: true
-      , onProgress: function(transferred, contentLength) {
-          if (contentLength) {
-            onProgress(Math.max(0, Math.min(1, transferred / contentLength)))
+      try {
+        await pushFromStorage({
+          adb
+        , serial: options.serial
+        , storageUrl: options.storageUrl
+        , href
+        , target: temp
+        , log
+        , downloadErrorCode: 'FS_ERROR_DOWNLOAD'
+        , allowEmpty: true
+        , onProgress: function(transferred, contentLength) {
+            if (contentLength) {
+              onProgress(Math.max(0, Math.min(1, transferred / contentLength)))
+            }
           }
+        })
+
+        const target = shellQuote(file)
+        // mv into an existing directory would move the file inside it instead. No -f: old
+        // toolbox mv takes no options, and without a terminal mv replaces files unasked.
+        const output = await withTimeout(adb.shell(options.serial, util.format(
+          'if [ -d %s ]; then echo STF_IS_DIR; else mv %s %s 2>&1 && echo STF_OK; fi'
+        , target
+        , shellQuote(temp)
+        , target
+        )).then(adb.util.readAll), 30000)
+        const result = output.toString().trim()
+        if (result === 'STF_IS_DIR') {
+          throw Object.assign(
+            new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
         }
-      })
-        .then(function() {
-          var target = shellQuote(file)
-          // mv into an existing directory would move the file inside it instead. No -f: old
-          // toolbox mv takes no options, and without a terminal mv replaces files unasked.
-          return adb.shell(options.serial, util.format(
-            'if [ -d %s ]; then echo STF_IS_DIR; else mv %s %s 2>&1 && echo STF_OK; fi'
-          , target
-          , shellQuote(temp)
-          , target
-          ))
-            .then(adb.util.readAll)
-            .timeout(30000)
-        })
-        .then(function(output: Buffer) {
-          var result = output.toString().trim()
-          if (result === 'STF_IS_DIR') {
-            throw Object.assign(
-              new Error('A directory with that name exists'), {code: 'FS_ERROR_IS_DIR'})
-          }
-          if (!/(^|\n)STF_OK$/.test(result)) {
-            // Name the file the user chose, not the hidden one it was pushed to.
-            throw new Error(result.split(temp).join(file) || 'Unable to move the file in place')
-          }
-          return file
-        })
-        .catch(function(err) {
-          return adb.shell(options.serial, ['rm', '-f', temp])
-            .then(adb.util.readAll)
-            .timeout(10000)
-            .catch(function(rmErr: Error) {
-              log.warn('Unable to remove "%s" from the device: %s', temp, rmErr.message)
-            })
-            .then(function() {
-              throw err
-            })
-        })
+        if (!/(^|\n)STF_OK$/.test(result)) {
+          // Name the file the user chose, not the hidden one it was pushed to.
+          throw new Error(result.split(temp).join(file) || 'Unable to move the file in place')
+        }
+        return file
+      }
+      catch (err) {
+        try {
+          await withTimeout(
+            adb.shell(options.serial, ['rm', '-f', temp]).then(adb.util.readAll), 10000)
+        }
+        catch (rmErr) {
+          log.warn('Unable to remove "%s" from the device: %s', temp, (rmErr as Error).message)
+        }
+        throw err
+      }
     }
 
     router.on(wire.FileSystemPushMessage, function(channel, message) {
@@ -178,11 +170,12 @@ export default syrup.serial()
         .then(function() {
           push.send([channel, reply.okay('success')])
         })
-        .catch(Promise.TimeoutError, function(err) {
-          log.error('Storing "%s" timed out', file, err.stack)
-          push.send([channel, reply.fail('FS_ERROR_TIMEOUT')])
-        })
         .catch(function(err) {
+          if (err instanceof TimeoutError) {
+            log.error('Storing "%s" timed out', file, err.stack)
+            push.send([channel, reply.fail('FS_ERROR_TIMEOUT')])
+            return
+          }
           log.warn('Unable to store "%s"', file, err.stack)
           var code = err.code && /^FS_ERROR_/.test(err.code) ? err.code : err.message
           push.send([channel, reply.fail(code)])

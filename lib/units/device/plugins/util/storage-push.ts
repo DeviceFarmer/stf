@@ -3,8 +3,8 @@ import url from 'url'
 import util from 'util'
 
 import request from '@cypress/request'
-import Promise from 'bluebird'
 
+import {TimeoutError, withTimeout} from '../../../../util/timeout.js'
 import type Logger from '../../../../util/logger.js'
 import type {Adb} from '../../../../types/device-plugins.js'
 type PushTransfer = import('@devicefarmer/adbkit/dist/src/adb/sync/pushtransfer.js').default
@@ -35,7 +35,7 @@ export interface StoragePushOptions {
 
 // Streams a file from storage to the device. Resolves with the target once the whole file
 // is on the device.
-export function pushFromStorage(options: StoragePushOptions): Promise<string> {
+export async function pushFromStorage(options: StoragePushOptions): Promise<string> {
   var {adb, serial, target, log} = options
   var resolve_!: (value: string) => void, reject_!: (err: Error) => void
     , source!: stream.Transform
@@ -91,7 +91,7 @@ export function pushFromStorage(options: StoragePushOptions): Promise<string> {
       return
     }
     stall.timer = setTimeout(function() {
-      reject_(new Promise.TimeoutError('Transfer of "' + target + '" stalled'))
+      reject_(new TimeoutError('Transfer of "' + target + '" stalled'))
     }, STALL_TIMEOUT)
   }
 
@@ -133,100 +133,103 @@ export function pushFromStorage(options: StoragePushOptions): Promise<string> {
   source.on('error', downloadFailed)
   req.pipe(source)
 
-  return adb.push(serial, source, target)
-    .timeout(10000)
-    .catch(function(err: Error) {
-      // Stop the download, or a push that starts late still writes the file.
-      reject_(err)
-      throw err
-    })
-    .then(function(transfer) {
-      function endListener() {
-        resolve_(target)
-      }
+  let transfer: PushTransfer
+  try {
+    transfer = await withTimeout(adb.push(serial, source, target), 10000)
+  }
+  catch (err) {
+    // Stop the download, or a push that starts late still writes the file.
+    reject_(err as Error)
+    throw err
+  }
 
-      var waitingForDeviceFile = false
-      function waitForDeviceFile(size: number) {
-        if (waitingForDeviceFile) {
-          return
-        }
-        waitingForDeviceFile = true
-        var deadline = Date.now() + 60000
-        var lastSize = -1
-        ;(function check() {
-          // The transfer failed or finished in the meantime.
-          if (stall.over) {
-            return
+  function endListener() {
+    resolve_(target)
+  }
+
+  var waitingForDeviceFile = false
+  function waitForDeviceFile(size: number) {
+    if (waitingForDeviceFile) {
+      return
+    }
+    waitingForDeviceFile = true
+    var deadline = Date.now() + 60000
+    var lastSize = -1
+    ;(function check() {
+      // The transfer failed or finished in the meantime.
+      if (stall.over) {
+        return
+      }
+      adb.stat(serial, target)
+        .then(function(fileStats) {
+          if (fileStats.size === size) {
+            endListener()
           }
-          adb.stat(serial, target)
-            .then(function(fileStats) {
-              if (fileStats.size === size) {
-                endListener()
-              }
-              else if (fileStats.size !== lastSize) {
-                // The device is still writing, so the transfer has not stalled.
-                lastSize = fileStats.size
-                noteActivity()
-                setTimeout(check, 250)
-              }
-              else if (Date.now() > deadline) {
-                reject_(new Error(
-                  'Device has ' + fileStats.size + ' of ' + size + ' bytes of ' + target))
-              }
-              else {
-                setTimeout(check, 250)
-              }
-            })
-            .catch(function(err: Error) {
-              if (Date.now() > deadline) {
-                reject_(err)
-              }
-              else {
-                setTimeout(check, 250)
-              }
-            })
-        })()
-      }
-
-      // 'end' never fires on Node >= 16, and bytesTransferred counts bytes handed to adb, not
-      // bytes written on the device: once the whole download is handed over, wait for the
-      // file to reach its full size before resolving. The size comes from the download
-      // itself, as storage may not send a Content-Length.
-      finishIfComplete = function() {
-        if (downloadDone && transferred >= downloaded) {
-          waitForDeviceFile(downloaded)
-        }
-      }
-
-      function progressListener(stats: PushTransfer['stats']) {
-        transferred = stats.bytesTransferred
-        noteActivity()
-        options.onProgress?.(transferred, contentLength)
-        finishIfComplete()
-      }
-
-      function errorListener(err: Error) {
-        reject_(err)
-      }
-
-      transfer.on('progress', progressListener)
-      transfer.on('error', errorListener)
-      transfer.on('end', endListener)
-      transferred = transfer.stats.bytesTransferred
-      noteActivity()
-      finishIfComplete()
-
-      return promise
-        .catch(function(err) {
-          // Stop feeding the device, or the push waits for the aborted download forever.
-          transfer.cancel()
-          throw err
+          else if (fileStats.size !== lastSize) {
+            // The device is still writing, so the transfer has not stalled.
+            lastSize = fileStats.size
+            noteActivity()
+            setTimeout(check, 250)
+          }
+          else if (Date.now() > deadline) {
+            reject_(new Error(
+              'Device has ' + fileStats.size + ' of ' + size + ' bytes of ' + target))
+          }
+          else {
+            setTimeout(check, 250)
+          }
         })
-        .finally(function() {
-          transfer.removeListener('progress', progressListener)
-          transfer.removeListener('end', endListener)
-          // Keep the 'error' listener: a late error from the aborted
-          // download would otherwise be emitted with no listener and throw.
+        .catch(function(err: Error) {
+          if (Date.now() > deadline) {
+            reject_(err)
+          }
+          else {
+            setTimeout(check, 250)
+          }
         })
-    })
+    })()
+  }
+
+  // 'end' never fires on Node >= 16, and bytesTransferred counts bytes handed to adb, not
+  // bytes written on the device: once the whole download is handed over, wait for the
+  // file to reach its full size before resolving. The size comes from the download
+  // itself, as storage may not send a Content-Length.
+  finishIfComplete = function() {
+    if (downloadDone && transferred >= downloaded) {
+      waitForDeviceFile(downloaded)
+    }
+  }
+
+  function progressListener(stats: PushTransfer['stats']) {
+    transferred = stats.bytesTransferred
+    noteActivity()
+    options.onProgress?.(transferred, contentLength)
+    finishIfComplete()
+  }
+
+  function errorListener(err: Error) {
+    reject_(err)
+  }
+
+  transfer.on('progress', progressListener)
+  transfer.on('error', errorListener)
+  transfer.on('end', endListener)
+  transferred = transfer.stats.bytesTransferred
+  noteActivity()
+  finishIfComplete()
+
+  try {
+    return await promise
+  }
+  catch (err) {
+    // Stop feeding the device, or the push waits for the aborted download forever.
+    transfer.cancel()
+    throw err
+  }
+  finally {
+    transfer.removeListener('progress', progressListener)
+    transfer.removeListener('end', endListener)
+    // Keep the 'error' listener: a late error from the aborted
+    // download would otherwise be emitted with no listener and throw.
+  }
 }

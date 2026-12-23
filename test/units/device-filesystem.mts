@@ -4,10 +4,10 @@ import type {AddressInfo} from 'node:net'
 import type {Readable} from 'node:stream'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import filesystemSyrup from '../../lib/units/device/plugins/filesystem.js'
+import {withTimeout} from '../../lib/util/timeout.js'
 import wire from '../../lib/wire/index.js'
 import createRouter from '../../lib/wire/router.js'
 
@@ -141,7 +141,7 @@ describe('device file upload', function() {
 
     router.emit(wire.FileSystemPushMessage.$code, 'test-channel', {href, file})
 
-    return result.timeout(1500).then(function(response) {
+    return withTimeout(result, 1500).then(function(response) {
       return {response, progress}
     })
   }

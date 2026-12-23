@@ -4,10 +4,10 @@ import type {AddressInfo} from 'node:net'
 import {Readable} from 'node:stream'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import installSyrup from '../../lib/units/device/plugins/install.js'
+import {withTimeout} from '../../lib/util/timeout.js'
 import wire from '../../lib/wire/index.js'
 import createRouter from '../../lib/wire/router.js'
 
@@ -251,7 +251,7 @@ describe('device APK transfer', function() {
     , launch
     })
 
-    return (timeout ? result.timeout(timeout) : result).then(function(response) {
+    return (timeout ? withTimeout(result, timeout) : result).then(function(response) {
       return {response, progress}
     })
   }
@@ -282,7 +282,7 @@ describe('device APK transfer', function() {
       })
     }
 
-    return result.timeout(1500)
+    return withTimeout(result, 1500)
   }
 
   describe('APK auto-launch', function() {
