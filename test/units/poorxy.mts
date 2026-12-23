@@ -10,10 +10,17 @@ import poorxy from '../../lib/units/poorxy/index.js'
 
 describe('poorxy', function() {
   var target: http.Server, server: http.Server, origin: string
-  let sockets: WebSocketServer
+  let sockets: WebSocketServer, partialHeaders: http.OutgoingHttpHeaders
 
   before(function(done) {
     target = http.createServer(function(req, res) {
+      if (/\/(cut|reset)$/.test(req.url || '')) {
+        res.writeHead(200, partialHeaders)
+        // Leave the proxy time to pass the first part on, a reset can overtake it
+        res.write('partial', () => setTimeout(() => req.url?.endsWith('/reset') ?
+          req.socket.resetAndDestroy() : res.destroy(), 50))
+        return
+      }
       res.end(req.url)
     })
     sockets = new WebSocketServer({server: target})
@@ -57,6 +64,21 @@ describe('poorxy', function() {
     sockets.close()
     server.close(function() {
       target.close(done)
+    })
+  })
+
+  ;[
+    ['a declared length', {'Content-Length': 100}]
+  , ['chunks', {}]
+  ].forEach(([name, headers]) => {
+    ['cut', 'reset'].forEach(way => {
+      it(`fails a response with ${name} when the service connection is ${way}`, async function() {
+        partialHeaders = headers as http.OutgoingHttpHeaders
+        const response = await fetch(origin + '/s/blob/id/' + way)
+        expect(response.status).to.equal(200)
+        const error = await response.text().then(() => null, reason => reason)
+        expect(error).to.be.an('error')
+      })
     })
   })
 

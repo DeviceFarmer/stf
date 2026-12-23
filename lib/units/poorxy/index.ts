@@ -39,14 +39,27 @@ export default function(options: PoorxyOptions) {
   proxy.on('error', function(err, _req, response) {
     log.error('Proxy had an error', err.stack)
     if (response && 'writeHead' in response) {
-      if (!response.headersSent) {
-        response.writeHead(502)
+      if (response.headersSent) {
+        // Ending it would make a partial response look complete
+        response.destroy()
+        return
       }
+      response.writeHead(502)
       response.end()
     }
     else {
       response?.destroy()
     }
+  })
+
+  // http-proxy leaves the client waiting when the service cuts its response midway without an
+  // error. Cut the client's response too.
+  proxy.on('proxyRes', function(proxyRes, _req, res) {
+    proxyRes.once('close', function() {
+      if (!proxyRes.complete) {
+        res.destroy()
+      }
+    })
   })
 
   server.on('upgrade', function(req, socket, head) {
