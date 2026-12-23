@@ -571,10 +571,11 @@ describe('storage image plugin', function() {
       signal: AbortSignal.timeout(4000)
     })
     var pid = 0
-    while (!pid) {
+    for (var tries = 0; tries < 300 && !pid; tries++) {
       await new Promise(resolve => setTimeout(resolve, 10))
       pid = Number(await fs.readFile(path.join(directory, 'pid'), 'utf8').catch(() => 0))
     }
+    expect(pid, 'the conversion started').to.be.above(0)
     cut()
     var response = await answer
     expect(response.status).to.equal(500)

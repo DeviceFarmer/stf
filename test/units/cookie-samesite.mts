@@ -171,7 +171,9 @@ describe('Cookie SameSite and Secure configuration', function() {
     var originalEnv: NodeJS.ProcessEnv
 
     beforeEach(function() {
-      originalEnv = {...process.env}
+      // Only the original object sets the variables that child processes see
+      originalEnv = process.env
+      process.env = {...originalEnv}
     })
 
     afterEach(function() {
