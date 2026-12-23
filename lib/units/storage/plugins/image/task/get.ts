@@ -10,16 +10,16 @@ import request from '@cypress/request'
 
 export default function(path: string, options: {storageUrl: string}) {
   return new Promise<stream.PassThrough>(function(resolve, reject) {
-    var res = request.get(url.resolve(options.storageUrl, path))
-    var ret = new stream.PassThrough()
-    res.pipe(ret)
+    var req = request.get(url.resolve(options.storageUrl, path))
 
-    res.on('response', function(res) {
+    req.on('response', function(res) {
         if (res.statusCode !== 200) {
+          req.abort()
           reject(new Error(util.format('HTTP %d', res.statusCode)))
         }
         else {
-          resolve(ret)
+          // Unlike pipe(), makes the result fail when the connection breaks midway
+          resolve(stream.pipeline(res, new stream.PassThrough(), function() {}))
         }
       })
       .on('error', reject)

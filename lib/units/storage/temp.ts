@@ -15,7 +15,7 @@ import type * as Formidable from 'formidable'
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
-import {reportPartErrors} from './form.js'
+import {parseForm} from './form.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 
@@ -43,15 +43,13 @@ export default function(options: TempStorageOptions) {
   app.set('case sensitive routing', true)
   app.set('trust proxy', true)
 
-  app.use(bodyParser.json())
-
   app.disable('x-powered-by')
 
   storage.on('timeout', function(id) {
     log.info('Cleaning up inactive resource "%s"', id)
   })
 
-  app.post('/s/download/:plugin', requtil.validators.tempUrlValidator, function(
+  app.post('/s/download/:plugin', bodyParser.json(), requtil.validators.tempUrlValidator, function(
     req: express.Request
   , res: express.Response
   ) {
@@ -114,11 +112,12 @@ export default function(options: TempStorageOptions) {
       maxFileSize: options.maxFileSize
     , allowEmptyFiles: true
     , minFileSize: 0
+      // The other parsers store the body without checking its size, or store nothing
+    , enabledPlugins: [formidable.multipart]
     })
     if (options.saveDir) {
       form.uploadDir = options.saveDir
     }
-    reportPartErrors(form)
     // Formidable appends to files[field] from the write stream flush callback,
     // so the array ends up in completion order. Tag each file as it is announced
     // to recover the actual submission order.
@@ -132,7 +131,7 @@ export default function(options: TempStorageOptions) {
       var md5 = crypto.createHash('md5')
       file.originalFilename = md5.update(file.originalFilename || '').digest('hex')
     })
-    form.parse(req)
+    parseForm(form, req)
       .then(function([, files]) {
         return Object.keys(files).map(function(field) {
           var uploaded = files[field]!.reduce(function(latest, candidate) {
@@ -199,6 +198,15 @@ export default function(options: TempStorageOptions) {
             .json({
               success: false
             , error: 'FileTooLarge'
+            })
+          return
+        }
+        if (err.httpCode === 400 || err.httpCode === 415) {
+          log.warn('Refused an upload: %s', err.message)
+          res.status(err.httpCode)
+            .json({
+              success: false
+            , error: 'InvalidUpload'
             })
           return
         }
