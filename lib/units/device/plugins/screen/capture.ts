@@ -33,7 +33,7 @@ interface StorageMeta {
 }
 
 interface Storage {
-  store(type: string, stream: Readable, meta: StorageMeta): Bluebird<unknown>
+  store(type: string, stream: Readable, meta: StorageMeta): Promise<unknown>
 }
 
 interface Minicap {
