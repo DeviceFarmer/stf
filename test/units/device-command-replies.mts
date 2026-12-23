@@ -2,7 +2,6 @@ import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
 import wire from '../../lib/wire/index.js'
 import reboot from '../../lib/units/device/plugins/reboot.js'
@@ -70,7 +69,7 @@ async function withElapsedDeadline<T>(run: () => Promise<T>) {
 }
 
 describe('Device reboot plugin', function() {
-  async function run(result: () => Bluebird<boolean>) {
+  async function run(result: () => Promise<boolean>) {
     const {router, handlers} = makeRouter()
     const push = {send: sinon.spy()}
     const adb = {reboot: sinon.stub().callsFake(result)}
@@ -82,17 +81,17 @@ describe('Device reboot plugin', function() {
   }
 
   it('replies okay once when the device reboots', async function() {
-    const replies = await run(() => Bluebird.resolve(true))
+    const replies = await run(() => Promise.resolve(true))
     expect(replies.map(reply => reply.kind)).to.eql(['okay'])
   })
 
   it('replies fail when adb rejects with an ordinary error', async function() {
-    const replies = await run(() => Bluebird.reject(new Error('device offline')))
+    const replies = await run(() => Promise.reject(new Error('device offline')))
     expect(replies).to.eql([{channel: 'tx-channel', kind: 'fail', data: 'device offline'}])
   })
 
   it('replies fail when adb does not answer in time', async function() {
-    const replies = await withElapsedDeadline(() => run(() => new Bluebird(() => {})))
+    const replies = await withElapsedDeadline(() => run(() => new Promise(() => {})))
     expect(replies).to.eql([
       {channel: 'tx-channel', kind: 'fail', data: 'operation timed out'}
     ])

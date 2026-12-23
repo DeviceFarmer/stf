@@ -97,7 +97,10 @@ export default syrup.serial()
               ))
             ])
           })
-          .catch(grouputil.NoGroupError, function() {
+          .catch(function(err) {
+            if (!(err instanceof grouputil.NoGroupError)) {
+              throw err
+            }
             push.send([
               solo.channel
             , wireutil.envelope(new wire.JoinGroupByVncAuthResponseMessage(

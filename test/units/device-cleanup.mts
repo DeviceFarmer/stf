@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
-import Bluebird from 'bluebird'
 import {Readable} from 'node:stream'
 import plugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
 import {SCRCPY_SERVER_DEST} from '../../lib/units/device/resources/scrcpy.js'
@@ -130,13 +129,13 @@ function fakeGroup() {
   })
 }
 
-async function start(onStop: (device: Device) => void = () => {}) {
+async function start(onStop: (device: Device) => unknown = () => {}) {
   const {device, adb} = fakeDevice()
   const group = fakeGroup()
   const connect = {
-    stop: () => Bluebird.try(() => {
+    stop: () => Promise.resolve().then(() => {
       device.events.push('bridge stopped')
-      onStop(device)
+      return onStop(device)
     })
   }
   await plugin.invoke({
@@ -148,6 +147,119 @@ async function start(onStop: (device: Device) => void = () => {}) {
   }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect)
   return {device, group}
 }
+
+describe('device cleanup steps', () => {
+  const defaults = {...cleanupTimings}
+  beforeEach(() => {
+    cleanupTimings.orphanSettleMs = 0
+  })
+  afterEach(() => {
+    Object.assign(cleanupTimings, defaults)
+  })
+
+  async function startAll(overrides: Record<string, unknown> = {}) {
+    const {device, adb} = fakeDevice()
+    const group = fakeGroup()
+    const removed: string[] = []
+    const folders: string[] = []
+    const service = {
+      cleanBluetoothBonds: async() => {
+        device.events.push('bonds removed')
+      }
+    , getBluetoothStatus: async() => true
+    , setBluetoothEnabled: async(enabled: boolean) => {
+        device.events.push(`bluetooth ${enabled}`)
+      }
+    , ...overrides
+    }
+    const loaded = await plugin.invoke({
+      serial: 'fixture'
+    , cleanup: true
+    , cleanupFolder: ['/sdcard/a', '/sdcard/b']
+    , cleanupDisableBluetooth: true
+    , cleanupBluetoothBonds: true
+    }, {
+      ...adb
+    , readdir: async(serial: string, folder: string) => {
+        if (folder === TMP) {
+          return adb.readdir(serial, folder)
+        }
+        folders.push(`${folder} begins`)
+        await new Promise((resolve) => setTimeout(resolve, 2))
+        folders.push(`${folder} ends`)
+        return ['.', '..', 'x', 'y'].map((name) => ({name}))
+      }
+    , shell: async(serial: string, cmd: string) => {
+        if (cmd.startsWith('rm -rf')) {
+          removed.push(cmd.slice(7))
+        }
+        return adb.shell(serial, cmd)
+      }
+    , uninstall: async(serial: string, pkg: string) => {
+        if (pkg === 'com.stubborn') {
+          throw new Error('DELETE_FAILED_INTERNAL_ERROR')
+        }
+        return adb.uninstall(serial, pkg)
+      }
+    }, {pkg: 'jp.co.cyberagent.stf'}, group, service, {stop: async() => {}})
+    return {device, group, removed, folders, loaded}
+  }
+
+  it('does every step, one folder after the other', async() => {
+    const {device, group, removed, folders, loaded} = await startAll()
+    assert.equal(typeof loaded.cleanFolders, 'function')
+    await group.join()
+    device.packages.push('com.left', 'com.stubborn', 'com.behind')
+    await group.leave()
+    assert.ok(!device.packages.includes('com.left'))
+    assert.ok(!device.packages.includes('com.behind'))
+    assert.deepEqual(removed, [
+      "'/sdcard/a/x'", "'/sdcard/a/y'", "'/sdcard/b/x'", "'/sdcard/b/y'"
+    ])
+    assert.deepEqual(folders, [
+      '/sdcard/a begins', '/sdcard/a ends', '/sdcard/b begins', '/sdcard/b ends'
+    ])
+    assert.deepEqual(device.events.filter((event) => /b(onds|luetooth)/.test(event)), [
+      'bonds removed', 'bluetooth false'
+    ])
+  })
+
+  it('goes on after a step that fails or throws', async() => {
+    const {device, group, removed} = await startAll({
+      cleanBluetoothBonds: () => Promise.reject(new Error('no Bluetooth'))
+    , getBluetoothStatus: () => {
+        throw new Error('not connected')
+      }
+    })
+    await group.join()
+    device.packages.push('com.left')
+    await group.leave()
+    assert.ok(!device.packages.includes('com.left'))
+    assert.equal(removed.length, 4)
+  })
+
+  it('starts no further step once it runs out of time', async() => {
+    const {device, group} = await startAll({
+      cleanBluetoothBonds: async() => {
+        device.events.push('bonds removed')
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+    })
+    await group.join()
+    cleanupTimings.timeoutMs = 20
+    await group.leave()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    assert.ok(device.events.includes('bonds removed'))
+    assert.ok(!device.events.includes('bluetooth false'))
+  })
+
+  it('leaves Bluetooth alone when it is off', async() => {
+    const {device, group} = await startAll({getBluetoothStatus: async() => false})
+    await group.join()
+    await group.leave()
+    assert.ok(!device.events.includes('bluetooth false'))
+  })
+})
 
 describe('device cleanup plugin', () => {
   const defaults = {...cleanupTimings}
@@ -275,6 +387,37 @@ describe('device cleanup plugin', () => {
     // adbd restarts, ending this device worker, only once the device is released
     assert.deepEqual(device.events.slice(-3), ['kill 700 701', 'released', 'unroot'])
     await assert.rejects(group.join(), /switching back from root/)
+  })
+
+  it('waits for the shells of Remote ADB to end before looking for leftovers', async() => {
+    const {device, group} = await start((dev) => {
+      // As adbd does, a little after the bridge closed
+      setTimeout(() => {
+        dev.procs = dev.procs.map((p) => p.pid === 801 ? {...p, ppid: 1} : p)
+      }, 10)
+    })
+    cleanupTimings.orphanSettleMs = 40
+    await group.join()
+    device.procs.push(
+      {pid: 800, ppid: 518, user: 'shell', name: 'sh'}
+    , {pid: 801, ppid: 800, user: 'shell', name: 'sleep'}
+    )
+    await group.leave()
+    assert.ok(!device.procs.some((p) => p.pid === 801))
+  })
+
+  it('leaves adbd alone when it learns about root only after the release', async() => {
+    // The time runs out while the bridge is being closed
+    const {device, group} = await start(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    device.adbRoot = {prop: '1', uid: 0}
+    await group.join()
+    cleanupTimings.timeoutMs = 10
+    await group.leave()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    // Set by the late step, the mark would end the session of the next owner
+    group.emit('leave', {email: 'user@example.test'})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.ok(!device.events.includes('unroot'))
   })
 
   it('leaves adbd alone when it runs as root by default', async() => {

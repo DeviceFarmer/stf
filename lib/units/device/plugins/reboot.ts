@@ -3,6 +3,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {Adb, DevicePluginOptions, Router, ZmqSocket} from '../../../types/device-plugins.js'
 import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
@@ -25,8 +26,7 @@ export default syrup.serial()
 
       log.important('Rebooting')
 
-      adb.reboot(options.serial)
-        .timeout(30000)
+      withTimeout(adb.reboot(options.serial), 30000)
         .then(function() {
           push.send([
             channel

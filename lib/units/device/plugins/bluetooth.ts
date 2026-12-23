@@ -3,6 +3,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {
   DevicePluginOptions
 , Router
@@ -29,8 +30,7 @@ export default syrup.serial()
     router.on(wire.BluetoothSetEnabledMessage, function(channel, message) {
       var reply = wireutil.reply(options.serial)
       log.info('Setting Bluetooth "%s"', message.enabled)
-      service.setBluetoothEnabled(message.enabled)
-        .timeout(30000)
+      withTimeout(service.setBluetoothEnabled(message.enabled), 30000)
         .then(function() {
           push.send([
             channel
@@ -49,8 +49,7 @@ export default syrup.serial()
     router.on(wire.BluetoothGetStatusMessage, function(channel) {
       var reply = wireutil.reply(options.serial)
       log.info('Getting Bluetooth status')
-      service.getBluetoothStatus()
-        .timeout(30000)
+      withTimeout(service.getBluetoothStatus(), 30000)
         .then(function(enabled) {
           push.send([
             channel
@@ -69,8 +68,7 @@ export default syrup.serial()
     router.on(wire.BluetoothCleanBondedMessage, function(channel) {
       var reply = wireutil.reply(options.serial)
       log.info('Clean bonded Bluetooth devices')
-      service.cleanupBondedBluetoothDevices()
-        .timeout(30000)
+      withTimeout(service.cleanupBondedBluetoothDevices(), 30000)
         .then(function() {
           push.send([
             channel

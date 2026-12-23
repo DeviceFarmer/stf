@@ -1,6 +1,5 @@
 import type {EventEmitter} from 'events'
 import type {Readable} from 'stream'
-import type Bluebird from 'bluebird'
 import type EventEmitter3 from 'eventemitter3'
 import type protobufjs from 'protobufjs'
 import type deviceData from '@devicefarmer/stf-device-db'
@@ -144,7 +143,7 @@ export type PhoneProperties = Record<string, string>
 // not be read), so that callers can skip the poll instead of mistaking it
 // for a removal.
 export type RefreshablePhoneProperties = PhoneProperties & {
-  refresh(): Bluebird<PhoneProperties | null>
+  refresh(): Promise<PhoneProperties | null>
 }
 
 export type DeviceIdentity = Identity & {
@@ -181,9 +180,9 @@ export interface AccountRemoval {
 
 export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   type(text: string): void
-  paste(text: string): Bluebird<void>
-  copy(): Bluebird<string | null>
-  getDisplay(id: number): Bluebird<DisplayProperties>
+  paste(text: string): Promise<void>
+  copy(): Promise<string | null>
+  getDisplay(id: number): Promise<DisplayProperties>
   wake(): void
   rotate(rotation: number): void
   setRotationHandler(
@@ -194,30 +193,30 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   getRotationState(signal: AbortSignal, savedOnly?: boolean): Promise<RotationState | null>
   persistRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   clearRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
-  version(): Bluebird<string | null>
-  unlock(): Bluebird<void>
-  lock(): Bluebird<void>
-  acquireWakeLock(): Bluebird<void>
-  releaseWakeLock(): Bluebird<void>
-  identity(): Bluebird<void>
-  setClipboard(text: string): Bluebird<void>
-  getClipboard(): Bluebird<string | null>
-  getBrowsers(): Bluebird<BrowserList>
-  getProperties(properties: string[]): Bluebird<PhoneProperties>
-  getAccounts(data: AccountQuery): Bluebird<string[]>
-  removeAccount(data: AccountRemoval): Bluebird<boolean>
-  addAccountMenu(): Bluebird<boolean>
-  cleanupBondedBluetoothDevices(): Bluebird<boolean>
-  setRingerMode(mode: number): Bluebird<void>
-  getRingerMode(): Bluebird<string>
-  setWifiEnabled(enabled: boolean): Bluebird<void>
-  getWifiStatus(): Bluebird<boolean>
-  setBluetoothEnabled(enabled: boolean): Bluebird<void>
-  cleanBluetoothBonds(): Bluebird<void>
-  getBluetoothStatus(): Bluebird<boolean>
-  getSdStatus(ignored?: unknown): Bluebird<boolean>
-  pressKey(key: string): Bluebird<boolean>
-  setMasterMute(mode: boolean): Bluebird<void>
+  version(): Promise<string | null>
+  unlock(): Promise<void>
+  lock(): Promise<void>
+  acquireWakeLock(): Promise<void>
+  releaseWakeLock(): Promise<void>
+  identity(): Promise<void>
+  setClipboard(text: string): Promise<void>
+  getClipboard(): Promise<string | null>
+  getBrowsers(): Promise<BrowserList>
+  getProperties(properties: string[]): Promise<PhoneProperties>
+  getAccounts(data: AccountQuery): Promise<string[]>
+  removeAccount(data: AccountRemoval): Promise<boolean>
+  addAccountMenu(): Promise<boolean>
+  cleanupBondedBluetoothDevices(): Promise<boolean>
+  setRingerMode(mode: number): Promise<void>
+  getRingerMode(): Promise<string>
+  setWifiEnabled(enabled: boolean): Promise<void>
+  getWifiStatus(): Promise<boolean>
+  setBluetoothEnabled(enabled: boolean): Promise<void>
+  cleanBluetoothBonds(): Promise<void>
+  getBluetoothStatus(): Promise<boolean>
+  getSdStatus(ignored?: unknown): Promise<boolean>
+  pressKey(key: string): Promise<boolean>
+  setMasterMute(mode: boolean): Promise<void>
 }
 
 export interface SoloPlugin {
@@ -232,7 +231,7 @@ export interface GroupEvents {
 }
 
 export interface GroupPlugin extends EventEmitter<GroupEvents> {
-  get(): Bluebird<OwnerMessage>
+  get(): Promise<OwnerMessage>
   isManualOwner(requester: string, reservationId: string): boolean
   beforeJoin(handler: (signal: AbortSignal, manual: boolean) => PromiseLike<void>): void
   beforeLeave(handler: (owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>): void
@@ -244,9 +243,9 @@ export interface GroupPlugin extends EventEmitter<GroupEvents> {
   , identifier?: string
   , leaseId?: string | null
   , reservationId?: string | null
-  ): Bluebird<OwnerMessage>
+  ): Promise<OwnerMessage>
   keepalive(): void
-  leave(reason: string, reservationId?: string | null): Bluebird<OwnerMessage>
+  leave(reason: string, reservationId?: string | null): Promise<OwnerMessage>
 }
 
 export interface ConnectPlugin {
@@ -271,12 +270,12 @@ export interface FilesystemPlugin {
 }
 
 export interface CleanupPlugin {
-  removePackages(signal?: AbortSignal): Bluebird<unknown[]>
-  disableBluetooth(): Bluebird<void>
-  cleanBluetoothBonds(): Bluebird<void>
-  cleanFolders(signal?: AbortSignal): Bluebird<string[]>
+  removePackages(signal?: AbortSignal): Promise<unknown[]>
+  disableBluetooth(): Promise<void>
+  cleanBluetoothBonds(): Promise<void>
+  cleanFolders(signal?: AbortSignal): Promise<void>
   killLeftoverProcesses(
     baseline: ReadonlySet<number>, signal?: AbortSignal, root?: boolean
-  ): Bluebird<unknown>
-  removeTmpLeftovers(baseline: ReadonlySet<string>, signal?: AbortSignal): Bluebird<unknown>
+  ): Promise<unknown>
+  removeTmpLeftovers(baseline: ReadonlySet<string>, signal?: AbortSignal): Promise<unknown>
 }

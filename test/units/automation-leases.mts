@@ -81,7 +81,7 @@ describe('Provider automation lease fence', function() {
       register: sinon.spy(), unregister: sinon.spy(), keepalive: sinon.spy()
     })
     const plugin = group.invoke({serial, groupTimeout: 1000}, {channel: 'solo'}, {serial}, {
-      wake() {}, acquireWakeLock() {}, releaseWakeLock() {}
+      wake() {}, async acquireWakeLock() {}, async releaseWakeLock() {}
     }, router, {send(packet: Buffer[]) {
       packets.push(packet)
     }}, {

@@ -1,10 +1,10 @@
 import util from 'util'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import streamutil from '../../../../util/streamutil.js'
 import logger from '../../../../util/logger.js'
+import {delay, withTimeout} from '../../../../util/timeout.js'
 import type {Properties} from '@devicefarmer/adbkit'
 import type {
   Adb
@@ -51,18 +51,20 @@ export default syrup.serial()
 
     function fetchFromAgent() {
       log.info('Fetching subscriber info from the agent')
-      return adb.shell(options.serial, util.format(
+      return withTimeout(adb.shell(options.serial, util.format(
         "export CLASSPATH='%s';" +
         ' if [ "$(id -u)" = 0 ] && command -v su >/dev/null 2>&1;' +
         ' then set -- su shell; else set --; fi;' +
         ' exec "$@" app_process /system/bin \'%s\' --telephony'
       , apk.path
       , apk.main
-      ))
-        .timeout(15000)
+      )), 15000)
         .then(function(out) {
-          return streamutil.readAll(out)
-            .timeout(10000)
+          return withTimeout(streamutil.readAll(out), 10000)
+            .finally(function() {
+              // Or a stuck agent would keep its connection open
+              out.destroy()
+            })
         })
         .then(function(buffer) {
           var text = buffer.toString()
@@ -120,8 +122,7 @@ export default syrup.serial()
     // is inserted or removed, so refreshes must read it again to know which
     // properties to expect.
     function readSimState(): Promise<string> {
-      return adb.getProperties(options.serial)
-        .timeout(10000)
+      return withTimeout(adb.getProperties(options.serial), 10000)
         .then(function(properties: Properties) {
           return properties['gsm.sim.state'] || ''
         })
@@ -171,7 +172,7 @@ export default syrup.serial()
               !result.unsupported &&
               missingSubscriberInfo(properties, simState).length > 0
             ) {
-              return Promise.delay(retryDelay).then(function() {
+              return delay(retryDelay).then(function() {
                 return queryAgent(retriesLeft - 1)
               })
             }

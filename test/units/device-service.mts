@@ -1,12 +1,12 @@
 import {Duplex, PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import pathutil from '../../lib/util/pathutil.js'
 import protobuf from '../../lib/wire/protobuf.js'
 import ms from '../../lib/wire/messagestream.js'
+import {delay as wait, withTimeout} from '../../lib/util/timeout.js'
 import serviceSyrup from '../../lib/units/device/plugins/service.js'
 
 interface Envelope {
@@ -26,9 +26,6 @@ interface Wire {
   SetRingerModeResponse: {new(success: boolean): {encode(): Buffer}}
   GetRingerModeResponse: {new(success: boolean, mode: number): {encode(): Buffer}}
 }
-
-// As the stf CLI runs: a timeout then cancels the promise it is on
-Promise.config({cancellation: true})
 
 var builder = protobuf.load(pathutil.module(
   '@devicefarmer/stfservice-prebuilt/prebuilt/noarch/wire.proto'))
@@ -71,7 +68,7 @@ function shellResult(text: string, delay?: number) {
   if (!delay) {
     return Promise.resolve(ended(text))
   }
-  return Promise.delay(delay).then(function() {
+  return wait(delay).then(function() {
     var out = new PassThrough()
     setTimeout(function() {
       // Unless the device unit closed it first
@@ -177,7 +174,7 @@ async function connect(device: Device) {
   , openLocal: function(serial: string, sock: string) {
       if (sock === 'localabstract:stfservice') {
         return connections > 0 && device.relaunchDelay ?
-          Promise.delay(device.relaunchDelay).then(openServiceConnection) :
+          wait(device.relaunchDelay).then(openServiceConnection) :
           Promise.resolve(openServiceConnection())
       }
       // The agent has nothing to do with the ringer, so it never answers
@@ -339,14 +336,15 @@ describe('device ringer', function() {
     var started = Date.now()
     var settledAt = 0
     // As the ringer plugin asks
-    var first = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000))
+    var first = failure(withTimeout(connected.plugin.setRingerMode(wire.RingerMode.SILENT!), 30000))
       .then(function(err) {
         settledAt = Date.now()
         return err
       })
     // Made while the first waits on the grant, so it is skipped too
     await clock.tickAsync(10000)
-    var second = failure(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!).timeout(30000))
+    var second = failure(
+      withTimeout(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!), 30000))
 
     for (var i = 0; i < 400 && !settledAt; ++i) {
       await clock.tickAsync(100)
@@ -358,9 +356,11 @@ describe('device ringer', function() {
       await clock.tickAsync(100)
     }
     expect(await second).to.have.property('message', 'Unable to set ringer mode in time')
+    // Neither reached the service, not even once the grant answered
+    expect(device.mode).to.equal('NORMAL')
 
     // A later change still goes through
-    var third = connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000)
+    var third = withTimeout(connected.plugin.setRingerMode(wire.RingerMode.SILENT!), 30000)
     for (var j = 0; j < 400 && device.mode !== 'SILENT'; ++j) {
       await clock.tickAsync(100)
     }
@@ -382,8 +382,10 @@ describe('device ringer', function() {
     }
     var connected = await connect(device)
     var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
-    var silent = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!).timeout(30000))
-    var vibrate = failure(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!).timeout(30000))
+    var silent = failure(
+      withTimeout(connected.plugin.setRingerMode(wire.RingerMode.SILENT!), 30000))
+    var vibrate = failure(
+      withTimeout(connected.plugin.setRingerMode(wire.RingerMode.VIBRATE!), 30000))
 
     for (var i = 0; i < 60; ++i) {
       await clock.tickAsync(1000)
@@ -429,6 +431,7 @@ describe('device service connection', function() {
       'The service on the device closed the connection without answering')
     expect(device.mode).to.equal('NORMAL')
     // and the service is relaunched
+    await clock.tickAsync(10)
     expect(connected.connections()).to.equal(2)
   })
 
@@ -444,7 +447,7 @@ describe('device service connection', function() {
     }
     var connected = await connect(device)
     var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
-    var mode: Promise<string> | null = null
+    var mode: PromiseLike<string> | null = null
     var error = failure(connected.plugin.setRingerMode(wire.RingerMode.SILENT!))
       .then(function(err) {
         // As the UI does to show the mode the device is left in

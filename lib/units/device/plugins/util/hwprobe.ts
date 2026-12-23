@@ -1,8 +1,8 @@
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../../util/logger.js'
 import streamutil from '../../../../util/streamutil.js'
+import {withTimeout} from '../../../../util/timeout.js'
 import type {Adb, DevicePluginOptions} from '../../../../types/device-plugins.js'
 import adbSyrup from '../../support/adb.js'
 
@@ -217,24 +217,23 @@ export default syrup.serial()
   .define(function(options: DevicePluginOptions, adb: Adb): Promise<HwProbeResult> {
     const log = logger.createLogger('device:plugins:hwprobe')
 
-    function probe(): Promise<HwProbeResult> {
+    async function probe(): Promise<HwProbeResult> {
       log.info('Probing device hardware')
-      return Promise.try(function() {
-        return adb.shell(options.serial, PROBE_COMMAND)
-      })
-        .timeout(10000)
-        .then(function(out) {
-          return streamutil.readAll(out)
-            .timeout(10000)
-        })
-        .then(function(buffer) {
+      try {
+        const out = await withTimeout(adb.shell(options.serial, PROBE_COMMAND), 10000)
+        try {
+          const buffer = await withTimeout(streamutil.readAll(out), 10000)
           return parseHwProbeOutput(buffer.toString('utf8'))
-        })
-        .catch(function(err: unknown) {
-          const message = err instanceof Error ? err.message : String(err)
-          log.warn('Unable to complete hardware probe: %s', message)
-          return emptyHwProbeResult()
-        })
+        }
+        finally {
+          out.destroy()
+        }
+      }
+      catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        log.warn('Unable to complete hardware probe: %s', message)
+        return emptyHwProbeResult()
+      }
     }
 
     return probe()

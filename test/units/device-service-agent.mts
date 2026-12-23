@@ -2,12 +2,12 @@ import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
 import protobuf from '../../lib/wire/protobuf.js'
 import pathutil from '../../lib/util/pathutil.js'
 import devutil from '../../lib/util/devutil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
+import {delay} from '../../lib/util/timeout.js'
 import service from '../../lib/units/device/plugins/service.js'
 import type {ServicePlugin} from '../../lib/types/device-plugins.js'
 
@@ -37,16 +37,19 @@ async function setup() {
     'localabstract:stfagent': []
   , 'localabstract:stfservice': []
   }
-  const killed = sinon.stub(devutil, 'killProcsByComm').callsFake(() => Bluebird.resolve())
+  const killed = sinon.stub(devutil, 'killProcsByComm').callsFake(
+    (() => Promise.resolve()) as any)
   sinon.stub(devutil, 'ensureUnusedLocalSocket').callsFake(
-    (_adb, _serial, sock) => Bluebird.resolve(sock))
-  sinon.stub(devutil, 'waitForLocalSocket').callsFake((_adb, _serial, sock) => {
+    ((_adb: unknown, _serial: string, sock: string) => Promise.resolve(sock)) as any)
+  sinon.stub(devutil, 'waitForLocalSocket').callsFake(((
+    _adb: unknown, _serial: string, sock: string
+  ) => {
     const conn = fakeConn()
     conn.sock = sock
     sockets[sock]!.push(conn)
-    return Bluebird.resolve(conn as any)
-  })
-  const shell = sinon.stub().callsFake(() => Bluebird.resolve(endedStream()))
+    return Promise.resolve(conn)
+  }) as any)
+  const shell = sinon.stub().callsFake(() => Promise.resolve(endedStream()))
   const deviceShell = sinon.stub()
   const adb = {
     shell, Keycode: {KEYCODE_V: 50}, client: {getDevice: () => ({shell: deviceShell})}
@@ -66,7 +69,7 @@ async function setup() {
   return {plugin, sockets, killed, shell, deviceShell}
 }
 
-// Only for asserting that something did NOT happen; use until() otherwise.
+// For asserting that something did NOT happen, or until the plugin uses a connection it just got.
 const settle = () => new Promise(resolve => setTimeout(resolve, 20))
 
 async function until(condition: () => boolean) {
@@ -106,6 +109,7 @@ describe('Device service plugin agent connection', function() {
     expect(shell.getCalls().filter(call => /\bam\b/.test(String(call.args[1]))))
       .to.have.length(1, 'The service is not restarted')
 
+    await settle()
     plugin.type('after relaunch')
     await until(() => agents[1]!.written.length > 0)
   })
@@ -117,7 +121,7 @@ describe('Device service plugin agent connection', function() {
     // Keep the relaunch pending so commands arrive while there is no agent.
     let release!: () => void
     ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() =>
-      new Bluebird<void>(resolve => {
+      new Promise<void>(resolve => {
         release = resolve
       }))
 
@@ -131,6 +135,7 @@ describe('Device service plugin agent connection', function() {
 
     release()
     await until(() => agents.length === 2)
+    await settle()
     plugin.type('back')
     await until(() => agents[1]!.written.length > 0)
   })
@@ -145,10 +150,33 @@ describe('Device service plugin agent connection', function() {
     expect(agents).to.have.length(2)
   })
 
+  it('asks the service for the clipboard while the agent is being relaunched', async function() {
+    const {plugin, sockets} = await setup()
+    let release!: () => void
+    ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() =>
+      new Promise<void>(resolve => {
+        release = resolve
+      }))
+    const services = sockets['localabstract:stfservice']!
+    sockets['localabstract:stfagent']![0]!.emit('end')
+    const before = services[0]!.written.length
+
+    const copied = plugin.getClipboard().catch(() => null)
+    await until(() => services[0]!.written.length > before)
+    // Ends the wait for an answer
+    services[0]!.emit('end')
+    await copied
+    // A relaunch left waiting would end the test process once it runs out of time
+    release()
+    await until(() => services.length === 2 && sockets['localabstract:stfagent']!.length === 2)
+    await settle()
+    expect(fatal.called).to.equal(false)
+  })
+
   it('is fatal when the relaunch fails', async function() {
     const {sockets} = await setup()
     ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(
-      () => Bluebird.reject(new Error('device offline')))
+      () => Promise.reject(new Error('device offline')))
 
     sockets['localabstract:stfagent']![0]!.emit('end')
     await until(() => fatal.calledOnce)
@@ -164,7 +192,7 @@ describe('Device service plugin agent connection', function() {
 
     it('is fatal once a relaunch step hangs past its own limit', async function() {
       const {sockets} = await setup()
-      ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => new Bluebird<void>(() => {}))
+      ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => new Promise<void>(() => {}))
       clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
 
       sockets['localabstract:stfagent']![0]!.emit('end')
@@ -176,13 +204,13 @@ describe('Device service plugin agent connection', function() {
 
     it('does not cut short a slow relaunch that stays within every step limit', async function() {
       const {sockets, shell} = await setup()
-      ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => Bluebird.delay(14900))
-      shell.callsFake(() => Bluebird.delay(9900).then(endedStream))
+      ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => delay(14900))
+      shell.callsFake(() => delay(9900).then(endedStream))
       ;(devutil.ensureUnusedLocalSocket as sinon.SinonStub).callsFake(
-        (_adb: unknown, _serial: string, sock: string) => Bluebird.delay(9900).return(sock))
+        (_adb: unknown, _serial: string, sock: string) => delay(9900).then(() => sock))
       const wait = devutil.waitForLocalSocket as sinon.SinonStub
       wait.callsFake((_adb: unknown, _serial: string, sock: string) =>
-        Bluebird.delay(9900).then(() => {
+        delay(9900).then(() => {
           const conn = fakeConn()
           conn.sock = sock
           sockets[sock]!.push(conn)
