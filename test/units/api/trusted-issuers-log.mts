@@ -175,5 +175,36 @@ describe('api/trusted-issuers/log', () => {
       assert.deepEqual(seen.map(entry => entry.priority), [logger.Level.ERROR, logger.Level.INFO])
       assert.equal(seen[0]!.message, 'Trusted issuer https://a.test became unusable: x')
     })
+
+    it('writes the first 503 per code in a minute as a warning, and counts the rest', () => {
+      const seen: {priority: number, message: string}[] = []
+      const collect = (entry: {priority: number, message: string}) => seen.push(entry)
+      let now = 0
+      logger.on('entry', collect)
+      try {
+        quietly(() => {
+          const log = new TrustedIssuerLog(() => now)
+          log.unavailable('https://a.test', 'issuer_unreachable', 30, 'reason one')
+          log.unavailable('https://a.test', 'issuer_unreachable', 20, 'reason two')
+          log.unavailable('https://a.test', 'keys_too_old', 20, 'reason three')
+          log.rejected('https://a.test', 401, 'expired', 'detail')
+          now = SUMMARY_INTERVAL_MS
+          log.unavailable('https://a.test', 'issuer_unreachable', 5, 'reason four')
+        })
+      }
+      finally {
+        logger.off('entry', collect)
+      }
+      const {INFO, WARNING} = logger.Level
+      assert.deepEqual(seen.map(entry => entry.priority),
+        [WARNING, WARNING, INFO, WARNING, WARNING])
+      assert.equal(seen[0]!.message, 'ID token refused with 503 (issuer_unreachable) for ' +
+        'https://a.test: reason one. Retry-After: 30 s. Until 1970-01-01T00:01:00.000Z, further ' +
+        'issuer_unreachable refusals for it are only counted')
+      assert.match(seen[1]!.message, /^ID token refused with 503 \(keys_too_old\) .*reason three/)
+      assert.equal(seen[3]!.message, 'Trusted issuer summary for https://a.test: since ' +
+        '1970-01-01T00:00:00.000Z: 503 issuer_unreachable x1')
+      assert.match(seen[4]!.message, /reason four\. Retry-After: 5 s\. Until 1970-01-01T00:02:00/)
+    })
   })
 })

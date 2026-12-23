@@ -61,6 +61,10 @@ export class IssuerUnavailableError extends Error {
   readonly issuer: string
   // Whole seconds until STF will contact the issuer again (at least 1).
   readonly retryAfter: number
+  // For the log only: it never goes back to the client. Any value from the issuer in it has
+  // already been escaped and shortened. It holds no claims: the token's signature could not
+  // be checked.
+  readonly reason: string
 
   constructor(code: UnavailableCode, issuer: string, retryAfter: number, reason: string) {
     super(`Issuer ${issuer} is unavailable (${code}): ${reason}`)
@@ -68,5 +72,6 @@ export class IssuerUnavailableError extends Error {
     this.code = code
     this.issuer = issuer
     this.retryAfter = retryAfter
+    this.reason = reason
   }
 }

@@ -559,12 +559,15 @@ STF logs these lines:
     `repository` and `run_id` for GitHub.
 
   Example: `ID token accepted from https://gitlab.example.com for "alice@example.com" keys=fresh ...`
-- **Rejections (401 and 403)**: For each issuer and each reason code, STF logs the first rejection
-  in each minute, with the details. STF only counts the other rejections.
+- **Refusals (401, 403 and 503)**: For each issuer and each reason code, STF logs the first
+  refusal in each minute, with the details. STF only counts the other refusals. 401 and 403 lines
+  are info. 503 lines are warnings. They give the cause and the `Retry-After` time, but no claims,
+  because STF could not check the signature.
 - **Summaries**: For each issuer, at most one summary each minute. A summary contains the counts
-  of the events that STF did not log one by one: rejections by reason code, 503 responses by
-  reason code, and requests that used stale keys. STF writes a summary with the next event after
-  the minute ends.
+  of the events that STF did not log one by one: refusals by status and reason code, and requests
+  that used stale keys. STF writes a summary with the next event for that issuer after the
+  minute ends, or with the next change in the issuer state. Until then, the counts are not in
+  the log.
 - **Issuer state**: STF logs these changes, with the reason and the state of the keys in the
   cache:
   - The issuer becomes unreachable (warning) or unusable (error).

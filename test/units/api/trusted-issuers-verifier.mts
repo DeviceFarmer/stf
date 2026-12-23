@@ -31,7 +31,7 @@ import {
 , STALE_KEYS_GRACE_MS
 , STALE_KEYS_MAX_AGE_MS
 } from '../../../lib/units/api/trusted-issuers/keys.js'
-import type {IssuerKeysOptions} from '../../../lib/units/api/trusted-issuers/keys.js'
+import type {FetchFunction, IssuerKeysOptions} from '../../../lib/units/api/trusted-issuers/keys.js'
 import {
   SUMMARY_INTERVAL_MS
 , STATE_CHANGE_INTERVAL_MS
@@ -666,7 +666,7 @@ describe('api/trusted-issuers/verifier', function() {
       ['HTTP 500', json({}, 500), WARNING, /became unreachable: .* answered HTTP 500/]
     , ['HTTP 503', json({}, 503), WARNING, /became unreachable: .* answered HTTP 503/]
     , ['HTTP 429', json({}, 429), WARNING, /became unreachable: .* answered HTTP 429/]
-    , ['a dropped connection', down, WARNING, /unreachable: .*openid-configuration: fetch failed/]
+    , ['a dropped connection', down, WARNING, /unreachable: .*openid-configuration: "fetch failed/]
     , ['HTTP 404', json({}, 404), ERROR, /became unusable: .* answered HTTP 404/]
     , ['invalid JSON', (req, res) => res.end('not json'), ERROR, /did not return valid JSON/]
     , ['a JSON array', json([]), ERROR, /did not return a JSON object/]
@@ -695,16 +695,16 @@ describe('api/trusted-issuers/verifier', function() {
         res.writeHead(301, {location: `https://${jwksKey(GITHUB)}`}).end()
       })
       await unavailable(verifier().verify(await sign(gitlabClaims)), 30,
-        /redirects aren't followed: https:\/\/gitlab\.test\/keys answered HTTP 301/)
+        /redirects aren't followed: "https:\/\/gitlab\.test\/keys" answered HTTP 301/)
       assertLogged(ERROR, /redirects aren't followed/)
       assert.equal(count(jwksKey(GITHUB)), 0)
     })
 
     const failures: [string, Handler, number, RegExp][] = [
-      ['HTTP 500', json({}, 500), WARNING, /became unreachable: .*keys answered HTTP 500/]
-    , ['HTTP 429', json({}, 429), WARNING, /became unreachable: .*keys answered HTTP 429/]
-    , ['a dropped connection', down, WARNING, /became unreachable: .*keys: fetch failed/]
-    , ['HTTP 404', json({}, 404), ERROR, /became unusable: .*keys answered HTTP 404/]
+      ['HTTP 500', json({}, 500), WARNING, /became unreachable: .*keys" answered HTTP 500/]
+    , ['HTTP 429', json({}, 429), WARNING, /became unreachable: .*keys" answered HTTP 429/]
+    , ['a dropped connection', down, WARNING, /became unreachable: .*keys": "fetch failed/]
+    , ['HTTP 404', json({}, 404), ERROR, /became unusable: .*keys" answered HTTP 404/]
     , ['invalid JSON', (req, res) => res.end('{'), ERROR, /did not return valid JSON/]
     , ['no keys array', json({nokeys: true}), ERROR, /did not return a JSON Web Key Set/]
     , ['a key that is not an object', json({keys: ['x']}), ERROR, /not return a JSON Web Key Set/]
@@ -722,7 +722,7 @@ describe('api/trusted-issuers/verifier', function() {
     it('times out a key list request that never answers', async() => {
       handlers.set(jwksKey(GITLAB), hang)
       await unavailable(verifier({timeoutMs: 200}).verify(await sign(gitlabClaims)), 30)
-      assertLogged(WARNING, /became unreachable: .*keys: no answer within 1 s/)
+      assertLogged(WARNING, /became unreachable: .*keys": no answer within 1 s/)
     })
   })
 
@@ -1001,7 +1001,7 @@ describe('api/trusted-issuers/verifier', function() {
       const firstFailure = clock
       await v.verify(await sign(gitlabClaims))
       assertLogged(WARNING, literal(`Trusted issuer ${GITLAB} became unreachable: ` +
-        `${GITLAB}/keys: fetch failed`))
+        `"${GITLAB}/keys": "fetch failed`))
       assertLogged(WARNING, literal(`Cached keys fetched 2m ago will be used until ${
         iso(firstFailure + STALE_KEYS_GRACE_MS)}. Retrying in 30 s`))
 
@@ -1038,7 +1038,7 @@ describe('api/trusted-issuers/verifier', function() {
       handlers.set(jwksKey(GITLAB), json({}, 404))
       clock += STATE_CHANGE_INTERVAL_MS
       await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'issuer_unusable')
-      assertLogged(ERROR, new RegExp('is now unusable \\(was unreachable\\): .*keys answered ' +
+      assertLogged(ERROR, new RegExp('is now unusable \\(was unreachable\\): .*keys" answered ' +
         'HTTP 404\\. Cached keys fetched 5m ago are not used after an unusable response'))
     })
 
@@ -1121,14 +1121,89 @@ describe('api/trusted-issuers/verifier', function() {
       await unavailable(v.verify(token), 20)
       assert.equal(entries(/summary/).length, 0)
 
-      // The next event after the minute writes the summary first.
+      // The next event after the minute writes the summary first. The first 503 of the
+      // minute had its own line, so only the other two are counted.
       clock = start + SUMMARY_INTERVAL_MS
       await unavailable(v.verify(token), 30)
       const summaries = entries(/Trusted issuer summary for https:\/\/gitlab\.test/)
       assert.equal(summaries.length, 1)
       assert.equal(summaries[0]!.priority, WARNING)
-      assert.match(summaries[0]!.message, /503 issuer_unreachable x3/)
+      assert.match(summaries[0]!.message, /: 503 issuer_unreachable x2$/)
     })
+
+    describe('503 refusals', () => {
+      it('logs the first 503 per code each minute as a warning, and counts the rest',
+        async() => {
+          handlers.set(discoveryKey(GITLAB), down)
+          const v = verifier()
+          const token = await sign(gitlabClaims)
+          const start = clock
+          await unavailable(v.verify(token), 30)
+          clock += 10_000
+          await unavailable(v.verify(token), 20)
+          await unavailable(v.verify(token), 20)
+
+          const lines = entries(/refused with 503/)
+          assert.equal(lines.length, 1)
+          assert.equal(lines[0]!.priority, WARNING)
+          assert.equal(lines[0]!.message, `ID token refused with 503 (issuer_unreachable) for ${
+            GITLAB}: ${GITLAB}/.well-known/openid-configuration: "fetch failed (other side ` +
+            `closed)". Retry-After: 30 s. Until ${iso(start + SUMMARY_INTERVAL_MS)}, further ` +
+            'issuer_unreachable refusals for it are only counted')
+
+          // A new minute: the summary, then a line of its own again.
+          clock = start + SUMMARY_INTERVAL_MS
+          await unavailable(v.verify(token), 30)
+          assertLogged(WARNING,
+            /summary for https:\/\/gitlab\.test: .*: 503 issuer_unreachable x2$/)
+          assert.equal(entries(/refused with 503 \(issuer_unreachable\)/).length, 2)
+        })
+
+      it('logs each code separately', async() => {
+        const v = verifier({jwksCacheMaxAgeMs: 0})
+        await v.verify(await sign(gitlabClaims))
+        handlers.set(jwksKey(GITLAB), down)
+        advance(1_000)
+        const firstFailure = clock
+        // Stale keys work during the grace period; an unknown key gets 503 at once.
+        await v.verify(await sign(gitlabClaims))
+        await unavailable(v.verify(await sign(gitlabClaims, {kid: 'unknown'})), 30, null,
+          'issuer_unreachable')
+        clock = firstFailure + STALE_KEYS_GRACE_MS
+        for (let i = 0; i < 3; i++) {
+          await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'grace_expired')
+        }
+        assert.equal(entries(/refused with 503 \(issuer_unreachable\)/).length, 1)
+        const grace = entries(/refused with 503 \(grace_expired\)/)
+        assert.equal(grace.length, 1)
+        assert.match(grace[0]!.message, literal('the 1-hour grace period after the first ' +
+          `failure at ${iso(firstFailure)} ended at`))
+      })
+
+      it('logs no claims: the token\'s signature could not be checked', async() => {
+        handlers.set(discoveryKey(GITLAB), down)
+        const v = verifier()
+        await unavailable(v.verify(await sign({...gitlabClaims, secret: 'hunter2'})), 30)
+        assert.equal(entries(/refused with 503/).length, 1)
+        assert.ok(!logs.some(entry => /hunter2|Alice|mycompany/.test(entry.message)),
+          logs.map(entry => entry.message).join('\n'))
+      })
+    })
+
+    it('quotes the key list URL and fetch errors, which can contain text from the issuer',
+      async() => {
+        // fetch's messages can include names from the issuer's TLS certificate.
+        const evil: FetchFunction = (url, init) => url.endsWith('/keys') ?
+          Promise.reject(new Error('certificate names "evil\u202E\u001B[31m"')) :
+          stubFetch(url, init)
+        await unavailable(verifier({fetch: evil}).verify(await sign(gitlabClaims)), 30)
+        assertLogged(logger.Level.INFO, literal(`discovered: keys will be fetched from "${
+          GITLAB}/keys"`))
+        assertLogged(WARNING, literal(`became unreachable: "${GITLAB}/keys": "certificate ` +
+          'names \\"evil\\u202e\\u001b[31m\\""'))
+        assertLogged(WARNING, literal('refused with 503 (issuer_unreachable)'))
+        assert.ok(logs.every(entry => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(entry.message)))
+      })
 
     describe('rejections', () => {
       it('logs the first rejection per code each minute, and counts the rest', async() => {

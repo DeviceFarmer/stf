@@ -1,7 +1,8 @@
 // Logging for trusted-issuer ID tokens.
 //
 // STF's logger writes every level, so nothing here is logged once per request. Instead:
-// - the first rejection per bucket and code in each minute is logged; the rest are counted;
+// - the first refusal (401, 403 or 503) per bucket and code in each minute is logged; the rest
+//   are counted. 401 and 403 lines are info; 503 lines are warnings, like summaries with 503s;
 // - counts are written as a summary at most once per bucket per minute, with the next event
 //   after the minute is up, or as part of the next state-change message (there are no timers);
 // - issuer state changes are logged by keys.ts through stateChange(), other issuer events
@@ -121,19 +122,23 @@ export class TrustedIssuerLog {
   // A 401 or 403. `detail` has already been made safe for the log.
   rejected(bucket: string, status: 401 | 403, code: RejectCode | ForbiddenCode, detail: string) {
     const b = this.bucket(bucket)
-    if (b.logged.has(code)) {
-      this.count(b, `${status} ${code}`)
+    if (this.countIfLogged(b, status, code)) {
       return
     }
-    b.logged.add(code)
     this.log.info('ID token rejected with %d (%s) for %s: %s. Until %s, further %s ' +
-      'rejections for it are only counted', status, code, bucket, detail,
-    new Date(b.windowStart + SUMMARY_INTERVAL_MS).toISOString(), code)
+      'rejections for it are only counted', status, code, bucket, detail, this.windowEnd(b), code)
   }
 
-  // A 503.
-  unavailable(issuer: string, code: UnavailableCode) {
-    this.count(this.bucket(issuer), `503 ${code}`)
+  // A 503. `reason` has already been made safe for the log. It holds no claims: the token's
+  // signature could not be checked.
+  unavailable(issuer: string, code: UnavailableCode, retryAfter: number, reason: string) {
+    const b = this.bucket(issuer)
+    if (this.countIfLogged(b, 503, code)) {
+      return
+    }
+    this.log.warn('ID token refused with 503 (%s) for %s: %s. Retry-After: %d s. Until %s, ' +
+      'further %s refusals for it are only counted', code, issuer, reason, retryAfter,
+    this.windowEnd(b), code)
   }
 
   // A request served with stale keys during an outage.
@@ -202,6 +207,21 @@ export class TrustedIssuerLog {
       b.logged.clear()
     }
     return b
+  }
+
+  // If the code was already logged in this window, counts the event and returns true.
+  // Otherwise marks the code as logged and returns false, so the caller logs it.
+  private countIfLogged(b: Bucket, status: 401 | 403 | 503, code: string) {
+    if (b.logged.has(code)) {
+      this.count(b, `${status} ${code}`)
+      return true
+    }
+    b.logged.add(code)
+    return false
+  }
+
+  private windowEnd(b: Bucket) {
+    return new Date(b.windowStart + SUMMARY_INTERVAL_MS).toISOString()
   }
 
   private count(b: Bucket, category: string) {

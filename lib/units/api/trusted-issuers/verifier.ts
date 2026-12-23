@@ -125,8 +125,9 @@ export class TrustedIssuerVerifier {
   }
 
   // Resolves to the verified token's issuer and the email of the user it maps to. Rejects
-  // with TokenRejectedError (401) or IssuerUnavailableError (503). Logs or counts the
-  // outcome, except a success (see accepted()).
+  // with TokenRejectedError (401) or IssuerUnavailableError (503). Logs a failure if it is the
+  // first with its code for the issuer in this minute, and otherwise counts it (see log.ts).
+  // A success is logged by accepted().
   async verify(token: string): Promise<VerifiedToken> {
     try {
       const result = await this.check(token)
@@ -141,7 +142,7 @@ export class TrustedIssuerVerifier {
           err.claims ? `${err.reason}; ${err.claims}` : err.reason)
       }
       else if (err instanceof IssuerUnavailableError) {
-        this.log.unavailable(err.issuer, err.code)
+        this.log.unavailable(err.issuer, err.code, err.retryAfter, err.reason)
       }
       throw err
     }

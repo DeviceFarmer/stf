@@ -125,7 +125,7 @@ function iso(ms: number) {
   return new Date(ms).toISOString()
 }
 
-// Throws unless the response is HTTP 200.
+// Throws unless the response is HTTP 200. `url` is the URL as messages show it.
 function checkStatus(url: string, response: Response) {
   const status = response.status
   if (status === 200) {
@@ -240,7 +240,8 @@ export class IssuerKeys {
     return state.waitUntil > this.now()
   }
 
-  // Called once for each failed fetch (concurrent requests share a fetch).
+  // Called once for each failed fetch (concurrent requests share a fetch). `url` is the URL as
+  // messages show it.
   private fail(state: IssuerState, url: string, err: unknown) {
     const now = this.now()
     const kind: FailureKind = err instanceof UnusableResponse ? 'unusable' : 'outage'
@@ -251,12 +252,14 @@ export class IssuerKeys {
     else if (err instanceof Error && err.name === 'TimeoutError') {
       reason = `${url}: no answer within ${seconds(this.timeoutMs)} s`
     }
+    // fetch's messages can include text from the issuer, such as the names in its TLS
+    // certificate, so they are quoted like any other value from the issuer.
     else if (err instanceof Error) {
-      reason = `${url}: ${err.message}` +
-        (err.cause instanceof Error ? ` (${err.cause.message})` : '')
+      reason = `${url}: ${safe(err.message +
+        (err.cause instanceof Error ? ` (${err.cause.message})` : ''))}`
     }
     else {
-      reason = `${url}: ${String(err)}`
+      reason = `${url}: ${safe(err)}`
     }
 
     const previous = state.failure?.kind
@@ -433,7 +436,7 @@ export class IssuerKeys {
           })
           state.waitUntil = 0
           this.log.issuerEvent(state.issuer, 'info', `discovered: keys will be fetched from ${
-            jwksUri.href}`)
+            safe(jwksUri.href)}`)
           return state.jwks
         }, err => {
           this.fail(state, url, err)
@@ -473,29 +476,32 @@ export class IssuerKeys {
   // outcome, so the resolver can tell "the issuer is failing" (503) from "no such key" (401).
   private jwksFetch(state: IssuerState): FetchImplementation {
     return async(url, init) => {
+      // The URL comes from the issuer's discovery document, so it is quoted in messages. The
+      // discovery URL, built from the config, is not.
+      const shown = safe(url)
       try {
         // Already checked in discovery; checked again so no other URL can ever be fetched.
         if (new URL(url).protocol !== 'https:') {
-          throw new UnusableResponse(`key list URL ${safe(url)} is not HTTPS`)
+          throw new UnusableResponse(`key list URL ${shown} is not HTTPS`)
         }
         const response = await this.fetch(url, {...init, redirect: 'manual'})
-        checkStatus(url, response)
+        checkStatus(shown, response)
         const body = await response.text()
         let json: unknown
         try {
           json = JSON.parse(body)
         }
         catch {
-          throw new UnusableResponse(`${url} did not return valid JSON`)
+          throw new UnusableResponse(`${shown} did not return valid JSON`)
         }
         if (!isObject(json) || !Array.isArray(json.keys) || !json.keys.every(isObject)) {
-          throw new UnusableResponse(`${url} did not return a JSON Web Key Set`)
+          throw new UnusableResponse(`${shown} did not return a JSON Web Key Set`)
         }
         this.succeed(state)
         return new Response(body, {status: 200, headers: response.headers})
       }
       catch (err) {
-        this.fail(state, url, err)
+        this.fail(state, shown, err)
         throw err
       }
     }
