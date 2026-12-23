@@ -89,7 +89,8 @@ var builder = function(yargs: Argv) {
     , default: 'kute kittykat'
     })
     .option('auth-type', {
-      describe: 'The type of auth unit to start.'
+      describe: 'The type of auth unit to start. openid (OpenID 2.0) is deprecated, ' +
+        'use oauth2 instead.'
     , type: 'string'
     , choices: ['mock', 'ldap', 'oauth2', 'saml2', 'openid']
     , default: 'mock'
