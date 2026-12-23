@@ -84,6 +84,10 @@ spec:
             {{- if and (eq $component "api") $r.Values.coordinator.enabled (not $r.Values.coordinator.stfApiUrl) }}
             - {name: STF_API_AUTOMATION_LEASE_ACCOUNTS, value: {{ $r.Values.coordinator.stfServiceAccountEmail | quote }}}
             {{- end }}
+            {{- if and (eq $component "app") $r.Values.adbGateway.enabled }}
+            - {name: STF_ADB_TUNNEL_GATEWAY_URL, value: {{ printf "http://%s:8080" (include "stf.name" (dict "root" $r "component" "adb-gateway")) | quote }}}
+            {{- include "stf.adbTunnelToken" $r | nindent 12 }}
+            {{- end }}
             {{- if eq $component "auth" }}
             {{- range $key, $val := $r.Values.auth.env }}
             - {name: {{ $key | quote }}, value: {{ $val | quote }}}

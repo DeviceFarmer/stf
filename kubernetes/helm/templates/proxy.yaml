@@ -14,7 +14,13 @@ data:
       {{- range $component := list "app" "auth" "api" "websocket" "storage" "storage-apk" "storage-image" }}
       upstream {{ $component }} { server {{ include "stf.name" (dict "root" $r "component" $component) }}:{{ $r.Values.ports.http }}; }
       {{- end }}
+      {{- if .Values.adbGateway.enabled }}
+      upstream adb-gateway { server {{ include "stf.name" (dict "root" $r "component" "adb-gateway") }}:8080; }
+      {{- end }}
       map $uri $stf_backend {
+        {{- if .Values.adbGateway.enabled }}
+        ~^/adb-tunnel/ adb-gateway;
+        {{- end }}
         ~^/(auth|static/auth)/ auth;
         ~^/api/ api;
         ~^/socket\.io/ websocket;
@@ -71,7 +77,7 @@ spec:
     metadata:
       labels: {{ include "stf.podLabels" (dict "root" . "component" "proxy") | nindent 8 }}
       annotations:
-        checksum/config: {{ toJson (dict "names" .Values.resourceNames "httpPort" .Values.ports.http "proxyPort" .Values.proxy.containerPort "extraRoutes" .Values.proxy.extraScreenRoutes "android" .Values.android.providers "ios" .Values.ios.devices "maxFileSize" .Values.storage.maxFileSize "migration" (include "stf.migration" .)) | sha256sum }}
+        checksum/config: {{ toJson (dict "names" .Values.resourceNames "httpPort" .Values.ports.http "proxyPort" .Values.proxy.containerPort "extraRoutes" .Values.proxy.extraScreenRoutes "android" .Values.android.providers "ios" .Values.ios.devices "adbGateway" .Values.adbGateway.enabled "maxFileSize" .Values.storage.maxFileSize "migration" (include "stf.migration" .)) | sha256sum }}
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false

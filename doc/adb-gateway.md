@@ -6,6 +6,7 @@
 - [How a tunnel works](#how-a-tunnel-works)
 - [Install the CLI](#install-the-cli)
 - [Run the gateway with Docker Compose](#run-the-gateway-with-docker-compose)
+- [Run the gateway on Kubernetes](#run-the-gateway-on-kubernetes)
 - [Run the gateway elsewhere](#run-the-gateway-elsewhere)
 - [Options](#options)
 - [Run automated tests](#run-automated-tests)
@@ -76,6 +77,10 @@ services:
       --provider compose=provider:7400-7500
       --provider lab-2=10.0.0.12:7400-7700
 ```
+
+## Run the gateway on Kubernetes
+
+The Helm chart runs the gateway when `adbGateway.enabled` is `true`, with the chart's Android providers and the route in its proxy. See [ADB gateway](../kubernetes/helm/README.md#adb-gateway) in the chart's guide.
 
 ## Run the gateway elsewhere
 

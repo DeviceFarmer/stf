@@ -1,0 +1,81 @@
+{{- if .Values.adbGateway.enabled -}}
+{{- $r := . -}}
+{{- $g := .Values.adbGateway -}}
+{{- $identity := dict "root" . "component" "adb-gateway" -}}
+{{- $name := include "stf.name" $identity -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{ include "stf.labels" . | nindent 4 }}
+spec:
+  # Tunnels and the list behind the ADB badge live in the memory of one process.
+  replicas: 1
+  strategy: {type: Recreate, rollingUpdate: null}
+  selector:
+    matchLabels: {{ include "stf.selector" $identity | nindent 6 }}
+  template:
+    metadata:
+      labels: {{ include "stf.podLabels" $identity | nindent 8 }}
+      {{- with $g.podAnnotations }}
+      annotations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # The gateway would read the STF_ADB_GATEWAY_* service link variables as its options.
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      {{- with $g.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $g.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: adb-gateway
+          image: {{ include "stf.image" .Values.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [stf, adb-gateway]
+          args:
+            - --listen=0.0.0.0:8080
+            - --stf-url=http://{{ include "stf.name" (dict "root" . "component" "api") }}:{{ .Values.ports.http }}/
+            - --allow-http-stf-url
+            - --public-url={{ .Values.publicOrigin }}/
+            {{- range .Values.android.providers }}
+            {{- $provider := include "stf.name" (dict "root" $r "component" (printf "android-%s" .name)) }}
+            {{- $min := int (default 7400 .minPort) }}
+            {{- $max := int (default (sub (add $min (mul 4 (int (default 8 .capacity)))) 1) .maxPort) }}
+            - --provider={{ $provider }}={{ $provider }}:{{ $min }}-{{ $max }}
+            {{- end }}
+            {{- range $g.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            {{- include "stf.adbTunnelToken" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports: [{name: http, containerPort: 8080}]
+          resources: {{ toYaml $g.resources | nindent 12 }}
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{ include "stf.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{ include "stf.selector" $identity | nindent 4 }}
+  ports: [{name: http, port: 8080, targetPort: http}]
+{{- end }}
