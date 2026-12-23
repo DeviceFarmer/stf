@@ -70,6 +70,23 @@
 {{- end -}}
 {{- end -}}
 
+{{- if .Values.adbGateway.enabled -}}
+{{- if not .Values.adbGateway.existingSecret }}{{ fail "adbGateway.existingSecret is required when the ADB gateway is enabled" }}{{ end -}}
+{{- if not (hasPrefix "https://" .Values.publicOrigin) }}{{ fail "adbGateway requires an HTTPS publicOrigin, because stc sends access tokens to it" }}{{ end -}}
+{{- if not (or .Values.android.providers (contains "--provider" (join " " .Values.adbGateway.extraArgs))) }}{{ fail "adbGateway requires android.providers or a --provider in adbGateway.extraArgs" }}{{ end -}}
+{{- range .Values.adbGateway.extraArgs -}}
+{{- if regexMatch "^--(listen|stf-url|public-url|allow-http-stf-url)(=|$)" . }}{{ fail "adbGateway.extraArgs must not repeat options that the chart sets" }}{{ end -}}
+{{- end -}}
+{{- range .Values.android.providers -}}
+{{- /* The ADB server of a USB provider with this name would be called adb-gateway too. */ -}}
+{{- if and (eq .name "gateway") (not (default dict .externalAdb).host) }}{{ fail "a USB Android provider must not be named gateway when the ADB gateway is enabled" }}{{ end -}}
+{{- $min := int (default 7400 .minPort) -}}
+{{- $max := int (default (sub (add $min (mul 4 (int (default 8 .capacity)))) 1) .maxPort) -}}
+{{- /* The gateway refuses to use 5037 as the Remote ADB port, the second of each four. */ -}}
+{{- if and (le $min 5036) (ge $max 5039) (eq (mod (sub 5036 $min) 4) 0) }}{{ fail "the ADB gateway cannot serve a provider that uses port 5037 for Remote ADB; change its minPort" }}{{ end -}}
+{{- end -}}
+{{- end -}}
+
 {{- range $bus := list .Values.messaging.app .Values.messaging.dev -}}
 {{- if or (eq (int $bus.pub) (int $bus.dealer)) (eq (int $bus.pub) (int $bus.pull)) (eq (int $bus.dealer) (int $bus.pull)) }}{{ fail "messaging ports must be distinct within each triproxy" }}{{ end -}}
 {{- end -}}
