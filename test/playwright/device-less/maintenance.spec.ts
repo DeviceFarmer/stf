@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test'
 import type {APIRequestContext, Page} from '@playwright/test'
 import * as h from './helpers.ts'
 
-const REASON = 'battery swap (device-less check)'
+const REASON = 'battery swap for the device-less check'
 
 async function claim(request: APIRequestContext, serial: string) {
   const response = await request.post('/api/v1/user/devices', {data: {serial}})
@@ -49,7 +49,7 @@ test('a device in maintenance is refused to a user and marked in the device list
       // Without a reload: the open list hears about it over the websocket
       const badge = page.locator('.device-maintenance-badge')
       await expect(badge).toHaveAttribute('aria-label', new RegExp(
-        `^Maintenance: ${REASON.replace(/[()]/g, '\\$&')} \\(${h.ADMIN.name}, `))
+        `^Maintenance: ${REASON} \\(${h.ADMIN.name}, `))
       await connected(page, () => page.reload())
       await expect(await badgeOf(page, control)).toHaveCount(0)
       await expect(await badgeOf(page, flagged)).toBeVisible()
