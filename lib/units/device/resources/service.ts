@@ -7,12 +7,12 @@ import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
 import semver from 'semver'
-import Promise from 'bluebird'
 
 import protobuf from '../../../wire/protobuf.js'
 import pathutil from '../../../util/pathutil.js'
 import streamutil from '../../../util/streamutil.js'
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {
   Adb
 , DeviceOptions
@@ -29,7 +29,7 @@ var stfServicePkg = require('@devicefarmer/stfservice-prebuilt/package.json')
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(sdkSyrup)
-  .define(function(options: DeviceOptions, adb: Adb, sdk: Sdk): Promise<StfService> {
+  .define(async function(options: DeviceOptions, adb: Adb, sdk: Sdk): Promise<StfService> {
     var log = logger.createLogger('device:resources:service')
     var builder = protobuf.load(pathutil.module(
       '@devicefarmer/stfservice-prebuilt/prebuilt/noarch/wire.proto'))
@@ -48,105 +48,70 @@ export default syrup.serial()
       }
     } as StfService
 
-    function getPath(): Promise<string> {
-      return adb.shell(options.serial, ['pm', 'path', resource.pkg])
-        .timeout(10000)
-        .then(function(out) {
-          return streamutil.findLine(out, (/^package:/))
-            .timeout(15000)
-            .then(function(line) {
-              return line.substr(8)
-            })
-        })
+    async function getPath(): Promise<string> {
+      const out = await withTimeout(
+        adb.shell(options.serial, ['pm', 'path', resource.pkg]), 10000)
+      const line = await withTimeout(streamutil.findLine(out, (/^package:/)), 15000)
+      return line.substr(8)
     }
 
-    function install() {
+    // Fails unless the required version is installed
+    async function checkInstalled(): Promise<string> {
+      const installedPath = await getPath()
+      log.info('Running version check')
+      const out = await withTimeout(adb.shell(options.serial, util.format(
+        "export CLASSPATH='%s';" +
+        " exec app_process /system/bin '%s' --version 2>/dev/null"
+      , installedPath
+      , resource.main
+      )), 10000)
+      const version = (await withTimeout(streamutil.readAll(out), 10000)).toString()
+      if (!semver.satisfies(version, resource.requiredVersion)) {
+        throw new Error(util.format('Incompatible version %s', version))
+      }
+      return installedPath
+    }
+
+    async function install(): Promise<string> {
       log.info('Checking whether we need to install STFService')
-      return getPath()
-        .then(function(installedPath) {
-          log.info('Running version check')
-          return adb.shell(options.serial, util.format(
-            "export CLASSPATH='%s';" +
-            " exec app_process /system/bin '%s' --version 2>/dev/null"
-          , installedPath
-          , resource.main
-          ))
-          .timeout(10000)
-          .then(function(out) {
-            return streamutil.readAll(out)
-              .timeout(10000)
-              .then(function(buffer) {
-                var version = buffer.toString()
-                if (semver.satisfies(version, resource.requiredVersion)) {
-                  return installedPath
-                }
-                else {
-                  throw new Error(util.format(
-                    'Incompatible version %s'
-                  , version
-                  ))
-                }
-              })
-          })
-        })
-        .catch(function() {
-          log.info('Installing STFService')
-          // Uninstall first to make sure we don't have any certificate
-          // issues.
-          return adb.uninstall(options.serial, resource.pkg)
-            .timeout(15000)
-            .then(function() {
-              return adb.install(options.serial, resource.apk)
-                .timeout(65000)
-            })
-            .then(function() {
-              return getPath()
-            })
-        })
+      try {
+        return await checkInstalled()
+      }
+      catch {
+        log.info('Installing STFService')
+        // Uninstall first to make sure we don't have any certificate
+        // issues.
+        await withTimeout(adb.uninstall(options.serial, resource.pkg), 15000)
+        await withTimeout(adb.install(options.serial, resource.apk), 65000)
+        return getPath()
+      }
     }
 
-    function grantPermission(permission: string, minSdk?: number) {
+    async function grantPermission(permission: string, minSdk?: number) {
       if (minSdk && sdk.level < minSdk) {
         log.warn('SDK version (%d) is lower than %d, permission %s not supported',
           sdk.level, minSdk, permission)
-        return Promise.resolve()
+        return
       }
       log.info('Granting permission to STFService: ' + permission)
-      return adb.shell(options.serial, [
-        'pm', 'grant', resource.pkg, permission])
-        .then(adb.util.readAll)
-        .then(function() {
-          log.info('Permission granted %s', permission)
-        })
-        .catch(function(err) {
-          log.error('Failed to grant permission %s: %s', permission, err)
-          throw err
-        })
-    }
-    function grantBluetoothPermission() {
-      // https://developer.android.com/reference/android/Manifest.permission#BLUETOOTH_CONNECT
-      // permission added in SDK 31 and above
-      return grantPermission('android.permission.BLUETOOTH_CONNECT', 31)
-    }
-    function grantSystemPermission() {
-      return grantPermission('android.permission.SYSTEM_ALERT_WINDOW')
+      try {
+        await adb.util.readAll(await adb.shell(options.serial, [
+          'pm', 'grant', resource.pkg, permission]))
+        log.info('Permission granted %s', permission)
+      }
+      catch (err) {
+        log.error('Failed to grant permission %s: %s', permission, err)
+        throw err
+      }
     }
 
-    function grantServicePermissions() {
-      return grantBluetoothPermission()
-        .then(grantSystemPermission)
-    }
+    const path = await install()
+    // https://developer.android.com/reference/android/Manifest.permission#BLUETOOTH_CONNECT
+    // permission added in SDK 31 and above
+    await grantPermission('android.permission.BLUETOOTH_CONNECT', 31)
+    await grantPermission('android.permission.SYSTEM_ALERT_WINDOW')
 
-    return install()
-      .then(function(path) {
-        return grantServicePermissions()
-          .then(function() {
-            return path
-          })
-      })
-      .then(function(path) {
-        log.info('STFService up to date')
-        resource.path = path
-        return resource
-      })
+    log.info('STFService up to date')
+    resource.path = path
+    return resource
   })
