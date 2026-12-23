@@ -15,9 +15,11 @@ import type {PaneProps} from '../types'
 import {DeviceContextMenu} from './DeviceContextMenu'
 import {DeviceControlKey} from './DeviceControlKey'
 import {DeviceToolbar} from './DeviceToolbar'
+import {RecordButton} from './RecordButton'
 import {installDroppedFiles} from './install-file'
 import {useControlHotkeys} from './use-control-hotkeys'
 import {useDeviceActions} from './use-device-actions'
+import {useScreenRecording} from './use-screen-recording'
 import classes from './DeviceControlPanel.module.css'
 
 function hasFiles(event: DragEvent): boolean {
@@ -44,6 +46,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   const activeRequest = useRef(postureRequest)
   const foldSwitchRef = useRef<FoldSwitchScreen>(null)
   const ios = device.platform === 'iOS'
+  const recording = useScreenRecording(device.serial)
   const posturePending = postureRequest?.control === control
   const postureReady = androidInputRevision === androidDisplay?.selected.revision
   const actions = useDeviceActions(device, control, !ios && streamRotationSupported ? {
@@ -185,6 +188,8 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
       onAndroidInputReady={updateAndroidInput}
       onFoldSwitchInterrupted={finishPostureRequest}
       foldSwitchRef={foldSwitchRef}
+      onAndroidCodecChange={recording.setCodec}
+      recordingRef={recording.screenRef}
     />
   )
 
@@ -227,6 +232,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         actions={actions}
         readOnly={control.readOnly}
         showScreen={showScreen}
+        recordButton={!ios && <RecordButton recording={recording} />}
         postureButtons={postureButtons}
         onToggleScreen={() => setShowScreen((value) => !value)}
       />

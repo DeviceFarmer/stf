@@ -11,8 +11,8 @@ import {NothingToShow} from '@/ui/NothingToShow'
 import {iosUsesWdaScreen} from '../../../../../../lib/util/ios-device-status'
 import {InspectorOverlay} from '../panes/inspector/InspectorOverlay'
 import {bindScreenKeyboard} from './screen-keyboard'
-import {startScreenStream, type AndroidDisplayState, type DisplayError, type FoldSwitchScreen,
-  type ScreenGeometry, type ScreenStream, type ScreenStreamStatus} from './screen-stream'
+import {startScreenStream, type AndroidDisplayState, type AndroidScreenCodec, type DisplayError,
+  type FoldSwitchScreen, type RecordableScreen, type ScreenGeometry, type ScreenStream, type ScreenStreamStatus} from './screen-stream'
 import {bindScreenTouch} from './screen-touch'
 import {useGuestOrientation} from './use-guest-orientation'
 import './DeviceScreen.css'
@@ -31,11 +31,13 @@ export interface DeviceScreenProps {
   onAndroidInputReady?: (revision: string | null) => void
   onFoldSwitchInterrupted?: () => void
   foldSwitchRef?: Ref<FoldSwitchScreen>
+  onAndroidCodecChange?: (codec: AndroidScreenCodec) => void
+  recordingRef?: Ref<RecordableScreen>
 }
 
 export function DeviceScreen({
   device, control, showScreen, androidDisplay = null, posturePending = false, onAndroidDisplayChange
-  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef
+  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, recordingRef
 }: DeviceScreenProps) {
   const {t} = useTranslation()
   const streamStatusMessages = {
@@ -100,6 +102,11 @@ export function DeviceScreen({
   , cancelFoldSwitch: () => streamRef.current?.cancelFoldSwitch()
   }), [])
 
+  useImperativeHandle(recordingRef, () => ({
+    startRecording: callbacks => streamRef.current?.startRecording(callbacks) ?? false
+  , stopRecording: () => streamRef.current?.stopRecording()
+  }), [])
+
   useEffect(() => {
     const root = rootRef.current
     const positioner = positionerRef.current
@@ -126,6 +133,7 @@ export function DeviceScreen({
       , onStatusChange: setStreamStatus
       , ...(onAndroidDisplayChange ? {onAndroidDisplay: onAndroidDisplayChange} : {})
       , ...(onFoldSwitchInterrupted ? {onFoldSwitchInterrupted} : {})
+      , ...(onAndroidCodecChange ? {onAndroidCodec: onAndroidCodecChange} : {})
       , onAndroidInputReady: revision => {
         setAndroidInputRevision(revision)
         setHasFrame(revision !== null)
@@ -161,7 +169,8 @@ export function DeviceScreen({
       onAndroidInputReady?.(null)
       delete screen.inputScaler
     }
-  }, [url, wdaScreen, onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted])
+  }, [url, wdaScreen, onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted
+    , onAndroidCodecChange])
 
   useEffect(() => {
     streamRef.current?.checkEnabled()
