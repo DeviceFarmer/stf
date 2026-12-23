@@ -48,10 +48,11 @@ export function SearchInput({value, onChange, label, className, w}: {
   )
 }
 
-export function PerPageSelect({value, onChange, inPopover}: {
+export function PerPageSelect({value, onChange, inPopover, withAll = true}: {
   value: number
   onChange: (value: number) => void
   inPopover?: boolean | undefined
+  withAll?: boolean | undefined
 }) {
   const {t} = useTranslation()
   return (
@@ -60,7 +61,7 @@ export function PerPageSelect({value, onChange, inPopover}: {
       w={76}
       aria-label={t('Items per page')}
       allowDeselect={false}
-      data={perPageData}
+      data={withAll ? perPageData : perPageData.filter((option) => option.value !== '0')}
       value={String(value)}
       onChange={(selected) => selected !== null && onChange(Number(selected))}
       comboboxProps={{withinPortal: !inPopover}}

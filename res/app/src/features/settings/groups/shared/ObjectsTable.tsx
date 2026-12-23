@@ -40,6 +40,8 @@ export interface ObjectsTableProps<T> {
   rowAction?: (row: T) => ReactNode
   actions?: (selected: T[], clearSelection: () => void) => ReactNode
   withSelection?: boolean
+  // False for tables that can have too many rows to show on one page
+  withAllPerPage?: boolean
 }
 
 export function ObjectsTable<T>({
@@ -56,6 +58,7 @@ export function ObjectsTable<T>({
   , rowAction
   , actions
   , withSelection = true
+  , withAllPerPage = true
 }: ObjectsTableProps<T>) {
   const {t} = useTranslation()
   const [storedData, setData] = useSetting<unknown>(settingKey, defaultData)
@@ -117,6 +120,7 @@ export function ObjectsTable<T>({
           )}
           <PerPageSelect
             value={perPage}
+            withAll={withAllPerPage}
             onChange={(value) => {
               setPerPage(value)
               setPage(1)

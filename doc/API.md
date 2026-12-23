@@ -530,6 +530,9 @@ Only the `format` parameter selects CSV: the `Accept` header is ignored. Times o
 1400 to 9999 are refused with `400`, including a `to` whose default `from` (30 days earlier) would
 fall before 1400.
 
+The **Usage** tab in the STF settings shows the same history with totals per device and per user.
+There the totals count only the part of each session inside the selected period.
+
 #### GET /usage
 
 Administrators only. Returns the sessions of all users. Optional filters: `email`, `serial`.
