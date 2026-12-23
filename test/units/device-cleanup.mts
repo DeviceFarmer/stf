@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
+import type {RunningInstall} from '../../lib/types/device-plugins.js'
 import plugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
 import {SCRCPY_SERVER_DEST} from '../../lib/units/device/resources/scrcpy.js'
 import {
@@ -144,7 +145,7 @@ async function start(onStop: (device: Device) => unknown = () => {}) {
   , cleanupFolder: []
   , cleanupDisableBluetooth: false
   , cleanupBluetoothBonds: false
-  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect)
+  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect, {running: () => []})
   return {device, group}
 }
 
@@ -162,6 +163,7 @@ describe('device cleanup steps', () => {
     const group = fakeGroup()
     const removed: string[] = []
     const folders: string[] = []
+    const install = {running: (): RunningInstall[] => [], isRequested: (_pkg: string) => false}
     const service = {
       cleanBluetoothBonds: async() => {
         device.events.push('bonds removed')
@@ -201,8 +203,8 @@ describe('device cleanup steps', () => {
         }
         return adb.uninstall(serial, pkg)
       }
-    }, {pkg: 'jp.co.cyberagent.stf'}, group, service, {stop: async() => {}})
-    return {device, group, removed, folders, loaded}
+    }, {pkg: 'jp.co.cyberagent.stf'}, group, service, {stop: async() => {}}, install)
+    return {device, group, removed, folders, loaded, install}
   }
 
   it('does every step, one folder after the other', async() => {
@@ -251,6 +253,100 @@ describe('device cleanup steps', () => {
     await new Promise((resolve) => setTimeout(resolve, 60))
     assert.ok(device.events.includes('bonds removed'))
     assert.ok(!device.events.includes('bluetooth false'))
+  })
+
+  describe('with an install still running', () => {
+    async function release(over: Partial<RunningInstall> = {}, waitMs = 1000) {
+      const context = await startAll()
+      cleanupTimings.installWaitMs = waitMs
+      let settle!: (installed: boolean) => void
+      const running: RunningInstall = {
+        pkg: 'com.late'
+      , settled: new Promise<boolean>((resolve) => {
+          settle = resolve
+        })
+      , ...over
+      }
+      await context.group.join()
+      context.install.running = () => [running]
+      const land = async() => {
+        context.device.packages.push(running.pkg)
+        settle(true)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      return {...context, land, settle}
+    }
+
+    it('waits for it, and removes the app', async() => {
+      const {device, group, land} = await release()
+      let released = false
+      const leaving = group.leave().then(() => {
+        released = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      assert.equal(released, false)
+      await land()
+      await leaving
+      assert.deepEqual(device.packages, ['com.android.settings'])
+    })
+
+    it('goes on after a while, and removes the app once it is there', async() => {
+      const {device, group, land} = await release({}, 5)
+      await group.leave()
+      assert.ok(device.events.includes('bluetooth false'))
+      await land()
+      assert.deepEqual(device.packages, ['com.android.settings'])
+    })
+
+    it('removes the app when the whole cleanup runs out of time', async() => {
+      const {device, group, land} = await release()
+      cleanupTimings.timeoutMs = 20
+      await group.leave()
+      await land()
+      assert.deepEqual(device.packages, ['com.android.settings'])
+    })
+
+    it('removes the app when an earlier step uses up the time', async() => {
+      const {device, group, land} = await release()
+      cleanupTimings.orphanSettleMs = 40
+      cleanupTimings.timeoutMs = 20
+      await group.leave()
+      await land()
+      assert.deepEqual(device.packages, ['com.android.settings'])
+    })
+
+    it('keeps an app that was there before the session', async() => {
+      const {device, group, land} = await release({pkg: 'com.android.settings'}, 5)
+      await group.leave()
+      await land()
+      assert.ok(device.packages.includes('com.android.settings'))
+    })
+
+    it('leaves the app to a next owner who asked for it too', async() => {
+      const {device, group, land, install} = await release({}, 5)
+      await group.leave()
+      install.isRequested = (pkg) => pkg === 'com.late'
+      await land()
+      assert.ok(device.packages.includes('com.late'))
+    })
+
+    it('uninstalls nothing when the install fails late', async() => {
+      const {device, group, settle} = await release({}, 5)
+      await group.leave()
+      device.packages.push('com.late')
+      settle(false)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      assert.ok(device.packages.includes('com.late'))
+    })
+
+    it('waits for the same install only once', async() => {
+      const {group} = await release({}, 40)
+      await group.leave()
+      await group.join()
+      const from = Date.now()
+      await group.leave()
+      assert.ok(Date.now() - from < 35)
+    })
   })
 
   it('leaves Bluetooth alone when it is off', async() => {

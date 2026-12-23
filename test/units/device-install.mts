@@ -242,7 +242,7 @@ describe('device APK transfer', function() {
             resolve(wire.TransactionDoneMessage.decode(envelope.message))
           }
         }
-      })
+      }, new EventEmitter())
     })
 
     router.emit(wire.InstallMessage.$code, 'test-channel', {
@@ -271,7 +271,7 @@ describe('device APK transfer', function() {
             }
           }
         }
-      })
+      }, new EventEmitter())
     })
 
     for (var i = 0; i < count; ++i) {

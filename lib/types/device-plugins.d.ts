@@ -271,6 +271,18 @@ export interface FilesystemPlugin {
   store(href: string, file: string, onProgress: (fraction: number) => void): Promise<string>
 }
 
+export interface RunningInstall {
+  pkg: string
+  // Resolves once nothing of it runs on the device any more, with whether the app got installed
+  settled: Promise<boolean>
+}
+
+export interface InstallPlugin {
+  running(): RunningInstall[]
+  // Whether the current session asked for this app
+  isRequested(pkg: string): boolean
+}
+
 export interface CleanupPlugin {
   removePackages(signal?: AbortSignal): Promise<unknown[]>
   disableBluetooth(): Promise<void>

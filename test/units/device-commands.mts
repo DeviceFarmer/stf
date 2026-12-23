@@ -438,7 +438,7 @@ describe('device commands', function() {
           const plugin = await withStoragePush('install', async({target}) => target)
 
           const time = fakeTime()
-          await start(plugin, adb, router, push)
+          await start(plugin, adb, router, push, group)
           command(wire.InstallMessage, {href: '/a.apk', launch: true, manifest: JSON.stringify({
             package: 'app', application: {launcherActivities: [{name: '.Main'}]}
           })})
@@ -457,7 +457,7 @@ describe('device commands', function() {
 
     it('should report whether an app was uninstalled', async function() {
       const adb = {uninstall: sinon.stub().resolves(true)}
-      await start(installPlugin, adb, router, push)
+      await start(installPlugin, adb, router, push, group)
       command(wire.UninstallMessage, {packageName: 'app'})
       await replied()
       adb.uninstall.rejects(new Error('offline'))
