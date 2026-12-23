@@ -9,6 +9,7 @@ import lifecycle from '../../lib/util/lifecycle.js'
 import {TimeoutError} from '../../lib/util/timeout.js'
 import wire from '../../lib/wire/index.js'
 import account from '../../lib/units/device/plugins/account.js'
+import clipboard from '../../lib/units/device/plugins/clipboard.js'
 import bluetooth from '../../lib/units/device/plugins/bluetooth.js'
 import ringer from '../../lib/units/device/plugins/ringer.js'
 import sd from '../../lib/units/device/plugins/sd.js'
@@ -73,7 +74,8 @@ describe('Device control plugins', function() {
         const {router, handlers} = makeRouter()
         const push = {send: sinon.spy()}
         const clock = fakeClock()
-        await (plugin as any).invoke({serial: SERIAL}, {[method]: answer}, router, push)
+        await (plugin as any).invoke(
+          {serial: SERIAL}, {[method]: answer}, router, push, new EventEmitter())
         handlers.get((wire as any)[message])!('tx', {mode: 1, enabled: true})
         await clock.tickAsync(29999)
         const early = replies(push)
@@ -96,6 +98,35 @@ describe('Device control plugins', function() {
         expect(early).to.have.length(0)
         expect(late).to.deep.equal([['tx', 'fail', 'operation timed out']])
       })
+    })
+  }
+})
+
+describe('Device changes and release', function() {
+  const changes = [
+    {plugin: ringer, message: 'RingerSetMessage', method: 'setRingerMode'}
+  , {plugin: wifi, message: 'WifiSetEnabledMessage', method: 'setWifiEnabled'}
+  , {plugin: bluetooth, message: 'BluetoothSetEnabledMessage', method: 'setBluetoothEnabled'}
+  , {plugin: clipboard, message: 'PasteMessage', method: 'paste'}
+  ]
+  for (const {plugin, message, method} of changes) {
+    it(`passes the signal of the session on with a ${message}`, async function() {
+      const {router, handlers} = makeRouter()
+      const change = sinon.stub().resolves()
+      const group = new EventEmitter()
+      await (plugin as any).invoke({serial: SERIAL}, ...(plugin === clipboard ?
+        [router, {send() {}}, {[method]: change}] :
+        [{[method]: change}, router, {send() {}}]), group)
+      const send = () => handlers.get((wire as any)[message])!(
+        'tx', {mode: 1, enabled: true, text: 'a'})
+      group.emit('join')
+      send()
+      const signal: AbortSignal = change.firstCall.args[1]
+      expect(signal.aborted).to.equal(false)
+      group.emit('leaving')
+      expect(signal.aborted).to.equal(true)
+      send()
+      expect(change.secondCall.args[1].aborted).to.equal(true)
     })
   }
 })
@@ -324,6 +355,14 @@ describe('Device service plugin startup', function() {
       "am startservice --user 0 -a 'start' -n 'stf/.Service'"
     , "am startservice -a 'start' -n 'stf/.Service'"
     ])
+  })
+
+  it('fails with the error of the second try', async function() {
+    const {starts, started} = launch(
+      ['Error: Unknown option: --user\n', 'Error: Not found; no service started.\n'], 16)
+    expect(await started).to.have.property('message',
+      'Service had an error: "Error: Not found; no service started."')
+    expect(starts.map(({out}) => out.writableEnded)).to.eql([true, true])
   })
 
   it('stops the worker when the service does not come back in 5 seconds', async function() {

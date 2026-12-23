@@ -287,6 +287,22 @@ describe('device clipboard', function() {
     }
   })
 
+  it('should not paste once the device is released', async function() {
+    const device = await connect({sdk: 30, agentClipboard: true, service: {success: true}})
+    const released = new Error('released')
+    const session = new AbortController()
+    const failure = (promise: Promise<void>) => promise.then(() => null, (err: Error) => err)
+
+    const pasted = failure(device.plugin.paste('text', session.signal))
+    setTimeout(() => session.abort(released), 50)
+    expect(await pasted).to.equal(released)
+    expect(device.agent.requests).to.have.length(0)
+    expect(device.service.requests).to.have.length(1)
+
+    expect(await failure(device.plugin.paste('text', session.signal))).to.equal(released)
+    expect(device.service.requests).to.have.length(1)
+  })
+
   it('should set the clipboard through the service on every version', async function() {
     var device = await connect({agentClipboard: true, sdk: 34, service: {success: true}})
 

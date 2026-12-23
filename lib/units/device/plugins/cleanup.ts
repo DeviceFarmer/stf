@@ -285,18 +285,12 @@ export default syrup.serial()
               }))
             })
         }
-        plugin.disableBluetooth = function() {
+        plugin.disableBluetooth = function(signal) {
           if (!options.cleanupDisableBluetooth) {
             return Promise.resolve()
           }
-          return service.getBluetoothStatus()
-            .then(function(enabled) {
-              if (enabled) {
-                log.info('Disabling Bluetooth')
-                return service.setBluetoothEnabled(false)
-              }
-              return Promise.resolve()
-            })
+          log.info('Disabling Bluetooth')
+          return service.disableBluetooth(signal)
         }
         plugin.cleanBluetoothBonds = function() {
           if (!options.cleanupBluetoothBonds) {
@@ -469,7 +463,9 @@ export default syrup.serial()
               return plugin.removePackages(stop)
             }
           , plugin.cleanBluetoothBonds
-          , plugin.disableBluetooth
+          , function() {
+              return plugin.disableBluetooth(stop)
+            }
           , function() {
               return plugin.cleanFolders(stop)
             }
