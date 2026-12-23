@@ -1,3 +1,5 @@
+// jsdom takes seconds to build a Blob from many parts.
+// @vitest-environment node
 import {describe, expect, it, vi} from 'vitest'
 import {createScreenRecorder, MAX_RECORDING_BYTES, mp4File} from './screen-recorder'
 
@@ -40,13 +42,7 @@ function words(bytes: Uint8Array): number[] {
 }
 
 async function read(file: Blob) {
-  // jsdom has no Blob.arrayBuffer()
-  const reader = new FileReader()
-  await new Promise((resolve) => {
-    reader.onload = resolve
-    reader.readAsArrayBuffer(file)
-  })
-  const bytes = new Uint8Array(reader.result as ArrayBuffer)
+  const bytes = new Uint8Array(await file.arrayBuffer())
   const found = boxes(bytes)
   const table = (type: string) => words(found[type]!).slice(1)
   const [runs, ...stts] = table('stts')
@@ -197,7 +193,7 @@ describe('screen recorder', () => {
     expect(onEnd).toHaveBeenCalledExactlyOnceWith('limit', 1)
     expect(files).toHaveLength(1)
     expect(files[0]!.size).toBeLessThan(MAX_RECORDING_BYTES + 1000)
-  })
+  }, 30_000)
 
   it('indexes more frames than fit in one call', () => {
     const data = new Uint8Array(1)
