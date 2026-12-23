@@ -875,7 +875,7 @@ function getAccessToken(req: ApiRequest, res: Response) {
     }
   })
   .catch(function(err) {
-    apiutil.internalError(res, 'Failed to get access token "%s": ', id, err.stack)
+    apiutil.internalError(res, 'Failed to get an access token: ', err.stack)
   })
 }
 
@@ -961,7 +961,7 @@ function deleteAccessToken(req: ApiRequest, res: Response) {
     })
   })
   .catch(function(err) {
-    apiutil.internalError(res, 'Failed to delete access token "%s": ', id, err.stack)
+    apiutil.internalError(res, 'Failed to delete an access token: ', err.stack)
   })
 }
 
