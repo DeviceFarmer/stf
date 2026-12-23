@@ -147,6 +147,7 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
   declare _authChallenge: Buffer
   declare conn: Socket
   declare _blockingOps: Promise<unknown>[]
+  declare _ended: boolean
 
   constructor(conn: Socket, options: VncConnectionOptions) {
     super()
@@ -205,13 +206,16 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
       .on('close', this._bound._closeListener)
 
     this._blockingOps = []
+    this._ended = false
 
     this._writeServerVersion()
     this._read()
   }
 
+  // Sends what is already written, but takes no more input. A client may keep its side open.
   end() {
-    this.conn.end()
+    this._ended = true
+    this.conn.destroySoon()
   }
 
   writeFramebufferUpdate(rectangles: VncRectangle[]) {
@@ -354,6 +358,9 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
     this._blockingOps.push(
       security.auth(data)
         .then(() => {
+          if (this._ended || this.conn.destroyed) {
+            return
+          }
           this._changeState(VncConnection.STATE_NEED_CLIENT_INIT)
           this._writeSecurityResult(VncConnection.SECURITYRESULT_OK)
           this.emit('authenticated')
@@ -369,7 +376,7 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
 
   _unguardedRead() {
     var chunk: NoAssertBuffer | null, lo, hi
-    while (this._append(this.conn.read())) {
+    while (!this._ended && this._append(this.conn.read())) {
       do {
         debug('state', StateReverse[this._state])
         chunk = null

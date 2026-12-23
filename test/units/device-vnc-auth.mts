@@ -15,6 +15,8 @@ describe('Device VNC authentication', function() {
     , client: net.Socket
     , listeners: Record<string, (...args: any[]) => void>
     , viewer: any
+    , sockets: net.Socket[]
+    , removed: string[]
     , touch: Record<string, sinon.SinonStub>
 
   const screen = {
@@ -31,6 +33,8 @@ describe('Device VNC authentication', function() {
     sinon.stub(lifecycle, 'observe')
     listeners = {}
     viewer = null
+    sockets = []
+    removed = []
     touch = {touchDown: sinon.stub(), touchMove: sinon.stub(), touchUp: sinon.stub()
     , touchCommit: sinon.stub()}
   })
@@ -68,8 +72,12 @@ describe('Device VNC authentication', function() {
       , on: (name: string, listener: any) => {
           listeners[name] = listener
         }
+      , removeListener: (name: string) => {
+          removed.push(name)
+        }
       }, {channel: 'solo'})
     server = created.lastCall.returnValue
+    server.on('connection', socket => sockets.push(socket))
     client = net.connect((server.address() as net.AddressInfo).port, '127.0.0.1')
     client.on('error', () => {})
     await read(12)
@@ -140,20 +148,64 @@ describe('Device VNC authentication', function() {
     expect((await read(4)).readUInt32BE(0)).to.equal(1)
   })
 
+  const press = Buffer.from([5, 1, 0, 1, 0, 1])
+  const release = Buffer.from([5, 0, 0, 1, 0, 1])
+
+  // A client that never closes its own side
+  async function connected() {
+    await authenticate(taken)
+    client.allowHalfOpen = true
+    listeners.autojoin!(password, true)
+    await read(4)
+    client.write(Buffer.from([1]))
+    await read(28)
+  }
+
   it('only ends the connection when its input can not be handled', async function() {
     const unhandled = await unhandledRejections(async() => {
-      await authenticate(taken)
-      listeners.autojoin!(password, true)
-      await read(4)
-      client.write(Buffer.from([1]))
-      await read(28)
-      touch.touchDown!.throws(new Error('No touch'))
+      await connected()
+      touch.touchDown!.onFirstCall().throws(new Error('No touch'))
       const ended = once(client, 'end')
       client.resume()
-      client.write(Buffer.from([5, 1, 0, 1, 0, 1]))
+      client.write(press)
       await ended
+      client.write(Buffer.concat([release, press]))
+      await new Promise(resolve => setTimeout(resolve, 50))
     })
     sinon.assert.calledOnce(touch.touchDown!)
     expect(unhandled).to.have.length(0)
+  })
+
+  it('takes no more input once the session is over', async function() {
+    await connected()
+    const pressed = new Promise<void>(resolve => {
+      touch.touchDown!.callsFake(() => resolve())
+    })
+    client.write(press)
+    await pressed
+    // Input it never read makes the server reset the connection
+    const ended = new Promise(resolve => client.on('close', resolve))
+    client.resume()
+    client.write(Buffer.concat([release, press]))
+    listeners.leave!()
+    await ended
+    await new Promise(resolve => setTimeout(resolve, 50))
+    sinon.assert.calledOnce(touch.touchDown!)
+  })
+
+  it('does not show the screen to a client that left while waiting', async function() {
+    await authenticate(taken)
+    const [socket] = [...sockets]
+    const closed = new Promise(resolve => socket!.on('close', resolve))
+    client.resetAndDestroy()
+    await closed
+    listeners.autojoin!(password, true)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(viewer).to.equal(null)
+  })
+
+  it('stops listening once the client is in', async function() {
+    await connected()
+    expect(removed).to.include.members(['join', 'autojoin'])
   })
 })
