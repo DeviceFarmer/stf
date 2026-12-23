@@ -85,8 +85,8 @@ class Lifecycle {
       log.warn('Shutdown observers did not finish in %dms; exiting anyway', timeout)
 
       // An observer may have a time limit of its own that ran out just now, as when the provider
-      // stops a hung device worker. Bluebird runs its callbacks in setImmediate, so wait for that
-      // or the process exits before the worker gets its SIGKILL.
+      // stops a hung device worker. Leave it a moment, or the process may exit before the worker
+      // gets its SIGKILL.
       return new Promise<void>(function(resolve) {
         setImmediate(resolve)
       })

@@ -1,8 +1,7 @@
-import {setTimeout as delay} from 'timers/promises'
-
 import r from 'rethinkdb'
 
 import logger from '../util/logger.js'
+import {delay} from '../util/timeout.js'
 import tables from './tables.js'
 import type {DbIndexSpec, DbTableSpec} from '../types/stf.js'
 

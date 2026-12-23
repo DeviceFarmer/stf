@@ -4,7 +4,6 @@
 
 import util from 'util'
 
-import Promise from 'bluebird'
 import split from 'split'
 import type {Readable} from 'stream'
 import type logger from './logger.js'

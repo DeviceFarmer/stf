@@ -399,8 +399,6 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   var util = require('util')
   var path = require('path')
 
-  var Promise: typeof import('bluebird') = require('bluebird')
-
   var logger = require('../../util/logger.js').default
   var log = logger.createLogger('cli:local')
   var procutil = require('../../util/procutil.js').default

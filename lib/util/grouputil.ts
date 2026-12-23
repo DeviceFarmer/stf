@@ -1,6 +1,5 @@
 import util from 'util'
 
-import Promise from 'bluebird'
 import semver from 'semver'
 import {minimatch} from 'minimatch'
 
@@ -36,7 +35,7 @@ class NoGroupError extends Error {
   }
 }
 
-var match = Promise.method(function(
+var match = async function(
   capabilities: Record<string, string | undefined>
 , requirements: DeviceRequirement[]
 ) {
@@ -69,6 +68,6 @@ var match = Promise.method(function(
 
     return true
   })
-})
+}
 
 export default {RequirementMismatchError, AlreadyGroupedError, NoGroupError, match}

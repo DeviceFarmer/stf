@@ -2,7 +2,6 @@
 * Copyright © 2019-2014 code initially contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
-import Promise from 'bluebird'
 import _ from 'lodash'
 import logger from './logger.js'
 import datautil from './datautil.js'
