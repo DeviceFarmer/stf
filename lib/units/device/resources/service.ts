@@ -12,7 +12,7 @@ import protobuf from '../../../wire/protobuf.js'
 import pathutil from '../../../util/pathutil.js'
 import streamutil from '../../../util/streamutil.js'
 import logger from '../../../util/logger.js'
-import {withTimeout} from '../../../util/timeout.js'
+import {openWithTimeout, withTimeout} from '../../../util/timeout.js'
 import type {
   Adb
 , DeviceOptions
@@ -49,7 +49,7 @@ export default syrup.serial()
     } as StfService
 
     async function getPath(): Promise<string> {
-      const out = await withTimeout(
+      const out = await openWithTimeout(
         adb.shell(options.serial, ['pm', 'path', resource.pkg]), 10000)
       const line = await withTimeout(streamutil.findLine(out, (/^package:/)), 15000)
       return line.substr(8)
@@ -59,7 +59,7 @@ export default syrup.serial()
     async function checkInstalled(): Promise<string> {
       const installedPath = await getPath()
       log.info('Running version check')
-      const out = await withTimeout(adb.shell(options.serial, util.format(
+      const out = await openWithTimeout(adb.shell(options.serial, util.format(
         "export CLASSPATH='%s';" +
         " exec app_process /system/bin '%s' --version 2>/dev/null"
       , installedPath
@@ -95,8 +95,8 @@ export default syrup.serial()
       }
       log.info('Granting permission to STFService: ' + permission)
       try {
-        await adb.util.readAll(await adb.shell(options.serial, [
-          'pm', 'grant', resource.pkg, permission]))
+        await withTimeout(adb.shell(options.serial, [
+          'pm', 'grant', resource.pkg, permission]).then(adb.util.readAll), 15000)
         log.info('Permission granted %s', permission)
       }
       catch (err) {

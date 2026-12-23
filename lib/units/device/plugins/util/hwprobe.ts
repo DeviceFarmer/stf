@@ -2,7 +2,7 @@ import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../../util/logger.js'
 import streamutil from '../../../../util/streamutil.js'
-import {withTimeout} from '../../../../util/timeout.js'
+import {openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import type {Adb, DevicePluginOptions} from '../../../../types/device-plugins.js'
 import adbSyrup from '../../support/adb.js'
 
@@ -220,7 +220,7 @@ export default syrup.serial()
     async function probe(): Promise<HwProbeResult> {
       log.info('Probing device hardware')
       try {
-        const out = await withTimeout(adb.shell(options.serial, PROBE_COMMAND), 10000)
+        const out = await openWithTimeout(adb.shell(options.serial, PROBE_COMMAND), 10000)
         try {
           const buffer = await withTimeout(streamutil.readAll(out), 10000)
           return parseHwProbeOutput(buffer.toString('utf8'))

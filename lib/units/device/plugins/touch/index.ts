@@ -18,7 +18,7 @@ import type {GroupPlugin} from '../../../../types/device-plugins.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
-import {TimeoutError, delay, withTimeout} from '../../../../util/timeout.js'
+import {TimeoutError, delay, openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import streamutil from '../../../../util/streamutil.js'
 import type {Duplex} from 'stream'
 import adbSyrup from '../../support/adb.js'
@@ -308,7 +308,7 @@ export default syrup.serial()
 
       _startService() {
         log.info('Launching touch service')
-        return withTimeout(minitouch.run(), 10000)
+        return openWithTimeout(minitouch.run(), 10000)
       }
 
       _readOutput(out: Duplex) {
@@ -331,7 +331,7 @@ export default syrup.serial()
 
       _connectService() {
         function tryConnect(times: number, wait: number): Promise<Duplex> {
-          return withTimeout(
+          return openWithTimeout(
             adb.openLocal(options.serial, 'localabstract:minitouch'), 10000)
             .catch(function(err) {
               if (/closed/.test(err.message) && times > 1) {
