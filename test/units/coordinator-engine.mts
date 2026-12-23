@@ -40,6 +40,8 @@ const phone = (serial: string, overrides: Partial<FarmDevice> = {}): FarmDevice 
 const response = (status: number, value: unknown): UpstreamResponse => ({
   status, contentType: 'application/json', body: Buffer.from(JSON.stringify({value}))
 })
+const unknownSession = response(404, {error: 'invalid session id'
+, message: 'A session is either terminated or not started', stacktrace: ''})
 function deferred() {
   let resolve!: () => void
   const promise = new Promise<void>(done => {
@@ -104,6 +106,11 @@ class FakeFarm implements FarmBackend {
   createResponse: UpstreamResponse | null = null
   deleteStatus = 200
   retainDeletedSession = false
+  // Sessions Appium ended on its own. Grid relays the 404 and frees the slot on DELETE.
+  droppedSessions = new Set<string>()
+  commandResponse: UpstreamResponse | null = null
+  // In a web context Chromedriver answers for its own session.
+  chromedriverLost = false
   sessionCounter = 0
   gridError = false
   gridCalls = 0
@@ -205,8 +212,9 @@ class FakeFarm implements FarmBackend {
       }
       return response(200, {sessionId, capabilities})
     }
+    const dropped = this.droppedSessions.has(decodeURIComponent(route.split('/')[2] || ''))
     if (method === 'DELETE' && route.startsWith('/session/')) {
-      if (this.deleteStatus === 200 && !this.retainDeletedSession) {
+      if ((this.deleteStatus === 200 || dropped) && !this.retainDeletedSession) {
         const sessionId = decodeURIComponent(route.split('/')[2]!)
         const slot = this.slots.nodes.flatMap(node => node.slots)
           .find(item => item.session?.sessionId === sessionId)
@@ -214,7 +222,7 @@ class FakeFarm implements FarmBackend {
           slot.session = null
         }
       }
-      return response(this.deleteStatus, null)
+      return dropped ? unknownSession : response(this.deleteStatus, null)
     }
     this.commandEntered?.resolve()
     if (this.commandBarrier) {
@@ -223,7 +231,10 @@ class FakeFarm implements FarmBackend {
     if (this.commandError) {
       throw new Error('WebDriver command outcome is unknown')
     }
-    return response(200, null)
+    if (this.chromedriverLost && !route.endsWith('/context')) {
+      return unknownSession
+    }
+    return dropped ? unknownSession : this.commandResponse || response(200, null)
   }
 }
 
@@ -887,6 +898,182 @@ describe('coordinator session isolation and uncertain cleanup', () => {
     assert.equal(observations, 2)
     assert.equal(store.state.leases[0]!.sessionId, undefined)
     assert.notEqual(await create(lease.id), session)
+  })
+
+  it('unbinds a session that Appium dropped once a command or an explicit close shows it',
+    async() => {
+      for (const [method, suffix] of [['GET', '/source'], ['DELETE', '']] as const) {
+        const {engine, allocate, create, farm, store} = await fixture()
+        const lease = await allocate()
+        const session = await create(lease.id)
+        farm.droppedSessions.add(session)
+        const reply = await engine.webdriver(lease.id, method, '/session/' + session + suffix)
+        assert.equal(reply.status, 404)
+        assert.deepEqual(reply.body, unknownSession.body)
+        const saved = store.state.leases[0]!
+        assert.deepEqual([saved.state, saved.sessionId, saved.appiumNodeId, saved.commandInFlight],
+          ['active', undefined, undefined, undefined])
+        assert.equal(farm.slots.nodes[0]!.slots[0]!.session, null)
+        assert.equal(farm.webdriverCalls.filter(call => call.method === 'DELETE').length, 1)
+        assert.notEqual(await create(lease.id), session)
+        await engine.release(lease.id)
+        await engine.tick()
+        assert.equal(engine.leaseView(lease.id).state, 'released')
+      }
+    })
+
+  it('replaces a session that Appium dropped when the client creates a new one', async() => {
+    const {engine, allocate, create, farm, store} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.droppedSessions.add(session)
+    const next = await create(lease.id)
+    assert.notEqual(next, session)
+    assert.equal(store.state.leases[0]!.sessionId, next)
+    assert.equal(store.state.leases[0]!.appiumNodeId, 'android-node-0')
+    assert.deepEqual(farm.webdriverCalls.map(call => call.method + ' ' + call.route)
+      , ['POST /session', `GET /session/${session}/context`, `DELETE /session/${session}`
+        , 'POST /session'])
+    assert.equal(engine.leaseView(lease.id).state, 'active')
+  })
+
+  it('refuses a second session without a DELETE unless the bound one is unknown', async() => {
+    for (const probe of ['alive', 'other 404', 'not JSON', 'error', 'no node']) {
+      const {engine, allocate, create, farm} = await fixture()
+      const lease = await allocate()
+      farm.gridError = probe === 'no node'
+      const session = await create(lease.id)
+      farm.gridError = false
+      if (probe === 'other 404') {
+        farm.commandResponse = response(404, {error: 'unknown command', message: 'No route'})
+      }
+      if (probe === 'not JSON') {
+        farm.commandResponse = {status: 404, contentType: 'text/html', body: Buffer.from('404')}
+      }
+      if (probe === 'no node') {
+        farm.droppedSessions.add(session)
+      }
+      farm.commandError = probe === 'error'
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'session_exists', 409)
+      assert.equal(engine.leaseView(lease.id).state, 'active', probe)
+      assert.equal(engine.leaseView(lease.id).sessionId, session)
+      assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'), probe)
+    }
+  })
+
+  it('keeps the session bound to its active lease while its end is unconfirmed', async() => {
+    const proofs = ['still in Grid', 'node gone', 'node down', 'Grid unavailable']
+    await Promise.all(proofs.map(async proof => {
+      const {engine, allocate, create, farm, store} = await fixture()
+      const lease = await allocate()
+      const session = await create(lease.id)
+      const node = farm.slots.nodes[0]!
+      const {slots} = node
+      farm.droppedSessions.add(session)
+      farm.retainDeletedSession = proof === 'still in Grid'
+      farm.gridError = proof === 'Grid unavailable'
+      if (proof === 'node gone') {
+        farm.slots.nodes.shift()
+      }
+      if (proof === 'node down') {
+        node.availability = 'DOWN'
+      }
+      const route = '/session/' + session
+      assert.equal((await engine.webdriver(lease.id, 'GET', route + '/source')).status, 404)
+      assert.equal((await engine.webdriver(lease.id, 'DELETE', route)).status, 404)
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'session_exists', 409)
+      const saved = store.state.leases[0]!
+      assert.deepEqual([saved.state, saved.sessionId, saved.appiumNodeId, saved.commandInFlight],
+        ['active', session, 'android-node-0', undefined], proof)
+
+      farm.retainDeletedSession = farm.gridError = false
+      node.availability = 'UP'
+      slots[0]!.session = null
+      farm.slots.nodes = [node]
+      assert.notEqual(await create(lease.id), session)
+    }))
+  }).timeout(15000)
+
+  it('keeps a live session when only Chromedriver lost its own', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.chromedriverLost = true
+    const reply = await engine.webdriver(lease.id, 'POST', '/session/' + session + '/url', {})
+    assert.equal(reply.status, 404)
+    await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'session_exists', 409)
+    assert.equal(engine.leaseView(lease.id).sessionId, session)
+    assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'))
+  })
+
+  it('reports an ended lease instead of its session when it ends during the check', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    await create(lease.id)
+    farm.commandBarrier = deferred()
+    farm.commandEntered = deferred()
+    const pending = engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }).catch(error => error)
+    await farm.commandEntered.promise
+    await engine.release(lease.id)
+    farm.commandBarrier.resolve()
+    assert.equal((await pending).code, 'lease_inactive')
+    await engine.tick()
+    assert.equal(engine.leaseView(lease.id).state, 'released')
+  })
+
+  it('keeps the session after a 404 that does not name the session', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.commandResponse = response(404, {error: 'no such element', message: 'Not found'})
+    const reply = await engine.webdriver(lease.id, 'POST', '/session/' + session + '/element', {})
+    assert.equal(reply.status, 404)
+    assert.equal(engine.leaseView(lease.id).sessionId, session)
+    assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'))
+  })
+
+  it('releases the device once when the lease ends while a dropped session is unbound', async() => {
+    for (const operation of ['command', 'create'] as const) {
+      const {engine, allocate, create, farm} = await fixture()
+      const lease = await allocate()
+      const session = await create(lease.id)
+      farm.droppedSessions.add(session)
+      const observing = deferred()
+      const retired = deferred()
+      const readGrid = farm.grid.bind(farm)
+      farm.grid = async() => {
+        observing.resolve()
+        await retired.promise
+        return readGrid()
+      }
+      const pending = (operation === 'command' ?
+        engine.webdriver(lease.id, 'GET', '/session/' + session + '/source') :
+        engine.webdriver(lease.id, 'POST', '/session', {capabilities: {alwaysMatch: {}}}))
+        .catch(error => error)
+      await observing.promise
+      try {
+        await engine.release(lease.id)
+        await engine.tick()
+        assert.equal(engine.leaseView(lease.id).state, 'cleaning')
+        assert.ok(!farm.events.includes('release:ANDROID-A'))
+      }
+      finally {
+        retired.resolve()
+      }
+      assert.equal((await pending).code, 'lease_inactive')
+      await engine.tick()
+      assert.equal(engine.leaseView(lease.id).state, 'released', operation)
+      assert.equal(farm.webdriverCalls.filter(call => call.route === '/session').length, 1)
+      assert.equal(farm.events.filter(event => event === 'release:ANDROID-A').length, 1)
+    }
   })
 
   it('waits for an explicit session close before releasing the device', async() => {
