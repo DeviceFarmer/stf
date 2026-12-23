@@ -183,8 +183,7 @@ describe('Device VNC authentication', function() {
     })
     client.write(press)
     await pressed
-    // Input it never read makes the server reset the connection
-    const ended = new Promise(resolve => client.on('close', resolve))
+    const ended = new Promise(resolve => sockets[0]!.on('close', resolve))
     client.resume()
     client.write(Buffer.concat([release, press]))
     listeners.leave!()
