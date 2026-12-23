@@ -14,7 +14,7 @@ var dbapi: DbApi = Object.create(null)
 
 import * as uuid from 'uuid'
 import apiutil from '../util/apiutil.js'
-import Promise from 'bluebird'
+import Bluebird from 'bluebird'
 import _ from 'lodash'
 import logger from '../util/logger.js'
 import {cleanDisplay} from '../util/displayutil.js'
@@ -86,6 +86,7 @@ export interface DeviceUsageFilter {
   serial?: string | undefined
 }
 
+// The functions declared with Bluebird have callers in lib/util that need one
 interface DbApi {
   DuplicateSecondaryIndexError: new() => Error
   MultipleAdbKeyOwnersError: new() => Error
@@ -109,7 +110,7 @@ interface DbApi {
   addGroupUser(id: string, email: string): Promise<'unchanged' | 'added'>
   removeGroupUser(id: string, email: string): Promise<'deleted'>
   lockBookableDevice(groups: string[], serial: string): Promise<LockedWriteResult>
-  lockDeviceByCurrent(groups: string[], serial: string): Promise<LockedWriteResult>
+  lockDeviceByCurrent(groups: string[], serial: string): Bluebird<LockedWriteResult>
   lockDeviceByOrigin(groups: string[], serial: string): Promise<LockedWriteResult>
   addOriginGroupDevice(group: GroupRef, serial: string): Promise<GroupDocument | null>
   removeOriginGroupDevice(group: GroupRef, serial: string): Promise<GroupDocument | null>
@@ -117,9 +118,9 @@ interface DbApi {
   removeGroupDevices(group: GroupDocument, serials: string[]): Promise<GroupDocument | null>
   lockDevice(serial: string): Promise<r.WriteResult>
   unlockDevice(serial: string): Promise<r.WriteResult>
-  lockUser(email: string): Promise<LockedWriteResult>
+  lockUser(email: string): Bluebird<LockedWriteResult>
   unlockUser(email: string): Promise<r.WriteResult>
-  lockGroupByOwner(email: string, id: string): Promise<LockedWriteResult>
+  lockGroupByOwner(email: string, id: string): Bluebird<LockedWriteResult>
   lockGroup(id: string): Promise<r.WriteResult & {locked: boolean}>
   unlockGroup(id: string): Promise<r.WriteResult>
   adminLockGroup(id: string, lock: AdminGroupLock): Promise<true | undefined>
@@ -176,7 +177,7 @@ interface DbApi {
   ): Promise<GroupDocument | null | false>
   deleteGroup(id: string): Promise<r.WriteResult>
   deleteUserGroup(id: string): Promise<'deleted' | 'forbidden'>
-  createUser(email: string, name: string, ip: string): Promise<r.WriteResultWithChanges>
+  createUser(email: string, name: string, ip: string): Bluebird<r.WriteResultWithChanges>
   checkUserBeforeLogin(user: Pick<UserDocument, 'email' | 'name'>): Promise<boolean>
   saveUserAfterLogin(
     user: Pick<UserDocument, 'email' | 'name' | 'ip'>
@@ -195,7 +196,10 @@ interface DbApi {
   lookupUserByVncAuthResponse(response: string, serial: string): Promise<UserIdentity | null>
   loadUserDevices(email: string): Promise<r.Cursor>
   saveDeviceLog(serial: string, entry: DeviceLogEntry): Promise<r.WriteResult>
-  saveDeviceInitialState(serial: string, device: DeviceInitialState): Promise<DeviceDocument | null>
+  saveDeviceInitialState(
+    serial: string
+  , device: DeviceInitialState
+  ): Bluebird<DeviceDocument | null>
   setDeviceConnectUrl(serial: string, url: string): Promise<r.WriteResult>
   unsetDeviceConnectUrl(serial: string): Promise<r.WriteResult>
   saveDeviceStatus(serial: string, status: number, statusTimeStamp: number): Promise<r.WriteResult>
@@ -299,9 +303,9 @@ dbapi.updateBootStrap = function(rootGroup, env) {
       return Promise.resolve(true)
     }
 
-    return dbapi.createUser(env.STF_ADMIN_EMAIL,
-                            env.STF_ADMIN_NAME,
-                            '127.0.0.1').then<boolean | r.WriteResult>(function(stats) {
+    return Promise.resolve(
+      dbapi.createUser(env.STF_ADMIN_EMAIL, env.STF_ADMIN_NAME, '127.0.0.1')
+    ).then<boolean | r.WriteResult>(function(stats) {
       if (!stats.inserted) {
         log.error('Forbidden (user already exists)')
         return false
@@ -326,7 +330,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
 
   function updateDevicesForMigration() {
     return getDevices().then(function(devices) {
-      return Promise.map(devices, function(device) {
+      return Promise.all(devices.map(async function(device) {
         return db.run(r.table('devices').get<DeviceDocument>(device.serial).update({
           group: {
             name:
@@ -358,7 +362,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
               , r.row('group')('owner'))
           }
         }))
-      })
+      }))
     })
   }
 
@@ -370,7 +374,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
     }
 
     return dbapi.getGroups().then(function(groups: GroupDocument[]) {
-      return Promise.map(groups, function(group) {
+      return Promise.all(groups.map(async function(group) {
         return db.run(r.table('groups').get<GroupDocument>(group.id).update({
           name:
             r.branch(
@@ -398,7 +402,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
             , _.union([env.STF_ADMIN_EMAIL], _.difference(group.users, [rootGroup.owner.email]))
             , r.row('users'))
         }))
-      })
+      }))
     })
   }
 
@@ -440,7 +444,7 @@ dbapi.createBootStrap = function(env) {
 
   function updateUsersForMigration(group: GroupDocument) {
     return dbapi.getUsers().then(function(users: UserDocument[]) {
-      return Promise.map(users, function(user) {
+      return Promise.all(users.map(async function(user) {
         return db.run(r.table('users').get<UserDocument>(user.email).update({
           privilege: user.email !== group.owner.email ? apiutil.USER : apiutil.ADMIN
         , groups: {
@@ -474,13 +478,13 @@ dbapi.createBootStrap = function(env) {
           }
           return stats
         })
-      })
+      }))
     })
   }
 
   function updateDevicesForMigration(group: GroupDocument) {
     return getDevices().then(function(devices) {
-      return Promise.map(devices, function(device) {
+      return Promise.all(devices.map(async function(device) {
         return db.run(r.table('devices').get<DeviceDocument>(device.serial).update({
           group: {
             id: group.id
@@ -500,7 +504,7 @@ dbapi.createBootStrap = function(env) {
           }
           return stats
         })
-      })
+      }))
     })
   }
 
@@ -652,7 +656,7 @@ async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
 // and opens the ones a failed recording left out. Uses the same idempotent writes as the live
 // recording, so it is safe to run next to it and from several reapers.
 dbapi.sweepDeviceUsage = function(now, heartbeatTimeout) {
-  return Promise.resolve(sweepDeviceUsage(now, heartbeatTimeout))
+  return sweepDeviceUsage(now, heartbeatTimeout)
 }
 
 dbapi.pruneDeviceUsage = function(before) {
@@ -695,7 +699,7 @@ async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
 }
 
 dbapi.listDeviceUsage = function(filter) {
-  return Promise.resolve(listDeviceUsage(filter))
+  return listDeviceUsage(filter)
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {
@@ -794,7 +798,8 @@ dbapi.removeGroupUser = function(id, email) {
 
 dbapi.lockBookableDevice = function(groups, serial) {
   function wrappedlockBookableDevice() {
-    return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {lock:
+    return Bluebird.resolve(db.run(r.table('devices').get<DeviceDocument>(serial)
+    .update({group: {lock:
       r.branch(
         r.row('group')('lock')
          .eq(false)
@@ -809,18 +814,19 @@ dbapi.lockBookableDevice = function(groups, serial) {
     }}, {returnChanges: true}))
     .then(function(stats) {
       return apiutil.lockDeviceResult(stats, dbapi.loadBookableDevice, groups, serial)
-    })
+    }))
   }
 
-  return apiutil.setIntervalWrapper(
+  return Promise.resolve(apiutil.setIntervalWrapper(
     wrappedlockBookableDevice
   , 10
-  , Math.random() * 500 + 50)
+  , Math.random() * 500 + 50))
 }
 
 dbapi.lockDeviceByCurrent = function(groups, serial) {
   function wrappedlockDeviceByCurrent() {
-    return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {lock:
+    return Bluebird.resolve(db.run(r.table('devices').get<DeviceDocument>(serial)
+    .update({group: {lock:
       r.branch(
         r.row('group')('lock')
          .eq(false)
@@ -833,7 +839,7 @@ dbapi.lockDeviceByCurrent = function(groups, serial) {
     }}, {returnChanges: true}))
     .then(function(stats) {
       return apiutil.lockDeviceResult(stats, dbapi.loadDeviceByCurrent, groups, serial)
-    })
+    }))
   }
 
   return apiutil.setIntervalWrapper(
@@ -844,7 +850,8 @@ dbapi.lockDeviceByCurrent = function(groups, serial) {
 
 dbapi.lockDeviceByOrigin = function(groups, serial) {
   function wrappedlockDeviceByOrigin() {
-    return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {lock:
+    return Bluebird.resolve(db.run(r.table('devices').get<DeviceDocument>(serial)
+    .update({group: {lock:
       r.branch(
         r.row('group')('lock')
          .eq(false)
@@ -857,13 +864,13 @@ dbapi.lockDeviceByOrigin = function(groups, serial) {
     }}, {returnChanges: true}))
     .then(function(stats) {
       return apiutil.lockDeviceResult(stats, dbapi.loadDeviceByOrigin, groups, serial)
-    })
+    }))
   }
 
-  return apiutil.setIntervalWrapper(
+  return Promise.resolve(apiutil.setIntervalWrapper(
     wrappedlockDeviceByOrigin
   , 10
-  , Math.random() * 500 + 50)
+  , Math.random() * 500 + 50))
 }
 
 dbapi.addOriginGroupDevice = function(group, serial) {
@@ -945,10 +952,10 @@ function setLockOnUser(email: string, state: boolean) {
 
 dbapi.lockUser = function(email) {
   function wrappedlockUser() {
-    return setLockOnUser(email, true)
+    return Bluebird.resolve(setLockOnUser(email, true)
       .then(function(stats) {
         return apiutil.lockResult(stats)
-      })
+      }))
   }
 
   return apiutil.setIntervalWrapper(
@@ -963,7 +970,7 @@ dbapi.unlockUser = function(email) {
 
 dbapi.lockGroupByOwner = function(email, id) {
   function wrappedlockGroupByOwner() {
-    return dbapi.getRootGroup().then(function(group) {
+    return Bluebird.resolve(dbapi.getRootGroup().then(function(group) {
       return db.run(r.table('groups').get<GroupDocument>(id).update({lock: {user:
         r.branch(
           r.row('lock')('admin')
@@ -990,7 +997,7 @@ dbapi.lockGroupByOwner = function(email, id) {
         })
       }
       return result
-    })
+    }))
   }
 
   return apiutil.setIntervalWrapper(
@@ -1001,7 +1008,7 @@ dbapi.lockGroupByOwner = function(email, id) {
 
 dbapi.lockGroup = function(id) {
   function wrappedlockGroup() {
-    return db.run(r.table('groups').get<GroupDocument>(id).update({lock: {user:
+    return Bluebird.resolve(db.run(r.table('groups').get<GroupDocument>(id).update({lock: {user:
       r.branch(
         r.row('lock')('admin')
          .eq(false)
@@ -1012,13 +1019,13 @@ dbapi.lockGroup = function(id) {
     }}))
     .then(function(stats) {
       return apiutil.lockResult(stats)
-    })
+    }))
   }
 
-  return apiutil.setIntervalWrapper(
+  return Promise.resolve(apiutil.setIntervalWrapper(
     wrappedlockGroup
   , 10
-  , Math.random() * 500 + 50)
+  , Math.random() * 500 + 50))
 }
 
 dbapi.unlockGroup = function(id) {
@@ -1027,7 +1034,7 @@ dbapi.unlockGroup = function(id) {
 
 dbapi.adminLockGroup = function(id, lock) {
   function wrappedAdminLockGroup() {
-    return db
+    return Bluebird.resolve(db
       .run(r.table('groups')
       .get<GroupDocument>(id)
       .update({lock: {user: true, admin: true}}, {returnChanges: true}))
@@ -1046,13 +1053,13 @@ dbapi.adminLockGroup = function(id, lock) {
           result.status = true
         }
         return result
-      })
+      }))
   }
 
-  return apiutil.setIntervalWrapper(
+  return Promise.resolve(apiutil.setIntervalWrapper(
     wrappedAdminLockGroup
   , 10
-  , Math.random() * 500 + 50)
+  , Math.random() * 500 + 50))
 }
 
 dbapi.adminUnlockGroup = function(lock) {
@@ -1482,9 +1489,9 @@ dbapi.deleteUserGroup = function(id) {
   function deleteUserGroup(group: GroupDocument): Promise<'deleted'> {
     return dbapi.deleteGroup(group.id)
       .then(function() {
-        return Promise.map(group.users, function(email) {
+        return Promise.all(group.users.map(async function(email) {
           return dbapi.removeGroupUser(group.id, email)
-        })
+        }))
       })
       .then(function() {
         return dbapi.releaseUserGroupInstance(group.owner.email)
@@ -1506,7 +1513,7 @@ dbapi.deleteUserGroup = function(id) {
 }
 
 dbapi.createUser = function(email, name, ip) {
-  return dbapi.getRootGroup().then(function(group) {
+  return Bluebird.resolve(dbapi.getRootGroup().then(function(group) {
     return dbapi.loadUser(group.owner.email).then(function(adminUser) {
       return db.run(r.table('users').insert({
         email: email
@@ -1555,7 +1562,7 @@ dbapi.createUser = function(email, name, ip) {
         return stats
       })
     })
-  })
+  }))
 }
 
 dbapi.checkUserBeforeLogin = function(user) {
@@ -1782,7 +1789,7 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   , logs_enabled: false
   }
   const at = new Date()
-  return db.run(r.table('devices').get(serial).update({
+  return Bluebird.resolve(db.run(r.table('devices').get(serial).update({
     ...data, restoreOwner: keepManualRestoreClaim()
   }, {returnChanges: 'always'})).then<unknown>(async function(stats) {
     await deviceUsage.recordTransitions(stats?.changes, 'device_introduced', at)
@@ -1810,7 +1817,7 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   })
   .then(function() {
     return db.run(r.table('devices').get<DeviceDocument>(serial))
-  })
+  }))
 }
 
 dbapi.setDeviceConnectUrl = function(serial, url) {

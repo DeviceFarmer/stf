@@ -7,6 +7,7 @@ var expect = chai.expect
 import type DbApi from '../../lib/db/api.js'
 import deviceutil from '../../lib/util/deviceutil.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 type DeviceOwner = Parameters<typeof DbApi.setDeviceOwner>[1]
 type InitialState = Parameters<typeof DbApi.saveDeviceInitialState>[1]
@@ -642,5 +643,256 @@ describe('dbapi access tokens', function() {
       expect(err!.message).to.equal('ReqlOpFailedError: primary replica not available')
       expect(err!.stack).not.to.include('token-id').and.not.to.include('token-jwt')
     })
+  })
+})
+
+// The time between two tries of a lock is random
+var random = Math.random
+function fixRandom(value: number) {
+  Math.random = () => value
+}
+function restoreRandom() {
+  Math.random = random
+}
+
+describe('dbapi writes to several documents', function() {
+  var UPDATE = 53
+  var DELETE = 54
+  var INSERT = 56
+  var GET = 16
+  var root = {
+    id: 'root', name: 'Common', privilege: 'root', class: 'standard', users: ['admin@example.com']
+  , owner: {name: 'admin', email: 'admin@example.com'}, devices: [], repetitions: 0
+  , dates: [{start: new Date(0), stop: new Date(1)}], duration: 0, envUserGroupsNumber: 5
+  , envUserGroupsDuration: 1, envUserGroupsRepetitions: 1
+  }
+  var admin = {
+    email: 'admin@example.com', privilege: 'admin', settings: {}
+  , groups: {quotas: {
+      defaultGroupsNumber: 0, defaultGroupsDuration: 0, defaultGroupsRepetitions: 0
+    }}
+  }
+  var cursor = (rows: unknown[]) => ({toArray: async() => rows})
+
+  // The table and the key a query is about, or no key for the whole table
+  function target(query: any): {table: string, key: string | null} {
+    var terms: any[] = []
+    for (var term = query; Array.isArray(term) && Array.isArray(term[1]); term = term[1][0]) {
+      terms.push(term)
+    }
+    var get = terms.find(([type]) => type === GET)
+    return {table: terms.at(-1)[1][0], key: get ? get[1][1] : null}
+  }
+
+  beforeEach(function() {
+    queries = []
+  })
+
+  afterEach(function() {
+    runResult = null
+  })
+
+  it('updates every group and device when the root group is renamed with a new administrator'
+  , async function() {
+    runResult = function(query) {
+      var {table, key} = target(query)
+      if (query[0] === UPDATE || query[0] === DELETE) {
+        return {replaced: 1}
+      }
+      if (query[0] === INSERT) {
+        return {inserted: 1, changes: [{new_val: {}}]}
+      }
+      if (table === 'users') {
+        return {...admin, email: key}
+      }
+      return cursor(table === 'devices' ? [{serial: 'one'}, {serial: 'two'}] :
+        [root, {...root, id: 'other', privilege: 'user'}])
+    }
+    expect(Boolean(await dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed', STF_ADMIN_NAME: 'new', STF_ADMIN_EMAIL: 'new@example.com'
+    }))).to.equal(true)
+    var updated = queries.filter(query => query[0] === UPDATE).map(target)
+    expect(updated.filter(({table}) => table === 'devices').map(({key}) => key))
+      .to.eql(['one', 'two'])
+    expect(updated.filter(({table, key}) => table === 'groups' && key === 'other'))
+      .to.have.length(1)
+  })
+
+  it('rejects once when several devices fail to update', async function() {
+    runResult = function(query) {
+      if (query[0] !== UPDATE) {
+        return cursor([{serial: 'one'}, {serial: 'two'}, {serial: 'three'}])
+      }
+      var {table, key} = target(query)
+      return table === 'devices' ? Promise.reject(new Error('failed ' + key)) : {replaced: 1}
+    }
+    var reason: any = null
+    var unhandled = await unhandledRejections(() => dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed'
+    , STF_ADMIN_NAME: root.owner.name
+    , STF_ADMIN_EMAIL: root.owner.email
+    }).catch((err: Error) => {
+      reason = err
+    }))
+    expect(reason.message).to.equal('failed one')
+    expect(unhandled).to.eql([])
+  })
+
+  it('removes every user from a deleted group before it gives the quota back', async function() {
+    var group = {...root, id: 'group', privilege: 'user', users: ['a@example.com', 'b@example.com']}
+    runResult = query => query[0] === UPDATE || query[0] === DELETE ? {replaced: 1} : group
+    expect(await dbapi.deleteUserGroup('group')).to.equal('deleted')
+    var users = queries.filter(query => query[0] === UPDATE).map(target)
+      .filter(({table}) => table === 'users').map(({key}) => key)
+    expect(users).to.eql(['a@example.com', 'b@example.com', 'admin@example.com'
+      , 'admin@example.com'])
+  })
+
+  // Fails every update of one document. Returns why the call was rejected and all that was updated,
+  // and checks that no failure got lost.
+  async function failing(table: string, failingKey: string, call: () => PromiseLike<unknown>) {
+    var answer = runResult!
+    runResult = function(query) {
+      var {table: updated, key} = target(query)
+      return query[0] === UPDATE && updated === table && key === failingKey ?
+        new Promise((_resolve, reject) => {
+          setImmediate(reject, new Error('failed ' + key))
+        }) : answer(query)
+    }
+    var reason: any = null
+    var unhandled = await unhandledRejections(() => call().then(() => {}, err => {
+      reason = err
+    }))
+    expect(unhandled).to.eql([])
+    return {
+      reason: reason && reason.message
+    , updated: queries.filter(query => query[0] === UPDATE).map(target)
+        .map(({table, key}) => table + ' ' + key)
+    }
+  }
+
+  it('keeps the quota when a user can not be removed from the group', async function() {
+    var group = {...root, id: 'group', privilege: 'user', users: ['a@example.com', 'b@example.com']}
+    runResult = query => query[0] === UPDATE || query[0] === DELETE ? {replaced: 1} : group
+    var {reason, updated} = await failing('users', 'b@example.com'
+    , () => dbapi.deleteUserGroup('group'))
+    expect(reason).to.equal('failed b@example.com')
+    expect(updated).not.to.include('users admin@example.com')
+  })
+
+  it('rejects when a group can not be updated for a new administrator', async function() {
+    runResult = function(query) {
+      var {table, key} = target(query)
+      if (query[0] === UPDATE || query[0] === DELETE) {
+        return {replaced: 1}
+      }
+      if (query[0] === INSERT) {
+        return {inserted: 1, changes: [{new_val: {}}]}
+      }
+      return table === 'users' ? {...admin, email: key} :
+        cursor(table === 'devices' ? [] : [root, {...root, id: 'other', privilege: 'user'}])
+    }
+    var {reason} = await failing('groups', 'other', () => dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed', STF_ADMIN_NAME: 'new', STF_ADMIN_EMAIL: 'new@example.com'
+    }))
+    expect(reason).to.equal('failed other')
+  })
+
+  describe('createBootStrap', function() {
+    var env = {
+      STF_ROOT_GROUP_NAME: 'Common', STF_ADMIN_NAME: 'admin', STF_ADMIN_EMAIL: 'admin@example.com'
+    }
+
+    beforeEach(function() {
+      runResult = function(query) {
+        var {table, key} = target(query)
+        if (query[0] === UPDATE || query[0] === DELETE) {
+          return {replaced: 1, changes: [{new_val: root}]}
+        }
+        if (query[0] === INSERT) {
+          return {inserted: 1, changes: [{new_val: root}]}
+        }
+        if (key) {
+          return table === 'users' ? {...admin, name: 'admin', email: key} : {...root, id: key}
+        }
+        return cursor(table === 'devices' ? [{serial: 'one'}, {serial: 'two'}] :
+          [admin, {...admin, email: 'b@example.com'}])
+      }
+    })
+
+    it('moves every user and device into the new root group', async function() {
+      await dbapi.createBootStrap(env)
+      var updated = queries.filter(query => query[0] === UPDATE).map(target)
+        .map(({table, key}) => table + ' ' + key)
+      expect(updated).to.include.members(['users admin@example.com', 'users b@example.com'
+        , 'devices one', 'devices two'])
+    })
+
+    it('leaves the devices alone when a user can not be updated', async function() {
+      var {reason, updated} = await failing('users', 'b@example.com'
+      , () => dbapi.createBootStrap(env))
+      expect(reason).to.equal('failed b@example.com')
+      expect(updated).not.to.include('devices one')
+    })
+
+    it('rejects when a device can not be updated', async function() {
+      var {reason} = await failing('devices', 'two', () => dbapi.createBootStrap(env))
+      expect(reason).to.equal('failed two')
+    })
+  })
+
+  it('rejects with the same string when the quota is reached', async function() {
+    runResult = () => ({replaced: 0, unchanged: 1})
+    expect(await dbapi.addGroupDevices(root as any, ['one']).catch((err: unknown) => err))
+      .to.equal('quota is reached')
+  })
+
+  // lib/util calls .return() on the first two and types the others with bluebird
+  it('still returns bluebird promises where lib/util needs them', async function() {
+    runResult = function(query) {
+      if (query[0] === UPDATE || query[0] === INSERT) {
+        return {replaced: 1, inserted: 0}
+      }
+      return target(query).key ? admin : cursor([root])
+    }
+    var created = dbapi.createUser('a@example.com', 'a', '127.0.0.1')
+    var saved = dbapi.saveDeviceInitialState('serial', {
+      provider: {name: 'p', channel: 'c'}, status: 1, statusTimeStamp: 1
+    } as InitialState)
+    expect(await created.return('email')).to.equal('email')
+    expect(await saved.return('serial')).to.equal('serial')
+    var locks = [dbapi.lockUser('a@example.com'), dbapi.lockGroupByOwner('a@example.com', 'id')
+      , dbapi.lockDeviceByCurrent(['id'], 'serial')]
+    locks.forEach(lock => expect(lock.return).to.be.a('function'))
+    await Promise.all(locks)
+    var native = [dbapi.lockGroup('id'), dbapi.lockDeviceByOrigin(['id'], 'serial')
+      , dbapi.lockBookableDevice(['id'], 'serial'), dbapi.adminUnlockGroup({group: root as any})
+      , dbapi.getDevices(), dbapi.loadUser('a@example.com')]
+    native.forEach(promise => expect(promise).to.be.an.instanceOf(Promise))
+    await Promise.all(native)
+  })
+
+  it('tries a lock again and rejects when a later try fails', async function() {
+    fixRandom(0)
+    var tries = 0
+    runResult = function() {
+      if (++tries === 3) {
+        return Promise.reject(new Error('connection lost'))
+      }
+      return {unchanged: 1}
+    }
+    var reason: any = null
+    var unhandled: unknown[]
+    try {
+      unhandled = await unhandledRejections(() => dbapi.lockGroup('id').catch((err: Error) => {
+        reason = err
+      }))
+    }
+    finally {
+      restoreRandom()
+    }
+    expect(reason.message).to.equal('connection lost')
+    expect(tries).to.equal(3)
+    expect(unhandled).to.eql([])
   })
 })

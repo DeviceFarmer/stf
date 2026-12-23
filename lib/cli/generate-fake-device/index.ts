@@ -1,7 +1,6 @@
 import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
-import type Bluebird from 'bluebird'
 
 var require = createRequire(import.meta.url)
 
@@ -25,11 +24,10 @@ var handler = function(argv: CommandArgv<typeof builder, {model: string, number:
     require('../../util/fakedevice.js').default
   var n = argv.number
 
-  function next(): Bluebird<null> {
-    return fake.generate(argv.model).then(function(serial) {
-      log.info('Created fake device "%s"', serial)
-      return --n ? next() : null
-    })
+  async function next(): Promise<null> {
+    const serial = await fake.generate(argv.model)
+    log.info('Created fake device "%s"', serial)
+    return --n ? next() : null
   }
 
   return next()

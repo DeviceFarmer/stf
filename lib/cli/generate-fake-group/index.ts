@@ -5,7 +5,6 @@
 import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
-import type Bluebird from 'bluebird'
 
 var require = createRequire(import.meta.url)
 
@@ -29,11 +28,10 @@ var handler = function(argv: CommandArgv<typeof builder, {number: number}>) {
     require('../../util/fakegroup.js').default
   var n = argv.number
 
-  function next(): Bluebird<null> {
-    return fake.generate().then(function(email) {
-      log.info('Created fake group "%s"', email)
-      return --n ? next() : null
-    })
+  async function next(): Promise<null> {
+    const email = await fake.generate()
+    log.info('Created fake group "%s"', email)
+    return --n ? next() : null
   }
 
   return next()

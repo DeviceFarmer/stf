@@ -5,7 +5,6 @@
 import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {SpawnOptionsWithoutStdio} from 'child_process'
-import type Bluebird from 'bluebird'
 
 var require = createRequire(import.meta.url)
 
@@ -23,7 +22,6 @@ var handler = function() {
   var util: typeof import('util') = require('util')
 
   var semver: typeof import('semver') = require('semver')
-  var Promise: typeof import('bluebird') = require('bluebird')
 
   var pkg = require('../../../package')
   var log = require('../../util/logger.js').default.createLogger('cli:doctor')
@@ -33,9 +31,9 @@ var handler = function() {
   }
 
   interface Checker {
-    call(command: string, args: string[], options?: SpawnOptionsWithoutStdio): Bluebird<string>
-    extract(what: string, re: RegExp): (input: string) => Bluebird<string>
-    version(wantedVersion: string): (currentVersion: string) => Bluebird<void>
+    call(command: string, args: string[], options?: SpawnOptionsWithoutStdio): Promise<string>
+    extract(what: string, re: RegExp): (input: string) => Promise<string>
+    version(wantedVersion: string): (currentVersion: string) => Promise<void>
   }
 
   function CheckError(this: Error) {
@@ -88,45 +86,43 @@ var handler = function() {
       }
 
       extract(what: string, re: RegExp) {
-        return function(input: string) {
-          return Promise.try(function() {
-            var match = re.exec(input)
-            if (!match) {
-              throw new (CheckError as unknown as CheckErrorClass)(
-                util.format('%s %s cannot be detected', label, what)
-              )
-            }
-            return match[1]!
-          })
+        return async function(input: string) {
+          var match = re.exec(input)
+          if (!match) {
+            throw new (CheckError as unknown as CheckErrorClass)(
+              util.format('%s %s cannot be detected', label, what)
+            )
+          }
+          return match[1]!
         }
       }
 
       version(wantedVersion: string) {
-        return function(currentVersion: string) {
-          return Promise.try(function() {
-            log.info('Using %s %s', label, currentVersion)
-            var sanitizedVersion = currentVersion.replace(/~.*/, '')
-            return semver.satisfies(sanitizedVersion, wantedVersion)
-          })
-          .then(function(satisfied) {
-            if (!satisfied) {
-              throw new (CheckError as unknown as CheckErrorClass)(
-                '%s is currently %s but needs to be %s'
-              , label
-              , currentVersion
-              , wantedVersion
-              )
-            }
-          })
+        return async function(currentVersion: string) {
+          log.info('Using %s %s', label, currentVersion)
+          var sanitizedVersion = currentVersion.replace(/~.*/, '')
+          if (!semver.satisfies(sanitizedVersion, wantedVersion)) {
+            throw new (CheckError as unknown as CheckErrorClass)(
+              '%s is currently %s but needs to be %s'
+            , label
+            , currentVersion
+            , wantedVersion
+            )
+          }
         }
       }
     }
 
-    return Promise.try(function() {
-        return fn(new Check())
-      })
-      .catch(CheckError as unknown as CheckErrorClass, function(err) {
-        log.error(err.message)
+    async function run() {
+      return fn(new Check())
+    }
+
+    return run()
+      .catch(function(err) {
+        if (!(err instanceof CheckError)) {
+          throw err
+        }
+        log.error((err as Error).message)
       })
       .catch(function(err) {
         log.error('Unexpected error checking %s: %s', label, err)
