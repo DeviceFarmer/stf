@@ -5,7 +5,6 @@
 import http from 'http'
 import util from 'util'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 import WebSocket, {WebSocketServer} from 'ws'
 import * as uuid from 'uuid'
@@ -21,6 +20,7 @@ import BroadcastSet from './util/broadcastset.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
+import {TimeoutError, delay, withTimeout} from '../../../../util/timeout.js'
 import {isFoldablePostureMode} from '../../../../util/displayutil.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
@@ -264,8 +264,7 @@ export function handleScreenConnection(
       return
     }
     const viewer = createH264Viewer({
-      send: data => globalThis.Promise.resolve(
-        typeof data === 'string' ? send(data) : send(data, {binary: true}))
+      send: data => typeof data === 'string' ? send(data) : send(data, {binary: true})
     , bufferedAmount: () => ws.bufferedAmount ?? 0
     , requestKeyframe: () => session.requestKeyframe()
     })
@@ -512,25 +511,25 @@ export default syrup.serial()
           if (this.desiredState.next() === FrameProducer.STATE_STARTED) {
             const recovery = this.bannerRecovery
             this.runningState = FrameProducer.STATE_STARTING
-            this._startService().bind(this)
-              .then(function(this: FrameProducer, out) {
+            this._startService()
+              .then(out => {
                 this.output = new RiskyStream(out)
                   .on('unexpectedEnd', this._outputEnded.bind(this))
                 return this._readOutput(this.output.stream)
               })
-              .then(function(this: FrameProducer) {
+              .then(() => {
                 return this._waitForPid()
               })
-              .then(function(this: FrameProducer) {
+              .then(() => {
                 return this._connectService()
               })
-              .then(function(this: FrameProducer, socket) {
+              .then(socket => {
                 this.parser = new FrameParser()
                 this.socket = new RiskyStream(socket)
                   .on('unexpectedEnd', this._socketEnded.bind(this))
                 return this._readBanner(this.socket.stream)
               })
-              .then(function(this: FrameProducer, banner) {
+              .then(banner => {
                 if (trackPosture) {
                   if (recovery !== this.bannerRecovery ||
                       this.runningDisplay.revision !== display.target.revision) {
@@ -551,12 +550,12 @@ export default syrup.serial()
                 this.emit('start')
                 return this._readFrames(this.socket!.stream)
               })
-              .catch(function(this: FrameProducer) {
+              .catch(() => {
                 if (trackPosture && recovery !== this.bannerRecovery) {
                   this.runningState = FrameProducer.STATE_STOPPING
                   return this._stop(true)
                 }
-                return this._stop().finally(function(this: FrameProducer) {
+                return this._stop().finally(() => {
                   this.failCounter.inc()
                   // Only auto may switch grabbers; an explicit choice is kept
                   if (options.screenGrabber === 'auto' &&
@@ -566,7 +565,7 @@ export default syrup.serial()
                   }
                 })
               })
-              .finally(function(this: FrameProducer) {
+              .finally(() => {
                 this._ensureState()
               })
           }
@@ -577,7 +576,7 @@ export default syrup.serial()
         case FrameProducer.STATE_STARTED:
           if (this.desiredState.next() === FrameProducer.STATE_STOPPED) {
             this.runningState = FrameProducer.STATE_STOPPING
-            this._stop().finally(function(this: FrameProducer) {
+            this._stop().finally(() => {
               this._ensureState()
             })
           }
@@ -825,9 +824,8 @@ export default syrup.serial()
         this.runningDisplay = display.target
         const frameRate = options.screenFrameRate > 0 ? ` -r ${options.screenFrameRate}` : ''
         log.info('Launching screen service %s', this.grabber)
-        return minicap.run(this.grabber,
-          `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`)
-          .timeout(10000)
+        return withTimeout(minicap.run(this.grabber,
+          `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`), 10000)
       }
 
       _readOutput(out: Duplex) {
@@ -865,27 +863,23 @@ export default syrup.serial()
         }
 
         var pidListener: (pid: number) => void
-        return new Promise<number>(function(this: FrameProducer, resolve: (pid: number) => void) {
+        return withTimeout(new Promise<number>(resolve => {
             this.on('pid', pidListener = resolve)
-          }.bind(this)).bind(this)
-          .timeout(5000)
-          .finally(function(this: FrameProducer) {
+          }), 5000)
+          .finally(() => {
             this.removeListener('pid', pidListener)
           })
       }
 
       _connectService() {
-        function tryConnect(times: number, delay: number): Promise<Duplex> {
-          return adb.openLocal(options.serial, 'localabstract:minicap')
-            .timeout(10000)
-            .then(function(out) {
-              return out
-            })
+        function tryConnect(times: number, wait: number): Promise<Duplex> {
+          return withTimeout(
+            adb.openLocal(options.serial, 'localabstract:minicap'), 10000)
             .catch(function(err) {
               if (/closed/.test(err.message) && times > 1) {
-                return Promise.delay(delay)
+                return delay(wait)
                   .then(function() {
-                    return tryConnect(times - 1, delay * 2)
+                    return tryConnect(times - 1, wait * 2)
                   })
               }
               return Promise.reject(err)
@@ -896,12 +890,9 @@ export default syrup.serial()
       }
 
       _stop(recoverable = false) {
-        return this._disconnectService(this.socket).bind(this)
-          .timeout(2000)
-          .then(function(this: FrameProducer) {
-            return this._stopService(this.output).timeout(10000)
-          })
-          .catch(function(this: FrameProducer, err) {
+        return withTimeout(this._disconnectService(this.socket), 2000)
+          .then(() => withTimeout(this._stopService(this.output), 10000))
+          .catch(err => {
             if (recoverable) {
               log.warn('Failed to stop previous Foldable capture: %s', err.message)
             }
@@ -909,7 +900,7 @@ export default syrup.serial()
               this.emit('error', err)
             }
           })
-          .finally(function(this: FrameProducer) {
+          .finally(() => {
             this.output = null
             this.socket = null
             this.pid = -1
@@ -947,7 +938,7 @@ export default syrup.serial()
         log.info('Stopping minicap service')
 
         if (!output || output.ended) {
-          return Promise.resolve(true)
+          return Promise.resolve()
         }
 
         var pid = this.pid
@@ -963,13 +954,11 @@ export default syrup.serial()
           }[signal]
 
           log.info('Sending %s to minicap', signal)
-          return Promise.all([
-              output!.waitForEnd()
-            , adb.shell(options.serial, ['kill', signum, pid])
-                .then(adb.util.readAll)
-                .return(true)
-            ])
-            .timeout(2000)
+          return withTimeout(Promise.all([
+            output!.waitForEnd()
+          , adb.shell(options.serial, ['kill', signum, pid])
+              .then(adb.util.readAll)
+          ]), 2000)
         }
 
         function kindKill() {
@@ -983,17 +972,21 @@ export default syrup.serial()
         function forceEnd() {
           log.info('Ending minicap I/O as a last resort')
           output!.end()
-          return Promise.resolve(true)
         }
 
         return kindKill()
-          .catch(Promise.TimeoutError, forceKill)
-          .catch(forceEnd)
+          .catch(function(err) {
+            if (err instanceof TimeoutError) {
+              return forceKill()
+            }
+            throw err
+          })
+          .then(function() {}, forceEnd)
       }
 
       _readBanner(socket: Duplex) {
         log.info('Reading minicap banner')
-        return bannerutil.read(socket).timeout(2000)
+        return bannerutil.read(socket)
       }
 
       _readFrames(socket: Duplex) {

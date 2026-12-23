@@ -4,7 +4,6 @@
 
 import util from 'util'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 import split from 'split'
 import EventEmitter from 'eventemitter3'
@@ -19,6 +18,7 @@ import type {GroupPlugin} from '../../../../types/device-plugins.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
+import {TimeoutError, delay, withTimeout} from '../../../../util/timeout.js'
 import streamutil from '../../../../util/streamutil.js'
 import type {Duplex} from 'stream'
 import adbSyrup from '../../support/adb.js'
@@ -204,38 +204,38 @@ export default syrup.serial()
         case TouchConsumer.STATE_STOPPED:
           if (this.desiredState.next() === TouchConsumer.STATE_STARTED) {
             this.runningState = TouchConsumer.STATE_STARTING
-            this.starter = this._startService().bind(this)
-              .then(function(this: TouchConsumer, out) {
+            this.starter = this._startService()
+              .then(out => {
                 this.output = new RiskyStream(out)
                   .on('unexpectedEnd', this._outputEnded.bind(this))
                 return this._readOutput(this.output.stream)
               })
-              .then(function(this: TouchConsumer) {
+              .then(() => {
                 return this._connectService()
               })
-              .then(function(this: TouchConsumer, socket) {
+              .then(socket => {
                 this.socket = new RiskyStream(socket)
                   .on('unexpectedEnd', this._socketEnded.bind(this))
                 return this._readBanner(this.socket.stream)
               })
-              .then(function(this: TouchConsumer, banner) {
+              .then(banner => {
                 this.banner = banner
                 return this._readUnexpected(this.socket!.stream)
               })
-              .then(function(this: TouchConsumer) {
+              .then(() => {
                 this._processWriteQueue()
               })
-              .then(function(this: TouchConsumer) {
+              .then(() => {
                 this.runningState = TouchConsumer.STATE_STARTED
                 this.emit('start')
               })
-              .catch(function(this: TouchConsumer, err) {
-                return this._stop().finally(function(this: TouchConsumer) {
+              .catch(err => {
+                return this._stop().finally(() => {
                   this.failCounter.inc()
                   this.emit('error', err)
                 })
               })
-              .finally(function(this: TouchConsumer) {
+              .finally(() => {
                 this._ensureState()
               })
           }
@@ -246,7 +246,7 @@ export default syrup.serial()
         case TouchConsumer.STATE_STARTED:
           if (this.desiredState.next() === TouchConsumer.STATE_STOPPED) {
             this.runningState = TouchConsumer.STATE_STOPPING
-            this._stop().finally(function(this: TouchConsumer) {
+            this._stop().finally(() => {
               this._ensureState()
             })
           }
@@ -308,8 +308,7 @@ export default syrup.serial()
 
       _startService() {
         log.info('Launching touch service')
-        return minitouch.run()
-          .timeout(10000)
+        return withTimeout(minitouch.run(), 10000)
       }
 
       _readOutput(out: Duplex) {
@@ -331,17 +330,14 @@ export default syrup.serial()
       }
 
       _connectService() {
-        function tryConnect(times: number, delay: number): Promise<Duplex> {
-          return adb.openLocal(options.serial, 'localabstract:minitouch')
-            .timeout(10000)
-            .then(function(out) {
-              return out
-            })
+        function tryConnect(times: number, wait: number): Promise<Duplex> {
+          return withTimeout(
+            adb.openLocal(options.serial, 'localabstract:minitouch'), 10000)
             .catch(function(err) {
               if (/closed/.test(err.message) && times > 1) {
-                return Promise.delay(delay)
+                return delay(wait)
                   .then(function() {
-                    return tryConnect(times - 1, delay * 2)
+                    return tryConnect(times - 1, wait * 2)
                   })
               }
               return Promise.reject(err)
@@ -354,16 +350,13 @@ export default syrup.serial()
       }
 
       _stop() {
-        return this._disconnectService(this.socket).bind(this)
-          .timeout(2000)
-          .then(function(this: TouchConsumer) {
-            return this._stopService(this.output).timeout(10000)
-          })
-          .then(function(this: TouchConsumer) {
+        return withTimeout(this._disconnectService(this.socket), 2000)
+          .then(() => withTimeout(this._stopService(this.output), 10000))
+          .then(() => {
             this.runningState = TouchConsumer.STATE_STOPPED
             this.emit('stop')
           })
-          .catch(function(this: TouchConsumer, err) {
+          .catch(err => {
             // In practice we _should_ never get here due to _stopService()
             // being quite aggressive. But if we do, well... assume it
             // stopped anyway for now.
@@ -371,7 +364,7 @@ export default syrup.serial()
             this.emit('error', err)
             this.emit('stop')
           })
-          .finally(function(this: TouchConsumer) {
+          .finally(() => {
             this.output = null
             this.socket = null
             this.banner = null
@@ -405,7 +398,7 @@ export default syrup.serial()
         log.info('Stopping minitouch service')
 
         if (!output || output.ended) {
-          return Promise.resolve(true)
+          return Promise.resolve()
         }
 
         var pid = this.banner ? this.banner.pid : -1
@@ -421,13 +414,11 @@ export default syrup.serial()
           }[signal]
 
           log.info('Sending %s to minitouch', signal)
-          return Promise.all([
-              output!.waitForEnd()
-            , adb.shell(options.serial, ['kill', signum, pid])
-                .then(adb.util.readAll)
-                .return(true)
-            ])
-            .timeout(2000)
+          return withTimeout(Promise.all([
+            output!.waitForEnd()
+          , adb.shell(options.serial, ['kill', signum, pid])
+              .then(adb.util.readAll)
+          ]), 2000)
         }
 
         function kindKill() {
@@ -441,12 +432,16 @@ export default syrup.serial()
         function forceEnd() {
           log.info('Ending minitouch I/O as a last resort')
           output!.end()
-          return Promise.resolve(true)
         }
 
         return kindKill()
-          .catch(Promise.TimeoutError, forceKill)
-          .catch(forceEnd)
+          .catch(function(err) {
+            if (err instanceof TimeoutError) {
+              return forceKill()
+            }
+            throw err
+          })
+          .then(function() {}, forceEnd)
       }
 
       _readBanner(socket: Duplex) {
@@ -516,11 +511,12 @@ export default syrup.serial()
             })
         }
 
-        return Promise.resolve(readVersion())
-          .then(readLimits)
-          .then(readPid)
-          .return(banner)
-          .timeout(2000)
+        return withTimeout(
+          readVersion()
+            .then(readLimits)
+            .then(readPid)
+            .then(() => banner)
+        , 2000)
       }
 
       _readUnexpected(socket: Duplex) {

@@ -1,4 +1,3 @@
-import Promise from 'bluebird'
 import EventEmitter from 'eventemitter3'
 import type {Duplex} from 'stream'
 
@@ -38,7 +37,7 @@ class RiskyStream extends EventEmitter.EventEmitter {
     return this
   }
 
-  waitForEnd() {
+  waitForEnd(): Promise<boolean> {
     var stream = this.stream
     var endListener: () => void
 
@@ -48,7 +47,7 @@ class RiskyStream extends EventEmitter.EventEmitter {
       return Promise.resolve(true)
     }
 
-    return new Promise(function(resolve) {
+    return new Promise<boolean>(function(resolve) {
         stream.on('end', endListener = function() {
           resolve(true)
         })

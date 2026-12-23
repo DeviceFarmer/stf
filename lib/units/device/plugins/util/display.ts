@@ -7,7 +7,6 @@ import EventEmitter from 'eventemitter3'
 import logger from '../../../../util/logger.js'
 import streamutil from '../../../../util/streamutil.js'
 import {computeDisplaySize} from '../../../../util/displayutil.js'
-import type Bluebird from 'bluebird'
 import type {AndroidDisplayTarget} from '../../../../types/android-display.js'
 import type {
   Adb
@@ -360,7 +359,7 @@ export default syrup.serial()
   , service: ServicePlugin
   , screenOptions: ScreenOptions
   ) {
-    function infoFromMinicap(id: number): Bluebird<DisplayProperties> {
+    function infoFromMinicap(id: number): Promise<DisplayProperties> {
       return minicap.run(minicap.grabber, `-d ${id} -i`)
         .then(streamutil.readAll)
         .then(out => {

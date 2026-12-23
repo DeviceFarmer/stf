@@ -1,0 +1,518 @@
+import EventEmitter from 'node:events'
+import {Duplex, PassThrough} from 'node:stream'
+
+import adbkit from '@devicefarmer/adbkit'
+import {expect} from 'chai'
+import sinon from 'sinon'
+
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
+import lifecycle from '../../lib/util/lifecycle.js'
+import touchPlugin from '../../lib/units/device/plugins/touch/index.js'
+import screenPlugin from '../../lib/units/device/plugins/screen/stream.js'
+import capturePlugin from '../../lib/units/device/plugins/screen/capture.js'
+import wire from '../../lib/wire/index.js'
+
+const pid = 4242
+const target = {id: 0, width: 100, height: 200, rotation: 0, revision: 'only'}
+
+function minicapBanner() {
+  const data = Buffer.alloc(24)
+  data[0] = 1
+  data[1] = 24
+  data.writeUInt32LE(pid, 2)
+  for (const [i, size] of [100, 200, 100, 200].entries()) {
+    data.writeUInt32LE(size, 6 + i * 4)
+  }
+  return data
+}
+
+// The service on the phone: a shell that keeps it running and the socket it listens on
+function service(name: 'minitouch' | 'minicap') {
+  const banner = name === 'minitouch' ? `v 1\n^ 10 100 200 255\n$ ${pid}\n` : minicapBanner()
+  const state = {
+    outputs: [] as PassThrough[]
+  , sockets: [] as Array<Duplex & {written: string}>
+  , kills: [] as string[]
+  , connects: 0
+  , banner: banner as string | Buffer | null
+  , run: async() => {
+      const output = new PassThrough()
+      if (name === 'minicap') {
+        output.write(`PID: ${pid}\n`)
+      }
+      state.outputs.push(output)
+      return output
+    }
+  , connect: async(): Promise<Duplex> => {
+      const socket = Object.assign(new Duplex({
+        read() {}
+      , write(chunk, _encoding, done) {
+          socket.written += chunk
+          done()
+        }
+      , final(done) {
+          socket.push(null)
+          done()
+        }
+      }), {written: ''})
+      if (state.banner) {
+        socket.push(state.banner)
+      }
+      state.sockets.push(socket)
+      return socket
+    }
+  , kill: async(_signal: string): Promise<void> => {
+      state.outputs.at(-1)!.end()
+    }
+  }
+  const adb = {
+    Parser: adbkit.Parser
+  , util: {readAll: async() => Buffer.alloc(0)}
+  , openLocal: (_serial: string, path: string) => {
+      expect(path).to.equal('localabstract:' + name)
+      state.connects += 1
+      return state.connect()
+    }
+  , shell: (_serial: string, args: unknown[]) => {
+      const command = args.join(' ')
+      state.kills.push(command)
+      return state.kill(command)
+    }
+  }
+  return {state, adb}
+}
+
+describe('Screen and touch services on the device', function() {
+  let clock: sinon.SinonFakeTimers
+    , fatal: sinon.SinonStub
+    , observers: sinon.SinonStub
+
+  beforeEach(function() {
+    clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    fatal = sinon.stub(lifecycle, 'fatal')
+    observers = sinon.stub(lifecycle, 'observe')
+  })
+
+  afterEach(async function() {
+    for (const [stop] of observers.args) {
+      stop()
+    }
+    await pass(20000)
+    sinon.restore()
+    clock.restore()
+  })
+
+  // Streams need real turns of the event loop between the timers
+  async function pass(ms: number) {
+    for (let i = 0; i < 12; ++i) {
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    await clock.tickAsync(ms)
+    for (let i = 0; i < 12; ++i) {
+      await new Promise(resolve => setImmediate(resolve))
+    }
+  }
+
+  function startTouch({state, adb}: ReturnType<typeof service>) {
+    const display = Object.assign(new EventEmitter(), {properties: target, target})
+    return (touchPlugin as any).invoke({serial: 'test'}, adb, new EventEmitter()
+    , {run: () => state.run()}, {get: (_flag: string, value: string) => value}
+    , new EventEmitter(), display)
+  }
+
+  async function startScreen({state, adb}: ReturnType<typeof service>, grabber = 'minicap-apk') {
+    const grabbers: string[] = []
+    const display = Object.assign(new EventEmitter(), {
+      properties: target, target, refresh: async() => {}
+    })
+    const producer = await (screenPlugin as any).invoke({
+      serial: 'test', screenGrabber: 'auto', screenFrameRate: 0, screenJpegQuality: 80
+    }, adb, {grabber, run: (mode: string) => {
+      grabbers.push(mode)
+      return state.run()
+    }}, display, {publicPort: 0}, new EventEmitter(), {on: () => {}}, {}
+    , Object.assign(new EventEmitter(), {supported: false}), {setRotationHandler: () => {}}
+    , {path: null, available: false}, {level: 30})
+    return Object.assign(producer, {grabbers})
+  }
+
+  async function failure(promise: Promise<unknown>) {
+    return promise.then(() => 'started', (err: Error) => err.message)
+  }
+
+  describe('touch', function() {
+    it('sends what was queued during a restart to the new connection', async function() {
+      const device = service('minitouch')
+      const touch = await startTouch(device)
+      touch.tap({contact: 0, x: 0.5, y: 0.5, pressure: 1})
+      expect(device.state.sockets[0]!.written).to.contain('d 0 50 100 255\nc\n')
+      touch.restart()
+      touch.tap({contact: 1, x: 0.1, y: 0.1, pressure: 1})
+      await pass(0)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`])
+      expect(device.state.sockets).to.have.length(2)
+      expect(device.state.sockets[1]!.written).to.contain('d 1 10 20 255\nc\n')
+      expect(device.state.sockets[0]!.written).not.to.contain('d 1 ')
+      sinon.assert.notCalled(fatal)
+    })
+
+    it('waits longer each time while the service is not listening yet', async function() {
+      const device = service('minitouch')
+      const connect = device.state.connect
+      device.state.connect = () => device.state.connects < 4 ?
+        Promise.reject(new Error('closed')) : connect()
+      const started = startTouch(device)
+      const connects = []
+      for (const ms of [99, 1, 199, 1, 399, 1]) {
+        await pass(ms)
+        connects.push(device.state.connects)
+      }
+      expect(connects).to.deep.equal([1, 2, 2, 3, 3, 4])
+      await started
+    })
+
+    it('gives up after 7 attempts to connect', async function() {
+      const device = service('minitouch')
+      device.state.connect = () => Promise.reject(new Error('closed'))
+      const started = failure(startTouch(device))
+      await pass(6300)
+      expect(await started).to.equal('closed')
+      expect(device.state.connects).to.equal(7)
+    })
+
+    it('does not try again after another error', async function() {
+      const device = service('minitouch')
+      device.state.connect = () => Promise.reject(new Error('device offline'))
+      expect(await failure(startTouch(device))).to.equal('device offline')
+      expect(device.state.connects).to.equal(1)
+    })
+
+    for (const [what, ms, change] of [
+      ['launch', 10000, (state: any) => {
+        state.run = () => new Promise(() => {})
+      }]
+    , ['connection', 10000, (state: any) => {
+        state.connect = () => new Promise(() => {})
+      }]
+    , ['banner', 2000, (state: any) => {
+        state.banner = null
+      }]
+    ] as const) {
+      it(`gives up when the ${what} takes too long`, async function() {
+        const device = service('minitouch')
+        change(device.state)
+        let message: string | undefined
+        const unhandled = await unhandledRejections(async() => {
+          const started = failure(startTouch(device)).then(reason => {
+            message = reason
+          })
+          await pass(ms - 1)
+          expect(message).to.equal(undefined)
+          await pass(1)
+          await started
+        })
+        expect(message).to.equal('operation timed out')
+        expect(unhandled).to.have.length(0)
+        expect(device.state.outputs.every(output => output.writableEnded)).to.equal(true)
+      })
+    }
+
+    it('kills a service that ignores the request to stop, then ends its shell', async function() {
+      const device = service('minitouch')
+      const touch = await startTouch(device)
+      device.state.kill = async() => {}
+      touch.restart()
+      await pass(1999)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`])
+      await pass(1)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`, `kill -9 ${pid}`])
+      expect(device.state.outputs[0]!.writableEnded).to.equal(false)
+      await pass(2000)
+      expect(device.state.outputs[0]!.writableEnded).to.equal(true)
+      expect(device.state.sockets).to.have.length(2)
+      sinon.assert.notCalled(fatal)
+    })
+
+    it('ends the shell at once when the kill command fails', async function() {
+      const device = service('minitouch')
+      const touch = await startTouch(device)
+      device.state.kill = () => Promise.reject(new Error('device offline'))
+      const unhandled = await unhandledRejections(async() => {
+        touch.restart()
+        await pass(0)
+      })
+      expect(unhandled).to.have.length(0)
+      expect(device.state.kills).to.have.length(1)
+      expect(device.state.sockets).to.have.length(2)
+    })
+
+    it('is fatal when the connection can not be closed', async function() {
+      const device = service('minitouch')
+      const touch = await startTouch(device)
+      device.state.sockets[0]!._final = () => {}
+      touch.restart()
+      await pass(1999)
+      sinon.assert.notCalled(fatal)
+      await pass(1)
+      sinon.assert.calledOnce(fatal)
+    })
+
+    it('is fatal when the service keeps ending', async function() {
+      const device = service('minitouch')
+      await startTouch(device)
+      for (let i = 1; i <= 3; ++i) {
+        device.state.outputs.at(-1)!.end()
+        await pass(0)
+        expect(device.state.sockets).to.have.length(i + 1)
+        sinon.assert.notCalled(fatal)
+      }
+      device.state.outputs.at(-1)!.end()
+      await pass(0)
+      sinon.assert.called(fatal)
+    })
+  })
+
+  describe('screen', function() {
+    const viewer = () => ({onStart: sinon.stub().resolves(), onFrame: sinon.stub().resolves()})
+
+    it('starts for the first viewer and stops after the last one', async function() {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      const client = viewer()
+      producer.broadcastSet.insert('a', client)
+      await pass(0)
+      sinon.assert.calledOnce(client.onStart)
+      expect(producer.banner.virtualWidth).to.equal(100)
+      device.state.sockets[0]!.push(Buffer.from([1, 0, 0, 0, 77]))
+      await pass(0)
+      sinon.assert.calledOnceWithExactly(client.onFrame, Buffer.from([77]))
+      producer.broadcastSet.remove('a')
+      await pass(0)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`])
+      expect(producer.banner).to.equal(null)
+      sinon.assert.notCalled(fatal)
+    })
+
+    async function crash(end: (state: any) => void) {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      const client = viewer()
+      producer.broadcastSet.insert('a', client)
+      await pass(0)
+      end(device.state)
+      await pass(0)
+      expect(device.state.sockets).to.have.length(2)
+      sinon.assert.calledTwice(client.onStart)
+      sinon.assert.notCalled(fatal)
+    }
+
+    it('starts again when the connection ends', async function() {
+      await crash(state => state.sockets[0].push(null))
+    })
+
+    it('starts again when the shell ends', async function() {
+      await crash(state => state.outputs[0].end())
+    })
+
+    it('starts again for a viewer who comes while it stops', async function() {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(0)
+      producer.broadcastSet.remove('a')
+      const client = viewer()
+      producer.broadcastSet.insert('b', client)
+      await pass(0)
+      expect(device.state.sockets).to.have.length(2)
+      sinon.assert.calledOnce(client.onStart)
+    })
+
+    it('waits longer each time while the service is not listening yet', async function() {
+      const device = service('minicap')
+      device.state.connect = () => Promise.reject(new Error('closed'))
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      const connects = []
+      for (const ms of [99, 1, 199, 1, 399, 1, 799, 1, 5000]) {
+        await pass(ms)
+        connects.push(device.state.connects)
+      }
+      expect(connects).to.deep.equal([1, 2, 2, 3, 3, 4, 4, 5, 5])
+    })
+
+    for (const [what, change] of [
+      ['launch', (state: any) => {
+        state.run = () => {
+          state.outputs.push(new PassThrough().end())
+          return new Promise(() => {})
+        }
+      }]
+    , ['connection', (state: any) => {
+        state.connect = () => new Promise(() => {})
+      }]
+    ] as const) {
+      it(`gives up when the ${what} takes 10 seconds`, async function() {
+        const device = service('minicap')
+        change(device.state)
+        const producer = await startScreen(device)
+        const stopped = sinon.spy()
+        producer.on('stop', stopped)
+        producer.broadcastSet.insert('a', viewer())
+        await pass(9999)
+        sinon.assert.notCalled(stopped)
+        await pass(1)
+        sinon.assert.calledOnce(stopped)
+      })
+    }
+
+    it('is fatal when it keeps failing to start', async function() {
+      const device = service('minicap')
+      device.state.run = () => Promise.reject(new Error('no such file'))
+      const producer = await startScreen(device)
+      for (let i = 1; i <= 4; ++i) {
+        sinon.assert.notCalled(fatal)
+        producer.broadcastSet.insert('a', viewer())
+        await pass(0)
+        producer.broadcastSet.remove('a')
+        await pass(0)
+      }
+      sinon.assert.calledOnce(fatal)
+    })
+
+    it('ends the shell at once when the kill command fails', async function() {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(0)
+      device.state.kill = () => Promise.reject(new Error('device offline'))
+      producer.broadcastSet.remove('a')
+      await pass(0)
+      expect(device.state.kills).to.have.length(1)
+      expect(device.state.outputs[0]!.writableEnded).to.equal(true)
+    })
+
+    it('kills a service that ignores the request to stop, then ends its shell', async function() {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(0)
+      device.state.kill = async() => {}
+      producer.broadcastSet.remove('a')
+      await pass(2000)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`, `kill -9 ${pid}`])
+      expect(device.state.outputs[0]!.writableEnded).to.equal(false)
+      await pass(2000)
+      expect(device.state.outputs[0]!.writableEnded).to.equal(true)
+      sinon.assert.notCalled(fatal)
+    })
+
+    it('ends the shell when the service never told its pid', async function() {
+      const device = service('minicap')
+      device.state.run = async() => {
+        device.state.outputs.push(new PassThrough())
+        return device.state.outputs.at(-1)!
+      }
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(4999)
+      expect(device.state.outputs[0]!.writableEnded).to.equal(false)
+      await pass(1)
+      expect(device.state.outputs[0]!.writableEnded).to.equal(true)
+      expect(device.state.kills).to.have.length(0)
+      expect(device.state.connects).to.equal(0)
+      expect(producer.listenerCount('pid')).to.equal(0)
+    })
+
+    it('still closes the connection when the banner stops halfway', async function() {
+      const device = service('minicap')
+      device.state.banner = minicapBanner().subarray(0, 10)
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(1999)
+      expect(device.state.kills).to.have.length(0)
+      const [socket] = device.state.sockets
+      await pass(1)
+      expect(socket!.listenerCount('readable')).to.equal(0)
+      expect(socket!.readableEnded).to.equal(true)
+      expect(device.state.kills).to.deep.equal([`kill -15 ${pid}`])
+      sinon.assert.notCalled(fatal)
+    })
+
+    it('falls back to the other grabber when the first does not start', async function() {
+      const device = service('minicap')
+      const run = device.state.run
+      device.state.run = () => {
+        device.state.run = run
+        return Promise.reject(new Error('no such file'))
+      }
+      const producer = await startScreen(device, 'minicap-bin')
+      const client = viewer()
+      producer.broadcastSet.insert('a', client)
+      await pass(0)
+      producer.broadcastSet.remove('a')
+      producer.broadcastSet.insert('a', client)
+      await pass(0)
+      expect(producer.grabbers).to.deep.equal(['minicap-bin', 'minicap-apk'])
+      sinon.assert.calledOnce(client.onStart)
+    })
+
+    it('is fatal when the connection can not be closed', async function() {
+      const device = service('minicap')
+      const producer = await startScreen(device)
+      producer.broadcastSet.insert('a', viewer())
+      await pass(0)
+      device.state.sockets[0]!._final = () => {}
+      producer.broadcastSet.remove('a')
+      await pass(1999)
+      sinon.assert.notCalled(fatal)
+      await pass(1)
+      sinon.assert.calledOnce(fatal)
+    })
+  })
+
+  describe('screenshot', function() {
+    async function capture({size = 5, store = async() => ({id: 'file'}) as unknown
+    , remove = async() => {}} = {}) {
+      const commands: string[] = []
+      const router = new EventEmitter()
+      const sent = new Promise<any>(resolve => {
+        const adb = {
+          util: {readAll: async() => Buffer.alloc(0)}
+        , stat: async() => ({size})
+        , pull: async() => new PassThrough()
+        , shell: async(_serial: string, args: string[]) => {
+            commands.push(args.slice(0, 2).join(' '))
+            return remove()
+          }
+        }
+        ;(capturePlugin as any).invoke({serial: 'test'}, adb, router
+        , {send: ([, data]: [string, Buffer]) => resolve(data)}, {store}
+        , {run: async() => new PassThrough()}, {properties: target})
+        router.emit(wire.ScreenCaptureMessage as any, 'channel')
+      })
+      const {success, data, body} = wire.TransactionDoneMessage.decode(
+        wire.Envelope.decode(await sent).message)
+      return {success, data, body, commands}
+    }
+
+    it('stores the picture and removes it from the device', async function() {
+      expect(await capture()).to.deep.equal({
+        success: true, data: 'success', body: '{"id":"file"}', commands: ['rm -f']
+      })
+    })
+
+    it('removes the picture when it is empty or can not be stored', async function() {
+      const empty = await capture({size: 0})
+      expect(empty.data).to.equal('Empty screenshot; possibly secure screen?')
+      const full = await capture({store: () => Promise.reject(new Error('Storage is full'))})
+      expect(full.data).to.equal('Storage is full')
+      expect([...empty.commands, ...full.commands]).to.deep.equal(['rm -f', 'rm -f'])
+    })
+
+    it('reports a picture that can not be removed', async function() {
+      const left = await capture({remove: () => Promise.reject(new Error('device offline'))})
+      expect(left.success).to.equal(false)
+      expect(left.data).to.equal('device offline')
+    })
+  })
+})

@@ -4,12 +4,13 @@ import crypto from 'crypto'
 
 import EventEmitter from 'eventemitter3'
 import createDebug from 'debug'
-import Promise from 'bluebird'
 
+import logger from '../../../../../util/logger.js'
 import PixelFormat from './pixelformat.js'
 import type {Socket} from 'net'
 
 var debug = createDebug('vnc:connection')
+var log = logger.createLogger('device:plugins:vnc:connection')
 
 interface VncSecurity {
   type: number
@@ -339,21 +340,26 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
   }
 
   _read() {
-    Promise.all(this._blockingOps).bind(this)
-      .then(this._unguardedRead)
+    Promise.all(this._blockingOps)
+      .then(() => this._unguardedRead())
+      .catch(err => {
+        // One client must not end the worker. The rest of its input can no longer be told apart.
+        log.error('Failed to handle VNC client input', err.stack)
+        this._error(err)
+      })
   }
 
   _auth(type: number, data?: VncAuthData) {
     var security = this._serverSupportedSecurityByType[type]!
     this._blockingOps.push(
-      security.auth(data).bind(this)
-        .then(function(this: VncConnection) {
+      security.auth(data)
+        .then(() => {
           this._changeState(VncConnection.STATE_NEED_CLIENT_INIT)
           this._writeSecurityResult(VncConnection.SECURITYRESULT_OK)
           this.emit('authenticated')
           this._read()
         })
-        .catch(function(this: VncConnection) {
+        .catch(() => {
           this._writeSecurityResult(
             VncConnection.SECURITYRESULT_FAIL, 'Authentication failure')
           this.end()
