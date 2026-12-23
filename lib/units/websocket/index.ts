@@ -7,7 +7,6 @@ import events from 'events'
 import util from 'util'
 
 import {Server as Socketio} from 'socket.io'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import * as uuid from 'uuid'
 
@@ -70,12 +69,9 @@ import type {
 } from '../../types/wire.js'
 import type {WebsocketOptions, WebsocketRequest} from '../../types/units-websocket.js'
 
-var request = Promise.promisifyAll(cypressRequest) as unknown as PromisifiedRequest
+const postRequest = util.promisify(cypressRequest.post) as
+  (options: cypressRequest.Options) => Promise<http.IncomingMessage>
 var adb = adbutil()
-
-interface PromisifiedRequest {
-  postAsync(options: cypressRequest.Options): Promise<http.IncomingMessage>
-}
 
 type WireEnvelopeMessage = Parameters<typeof wireutil.envelope>[0]
 type MessageListener = ReturnType<ReturnType<typeof wirerouter>['handler']>
@@ -191,7 +187,7 @@ export default function(options: WebsocketOptions) {
 
   // Output
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -199,7 +195,7 @@ export default function(options: WebsocketOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -207,7 +203,7 @@ export default function(options: WebsocketOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -215,7 +211,7 @@ export default function(options: WebsocketOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
@@ -421,12 +417,13 @@ export default function(options: WebsocketOptions) {
     // Anything can arrive as an event's data, so an error costs the client that one event.
     // The only function that can is the client's request for an acknowledgement, which is not
     // supported: sent back as data, it would let the client's answer run outside of the try.
+    // Listeners return their promises, so that this also covers an error in their own handlers.
     const client = {
       on<E extends keyof WebsocketClientEvents>(event: E, listener: WebsocketClientEvents[E]) {
         type Listener = (...args: unknown[]) => unknown
-        const guarded: Listener = function(...args) {
+        const guarded: Listener = async function(...args) {
           try {
-            return (listener as Listener)(...args.filter(arg => typeof arg !== 'function'))
+            return await (listener as Listener)(...args.filter(arg => typeof arg !== 'function'))
           }
           catch (err) {
             log.warn('Ignoring event "%s" of "%s"', event, user.email, (err as Error).stack)
@@ -470,7 +467,7 @@ export default function(options: WebsocketOptions) {
         }
       })
       .on(wire.UserChangeMessage, function(channel, message) {
-        Promise.map(message.targets, function(target) {
+        message.targets.forEach(function(target) {
           socket.emit('user.' + target + '.users.' + message.action, message)
         })
       })
@@ -818,19 +815,19 @@ export default function(options: WebsocketOptions) {
               return dbapi.loadDevice(user.groups.subscribed, data.serial)
             })
             .then(function(cursor) {
-              if (cursor) {
-                cursor.next(function(err, device) {
-                  if (!err) {
-                    io.emit('device.change', {
-                      important: true
-                    , data: {
-                        serial: device.serial
-                      , notes: device.notes
-                      }
-                    })
+              return cursor.toArray()
+            })
+            .then(function(devices) {
+              // None when the device is not in the user's groups
+              devices.forEach(function(device) {
+                io.emit('device.change', {
+                  important: true
+                , data: {
+                    serial: device.serial
+                  , notes: device.notes
                   }
                 })
-              }
+              })
             })
             .catch(logFailure('save or announce the note of device', data.serial))
         })
@@ -838,12 +835,12 @@ export default function(options: WebsocketOptions) {
         //
         // Settings
         .on('user.settings.update', function(data) {
-          dbapi.updateUserSettings(user.email, data)
+          return dbapi.updateUserSettings(user.email, data)
             .then(checkWritten)
             .catch(logFailure('save the settings of', user.email))
         })
         .on('user.settings.reset', function() {
-          dbapi.resetUserSettings(user.email)
+          return dbapi.resetUserSettings(user.email)
             .then(checkWritten)
             .catch(logFailure('reset the settings of', user.email))
         })
@@ -914,12 +911,15 @@ export default function(options: WebsocketOptions) {
               , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
               ])
             })
-            .catch(dbapi.DuplicateSecondaryIndexError, function() {
+            .catch(function(err) {
+              if (!(err instanceof dbapi.DuplicateSecondaryIndexError)) {
+                throw err
+              }
               socket.emit('user.keys.adb.error', {
                 message: 'Someone already added this key'
               })
             })
-            .catch(Error, function(err) {
+            .catch(function(err) {
               socket.emit('user.keys.adb.error', {
                 message: err.message
               })
@@ -1413,7 +1413,7 @@ export default function(options: WebsocketOptions) {
         })
         .on('storage.upload', function(channel, responseChannel, data) {
           joinChannel(responseChannel)
-          request.postAsync({
+          return postRequest({
               url: util.format(
                 '%sapi/v1/resources?channel=%s'
               , options.storageUrl

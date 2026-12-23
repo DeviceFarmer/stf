@@ -18,7 +18,7 @@ const feed = {each() {}, toArray: async() => []}
 
 const units: Record<string, (options: object) => void> = {}
 for (const name of ['groups-engine/index', 'reaper/index', 'log/rethinkdb', 'notify/slack'
-  , 'api/index', 'processor/index']) {
+  , 'api/index', 'processor/index', 'websocket/index']) {
   const restore = [
     mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
       saveDeviceLog
@@ -62,6 +62,7 @@ function start(name: string, endpoint: string) {
   , channel: 'channel'
   , port: 0
   , secret: 'secret'
+  , ssid: 'ssid'
   , endpoints: {push: [endpoint], sub: [endpoint], pushdev: [endpoint], subdev: [endpoint]
     , appDealer: [endpoint], devDealer: [endpoint]}
   })
@@ -85,7 +86,7 @@ describe('unit endpoints', function() {
 
   Object.entries({'groups-engine/index': 4, 'reaper/index': 2, 'log/rethinkdb': 1
   , 'notify/slack': 1, 'api/index': 4
-  , 'processor/index': 2}).forEach(function([name, count]) {
+  , 'processor/index': 2, 'websocket/index': 2}).forEach(function([name, count]) {
     it(name + ' should connect to each', async function() {
       await start(name, 'tcp://127.0.0.1:7150')
       expect(connect.args).to.eql(Array(count).fill(['tcp://127.0.0.1:7150']))
