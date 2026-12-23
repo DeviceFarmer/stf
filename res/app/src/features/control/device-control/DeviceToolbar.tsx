@@ -74,7 +74,7 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
 }
 
 export function DeviceToolbar({
-  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons
+  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons, recordButton
 }: {
   device: Device
   actions: DeviceActions
@@ -82,6 +82,7 @@ export function DeviceToolbar({
   showScreen: boolean
   onToggleScreen: () => void
   postureButtons?: ReactNode
+  recordButton?: ReactNode
 }) {
   const {t} = useTranslation()
   const rotationSuffix = actions.rotation === null ? '' :
@@ -93,7 +94,7 @@ export function DeviceToolbar({
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
       <DeviceNameMenu device={device} actions={actions} />
-      <Group gap={6} wrap={postureButtons ? 'wrap' : 'nowrap'} justify='flex-end'
+      <Group gap={6} justify='flex-end'
         className={`${rightButtons} stf-vnc-right-buttons`}>
         {(device.platform !== 'iOS' || device.ios?.rotatable) && <>
         <ActionIcon.Group>
@@ -149,6 +150,7 @@ export function DeviceToolbar({
         {postureButtons}
         <Divider orientation='vertical' />
         </>}
+        {recordButton}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
             size='md'

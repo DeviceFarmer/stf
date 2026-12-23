@@ -4,6 +4,7 @@ import {scalingCoordinator, type ScalingCoordinator} from '@/core/scaling'
 import {rotator} from './rotator'
 import {startHevcScreen, supportsAndroidH264, supportsHevcScreen} from './screen-hevc'
 import {startMseH264Screen, supportsMseH264} from './screen-h264-mse'
+import {createScreenRecorder, type RecordingCallbacks, type ScreenRecorder} from './screen-recorder'
 import type {AndroidDisplayTarget, FoldablePostureMode} from '../../../../../../lib/types/android-display'
 import {isFoldablePostureMode} from '../../../../../../lib/util/displayutil'
 
@@ -23,6 +24,9 @@ export interface ScreenGeometry {
 export type DisplayError = false | 'secure' | 'hevc-unsupported' | 'coredevice-unsupported' |
   'hevc-unavailable' | 'hevc-locked' | 'hevc-insecure' | 'hevc-automation'
 export type ScreenStreamStatus = 'reconnecting' | 'disconnected' | 'offline' | null
+
+// null until the first Android frame of a connection is drawn
+export type AndroidScreenCodec = 'h264' | 'jpeg' | null
 
 export interface AndroidDisplayState {
   selected: AndroidDisplayTarget
@@ -49,6 +53,7 @@ export interface ScreenStreamOptions {
   onAndroidDisplay?: (state: AndroidDisplayState | null) => void
   onAndroidInputReady?: (revision: string | null) => void
   onFoldSwitchInterrupted?: () => void
+  onAndroidCodec?: (codec: AndroidScreenCodec) => void
 }
 
 export interface FoldSwitchScreen {
@@ -57,7 +62,13 @@ export interface FoldSwitchScreen {
   cancelFoldSwitch: () => void
 }
 
-export interface ScreenStream extends FoldSwitchScreen {
+export interface RecordableScreen {
+  // Returns false if the screen is not streaming H.264.
+  startRecording: (callbacks: RecordingCallbacks) => boolean
+  stopRecording: () => void
+}
+
+export interface ScreenStream extends FoldSwitchScreen, RecordableScreen {
   checkEnabled: () => void
   resize: () => void
   retry: () => void
@@ -122,6 +133,16 @@ function frameMatchesDisplay(
   return Math.abs(frameWidth * height - frameHeight * width) <= 8 * (width + height)
 }
 
+function h264HeaderSize(header: string): {width: number, height: number} | null {
+  try {
+    const {width, height} = JSON.parse(header) as {width?: unknown; height?: unknown}
+    return typeof width === 'number' && typeof height === 'number' ? {width, height} : null
+  }
+  catch {
+    return null
+  }
+}
+
 function h264HeaderKey(header: string): string {
   try {
     const {codec, width, height} = JSON.parse(header) as {codec?: unknown; width?: unknown; height?: unknown}
@@ -170,6 +191,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   let androidCodec: 'pending' | 'h264' | 'jpeg' = 'jpeg'
   let h264: ReturnType<typeof startHevcScreen> | null = null
   let h264Header: string | null = null
+  let h264Size: {width: number, height: number} | null = null
+  let recorder: ScreenRecorder | null = null
+  let shownCodec: AndroidScreenCodec = null
   // Media Source Extensions play H.264 where WebCodecs is missing (a non-secure context).
   let h264Mse = false
   let h264StartBound: ReturnType<typeof setTimeout> | undefined
@@ -782,7 +806,37 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       (typeof appliedDisplay === 'undefined' || appliedDisplay === androidDisplay?.revision)
   }
 
+  function showCodec(codec: AndroidScreenCodec) {
+    if (shownCodec !== codec) {
+      shownCodec = codec
+      options.onAndroidCodec?.(codec)
+    }
+  }
+
+  function endRecording(reason: 'user' | 'interrupted') {
+    recorder?.stop(reason, performance.now())
+  }
+
+  function startRecording(callbacks: RecordingCallbacks): boolean {
+    if (!h264 || shownCodec !== 'h264' || recorder) {
+      return false
+    }
+    recorder = createScreenRecorder(() => h264Size, {
+      ...callbacks
+    , onEnd: (reason, parts) => {
+        recorder = null
+        callbacks.onEnd(reason, parts)
+      }
+    })
+    // A file starts with a keyframe, and a still screen sends none by itself.
+    requestH264Keyframe()
+    return true
+  }
+
   function closeH264() {
+    // The stream is gone, so save what was recorded.
+    endRecording('interrupted')
+    showCodec(null)
     endH264Hold()
     h264Rotation = null
     clearH264StartBound()
@@ -877,6 +931,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     // only a drawn frame proves H.264 works for this viewer
     clearH264StartBound()
     root.setAttribute('data-screen-codec', 'h264')
+    showCodec('h264')
   }
 
   // The rotation never came: draw the frame as before the wait. Later frames are drawn at once.
@@ -974,6 +1029,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }, {idleTimeout: false})
     h264 = session
     h264Header = key
+    h264Size = h264HeaderSize(header)
   }
 
   function receiveAndroidData(data: ArrayBuffer, socket: WebSocket) {
@@ -989,6 +1045,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       }
     }
     else if (h264 && shouldUpdateScreen()) {
+      recorder?.receive(data, performance.now())
       h264.receive(data)
     }
   }
@@ -1037,6 +1094,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
           presentAndroidFrame(bitmap, bitmap.width, bitmap.height)
           if (!isIPhone()) {
             root.setAttribute('data-screen-codec', 'jpeg')
+            showCodec('jpeg')
           }
           if (wdaScreen && !wdaInputReady) {
             retryAttempt = 0
@@ -1318,5 +1376,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
   }
   resize()
 
-  return {checkEnabled, resize, retry, stop, prepareFoldSwitch, acceptFoldSwitch, cancelFoldSwitch}
+  return {
+    checkEnabled, resize, retry, stop, prepareFoldSwitch, acceptFoldSwitch, cancelFoldSwitch, startRecording
+  , stopRecording: () => endRecording('user')
+  }
 }

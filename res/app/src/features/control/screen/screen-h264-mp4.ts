@@ -16,21 +16,27 @@ const DELTA_SAMPLE = 0x01010000
 const NAL_SPS = 7
 const NAL_PPS = 8
 const NAL_AUD = 9
+const PARAMETER_NALS = [NAL_SPS, NAL_PPS, NAL_AUD]
 
-type Bytes = Uint8Array<ArrayBuffer>
+export type Bytes = Uint8Array<ArrayBuffer>
 
-function u32(...values: number[]): Bytes {
+export function u32(...values: number[]): Bytes {
+  return u32List(values)
+}
+
+// For a table that is too long to pass as arguments.
+export function u32List(values: number[]): Bytes {
   const data = new Uint8Array(values.length * 4)
   const view = new DataView(data.buffer)
   values.forEach((value, i) => view.setUint32(i * 4, value >>> 0))
   return data
 }
 
-function ascii(text: string): Bytes {
+export function ascii(text: string): Bytes {
   return Uint8Array.from(text, char => char.charCodeAt(0))
 }
 
-function concat(parts: Uint8Array[]): Bytes {
+export function concat(parts: Uint8Array[]): Bytes {
   const data = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0))
   let offset = 0
   for (const part of parts) {
@@ -40,7 +46,7 @@ function concat(parts: Uint8Array[]): Bytes {
   return data
 }
 
-function box(type: string, ...parts: Uint8Array[]): Bytes {
+export function box(type: string, ...parts: Uint8Array[]): Bytes {
   const data = concat([u32(0), ascii(type), ...parts])
   new DataView(data.buffer).setUint32(0, data.byteLength)
   return data
@@ -75,7 +81,7 @@ function nalType(unit: Uint8Array): number {
   return unit[0]! & 31
 }
 
-function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
+export function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
   return a !== null && a.length === b.length && a.every((value, i) => value === b[i])
 }
 
@@ -83,7 +89,28 @@ export function h264MimeCodec(sps: Uint8Array): string {
   return 'avc1.' + Array.from(sps.subarray(1, 4), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function initSegment(width: number, height: number, sps: Uint8Array, pps: Uint8Array): Bytes {
+// The parameter sets of a keyframe, or null if it does not carry both.
+export function parameterSets(units: Uint8Array[]): {sps: Uint8Array; pps: Uint8Array} | null {
+  const sps = units.find(unit => nalType(unit) === NAL_SPS)
+  const pps = units.find(unit => nalType(unit) === NAL_PPS)
+  return sps && sps.length >= 4 && pps ? {sps, pps} : null
+}
+
+// The units that go into a sample: MP4 keeps the parameter sets in the header.
+export function sampleUnits(units: Uint8Array[]): Uint8Array[] {
+  return units.filter(unit => !PARAMETER_NALS.includes(nalType(unit)))
+}
+
+export interface H264Track {
+  width: number
+  height: number
+  sps: Uint8Array
+  pps: Uint8Array
+}
+
+// `tables` are the sample tables that follow stsd, `extra` goes at the end of moov.
+export function movieBox({width, height, sps, pps}: H264Track, timescale: number, duration: number,
+  tables: Uint8Array[], extra: Uint8Array[] = []): Bytes {
   const lengths = new Uint8Array(4)
   const view = new DataView(lengths.buffer)
   view.setUint16(0, sps.length)
@@ -91,11 +118,11 @@ function initSegment(width: number, height: number, sps: Uint8Array, pps: Uint8A
   const avcC = box('avcC', Uint8Array.of(1, sps[1]!, sps[2]!, sps[3]!, 0xff, 0xe1),
     lengths.subarray(0, 2), sps, Uint8Array.of(1), lengths.subarray(2, 4), pps)
   const matrix = u32(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
-  const mvhd = box('mvhd', u32(0, 0, 0, TIMESCALE, 0, 0x10000, 0x01000000, 0, 0), matrix,
+  const mvhd = box('mvhd', u32(0, 0, 0, timescale, duration, 0x10000, 0x01000000, 0, 0), matrix,
     new Uint8Array(24), u32(2))
-  const tkhd = box('tkhd', u32(3, 0, 0, 1, 0, 0, 0, 0, 0, 0), matrix,
+  const tkhd = box('tkhd', u32(3, 0, 0, 1, 0, duration, 0, 0, 0, 0), matrix,
     u32(width * 65536, height * 65536))
-  const mdhd = box('mdhd', u32(0, 0, 0, TIMESCALE, 0, 0x55c40000))
+  const mdhd = box('mdhd', u32(0, 0, 0, timescale, duration, 0x55c40000))
   const hdlr = box('hdlr', u32(0, 0), ascii('vide'), new Uint8Array(12), ascii('VideoHandler\0'))
   const dinf = box('dinf', box('dref', u32(0, 1), box('url ', u32(1))))
   const sampleEntry = new Uint8Array(78)
@@ -108,13 +135,17 @@ function initSegment(width: number, height: number, sps: Uint8Array, pps: Uint8A
   entry.setUint16(40, 1)
   entry.setUint16(74, 24)
   entry.setUint16(76, 0xffff)
-  const stbl = box('stbl', box('stsd', u32(0, 1), box('avc1', sampleEntry, avcC)),
-    box('stts', u32(0, 0)), box('stsc', u32(0, 0)), box('stsz', u32(0, 0, 0)), box('stco', u32(0, 0)))
+  const stbl = box('stbl', box('stsd', u32(0, 1), box('avc1', sampleEntry, avcC)), ...tables)
   const trak = box('trak', tkhd,
     box('mdia', mdhd, hdlr, box('minf', box('vmhd', u32(1, 0, 0)), dinf, stbl)))
+  return box('moov', mvhd, trak, ...extra)
+}
+
+function initSegment(track: H264Track): Bytes {
+  const tables = [box('stts', u32(0, 0)), box('stsc', u32(0, 0)), box('stsz', u32(0, 0, 0)), box('stco', u32(0, 0))]
   const mvex = box('mvex', box('trex', u32(0, 1, 1, FIRST_DURATION, 0, DELTA_SAMPLE)))
   const ftyp = box('ftyp', ascii('isom'), u32(0x200), ascii('isomiso6avc1mp41'))
-  return concat([ftyp, box('moov', mvhd, trak, mvex)])
+  return concat([ftyp, movieBox(track, TIMESCALE, 0, tables, [mvex])])
 }
 
 export interface H264Mp4Output {
@@ -143,19 +174,19 @@ export class H264Mp4Muxer {
     const units = splitAnnexB(data)
     let init: H264Mp4Output['init']
     if (key) {
-      const sps = units.find(unit => nalType(unit) === NAL_SPS)
-      const pps = units.find(unit => nalType(unit) === NAL_PPS)
-      if (sps && sps.length >= 4 && pps && (!sameBytes(this.sps, sps) || !sameBytes(this.pps, pps))) {
+      const sets = parameterSets(units)
+      if (sets && (!sameBytes(this.sps, sets.sps) || !sameBytes(this.pps, sets.pps))) {
+        const {sps, pps} = sets
         this.sps = sps.slice()
         this.pps = pps.slice()
-        init = {codec: h264MimeCodec(sps), data: initSegment(this.width, this.height, sps, pps)}
+        init = {codec: h264MimeCodec(sps), data: initSegment({width: this.width, height: this.height, sps, pps})}
         this.configured = true
       }
     }
     if (!this.configured || (this.lastArrival === null && !key)) {
       return null
     }
-    const samples = units.filter(unit => ![NAL_SPS, NAL_PPS, NAL_AUD].includes(nalType(unit)))
+    const samples = sampleUnits(units)
     if (!samples.length) {
       return null
     }

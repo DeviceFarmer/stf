@@ -64,6 +64,8 @@
 
 .rightButtons {
   flex: 0 0 auto;
+  /* Wrap in a narrow panel instead of pushing Stop Using out of it; the device image stays. */
+  max-width: calc(100% - 56px);
 }
 
 .rightButtonsWithPosture {
