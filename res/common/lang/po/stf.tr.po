@@ -1516,6 +1516,10 @@ msgstr "Bulunamadı"
 msgid "Notes"
 msgstr "Notlar"
 
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
 msgstr "Numara"
@@ -1803,6 +1807,22 @@ msgstr "Son Kullanılanlar"
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
 msgstr "Yeniden bağlanılıyor..."
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr ""
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr ""
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 #: res/app/src/features/settings/usage/UsageSettings.tsx
@@ -2245,6 +2265,14 @@ msgstr "Otomasyonu Durdur"
 msgid "Stop Using"
 msgstr "Kullanmayı Bırak"
 
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr ""
+
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
 msgstr "Bu otomasyonu test çalıştırıcısından durdurun."
@@ -2636,6 +2664,10 @@ msgstr ""
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "Provisioning profilinin süresi doldu. IPA'yı yeniden imzalayın."
 
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "İstenen paylaşılan kullanıcı mevcut değil."
@@ -2643,6 +2675,12 @@ msgstr "İstenen paylaşılan kullanıcı mevcut değil."
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "Zamanlama yalnızca grup beklemedeyken değiştirilebilir"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr ""
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
