@@ -273,6 +273,36 @@ Two things follow, and both are deliberate:
   every leg. `logcat.txt` in the leg's artifact is the only place it appears,
   which is the reason that file is collected.
 
+## The coordinator
+
+`.github/workflows/coordinator.yml` uses `stf coordinator` the way an Appium client
+does. It runs on pull requests and pushes that touch the coordinator, the automation
+leases or its own scripts, every night, and on demand. It is not part of the report
+and not a required check.
+
+On an API 36 emulator, `coordinator-checks.mts` starts Appium, a Selenium Grid with
+one relay slot and the coordinator. It then creates a lease with a project token,
+checks which capabilities are refused, opens a session through the lease's
+`webdriverUrl`, taps an entry in the Settings app, renews the lease, replaces a
+session that Appium has ended, closes one, and releases the lease. A second lease is left to
+expire. After both, STF must offer the device again, without the session, the Appium
+apps and a file left in `/data/local/tmp`.
+
+The leg does not run `adb root`, because the first release would undo it and start the
+device over. Appium and its driver are pinned by
+`.github/scripts/appium-grid/package-lock.json`, the Grid jar by its checksum in
+`install-appium-grid.sh`. The `coordinator-logs` artifact has the log of each program
+and `source.xml`, the last page source.
+
+To run it against an emulator, with a built checkout, RethinkDB on its default port,
+Java and adb on the `PATH`, and `ANDROID_HOME` set:
+
+```bash
+export APPIUM_GRID_DIR="$HOME/.cache/appium-grid"
+bash .github/scripts/install-appium-grid.sh "$APPIUM_GRID_DIR"
+bash .github/scripts/coordinator-leg.sh      # STF_DEVICE_SERIAL picks the emulator
+```
+
 ## Running the tests locally
 
 ```bash

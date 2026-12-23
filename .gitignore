@@ -13,9 +13,11 @@
 /rethinkdb_data/
 /temp/
 /tmp/
-# Track the root lockfile and the standalone ADB gateway lockfile.
+# Track the root lockfile, the standalone ADB gateway lockfile and the one of the
+# Appium that CI uses.
 package-lock.json
 !/package-lock.json
+!/.github/scripts/appium-grid/package-lock.json
 yarn.lock
 /test-results/
 /lib/**/*.js
