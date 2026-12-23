@@ -59,11 +59,13 @@ function shuffleWeighted<R extends SrvRecord>(records: R[]) {
   }
 
   function pick(records: R[], sum: number): R[] {
-    var rand = Math.random() * sum
+    // Records that all have weight 0 are equally likely
+    var equal = sum === 0
+    var rand = Math.random() * (equal ? records.length : sum)
     var counter = 0
 
     for (var i = 0, l = records.length; i < l; ++i) {
-      counter += records[i]!.weight
+      counter += equal ? 1 : records[i]!.weight
       if (rand < counter) {
         var picked = records.splice(i, 1)
         return picked.concat(pick(records, sum - picked[0]!.weight))
