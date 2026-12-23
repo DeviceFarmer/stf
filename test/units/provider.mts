@@ -10,6 +10,7 @@ import lifecycle from '../../lib/util/lifecycle.js'
 import zmqutil from '../../lib/util/zmqutil.js'
 import wire from '../../lib/wire/index.js'
 import wireutil from '../../lib/wire/util.js'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 type FakeSocket = EventEmitter & {
   connect: sinon.SinonSpy
@@ -38,6 +39,7 @@ function wait(ms: number) {
 describe('Provider', function() {
   var push: FakeSocket, sub: FakeSocket, tracker: EventEmitter, procs: FakeProc[]
     , fork: sinon.SinonSpy, cleanup: (() => unknown) | null, slowKill: boolean
+    , failFork: boolean
 
   beforeEach(async function() {
     push = fakeSocket()
@@ -46,6 +48,7 @@ describe('Provider', function() {
     procs = []
     cleanup = null
     slowKill = false
+    failFork = false
     sinon.stub(zmqutil, 'socket').callsFake(function(type: string) {
       return (type === 'push' ? push : sub) as unknown as ReturnType<typeof zmqutil.socket>
     })
@@ -59,6 +62,9 @@ describe('Provider', function() {
       }
     } as unknown as ReturnType<typeof adbkit.Adb.createClient>)
     fork = sinon.spy(function() {
+      if (failFork) {
+        throw new Error('cannot fork')
+      }
       var proc = new EventEmitter() as FakeProc
       proc.exited = false
       proc.on('exit', function() {
@@ -77,20 +83,24 @@ describe('Provider', function() {
       return proc as unknown as ChildProcess
     })
 
+    start()
+
+    // Let the provider attach its listeners to the tracker
+    await wait(10)
+  })
+
+  function start(endpoints: string[] = []) {
     provider({
       name: 'test-provider'
     , killTimeout: 1000
     , ports: [7400, 7401, 7402, 7403, 7404, 7405, 7406, 7407]
     , allowRemote: false
     , fork: fork
-    , endpoints: {sub: [], push: []}
+    , endpoints: {sub: endpoints, push: endpoints}
     , adbHost: '127.0.0.1'
     , adbPort: 5037
     })
-
-    // Let the provider attach its listeners to the tracker
-    await wait(10)
-  })
+  }
 
   afterEach(async function() {
     // Let workers that are still shutting down exit
@@ -407,5 +417,131 @@ describe('Provider', function() {
 
     expect(fork.calledOnce).to.equal(true)
     expect(alive()).to.have.length(0)
+  })
+
+  it('should kill a worker that does not stop in time, and then forget it', async function() {
+    this.timeout(5000)
+    await online('serial1')
+    slowKill = true
+
+    tracker.emit('change', {id: 'serial1', type: 'offline'})
+    await wait(1300)
+    expect(procs[0]!.kill.args).to.eql([['SIGTERM'], ['SIGKILL']])
+    expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
+
+    await wait(1000)
+    expect(sent(wire.DeviceAbsentMessage)).to.have.length(1)
+    tracker.emit('change', {id: 'serial1', type: 'device'})
+    await settle()
+    expect(fork.calledTwice).to.equal(true)
+  })
+
+  // One provider runs the workers of all its devices
+  describe('when one device fails', function() {
+    function failingSend(times: number) {
+      var send = push.send
+      var left = times
+      push.send = sinon.spy(function(...args: unknown[]) {
+        if (left-- > 0) {
+          throw new Error('cannot send')
+        }
+        return send(...args)
+      })
+    }
+
+    it('should survive an introduction that cannot be sent', async function() {
+      expect(await unhandledRejections(async function() {
+        failingSend(1)
+        tracker.emit('add', {id: 'serial1', type: 'device'})
+        tracker.emit('change', {id: 'serial1', type: 'offline'})
+        await wait(10)
+      })).to.eql([])
+      await online('serial2')
+    })
+
+    it('should survive a change and a removal that cannot be sent', async function() {
+      await online('serial1')
+      expect(await unhandledRejections(async function() {
+        failingSend(2)
+        tracker.emit('change', {id: 'serial1', type: 'offline'})
+        tracker.emit('remove', {id: 'serial1', type: 'offline'})
+        await wait(10)
+      })).to.eql([])
+      expect(alive()).to.have.length(1)
+    })
+
+    it('should start a new worker when the end of the old one cannot be sent', async function() {
+      await online('serial1')
+      expect(await unhandledRejections(async function() {
+        failingSend(1)
+        procs[0]!.emit('exit', 0, null)
+        await wait(700)
+      })).to.eql([])
+      // It stopped cleanly, so it is not restarted like one that crashed
+      expect(fork.calledOnce).to.equal(true)
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      expect(fork.calledTwice).to.equal(true)
+    })
+
+    it('should survive a worker that cannot be started, and keep its ports', async function() {
+      failFork = true
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      expect(fork.calledOnce).to.equal(true)
+
+      // It gets another chance when it comes back
+      failFork = false
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      expect(alive()).to.have.length(1)
+      expect(fork.secondCall.args[1]).to.eql([7400, 7401, 7402, 7403])
+    })
+
+    it('should survive a restart that cannot fork', async function() {
+      await online('serial1')
+      expect(await unhandledRejections(async function() {
+        failFork = true
+        procs[0]!.emit('exit', 1, null)
+        await wait(700)
+      })).to.eql([])
+      expect(fork.calledTwice).to.equal(true)
+    })
+
+    it('should survive a replugged device that cannot fork', async function() {
+      await online('serial1')
+      slowKill = true
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await wait(10)
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      expect(await unhandledRejections(async function() {
+        failFork = true
+        procs[0]!.emit('exit', null, 'SIGTERM')
+        await wait(10)
+      })).to.eql([])
+      expect(fork.calledTwice).to.equal(true)
+    })
+  })
+
+  it('should connect to its endpoints', async function() {
+    start(['tcp://127.0.0.1:7150'])
+    await wait(20)
+    expect(push.connect.args).to.eql([['tcp://127.0.0.1:7150']])
+    expect(sub.connect.args).to.eql([['tcp://127.0.0.1:7150']])
+  })
+
+  // The first is refused by the unit, the second makes the URL parser throw
+  ;['no-protocol', 'tcp://%zz@a'].forEach(function(endpoint) {
+    it('should give up on the invalid endpoint ' + endpoint, async function() {
+      const fatal = sinon.stub(lifecycle, 'fatal')
+      expect(await unhandledRejections(async function() {
+        start([endpoint])
+        await wait(20)
+      })).to.eql([])
+      expect(fatal.callCount).to.equal(2)
+    })
   })
 })

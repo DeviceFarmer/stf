@@ -3,7 +3,6 @@
 **/
 
 import {createRequire} from 'module'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import EventEmitter from 'eventemitter3'
 
@@ -25,7 +24,8 @@ import type {ProviderOptions} from '../../types/provider.js'
 var require = createRequire(import.meta.url)
 
 interface WorkerPromise extends Promise<void> {
-  stop(): Promise<Promise.Inspection<void> | void>
+  // Settles once the worker is gone or given up on, and never fails
+  stop(): Promise<void>
   // Settles once the provider has forgotten the worker
   released: Promise<void>
 }
@@ -92,7 +92,7 @@ export default function(options: ProviderOptions) {
 
   // Output
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -100,7 +100,7 @@ export default function(options: ProviderOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -108,7 +108,7 @@ export default function(options: ProviderOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -116,7 +116,7 @@ export default function(options: ProviderOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
@@ -198,7 +198,7 @@ export default function(options: ProviderOptions) {
       var respawn = false
 
       // Wait for others to acknowledge the device
-      var register = new Promise(function(resolve) {
+      var register = new Promise<void>(function(resolve) {
         var registerTimeout = 15000
         var settled = false
         function settle(viaAck: boolean) {
@@ -238,11 +238,20 @@ export default function(options: ProviderOptions) {
         }, registerTimeout)
       })
 
+      // A failure concerns this device only, and must not take the other workers down
+      function logFailure(err: Error) {
+        log.error('Unable to manage device "%s"', device.id, err.stack)
+      }
+
+      function whenRegistered(handler: () => void) {
+        register.then(handler).catch(logFailure)
+      }
 
       // Spawn a device worker
       function spawn() {
+        // The ports stay in the pool if this throws
+        var proc: ChildProcess = options.fork(device, ports.slice(0, 4))
         var allocatedPorts = ports.splice(0, 4)
-        var proc: ChildProcess = options.fork(device, allocatedPorts.slice())
         var resolve_: (value: void | PromiseLike<void>) => void, reject_: (reason: unknown) => void
         var deferredPromise = new Promise<void>(function(resolve, reject) {
           resolve_ = resolve
@@ -318,13 +327,15 @@ export default function(options: ProviderOptions) {
 
         promise.stop = function() {
           if (didExit) {
-            return promise.reflect()
+            return promise.catch(function() {
+              // Whoever keeps the worker alive handles this
+            })
           }
 
           log.info('Gracefully killing device worker "%s"', device.id)
 
-          var killed = procutil.gracefullyKill(proc, options.killTimeout)
-            .catch(Promise.TimeoutError, function(err) {
+          var killed = Promise.resolve(procutil.gracefullyKill(proc, options.killTimeout))
+            .catch(function(err) {
               log.error(
                 'Device worker "%s" did not stop in time: %s'
                 , device.id
@@ -349,16 +360,16 @@ export default function(options: ProviderOptions) {
       // Starts a device worker and keeps it alive. There is never more than
       // one worker per device: a running worker is kept, and a worker that
       // is still shutting down is replaced only once it has exited.
-      function work(): Promise<void> {
+      function work() {
         if (ending) {
-          return Promise.resolve()
+          return
         }
 
         if (worker) {
           if (stopping) {
             respawn = true
           }
-          return Promise.resolve()
+          return
         }
 
         // The worker of an earlier connection of the device (unplugged and
@@ -374,13 +385,19 @@ export default function(options: ProviderOptions) {
               work()
             }
           })
-          return Promise.resolve()
+          return
         }
 
         stopping = false
         respawn = false
-        var resolveReleased: () => void
-        var current = worker = spawn()
+        var resolveReleased: () => void, current: WorkerPromise
+        try {
+          current = worker = spawn()
+        }
+        catch (err) {
+          logFailure(err as Error)
+          return
+        }
         current.released = new Promise<void>(function(resolve) {
           resolveReleased = resolve
         })
@@ -399,12 +416,12 @@ export default function(options: ProviderOptions) {
         function respawnIfWanted() {
           if (respawn && wanted()) {
             log.info('Starting a new device worker for "%s"', device.id)
-            return work()
+            work()
           }
-          return Promise.resolve()
         }
 
-        return current
+        // A restart is not chained to this, or the promises of a worker that keeps crashing pile up
+        current
           .then(function() {
             log.info('Device worker "%s" has retired', device.id)
 
@@ -424,9 +441,12 @@ export default function(options: ProviderOptions) {
               ])
             }
 
-            return respawnIfWanted()
+            respawnIfWanted()
           })
-          .catch(procutil.ExitError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof procutil.ExitError)) {
+              throw err
+            }
             if (!willStop && !ending) {
               log.error(
                 'Device worker "%s" died with code %s'
@@ -434,18 +454,18 @@ export default function(options: ProviderOptions) {
                 , err.code
               )
               log.info('Restarting device worker "%s"', device.id)
-              return Promise.delay(500)
-                .then(function() {
-                  release()
-                  if (willStop) {
-                    return Promise.resolve()
-                  }
-                  return work()
-                })
+              setTimeout(function() {
+                release()
+                if (!willStop) {
+                  work()
+                }
+              }, 500)
+              return
             }
             release()
-            return respawnIfWanted()
+            respawnIfWanted()
           })
+          .catch(logFailure)
       }
 
       // No more work required
@@ -483,7 +503,7 @@ export default function(options: ProviderOptions) {
         }
       }
 
-      register.then(function() {
+      whenRegistered(function() {
         log.info('Registered device "%s"', device.id)
         check()
       })
@@ -506,7 +526,7 @@ export default function(options: ProviderOptions) {
 
       // When the added device changes
       function changeListener(updatedDevice: TrackedDevice) {
-        register.then(function() {
+        whenRegistered(function() {
           log.info(
             'Device "%s" is now "%s" (was "%s")'
           , device.id
@@ -534,7 +554,7 @@ export default function(options: ProviderOptions) {
 
       // When the added device gets removed
       function removeListener() {
-        register.then(function() {
+        whenRegistered(function() {
           log.info('Lost device "%s" (%s)', device.id, device.type)
 
           clearTimeout(timer)
