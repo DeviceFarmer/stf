@@ -231,7 +231,7 @@
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "typescript-eslint": "^8.70.1",
     "vitest": "^5.0.1",
-    "webpack": "^5.97.0",
+    "webpack": "~5.113.0",
     "webpack-dev-server": "^6.0.0",
     "z-schema": "^12.7.0",
     "zustand": "^5.0.15"
