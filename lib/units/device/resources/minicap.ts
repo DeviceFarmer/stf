@@ -1,13 +1,13 @@
 import util from 'util'
 import path from 'path'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
 import pathutil from '../../../util/pathutil.js'
 import devutil from '../../../util/devutil.js'
-import streamutil from '../../../util/streamutil.js'
+import {withTimeout} from '../../../util/timeout.js'
+import {installResource} from './util/install.js'
 import Resource from './util/resource.js'
 import type {
   Abi, Adb, DeviceOptions, Minicap, Properties, ScreenGrabber, Sdk
@@ -41,7 +41,7 @@ export default syrup.serial()
   .dependency(propertiesSyrup)
   .dependency(abiSyrup)
   .dependency(sdkSyrup)
-  .define(function(
+  .define(async function(
     options: DeviceOptions
   , adb: Adb
   , properties: Properties
@@ -99,57 +99,6 @@ export default syrup.serial()
       })
     }
 
-    function removeResource(res: Resource) {
-      return adb.shell(options.serial, ['rm', '-f', res.dest])
-        .timeout(10000)
-        .then(function(out) {
-          return streamutil.readAll(out)
-        })
-        .return(res)
-    }
-
-    function pushResource(res: Resource) {
-      return adb.push(options.serial, res.src as string, res.dest, res.mode)
-        .timeout(10000)
-        .then(function(transfer) {
-          return new Promise(function(resolve, reject) {
-            transfer.on('error', reject)
-            transfer.on('end', resolve)
-          })
-        })
-        .return(res)
-    }
-
-    function installResource(res: Resource): Promise<Resource> {
-      log.info('Installing "%s" as "%s"', res.src, res.dest)
-
-      function checkExecutable(res: Resource) {
-        return adb.stat(options.serial, res.dest)
-          .timeout(5000)
-          .then(function(stats) {
-            // Can't use fs.constants.S_IXUSR due to differences on Windows.
-            return (stats.mode & 0x40) === 0x40
-          })
-      }
-
-      return removeResource(res)
-        .then(pushResource)
-        .then(function(res) {
-          return checkExecutable(res).then(function(ok) {
-            if (!ok) {
-              log.info(
-                'Pushed "%s" not executable, attempting fallback location'
-              , res.comm
-              )
-              res.shift()
-              return installResource(res)
-            }
-            return res
-          })
-        })
-        .return(res)
-    }
-
     // minicap-prebuilt ships a native minicap.so only up to android-30, so
     // auto picks the apk wherever there is none for the exact SDK level.
     var exactLib = pathutil.match(abi.all.map(function(supportedAbi: string) {
@@ -171,60 +120,47 @@ export default syrup.serial()
       )
     }
 
-    function installAll() {
-      var resourcesToBeinstalled: Promise<unknown>[] = []
-      if(grabber === 'minicap-bin') {
-        resourcesToBeinstalled.push(installResource(resources.bin))
-        resourcesToBeinstalled.push(installResource(resources.lib))
-      }
-      if(resources.apk.src) {
-        resourcesToBeinstalled.push(installResource(resources.apk))
-      }
-      return Promise.all(resourcesToBeinstalled)
-    }
+    await withTimeout(devutil.killProcsByComm(
+      adb
+    , options.serial
+    , resources.bin.comm
+    , resources.bin.dest
+    ), 15000)
 
-    function stop() {
-      return devutil.killProcsByComm(
-          adb
-        , options.serial
-        , resources.bin.comm
-        , resources.bin.dest
-        )
-        .timeout(15000)
+    var needed = grabber === 'minicap-bin' ? [resources.bin, resources.lib] : []
+    if (resources.apk.src) {
+      needed.push(resources.apk)
     }
+    await Promise.all(needed.map(res => installResource(adb, options.serial, log, res)))
 
-    return stop()
-      .then(installAll)
-      .then(function() {
-        log.info('Using the %s screen grabber', grabber)
-        return {
-          bin: resources.bin.dest
-        , lib: resources.lib.dest
-        , apk: resources.apk.dest
-        , grabber: grabber
-        , run: function(mode: string, cmd: string) {
-            var runCmd
-            if(mode === 'minicap-bin' && grabber === 'minicap-bin') {
-              runCmd = util.format(
-                'LD_LIBRARY_PATH=%s exec %s %s'
-              , path.dirname(resources.lib.dest)
-              , resources.bin.dest
-              , cmd
-              )
-            }
-            else if(mode === 'minicap-apk' && resources.apk.src) {
-              runCmd = util.format(
-                'CLASSPATH=%s app_process /system/bin io.devicefarmer.minicap.Main %s'
-              , resources.apk.dest
-              , cmd
-              )
-            }
-            else {
-              log.error('Missing resources/unknown minicap grabber: %s', mode)
-            }
-            log.info(runCmd)
-            return adb.shell(options.serial, runCmd as string)
-          }
+    log.info('Using the %s screen grabber', grabber)
+    return {
+      bin: resources.bin.dest
+    , lib: resources.lib.dest
+    , apk: resources.apk.dest
+    , grabber: grabber
+    , run: function(mode: string, cmd: string) {
+        var runCmd
+        if(mode === 'minicap-bin' && grabber === 'minicap-bin') {
+          runCmd = util.format(
+            'LD_LIBRARY_PATH=%s exec %s %s'
+          , path.dirname(resources.lib.dest)
+          , resources.bin.dest
+          , cmd
+          )
         }
-      })
+        else if(mode === 'minicap-apk' && resources.apk.src) {
+          runCmd = util.format(
+            'CLASSPATH=%s app_process /system/bin io.devicefarmer.minicap.Main %s'
+          , resources.apk.dest
+          , cmd
+          )
+        }
+        else {
+          log.error('Missing resources/unknown minicap grabber: %s', mode)
+        }
+        log.info(runCmd)
+        return adb.shell(options.serial, runCmd as string)
+      }
+    }
   })
