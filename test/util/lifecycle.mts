@@ -1,9 +1,9 @@
 import * as chai from 'chai'
 var expect = chai.expect
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
 import lifecycle from '../../lib/util/lifecycle.js'
+import {withTimeout} from '../../lib/util/timeout.js'
 
 describe('lifecycle', function() {
   describe('settle', function() {
@@ -76,9 +76,9 @@ describe('lifecycle', function() {
     it('should let an observer with the same time limit run its fallback', async function() {
       var fellBack = false
       lifecycle.observe(function() {
-        return new Bluebird(function() {}).timeout(lifecycle.shutdownTimeout).catch(function() {
+        return withTimeout(new Promise(function() {}), lifecycle.shutdownTimeout).catch(function() {
           fellBack = true
-          return new Bluebird(function() {})
+          return new Promise(function() {})
         })
       })
 

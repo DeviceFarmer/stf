@@ -2,7 +2,6 @@ import {EventEmitter, once} from 'node:events'
 import net from 'node:net'
 import {PassThrough} from 'node:stream'
 
-import Bluebird from 'bluebird'
 import {expect} from 'chai'
 import sinon from 'sinon'
 
@@ -447,13 +446,11 @@ describe('device commands', function() {
     })
 
     // Whatever kind of promise the owner comes from, and wherever in the start they leave
-    ;(['native', 'bluebird'] as const).forEach(function(kind) {
-      [0, 1, 2, 3].forEach(function(turns) {
-        it('should not run for an owner who leaves ' + turns + ' turns into the start (' +
-          kind + ')', async function() {
+    ;[0, 1, 2, 3].forEach(function(turns) {
+      it('should not run for an owner who leaves ' + turns + ' turns into the start',
+        async function() {
           const owner = {email: 'alice@example.com', group: 'alice-group'}
-          group.get.callsFake(() => kind === 'native' ?
-            Promise.resolve(owner) : Bluebird.resolve(owner).then(value => value))
+          group.get.callsFake(() => Promise.resolve(owner))
           command(wire.ConnectStartMessage, {email: owner.email, adbPublicKeys: ['good']})
           for (let i = 0; i < turns; i++) {
             await turn()
@@ -465,7 +462,6 @@ describe('device commands', function() {
           const running = server.listen.called && !server.close.called
           expect(running).to.equal(false)
         })
-      })
     })
 
     it('should close the bridge and forget the keys when it stops', async function() {

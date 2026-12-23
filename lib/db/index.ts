@@ -27,7 +27,7 @@ function connect() {
   , authKey: process.env.RETHINKDB_ENV_AUTHKEY
   }
 
-  return Promise.resolve(srv.resolve(options.url))
+  return srv.resolve(options.url)
     .then(function(records: {name: string | null, port: number | string | null}[]) {
       async function next(): Promise<r.Connection> {
         var record = records.shift()

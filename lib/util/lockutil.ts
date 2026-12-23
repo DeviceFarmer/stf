@@ -2,8 +2,6 @@
 * Copyright © 2019,2023 code initially contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
-import type Promise from 'bluebird'
-
 import apiutil from './apiutil.js'
 import logger from './logger.js'
 import dbapi from '../db/api.js'

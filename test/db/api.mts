@@ -847,31 +847,6 @@ describe('dbapi writes to several documents', function() {
       .to.equal('quota is reached')
   })
 
-  // lib/util calls .return() on the first two and types the others with bluebird
-  it('still returns bluebird promises where lib/util needs them', async function() {
-    runResult = function(query) {
-      if (query[0] === UPDATE || query[0] === INSERT) {
-        return {replaced: 1, inserted: 0}
-      }
-      return target(query).key ? admin : cursor([root])
-    }
-    var created = dbapi.createUser('a@example.com', 'a', '127.0.0.1')
-    var saved = dbapi.saveDeviceInitialState('serial', {
-      provider: {name: 'p', channel: 'c'}, status: 1, statusTimeStamp: 1
-    } as InitialState)
-    expect(await created.return('email')).to.equal('email')
-    expect(await saved.return('serial')).to.equal('serial')
-    var locks = [dbapi.lockUser('a@example.com'), dbapi.lockGroupByOwner('a@example.com', 'id')
-      , dbapi.lockDeviceByCurrent(['id'], 'serial')]
-    locks.forEach(lock => expect(lock.return).to.be.a('function'))
-    await Promise.all(locks)
-    var native = [dbapi.lockGroup('id'), dbapi.lockDeviceByOrigin(['id'], 'serial')
-      , dbapi.lockBookableDevice(['id'], 'serial'), dbapi.adminUnlockGroup({group: root as any})
-      , dbapi.getDevices(), dbapi.loadUser('a@example.com')]
-    native.forEach(promise => expect(promise).to.be.an.instanceOf(Promise))
-    await Promise.all(native)
-  })
-
   it('tries a lock again and rejects when a later try fails', async function() {
     fixRandom(0)
     var tries = 0
