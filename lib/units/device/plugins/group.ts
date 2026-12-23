@@ -324,6 +324,7 @@ export default syrup.serial()
           if (reservationId && group.reservationId !== reservationId) {
             throw new grouputil.RequirementMismatchError('reservationId')
           }
+          plugin.emit('leaving', group)
           if (reason === 'device_absent' || shutdown.signal.aborted || !beforeLeave.length) {
             return group
           }

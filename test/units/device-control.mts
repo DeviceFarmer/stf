@@ -1,3 +1,4 @@
+import {EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
@@ -107,11 +108,14 @@ describe('Device account plugin', function() {
   async function add(version: string, {
     known = [] as string[][], clear = async(_serial: string, _pkg: string): Promise<unknown> => true
   , tap = async() => {}
+  , change = null as {event: string, after: number} | null
+  , owner = async(): Promise<unknown> => ({})
   } = {}) {
     const {router, handlers} = makeRouter()
     const push = {send: sinon.spy()}
     const clock = fakeClock()
     const steps: string[] = []
+    const group = Object.assign(new EventEmitter(), {get: owner})
     let last = Date.now()
     function step(name: string) {
       steps.push(`+${Date.now() - last} ${name}`)
@@ -136,11 +140,15 @@ describe('Device account plugin', function() {
         step(`clear ${pkg}`)
         return clear(serial, pkg)
       }
-    })
+    }, group)
     handlers.get(wire.AccountAddMessage)!('tx', {user: 'joe', password: 'secret'})
     for (let i = 0; i < 400; i++) {
+      if (change && i * 100 === change.after) {
+        group.emit(change.event, {})
+      }
       await clock.tickAsync(100)
     }
+    expect(group.eventNames()).to.have.length(0)
     return {steps, replies: replies(push)}
   }
 
@@ -171,6 +179,46 @@ describe('Device account plugin', function() {
       expect(added.replies).to.deep.equal([['tx', 'okay', 'success']])
     })
   }
+
+  const all = [...start, ...flows['4.4.2']!, ...end]
+  // Right after the request, before the tap, before the name, before the password, and at the end
+  const released = [
+    {after: 0, left: 1}, {after: 3000, left: 3}, {after: 6000, left: 5}, {after: 8000, left: 6}
+  , {after: 10600, left: 10}, {after: 17000, left: 15}
+  ]
+  for (const event of ['leaving', 'join']) {
+    for (const {after, left} of released) {
+      it(`takes no further step after a ${event} at ${after} ms`, async function() {
+        const added = await add('4.4.2', {
+          known: [[], ['joe@gmail.com']], change: {event, after}
+        })
+        expect(added.steps).to.deep.equal(all.slice(0, left))
+        expect(added.replies).to.deep.equal([
+          ['tx', 'fail', 'Add account failed: The device was released']
+        ])
+      })
+    }
+  }
+
+  it('does not try the old package name after the release', async function() {
+    const added = await add('4.4.2', {
+      clear: () => new Promise((resolve, reject) => {
+        setTimeout(reject, 1000, new Error('no such package'))
+      })
+    , change: {event: 'leaving', after: 500}
+    })
+    expect(added.steps).to.have.length(2)
+  })
+
+  it('does nothing on a device nobody has', async function() {
+    const added = await add('4.4.2', {
+      owner: () => Promise.reject(new Error('Not a member of any group'))
+    })
+    expect(added.steps).to.have.length(0)
+    expect(added.replies).to.deep.equal([
+      ['tx', 'fail', 'Add account failed: Not a member of any group']
+    ])
+  })
 
   it('does not add an account twice', async function() {
     const added = await add('4.4.2', {known: [['joe@gmail.com']]})

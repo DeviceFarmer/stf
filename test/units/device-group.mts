@@ -356,6 +356,7 @@ describe('Device group plugin', function() {
     plugin.beforeLeave(step('leave 1'))
     plugin.beforeLeave(step('leave 2'))
     plugin.on('join', () => events.push('joined'))
+    plugin.on('leaving', () => events.push('leaving'))
     plugin.on('leave', () => events.push('left'))
     const joining = plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
     // Waits for the join under way
@@ -365,7 +366,7 @@ describe('Device group plugin', function() {
     await leaving
     expect(events).to.deep.equal([
       'join 1 begins', 'join 1 ends', 'join 2 begins', 'join 2 ends', 'joined'
-    , 'leave 1 begins', 'leave 1 ends', 'leave 2 begins', 'leave 2 ends', 'left'
+    , 'leaving', 'leave 1 begins', 'leave 1 ends', 'leave 2 begins', 'leave 2 ends', 'left'
     ])
   })
 
@@ -987,10 +988,13 @@ describe('Device group plugin', function() {
     const first = await context.plugin.join(owner)
     await context.plugin.leave('test')
     const second = await context.plugin.join(owner)
+    const leaving = sinon.spy()
+    context.plugin.on('leaving', leaving)
     const stale = await transaction(context, wire.UngroupMessage,
       new wire.UngroupMessage([], first.reservationId))
     expect((await context.plugin.get()).reservationId).to.equal(second.reservationId)
     expect(stale.success).to.equal(false)
+    sinon.assert.notCalled(leaving)
     const current = await transaction(context, wire.UngroupMessage,
       new wire.UngroupMessage([], second.reservationId))
     expect(current.success).to.equal(true)

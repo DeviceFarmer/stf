@@ -226,6 +226,8 @@ export interface SoloPlugin {
 
 export interface GroupEvents {
   join: [group: OwnerMessage, identifier?: string | undefined]
+  // A release has begun: cleanup comes next, and leave once the device is released
+  leaving: [group: OwnerMessage]
   leave: [group: OwnerMessage]
   autojoin: [identifier: string, joined: boolean]
 }
