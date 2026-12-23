@@ -499,6 +499,10 @@ A 503 response has a `Retry-After` header. It gives the number of seconds until 
 issuer again (minimum 1). A CI script can wait for this time and then try again. It can use the
 same ID token if the ID token is still valid.
 
+STF can also answer 503 for another reason, which is not related to ID tokens. This 503 also
+occurs with access tokens. Its description starts with `Server too busy`, and it has no
+`Retry-After` header. A CI script can try again after a short wait.
+
 A 401 response does not tell which check failed. The STF log gives this information. See
 [Logs and troubleshooting](#logs-and-troubleshooting).
 
@@ -515,7 +519,16 @@ In this section:
   issuer arrives. Then STF keeps the keys in a cache.
 - When the keys become stale, the next ID token from that issuer makes STF get the keys again.
 - If an ID token names a key that STF does not have, STF also gets the keys again. This occurs
-  when the issuer changes its keys.
+  when the issuer changes its keys. But STF does this at most once in 30 seconds. In the 30
+  seconds after STF gets the keys, an ID token with an unknown key gets 401 `no_matching_key`,
+  and STF does not contact the issuer. Reason: anyone can send an ID token that names an unknown
+  key. Without this limit, they could make STF send a request to the issuer for each of their
+  requests.
+
+  Thus a job can fail with 401 just after the issuer changes its keys. This occurs only if the
+  issuer starts to use the new key less than 30 seconds after STF got the keys, so the chance is
+  small. After the 30 seconds, the new key works. If an issuer publishes a new key at least 10
+  minutes before it uses it, this does not occur.
 - Each request to an issuer has a timeout of 5 seconds.
 
 ### When STF cannot get the keys
@@ -609,6 +622,11 @@ STF logs these lines:
   difference is a `/` at the end. The log shows the `iss` claim.
 - **401 `unknown_user`**: The email is not exactly the same as the email of an STF user. Compare
   the upper case and lower case letters with the email that STF shows for the user.
+- **401 `no_matching_key` just after the issuer changed its keys**: STF gets the keys again at
+  most once in 30 seconds. See [Normal operation](#normal-operation). Run the job again. If the
+  error continues for more than 30 seconds, check that the issuer's key list contains the key.
+- **503 without a `Retry-After` header**: This 503 is not related to the ID token. See
+  [Responses](#responses).
 - **503, with `issuer_unusable` errors in the log**: Check the issuer URL. Then check the document
   at `<issuer>/.well-known/openid-configuration`. Its `issuer` field must be the same URL, and its
   `jwks_uri` must start with `https://`. STF does not follow redirects.
