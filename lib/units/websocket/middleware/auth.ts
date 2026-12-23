@@ -7,7 +7,14 @@ import type {
 
 export default function(socket: WebsocketMiddlewareSocket, next: WebsocketMiddlewareNext) {
   var req = socket.request as WebsocketRequest
-  var token = req.session.jwt
+  var token
+  try {
+    // The cookie is only read here, and it can hold anything
+    token = req.session.jwt
+  }
+  catch (err) {
+    return next(err as Error)
+  }
   if (token) {
     return dbapi.loadUser(token.email)
       .then(function(user) {

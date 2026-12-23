@@ -227,7 +227,11 @@ export default function(options: WebsocketOptions) {
   })
 
   sub.on('message', function(channel: Buffer, data: Buffer) {
-    channelRouter.emit(channel.toString(), channel, data)
+    // ZeroMQ matches subscriptions by prefix, so this can be a channel nobody joined
+    const name = channel.toString()
+    if (channelRouter.listenerCount(name)) {
+      channelRouter.emit(name, channel, data)
+    }
   })
 
   io.use(cookieSession({
@@ -334,7 +338,10 @@ export default function(options: WebsocketOptions) {
         }
       }
     }}))
-    socket.on('error', error => log.warn('Socket request rejected: %s', error.message))
+    // Clients can send an event of this name too, with or without data
+    const rejected = (error?: Error | null) =>
+      log.warn('Socket request rejected: %s', error?.message)
+    socket.on('error', rejected)
 
     user.ip = socket.handshake.query.uip as string | undefined || req.ip
     socket.emit('socket.ip', user.ip)
@@ -379,7 +386,8 @@ export default function(options: WebsocketOptions) {
     }
 
     function joinChannel(channel: string) {
-      if (channel && channel !== wireutil.global && !channels.has(channel)) {
+      if (channel && typeof channel === 'string' && channel !== wireutil.global &&
+          !channels.has(channel)) {
         channels.add(channel)
         if (channelRouter.listenerCount(channel) === 0) {
           sub.subscribe(channel)
@@ -406,6 +414,26 @@ export default function(options: WebsocketOptions) {
             data.key
           ))
         ])
+      }
+    }
+
+    // Anything can arrive as an event's data, so an error costs the client that one event.
+    // The only function that can is the client's request for an acknowledgement, which is not
+    // supported: sent back as data, it would let the client's answer run outside of the try.
+    const client = {
+      on<E extends keyof WebsocketClientEvents>(event: E, listener: WebsocketClientEvents[E]) {
+        type Listener = (...args: unknown[]) => unknown
+        const guarded: Listener = function(...args) {
+          try {
+            return (listener as Listener)(...args.filter(arg => typeof arg !== 'function'))
+          }
+          catch (err) {
+            log.warn('Ignoring event "%s" of "%s"', event, user.email, (err as Error).stack)
+            return null
+          }
+        }
+        ;(socket as unknown as events.EventEmitter).on(event, guarded)
+        return client
       }
     }
 
@@ -771,6 +799,7 @@ export default function(options: WebsocketOptions) {
     new Promise(function(resolve) {
       disconnectSocket = resolve
       socket.on('disconnect', resolve)
+      client
         // Global messages for all clients using socket.io
         //
         // Device note
@@ -1555,6 +1584,8 @@ export default function(options: WebsocketOptions) {
       if (typeof socket.removeAllListeners === 'function') {
         socket.removeAllListeners()
       }
+      // A request that was still being checked can be rejected after this
+      socket.on('error', rejected)
     })
     .catch(function(err) {
       // Cannot guarantee integrity of client
