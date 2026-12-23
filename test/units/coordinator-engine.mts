@@ -5,7 +5,7 @@ import {CoordinatorError} from '../../lib/units/coordinator/config.js'
 import type {StateStore} from '../../lib/units/coordinator/state.js'
 import type {
   AdbPool, AllocationInput, CaptureReconciliationInput, CoordinatorOptions, CoordinatorState
-, FarmBackend, FarmDevice, GridStatus, UpstreamResponse
+, FarmBackend, FarmDevice, ForcedReleaseInput, GridStatus, UpstreamResponse
 } from '../../lib/units/coordinator/types.js'
 
 const owner = 'coordinator@example.test'
@@ -1919,6 +1919,155 @@ describe('coordinator persistent iOS maintenance drain', () => {
   })
 })
 
+
+describe('operator release of unresolved session creations', () => {
+  const statement: ForcedReleaseInput = {serial: 'ANDROID-A', deviceChecked: true
+    , reason: 'Session ended in Appium', actor: 'operator', projectId: 'legacy'}
+  async function unresolved() {
+    const f = await fixture()
+    const lease = await f.allocate()
+    f.farm.createError = true
+    await rejectCode(f.engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'upstream_unknown', 502)
+    f.farm.createError = false
+    await f.engine.recover(lease.id)
+    assert.equal(f.engine.leaseView(lease.id).state, 'quarantined')
+    return {...f, id: lease.id}
+  }
+
+  it('releases the device, keeps the statement and lets the next lease use the device', async() => {
+    const {engine, farm, store, id, allocate, create} = await unresolved()
+    const commands = farm.webdriverCalls.length
+    const states: unknown[] = []
+    const save = store.save.bind(store)
+    store.save = async state => {
+      const {state: lease, creatingSession, commandInFlight, forcedRelease} = state.leases[0]!
+      states.push([lease, creatingSession, commandInFlight, forcedRelease?.reason
+        , farm.events.includes('release:ANDROID-A')])
+      return save(state)
+    }
+    const view = await engine.recover(id, statement)
+    assert.equal(view.state, 'expired')
+    // The first save holds the statement and the cleared markers, before STF is asked.
+    assert.deepEqual(states, [
+      ['cleaning', undefined, undefined, statement.reason, false]
+    , ['expired', undefined, undefined, statement.reason, true]
+    ])
+    assert.deepEqual(store.state.leases[0]!.forcedRelease, {at: initialTime
+      , previousError: 'cleanup_unconfirmed', deviceChecked: true, reason: statement.reason
+      , actor: 'operator', projectId: 'legacy'})
+    assert.equal(view.forcedRelease?.at, new Date(initialTime).toISOString())
+    assert.equal(farm.webdriverCalls.length, commands)
+    const next = await allocate({serial: 'ANDROID-A'}, 'next')
+    await create(next.id)
+    await rejectCode(engine.recover(id, statement), 'not_quarantined', 409)
+  })
+
+  it('refuses while Grid lists a session or does not show the device slot', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    const before = structuredClone(store.state)
+    const slot = farm.slots.nodes[0]!.slots[0]!
+    for (const capabilities of [{'appium:udid': 'ANDROID-A'}, {'stf:leaseId': id}]) {
+      slot.session = {sessionId: 'late', capabilities}
+      await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    }
+    // Grid lists a slot it reserved for a creation with the capabilities of the stereotype.
+    slot.session = {sessionId: 'reserved', capabilities: slot.stereotype}
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    for (const node of farm.slots.nodes) {
+      node.slots[0]!.session = {sessionId: node.id, capabilities: {'appium:udid': 'OTHER'}}
+    }
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    farm.slots.nodes.forEach(node => {
+      node.slots[0]!.session = null
+    })
+    farm.slots.nodes[1]!.availability = 'DOWN'
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    farm.slots.nodes[1]!.availability = 'UP'
+    farm.gridError = true
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    assert.deepEqual(store.state, before)
+  })
+
+  it('refuses other devices and leases without an unresolved creation', async() => {
+    const {engine, farm, store, id, allocate, create} = await unresolved()
+    await rejectCode(engine.recover(id, {...statement, serial: 'ANDROID-B'}),
+      'forced_release_unavailable', 409)
+    const other = await allocate({serial: 'ANDROID-B'}, 'other')
+    const forOther = {...statement, serial: 'ANDROID-B'}
+    await rejectCode(engine.recover(other.id, forOther), 'not_quarantined', 409)
+    const session = await create(other.id)
+    farm.commandError = true
+    await rejectCode(engine.webdriver(other.id, 'GET', '/session/' + session + '/source'),
+      'upstream_unknown', 502)
+    // A known session has an identity that the normal recovery can confirm.
+    await rejectCode(engine.recover(other.id, forOther), 'forced_release_unavailable', 409)
+    assert.ok(store.state.leases.every(lease => !lease.forcedRelease))
+  })
+
+  it('runs alone and stops when the lease changes during the Grid check', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    farm.gridBarrier = deferred()
+    farm.gridEntered = deferred()
+    const pending = engine.recover(id, statement).catch(error => error)
+    await farm.gridEntered.promise
+    await rejectCode(engine.recover(id), 'recovery_in_progress', 409)
+    await rejectCode(engine.recover(id, statement), 'recovery_in_progress', 409)
+    await engine.release(id)
+    farm.gridBarrier.resolve()
+    assert.equal((await pending).code, 'not_quarantined')
+    assert.equal(store.state.leases[0]!.creatingSession, true)
+    assert.equal(store.state.leases[0]!.forcedRelease, undefined)
+    farm.gridBarrier = null
+    await engine.tick()
+    assert.equal((await engine.recover(id, statement)).state, 'expired')
+  })
+
+  it('keeps the quarantine when the statement cannot be saved', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    store.failWrites = true
+    await rejectCode(engine.recover(id, statement), 'state_unavailable', 503)
+    assert.equal(engine.leaseView(id).state, 'quarantined')
+    assert.equal(engine.leaseView(id).forcedRelease, undefined)
+    assert.equal(farm.inventory[0]!.automationLeaseId, id)
+  })
+
+  it('retries a failed cleanup with an ordinary recovery', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    farm.inventoryError = true
+    assert.equal((await engine.recover(id, statement)).state, 'quarantined')
+    farm.inventoryError = false
+    await rejectCode(engine.recover(id, statement), 'forced_release_unavailable', 409)
+    // Grid lists the session late: the retry ends it before it releases the device.
+    const slot = farm.slots.nodes[0]!.slots[0]!
+    slot.session = {sessionId: 'late', capabilities: {'stf:leaseId': id}}
+    farm.deleteStatus = 500
+    assert.equal((await engine.recover(id)).state, 'quarantined')
+    farm.deleteStatus = 200
+    assert.equal((await engine.recover(id)).state, 'expired')
+    assert.equal(slot.session, null)
+    assert.equal(store.state.leases[0]!.forcedRelease?.reason, statement.reason)
+  })
+
+  it('finishes the cleanup after a restart', async() => {
+    const {engine, farm, store, config, id} = await unresolved()
+    farm.inventoryBarrier = deferred()
+    farm.inventoryEntered = deferred()
+    const pending = engine.recover(id, statement)
+    await farm.inventoryEntered.promise
+    const saved = new MemoryStore()
+    saved.state = structuredClone(store.state)
+    assert.equal(saved.state.leases[0]!.state, 'cleaning')
+    farm.inventoryBarrier.resolve()
+    farm.inventoryBarrier = null
+    const restarted = new Coordinator(config, pools, farm, saved, () => initialTime)
+    await Promise.all([pending, restarted.start()])
+    assert.equal(restarted.leaseView(id).state, 'expired')
+    assert.equal(farm.inventory[0]!.owner, null)
+    assert.equal(restarted.leaseView(id).forcedRelease?.reason, statement.reason)
+  })
+})
 
 describe('operator reconciliation of uncertain captures', () => {
   const acknowledgment = (serial = 'ANDROID-A'): CaptureReconciliationInput => ({

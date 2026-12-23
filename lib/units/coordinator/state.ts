@@ -76,6 +76,20 @@ export class FileStateStore implements StateStore {
             ['released', 'expired'].includes(lease.state) &&
             lease.captureUncertain !== true && !lease.sessionId && !lease.creatingSession &&
             !lease.commandInFlight) &&
+          (lease.forcedRelease === undefined ||
+            lease.forcedRelease !== null && typeof lease.forcedRelease === 'object' &&
+            !Array.isArray(lease.forcedRelease) && validTime(lease.forcedRelease.at) &&
+            typeof lease.forcedRelease.previousError === 'string' &&
+            !!lease.forcedRelease.previousError &&
+            lease.forcedRelease.deviceChecked === true &&
+            typeof lease.forcedRelease.reason === 'string' &&
+            !!lease.forcedRelease.reason.trim() && lease.forcedRelease.reason.length <= 1024 &&
+            lease.forcedRelease.actor === 'operator' &&
+            typeof lease.forcedRelease.projectId === 'string' &&
+            validProject(lease.forcedRelease.projectId) &&
+            // The audit is saved before the cleanup, which may be interrupted or fail.
+            ['cleaning', 'quarantined', 'released', 'expired'].includes(lease.state) &&
+            !lease.sessionId && !lease.creatingSession && !lease.commandInFlight) &&
           typeof lease.requestId === 'string' && lease.requestId &&
           typeof lease.runId === 'string' && lease.runId && leaseStates.has(lease.state) &&
           validTime(lease.createdAt) && validTime(lease.expiresAt) && validTime(lease.deadlineAt) &&
