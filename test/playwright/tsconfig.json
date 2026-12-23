@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["node", "@playwright/test"]
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "device-less/*.ts"]
 }

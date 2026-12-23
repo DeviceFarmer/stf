@@ -18,7 +18,7 @@ described under Releasing below.
 | `lint` | `node build.mts lint` (eslint over `lib/`, the React/TypeScript UI in `res/app/src`, root JS, a `tsc` typecheck, plus jsonlint) |
 | `unit` | `mocha` over `test/` (`lib/util`, `lib/wire`) |
 | `component` | `vitest` + jsdom over the UI specs in `res/app/src/**/*.test.ts(x)` |
-| `integration` | `stf local` boots against a RethinkDB service, fake devices round-trip through STF's own db layer, and the Playwright web UI suite passes without any device |
+| `integration` | `stf local` boots against a RethinkDB service, fake devices round-trip through STF's own db layer, the Playwright web UI suite passes without any device, and maintenance mode, usage history, metrics and the cookie options work on a running STF (`test/playwright/device-less`, `cookie-leg.sh`) |
 | `android` (matrix) | one leg per Android release from 5.0 to 16: boot an emulator, attach `stf local` to it, and drive it from the browser |
 | `report` | aggregates everything into one sticky PR comment |
 
