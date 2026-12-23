@@ -6,13 +6,12 @@ import {createRequire} from 'module'
 import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import promiseutil from '../../../util/promiseutil.js'
-import type Bluebird from 'bluebird'
 import type {Adb, DeviceOptions} from '../../../types/device.js'
 
 var require = createRequire(import.meta.url)
 
 export default syrup.serial()
-  .define(function(options: DeviceOptions): Bluebird<Adb> {
+  .define(async function(options: DeviceOptions): Promise<Adb> {
     var log = logger.createLogger('device:support:adb')
     var adb: Adb = require('../../../util/adbutil.js').default(options)
 
@@ -29,6 +28,6 @@ export default syrup.serial()
         )
     }
 
-    return ensureBootComplete()
-      .return(adb)
+    await ensureBootComplete()
+    return adb
   })

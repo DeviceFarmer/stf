@@ -108,7 +108,7 @@ export interface StorageMeta {
 }
 
 export interface StoragePlugin {
-  store(type: string, stream: Readable, meta: StorageMeta): Bluebird<unknown>
+  store(type: string, stream: Readable, meta: StorageMeta): Promise<unknown>
 }
 
 export interface DisplayProperties {

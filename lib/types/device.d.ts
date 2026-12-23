@@ -91,7 +91,7 @@ export interface Storage {
     type: string
   , stream: Readable
   , meta: FormData.AppendOptions
-  ): Bluebird<StoredFile>
+  ): Promise<StoredFile>
 }
 
 export type ScreenGrabber = 'minicap-bin' | 'minicap-apk'
