@@ -130,6 +130,7 @@ async function attachFoldableGroup(shell: ReturnType<typeof fakeDevice>['shell']
   try {
     const group = groupPlugin.invoke(options, {channel: 'solo'}, {}, {
       wake() {}, async acquireWakeLock() {}, async releaseWakeLock() {}
+      , async waitForRotation() {}
     }, router, {send() {}}, {
       subscribe() {}, unsubscribe() {}
     }, Object.assign(new EventEmitter(), {register() {}, unregister() {}})) as GroupPlugin

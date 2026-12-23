@@ -8,6 +8,7 @@ import pathutil from '../../lib/util/pathutil.js'
 import devutil from '../../lib/util/devutil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import {delay} from '../../lib/util/timeout.js'
+import wire from '../../lib/wire/index.js'
 import service from '../../lib/units/device/plugins/service.js'
 import type {ServicePlugin} from '../../lib/types/device-plugins.js'
 
@@ -32,7 +33,7 @@ function endedStream() {
   return out
 }
 
-async function setup() {
+async function setup(options = {}) {
   const sockets: Record<string, FakeConn[]> = {
     'localabstract:stfagent': []
   , 'localabstract:stfservice': []
@@ -54,7 +55,12 @@ async function setup() {
   const adb = {
     shell, Keycode: {KEYCODE_V: 50}, client: {getDevice: () => ({shell: deviceShell})}
   }
-  const router = {on: () => router}
+  type Handler = (channel: string, message: unknown) => void
+  const handlers = new Map<number, Handler>()
+  const router = {on: (type: {$code: number}, handler: Handler) => {
+    handlers.set(type.$code, handler)
+    return router
+  }}
   const push = {send: sinon.spy()}
   const apk = {
     path: '/data/app/stf.apk'
@@ -64,9 +70,9 @@ async function setup() {
     , component: 'jp.co.cyberagent.stf/.Service'}
   }
   const plugin = await (service as any).invoke(
-    {serial: 'emulator-5554'}, adb, router, push, {level: 30}, apk
+    {serial: 'emulator-5554', ...options}, adb, router, push, {level: 30}, apk
   ) as ServicePlugin
-  return {plugin, sockets, killed, shell, deviceShell}
+  return {plugin, sockets, killed, shell, deviceShell, handlers}
 }
 
 // For asserting that something did NOT happen, or until the plugin uses a connection it just got.
@@ -222,6 +228,121 @@ describe('Device service plugin agent connection', function() {
       await clock.tickAsync(60000)
       expect(fatal.called).to.equal(false)
       expect(sockets['localabstract:stfagent']).to.have.length(2)
+    })
+  })
+
+  describe('rotation', function() {
+    let clock: sinon.SinonFakeTimers
+
+    afterEach(function() {
+      clock.restore()
+    })
+
+    async function rotation(options = {}) {
+      const {plugin, sockets, handlers} = await setup(options)
+      clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+      // [rotation, lock] of every request the agent got
+      async function requests(written = sockets['localabstract:stfagent']!.at(-1)!.written) {
+        await clock.tickAsync(0)
+        await new Promise(resolve => setImmediate(resolve))
+        const bytes = Buffer.concat(written)
+        const found: [number, boolean][] = []
+        for (let at = 0; at < bytes.length; at += 1 + bytes[at]!) {
+          const {message} = proto.Envelope.decode(bytes.subarray(at + 1, at + 1 + bytes[at]!))
+          const request = proto.SetRotationRequest.decode(message)
+          found.push([request.rotation, request.lock])
+        }
+        return found
+      }
+      const rotate = (degrees: number) =>
+        handlers.get(wire.RotateMessage.$code)!('channel', new wire.RotateMessage(degrees))
+      return {plugin, requests, rotate, sockets}
+    }
+
+    it('locks the new rotation and unlocks it only a while later', async function() {
+      const {requests, rotate} = await rotation()
+      rotate(90)
+      await clock.tickAsync(199)
+      expect(await requests()).to.eql([[90, true]])
+      await clock.tickAsync(1)
+      expect(await requests()).to.eql([[90, true], [90, false]])
+    })
+
+    it('unlocks once, at the last rotation, when another one comes meanwhile', async function() {
+      const {requests, rotate} = await rotation()
+      rotate(90)
+      await clock.tickAsync(150)
+      rotate(0)
+      await clock.tickAsync(150)
+      expect(await requests()).to.eql([[90, true], [0, true]])
+      await clock.tickAsync(500)
+      expect(await requests()).to.eql([[90, true], [0, true], [0, false]])
+    })
+
+    it('leaves the rotation locked when it is locked meanwhile', async function() {
+      const {plugin, requests, rotate} = await rotation()
+      rotate(90)
+      plugin.freezeRotation(180)
+      await plugin.waitForRotation()
+      await clock.tickAsync(500)
+      expect(await requests()).to.eql([[90, true], [180, true]])
+    })
+
+    it('never unlocks a rotation with --lock-rotation', async function() {
+      const {plugin, requests, rotate} = await rotation({lockRotation: true})
+      rotate(90)
+      await plugin.waitForRotation()
+      await clock.tickAsync(500)
+      expect(await requests()).to.eql([[90, true]])
+    })
+
+    // What the relaunched agent gets when its connection ends right after a rotation
+    async function afterRelaunch(next: number[]) {
+      const {plugin, requests, rotate, sockets} = await rotation()
+      const agents = sockets['localabstract:stfagent']!
+      let release!: () => void
+      ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => new Promise<void>(resolve => {
+        release = resolve
+      }))
+      rotate(90)
+      agents[0]!.emit('end')
+      next.forEach(rotate)
+      let done = false
+      const waiting = plugin.waitForRotation().then(() => {
+        done = true
+      })
+      await clock.tickAsync(1000)
+      expect(done).to.equal(false)
+      release()
+      await clock.tickAsync(200)
+      await waiting
+      expect(agents).to.have.length(2)
+      expect(await requests(agents[0]!.written)).to.eql([[90, true]])
+      return requests()
+    }
+
+    it('sends the pending unlock after a relaunch of the agent', async function() {
+      expect(await afterRelaunch([])).to.eql([[90, false]])
+    })
+
+    it('sends only the last rotation after a relaunch of the agent', async function() {
+      expect(await afterRelaunch([0, 180])).to.eql([[180, true], [180, false]])
+    })
+
+    it('waits for the unlock of the last rotation', async function() {
+      const {plugin, requests} = await rotation()
+      plugin.thawRotation(90)
+      let done = false
+      const waiting = plugin.waitForRotation().then(() => {
+        done = true
+      })
+      await clock.tickAsync(100)
+      plugin.thawRotation()
+      await clock.tickAsync(199)
+      expect(done).to.equal(false)
+      await clock.tickAsync(1)
+      await waiting
+      expect(await requests()).to.eql([[90, true], [0, true], [0, false]])
     })
   })
 

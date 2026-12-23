@@ -331,6 +331,7 @@ export default syrup.serial()
     // the worst case. The overall limit sits just above that sum so a slow
     // but working relaunch is not cut short, while a stuck one still fails.
     var agentRelaunchTimeout = 50000
+    let agentRelaunch: Promise<void> | null = null
 
     function prepareForAgentDeath(conn: LocalSocket) {
       var writer = agent.writer
@@ -352,7 +353,7 @@ export default syrup.serial()
 
         var startTime = Date.now()
         log.important('Agent connection ended, attempting to relaunch')
-        withTimeout(openAgent(), agentRelaunchTimeout)
+        agentRelaunch = withTimeout(openAgent(), agentRelaunchTimeout)
           .then(function() {
             log.important('Agent relaunched in %dms', Date.now() - startTime)
           })
@@ -528,26 +529,59 @@ export default syrup.serial()
       )
     }
 
+    // Unlocking makes Android write back the rotation it has in memory, which it only refreshes
+    // some time after a lock. Unlocked at once, the screen often returns to the old rotation.
+    const unlockDelayMs = 200
+    let rotationSettled = Promise.resolve()
+    let rotationRequests = 0
+
+    // A newer rotation replaces what is left of an older one. One that comes while the agent is
+    // relaunched is sent afterwards, or the device could stay locked or keep a wrong rotation.
+    function setRotation(rotation: number, lock: boolean) {
+      const id = ++rotationRequests
+
+      async function send(locked: boolean) {
+        if (!agent.writer) {
+          await agentRelaunch
+        }
+        if (id === rotationRequests) {
+          runAgentCommand(
+            apk.wire.MessageType.SET_ROTATION
+          , new apk.wire.SetRotationRequest(rotation, locked)
+          )
+        }
+      }
+
+      async function run() {
+        await send(true)
+        if (!lock) {
+          await delay(unlockDelayMs)
+          await send(false)
+        }
+      }
+
+      rotationSettled = run()
+    }
+
     plugin.rotate = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, options.lockRotation || false)
-      )
+      setRotation(rotation, options.lockRotation || false)
     }
 
     plugin.freezeRotation = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, true)
-      )
+      setRotation(rotation, true)
     }
 
     // STFService freezes at the rotation before thawing, so it is also what user_rotation keeps
     plugin.thawRotation = function(rotation = 0) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, false)
-      )
+      setRotation(rotation, false)
+    }
+
+    plugin.waitForRotation = async function() {
+      let settled
+      while (settled !== rotationSettled) {
+        settled = rotationSettled
+        await settled
+      }
     }
 
     async function rotationShell(command: string, signal: AbortSignal) {
