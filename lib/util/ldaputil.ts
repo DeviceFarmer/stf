@@ -46,24 +46,7 @@ util.inherits(InvalidCredentialsError, Error)
 // Export
 
 // Export
-var login = function(options: LdapOptions, username: string, password: string) {
-  function tryConnect() {
-    var client = new ldapts.Client({
-          url: options.url
-        , timeout: options.timeout
-        , connectTimeout: options.timeout
-        })
-
-    if (!options.bind.dn) {
-      return Promise.resolve(client)
-    }
-
-    return client.bind(options.bind.dn, options.bind.credentials)
-      .then(function() {
-        return client
-      })
-  }
-
+var login = async function(options: LdapOptions, username: string, password: string) {
   function tryFind(client: ldapts.Client) {
     var filter = new ldapts.AndFilter({
           filters: [
@@ -104,15 +87,24 @@ var login = function(options: LdapOptions, username: string, password: string) {
       })
   }
 
-  return tryConnect().then(function(client) {
-    return tryFind(client)
-      .then(function(user) {
-        return tryBind(client, user)
-      })
-      .finally(function() {
-        return client.unbind()
-      })
+  var client = new ldapts.Client({
+    url: options.url
+  , timeout: options.timeout
+  , connectTimeout: options.timeout
   })
+
+  try {
+    if (options.bind.dn) {
+      await client.bind(options.bind.dn, options.bind.credentials)
+    }
+
+    const user = await tryFind(client)
+    return await tryBind(client, user)
+  }
+  finally {
+    // The connection is closed either way, and the outcome of the login is what the caller needs
+    await client.unbind().catch(function() {})
+  }
 }
 
 // Export
