@@ -5,6 +5,7 @@
 - [Purpose](#purpose)
 - [How a tunnel works](#how-a-tunnel-works)
 - [Install the CLI](#install-the-cli)
+- [Run the gateway with stf local](#run-the-gateway-with-stf-local)
 - [Run the gateway with Docker Compose](#run-the-gateway-with-docker-compose)
 - [Run the gateway elsewhere](#run-the-gateway-elsewhere)
 - [Options](#options)
@@ -35,6 +36,17 @@ brew install devicefarmer/tap/stc
 ```
 
 Each user creates a personal access token in STF and registers their public ADB key, usually `~/.android/adbkey.pub`, under **Settings → Keys → ADB Keys**.
+
+## Run the gateway with stf local
+
+`stf local --adb-gateway` starts the gateway next to the other units, routes `/adb-tunnel/` to it and turns on the badge with a token that it generates at each start. The gateway listens on `127.0.0.1:7107`; change the port with `--adb-gateway-port`.
+
+```sh
+stf local --adb-gateway
+stc adb connect DEVICE_SERIAL --server http://localhost:7100 --token-file FILE
+```
+
+Give `--server` the same host as `--public-ip` (`localhost` by default), because `stc` rejects a stream address with another host. `stc` accepts plain HTTP only on loopback, so `stf local` refuses to start with `--adb-gateway` and any other `--public-ip`, unless `--app-url` is the HTTPS address of a proxy in front of STF. Don't add `--allow-remote`: STF would list the local endpoint of each tunnel as another device.
 
 ## Run the gateway with Docker Compose
 

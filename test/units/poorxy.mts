@@ -1,5 +1,5 @@
 import http from 'node:http'
-import type {AddressInfo} from 'node:net'
+import net, {type AddressInfo} from 'node:net'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -41,6 +41,7 @@ describe('poorxy', function() {
         , appUrl: targetUrl + '/app-target'
         , websocketUrl: targetUrl
         , iosScreenRoutes: {'/ios/ios-0123456789ab/screen': targetUrl + '/'}
+        , adbGatewayUrl: targetUrl + '/gateway-target'
         })
       }
       finally {
@@ -69,6 +70,8 @@ describe('poorxy', function() {
   , ['/s/apk/id/app.apk/manifest', '/apk-target']
   , ['/s/upload/apk', '/storage-target']
   , ['/api/v1/devices', '/api-target']
+  , ['/adb-tunnel/v1/devices', '/gateway-target']
+  , ['/adb-tunnels', '/app-target']
   , ['/socket.io/?EIO=4&transport=polling', '']
   , ['/', '/app-target']
   ].forEach(function(route) {
@@ -79,7 +82,11 @@ describe('poorxy', function() {
     })
   })
 
-  ;['/ios/ios-0123456789ab/screen', '/socket.io/?EIO=4&transport=websocket'].forEach(route => {
+  ;[
+    ['/ios/ios-0123456789ab/screen', '/']
+  , ['/socket.io/?EIO=4&transport=websocket', '/socket.io/?EIO=4&transport=websocket']
+  , ['/adb-tunnel/v1/sessions/id/stream', '/gateway-target/adb-tunnel/v1/sessions/id/stream']
+  ].forEach(([route, expected]) => {
     it('forwards the authenticated WebSocket at ' + route, async() => {
       const ws = new WebSocket(origin.replace('http:', 'ws:') + route, {
         headers: {Origin: origin, Cookie: 'session=test-session', Authorization: 'Bearer test'}
@@ -88,7 +95,7 @@ describe('poorxy', function() {
       const closed = once(ws, 'close')
       const [data] = await message
       const forwarded = JSON.parse(data.toString())
-      expect(forwarded.url).to.equal(route.startsWith('/ios/') ? '/' : route)
+      expect(forwarded.url).to.equal(expected)
       expect(forwarded.headers.origin).to.equal(origin)
       expect(forwarded.headers.cookie).to.equal('session=test-session')
       expect(forwarded.headers.authorization).to.equal('Bearer test')
@@ -100,5 +107,76 @@ describe('poorxy', function() {
     const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ios/ios-ffffffffffff/screen')
     const [error] = await once(ws, 'error')
     expect(error.message).to.contain('404')
+  })
+})
+
+describe('poorxy ADB gateway route', function() {
+  const servers: http.Server[] = []
+
+  async function start(handler: http.RequestListener, gateway: boolean) {
+    const target = http.createServer(handler)
+    target.listen(0, '127.0.0.1')
+    await once(target, 'listening')
+    const url = 'http://127.0.0.1:' + (target.address() as AddressInfo).port
+    const server = poorxy({
+      port: 0, authUrl: url, storagePluginImageUrl: url, storagePluginApkUrl: url
+    , storageUrl: url, apiUrl: url, appUrl: url + '/app-target', websocketUrl: url
+    , ...gateway ? {adbGatewayUrl: url} : {}
+    })
+    await once(server, 'listening')
+    servers.push(server, target)
+    return (server.address() as AddressInfo).port
+  }
+
+  afterEach(function() {
+    for (const server of servers.splice(0)) {
+      server.close()
+      server.closeAllConnections()
+    }
+  })
+
+  it('is absent without a gateway', async function() {
+    const port = await start((req, res) => {
+      res.setHeader('Content-Type', 'text/plain')
+      res.end(req.url)
+    }, false)
+    const response = await fetch('http://127.0.0.1:' + port + '/adb-tunnel/v1/devices')
+    expect(await response.text()).to.equal('/app-target/adb-tunnel/v1/devices')
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/adb-tunnel/v1/sessions/id/stream')
+    const [error] = await once(ws, 'error')
+    expect(error.message).to.contain('404')
+  })
+
+  it('ends the upgrade when the client resets its connection', async function() {
+    const port = await start((req, res) => res.end('alive'), true)
+    const upgraded = once(servers[1]!, 'upgrade')
+    const client = net.connect(port, '127.0.0.1')
+    client.write('GET /adb-tunnel/v1/sessions/id/stream HTTP/1.1\r\nHost: localhost\r\n' +
+      'Connection: Upgrade\r\nUpgrade: websocket\r\n\r\n')
+    const [, upstream] = await upgraded
+    const ended = once(upstream.resume(), 'end')
+    client.resetAndDestroy()
+    await ended
+    const response = await fetch('http://127.0.0.1:' + port + '/adb-tunnel/v1/devices')
+    expect(await response.text()).to.equal('alive')
+  })
+
+  it('tells the gateway when the client leaves before the answer', async function() {
+    let received: (res: http.ServerResponse) => void
+    const request = new Promise<http.ServerResponse>(resolve => {
+      received = resolve
+    })
+    const port = await start((req, res) => {
+      req.resume()
+      req.once('end', () => received(res))
+    }, true)
+    const client = http.request({port, method: 'POST', path: '/adb-tunnel/v1/sessions'})
+    client.on('error', () => {})
+    client.end('{}')
+    const res = await request
+    const closed = once(res, 'close')
+    client.destroy()
+    await closed
+    expect(res.writableFinished).to.equal(false)
   })
 })
