@@ -1,5 +1,7 @@
 import EventEmitter from 'node:events'
+import {once} from 'node:events'
 import http from 'node:http'
+import type {AddressInfo} from 'node:net'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -45,16 +47,33 @@ finally {
 describe('websocket events with invalid data', function() {
   const listeners = new Map<string, Listener>()
   const emitted: unknown[][] = []
+  const emit = sinon.stub()
+  let storage: http.Server, uploads: unknown[][]
 
-  beforeEach(function() {
+  before(async function() {
+    storage = http.createServer(async function(req, res) {
+      uploads.push([req.method, req.url, Buffer.concat(await req.toArray()).toString()])
+      res.end('{}')
+    }).listen(0, '127.0.0.1')
+    await once(storage, 'listening')
+  })
+
+  after(function() {
+    storage.close()
+  })
+
+  function start(storageUrl: string) {
     push.reset()
+    emit.reset()
+    emit.callsFake((...args) => emitted.push(args))
+    uploads = []
     subscribe.reset()
     listeners.clear()
     sockets.length = 0
     const createServer = sinon.stub(http, 'createServer')
       .returns({listen() {}} as unknown as http.Server)
     try {
-      websocket({port: 0, secret: 'secret', ssid: 'ssid', storageUrl: 'http://storage.test/'
+      websocket({port: 0, secret: 'secret', ssid: 'ssid', storageUrl
       , endpoints: {push: [], sub: []}})
     }
     finally {
@@ -65,7 +84,7 @@ describe('websocket events with invalid data', function() {
       , privilege: 'user', groups: {subscribed: ['shared']}}}
     , handshake: {query: {}}
     , use() {}
-    , emit: (...args: unknown[]) => emitted.push(args)
+    , emit
     , disconnect() {}
     , removeAllListeners: () => listeners.clear()
     , on(event: string, listener: Listener) {
@@ -74,6 +93,12 @@ describe('websocket events with invalid data', function() {
       }
     }
     connect(socket)
+    emitted.length = 0
+    emit.resetHistory()
+  }
+
+  beforeEach(function() {
+    start('http://127.0.0.1:' + (storage.address() as AddressInfo).port + '/')
   })
 
   it('should not reach the process', async function() {
@@ -117,6 +142,35 @@ describe('websocket events with invalid data', function() {
     await new Promise(resolve => setTimeout(resolve, 10))
     expect([...listeners.keys()]).to.eql(['error'])
     expect(() => listeners.get('error')!(new Error('Device access denied'))).not.to.throw()
+  })
+
+  it('should pass an upload on to the storage', async function() {
+    await listeners.get('storage.upload')!('channel', 'tx.1', {url: 'http://apk.test/'})
+    expect(uploads).to.eql([['POST', '/api/v1/resources?channel=tx.1'
+    , '{"url":"http://apk.test/"}']])
+    expect(emitted).to.eql([])
+  })
+
+  describe('when the storage does not answer', function() {
+    beforeEach(function() {
+      // Nothing listens on this port
+      start('http://127.0.0.1:1/')
+    })
+
+    it('should cancel the upload', async function() {
+      await listeners.get('storage.upload')!('channel', 'tx.1', {url: 'http://apk.test/'})
+      expect(emitted).to.eql([['tx.cancel', 'tx.1', {success: false, data: 'fail_upload'}]])
+    })
+
+    it('should survive a response channel that cannot be sent', async function() {
+      // As socket.io does for data that is nested too deeply
+      emit.throws(new RangeError('Maximum call stack size exceeded'))
+      expect(await unhandledRejections(async function() {
+        listeners.get('storage.upload')!('channel', [], {url: 'http://apk.test/'})
+        await new Promise(resolve => setTimeout(resolve, 50))
+      })).to.eql([])
+      expect(emit.callCount).to.equal(1)
+    })
   })
 
   it('should leave the next event working', function() {

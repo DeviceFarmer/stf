@@ -148,6 +148,13 @@ describe('websocket when the database fails', function() {
     })
   })
 
+  it('user.keys.adb.add should tell the user when somebody else has the key', async function() {
+    dbapi.lookupUsersByAdbKey = async() => ({toArray: async() => [{}]})
+    expect(await send('user.keys.adb.add', {title: 'key', key: 'KEY'}))
+      .to.eql([['user.keys.adb.error', {message: 'Someone already added this key'}]])
+    expect(push.callCount).to.equal(0)
+  })
+
   it('connect.start should survive a response channel that cannot be sent', async function() {
     dbapi.loadUserAdbPublicKeys = async() => []
     push.throws(new Error('string expected'))
@@ -158,12 +165,27 @@ describe('websocket when the database fails', function() {
 
   it('device.note should send the saved note to everyone', async function() {
     dbapi.setDeviceNote = async() => ({errors: 0, replaced: 1})
-    dbapi.loadDevice = async() => ({next(done: (err: null, device: object) => void) {
-      done(null, {serial: 'phone', notes: 'hi'})
-    }})
+    dbapi.loadDevice = async() => ({toArray: async() => [{serial: 'phone', notes: 'hi'}]})
     await send('device.note', {serial: 'phone', note: 'hi'})
     expect(broadcast.args).to.eql([['device.change'
     , {important: true, data: {serial: 'phone', notes: 'hi'}}]])
+    expect(errors).to.eql([])
+  })
+
+  it('device.note should log it when the saved note cannot be read', async function() {
+    dbapi.setDeviceNote = async() => ({errors: 0, replaced: 1})
+    dbapi.loadDevice = async() => ({toArray: fail})
+    await send('device.note', {serial: 'phone', note: 'hi'})
+    expect(broadcast.callCount).to.equal(0)
+    expect(errors).to.have.length(1)
+    expect(errors[0]).to.include('announce the note of device "phone"').and.include('db is down')
+  })
+
+  it('device.note should be quiet for a device outside of the user\'s groups', async function() {
+    dbapi.setDeviceNote = async() => ({errors: 0, replaced: 1})
+    dbapi.loadDevice = async() => ({toArray: async() => []})
+    await send('device.note', {serial: 'phone', note: 'hi'})
+    expect(broadcast.callCount).to.equal(0)
     expect(errors).to.eql([])
   })
 
