@@ -6,12 +6,8 @@ import {createRequire} from 'module'
 
 import yargs from 'yargs'
 import {hideBin} from 'yargs/helpers'
-import Promise from 'bluebird'
 
 var require = createRequire(import.meta.url)
-
-Promise.config({cancellation: true})
-Promise.longStackTraces()
 
 var _argv = yargs(hideBin(process.argv))
   .usage('Usage: $0 <command> [options]')

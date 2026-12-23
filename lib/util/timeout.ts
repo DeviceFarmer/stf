@@ -11,13 +11,8 @@ export function delay(ms: number): Promise<void> {
   })
 }
 
-// Rejects with a TimeoutError unless the promise settles within the given time. Differs from
-// bluebird's .timeout() in two ways that matter when converting a call:
-//
-// - The source is never cancelled, so its .finally() does not run on a timeout. Whatever has to be
-//   cleaned up then must be cleaned up by the caller.
-// - The error is not a bluebird TimeoutError, and a native .catch() takes no error class. Convert a
-//   .catch(Promise.TimeoutError, ...) together with the .timeout() it belongs to.
+// Rejects with a TimeoutError unless the promise settles within the given time. The source is not
+// cancelled: whatever has to be cleaned up on a timeout must be cleaned up by the caller.
 export function withTimeout<T>(
   promise: PromiseLike<T>
 , ms: number
