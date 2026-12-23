@@ -8,7 +8,6 @@ import url from 'url'
 
 import webpack from 'webpack'
 import mime from 'mime'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import MemoryFileSystem from 'memory-fs'
 import type express from 'express'
@@ -91,7 +90,7 @@ export default function(localOptions?: webpack.Configuration) {
 
     log.info('Waiting for bundle to finish')
     var resolve_: () => void
-    var promise = new Promise(function(resolve) {
+    var promise = new Promise<void>(function(resolve) {
       resolve_ = resolve
     })
     queue.push({resolve: resolve_!})
