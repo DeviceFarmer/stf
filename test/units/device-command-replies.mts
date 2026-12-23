@@ -1,3 +1,4 @@
+import {EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
@@ -104,7 +105,8 @@ describe('Device shell plugin', function() {
     const push = {send: sinon.spy()}
     const sub = {subscribe: sinon.spy(), unsubscribe: sinon.spy()}
     const adb = {shell: sinon.stub().callsFake(result)}
-    await (shell as any).invoke({serial: SERIAL}, adb, router, push, sub)
+    await (shell as any).invoke(
+      {serial: SERIAL}, adb, router, push, sub, new EventEmitter())
     handlers.get(wire.ShellCommandMessage)!('tx-channel', {command: 'id', timeout: 1000})
     // Either the command has started or the handler has given up on it
     await until(() => sub.subscribe.called || push.send.called)
