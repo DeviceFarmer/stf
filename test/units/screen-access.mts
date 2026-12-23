@@ -10,6 +10,7 @@ import {
 } from '../../lib/units/device/plugins/screen/access.js'
 import {normalizeOrigin} from '../../lib/util/screen-access.js'
 import screenPlugin from '../../lib/units/device/plugins/screen/stream.js'
+import {onLoopback} from '../helpers/on-loopback.mts'
 
 const ORIGIN = 'http://stf.test'
 const SERIAL = 'emulator-5554'
@@ -277,8 +278,12 @@ describe('Android screen access', function() {
     })
 
     async function startPlugin(access: boolean) {
-      const {server, port} = await listen(http.createServer())
-      await new Promise(resolve => server.close(resolve))
+      let server!: http.Server
+      const createServer = http.createServer
+      const capture = sinon.stub(http, 'createServer').callsFake((app: any) => {
+        server = onLoopback(createServer(app))
+        return server
+      })
       const target = {width: 1080, height: 1920, rotation: 0, revision: 'rev-1'}
       const display = Object.assign(new EventEmitter(), {
         target, properties: target, refresh: sinon.stub().resolves()
@@ -291,10 +296,11 @@ describe('Android screen access', function() {
       , ...access ? {
         screenAccessApiUrl: `http://127.0.0.1:${api.port}`, screenAccessOrigin: ORIGIN
       } : {}
-      }, {}, {grabber: 'minicap-apk'}, display, {publicPort: port}, group
+      }, {}, {grabber: 'minicap-apk'}, display, {publicPort: 0}, group
       , {on: () => {}}, {}, Object.assign(new EventEmitter(), {supported: false})
       , {setRotationHandler: () => {}}, {path: null, available: false}, {level: 30})
-      return {port, group}
+        .finally(() => capture.restore())
+      return {port: (server.address() as AddressInfo).port, group}
     }
 
     it('follows the group: a viewer joins after the owner does and is closed when they leave'

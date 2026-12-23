@@ -7,6 +7,7 @@ import {once} from 'node:events'
 import {WebSocket, WebSocketServer} from 'ws'
 
 import poorxy from '../../lib/units/poorxy/index.js'
+import {onLoopback} from '../helpers/on-loopback.mts'
 
 describe('poorxy', function() {
   var target: http.Server, server: http.Server, origin: string
@@ -25,7 +26,7 @@ describe('poorxy', function() {
       var targetUrl = 'http://127.0.0.1:' + (target.address() as AddressInfo).port
       var createServer = http.createServer
       var stub = sinon.stub(http, 'createServer').callsFake(function(app) {
-        server = createServer.call(http, app)
+        server = onLoopback(createServer.call(http, app))
         return server
       })
 

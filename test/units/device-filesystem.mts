@@ -105,7 +105,7 @@ describe('device file upload', function() {
       res.setHeader('Content-Length', data.length)
       res.end(data)
     })
-    server.listen(0, function() {
+    server.listen(0, '127.0.0.1', function() {
       origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
       done()
     })
