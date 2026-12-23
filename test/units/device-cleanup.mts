@@ -168,9 +168,9 @@ describe('device cleanup steps', () => {
       cleanBluetoothBonds: async() => {
         device.events.push('bonds removed')
       }
-    , getBluetoothStatus: async() => true
-    , setBluetoothEnabled: async(enabled: boolean) => {
-        device.events.push(`bluetooth ${enabled}`)
+    , disableBluetooth: async(signal: AbortSignal) => {
+        assert.equal(signal.aborted, false)
+        device.events.push('bluetooth false')
       }
     , ...overrides
     }
@@ -229,7 +229,7 @@ describe('device cleanup steps', () => {
   it('goes on after a step that fails or throws', async() => {
     const {device, group, removed} = await startAll({
       cleanBluetoothBonds: () => Promise.reject(new Error('no Bluetooth'))
-    , getBluetoothStatus: () => {
+    , disableBluetooth: () => {
         throw new Error('not connected')
       }
     })
@@ -347,13 +347,6 @@ describe('device cleanup steps', () => {
       await group.leave()
       assert.ok(Date.now() - from < 35)
     })
-  })
-
-  it('leaves Bluetooth alone when it is off', async() => {
-    const {device, group} = await startAll({getBluetoothStatus: async() => false})
-    await group.join()
-    await group.leave()
-    assert.ok(!device.events.includes('bluetooth false'))
   })
 })
 
