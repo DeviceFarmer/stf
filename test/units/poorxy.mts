@@ -135,7 +135,10 @@ describe('poorxy ADB gateway route', function() {
   })
 
   it('is absent without a gateway', async function() {
-    const port = await start((req, res) => res.end(req.url), false)
+    const port = await start((req, res) => {
+      res.setHeader('Content-Type', 'text/plain')
+      res.end(req.url)
+    }, false)
     const response = await fetch('http://127.0.0.1:' + port + '/adb-tunnel/v1/devices')
     expect(await response.text()).to.equal('/app-target/adb-tunnel/v1/devices')
     const ws = new WebSocket('ws://127.0.0.1:' + port + '/adb-tunnel/v1/sessions/id/stream')
