@@ -1,6 +1,7 @@
 //
 // Take the device through the STF API, use it over Remote ADB the way a remote
-// user does, release it, and check that nothing of the session is left.
+// user does, release it, and check that nothing of the session is left. Then check
+// what other users see of the device and may do with it.
 //
 // usage: node session-checks.mts <serial> <stf url> <output.json>
 //
@@ -9,15 +10,18 @@
 // service.adb.root was before that session, and STF_WAIT how many seconds STF may
 // take to start its worker for the device.
 //
-// Writes {checks: {remote_adb, session_cleanup}} for merge-checks.mts. All parts
-// of a check run even if an earlier one failed, so the log shows every problem.
-// The access token stays in memory: it is never printed or put in an argument.
+// Writes {checks: {remote_adb, session_cleanup, battery_metrics, screen_access,
+// admin_release}} for merge-checks.mts. All parts of a check run even if an earlier
+// one failed, so the log shows every problem. The access tokens and cookies stay in
+// memory: they are never printed or put in an argument.
 //
 
 import crypto from 'crypto'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
+
+import WebSocket from 'ws'
 
 import {PS_COMMAND, PS_FALLBACK_COMMAND, isToolboxPs, parsePs} from
   '../../lib/units/device/plugins/util/leftovers.js'
@@ -35,6 +39,16 @@ const USER = {
   name: process.env.STF_USERNAME || 'ci_user'
 , email: process.env.STF_EMAIL || 'ci_user@ci.local'
 }
+const OTHER_USER = {name: 'ci_other_user', email: 'ci_other_user@ci.local'}
+// The administrator that `stf migrate` creates.
+const ADMIN = {
+  name: process.env.STF_ADMIN_NAME || 'administrator'
+, email: process.env.STF_ADMIN_EMAIL || 'administrator@fakedomain.com'
+}
+// android.os.BatteryManager.BATTERY_HEALTH_*, in the words of the metrics.
+const BATTERY_HEALTHS = [
+  '', 'unknown', 'good', 'overheat', 'dead', 'over_voltage', 'unspecified_failure', 'cold'
+]
 
 interface Expected {
   // adbd speaks the shell_v2 protocol, which is what carries exit codes. Older
@@ -67,12 +81,14 @@ async function until<T>(what: string, seconds: number, attempt: () => Promise<T 
 class Check {
   key: string
   problems: string[] = []
+  reached = false
 
   constructor(key: string) {
     this.key = key
   }
 
   expect(ok: boolean, what: string) {
+    this.reached = true
     console.log('  ' + (ok ? 'ok   ' : 'FAIL ') + what)
     if (!ok) {
       this.problems.push(what)
@@ -95,12 +111,13 @@ class Check {
 
 // Signs in through the mock auth unit and creates an access token, as a user does
 // in the browser.
-async function createApi(baseUrl: string) {
+async function signIn(baseUrl: string, user: {name: string, email: string}) {
   const cookies = new Map<string, string>()
+  const cookieHeader = () => Array.from(cookies, ([name, value]) => name + '=' + value).join('; ')
 
   async function browse(url: string, init: RequestInit = {}) {
     const headers = new Headers(init.headers)
-    headers.set('Cookie', Array.from(cookies, ([name, value]) => name + '=' + value).join('; '))
+    headers.set('Cookie', cookieHeader())
     headers.set('X-XSRF-TOKEN', decodeURIComponent(cookies.get('XSRF-TOKEN') || ''))
     const response = await fetch(url, {
       ...init, headers, redirect: 'manual', signal: AbortSignal.timeout(30000)
@@ -116,7 +133,7 @@ async function createApi(baseUrl: string) {
   const login = await browse(baseUrl + '/auth/api/v1/mock', {
     method: 'POST'
   , headers: {'Content-Type': 'application/json'}
-  , body: JSON.stringify(USER)
+  , body: JSON.stringify(user)
   })
   if (!login.ok) {
     throw new Error('mock sign-in answered ' + login.status)
@@ -135,20 +152,27 @@ async function createApi(baseUrl: string) {
   }
   const token = ((await created.json()) as {token: {id: string}}).token.id
 
-  return async function api(method: string, route: string, body?: unknown) {
-    const response = await fetch(baseUrl + '/api/v1' + route, {
+  function request(method: string, route: string, body?: unknown) {
+    return fetch(baseUrl + '/api/v1' + route, {
       method
     , headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}
     , ...(body ? {body: JSON.stringify(body)} : {})
       // A release may take up to 65 s, it waits for the cleanup.
     , signal: AbortSignal.timeout(70000)
     })
+  }
+
+  async function api(method: string, route: string, body?: unknown) {
+    const response = await request(method, route, body)
     const json = await response.json().catch(() => ({})) as Record<string, unknown>
     return {status: response.status, json}
   }
+
+  return {api, request, cookies: cookieHeader}
 }
 
-type Api = Awaited<ReturnType<typeof createApi>>
+type Session = Awaited<ReturnType<typeof signIn>>
+type Api = Session['api']
 
 async function adbPublicKey() {
   // adb keeps its key here even if ANDROID_USER_HOME points elsewhere.
@@ -319,6 +343,154 @@ async function startOrphan(remote: string, serial: string, root: boolean) {
   return pid
 }
 
+// The metrics against what the device itself says, after a change of the level.
+async function checkBattery(check: Check, admin: Session, serial: string) {
+  const level = 37
+  async function series(name: string, labels = '') {
+    const response = await admin.request('GET', '/metrics')
+    if (response.status !== 200) {
+      throw new Error('the metrics answered ' + response.status)
+    }
+    const start = `stf_device_battery_${name}{serial="${serial}",${labels}app="stf"} `
+    const line = (await response.text()).split('\n').find(sample => sample.startsWith(start))
+    return line ? Number(line.slice(start.length)) : null
+  }
+
+  try {
+    await shell(serial, 'dumpsys battery set level ' + level)
+    const dump = await shell(serial, 'dumpsys battery')
+    const says = (name: string) =>
+      Number((new RegExp('^\\s*' + name + ': (-?\\d+)$', 'm').exec(dump) || [])[1])
+    check.expect(says('level') === level, 'the device is at ' + level + ': ' + says('level'))
+
+    const want = level / says('scale')
+    let ratio: number | null = null
+    await until('the level', 20, async function() {
+      ratio = await series('level_ratio')
+      return ratio === want ? true : null
+    }).catch(() => {})
+    check.expect(ratio === want, 'the metrics have the level ' + want + ': ' + ratio)
+
+    // STF exports neither of them for a device that reports no voltage.
+    const millivolts = says('voltage')
+    const volts = await series('voltage_volts')
+    const celsius = await series('temperature_celsius')
+    const wantVolts = millivolts > 0 ? millivolts / 1000 : null
+    const wantCelsius = millivolts > 0 ? says('temperature') / 10 : null
+    check.expect(volts === wantVolts, 'the metrics have the voltage ' + wantVolts + ': ' + volts)
+    check.expect(celsius === wantCelsius,
+      'the metrics have the temperature ' + wantCelsius + ': ' + celsius)
+    const health = BATTERY_HEALTHS[says('health')]
+    check.expect(await series('health', `health="${health}",`) === 1,
+      'the metrics have the health ' + health)
+  }
+  finally {
+    await shell(serial, 'dumpsys battery reset')
+  }
+}
+
+// Opens the screen as a browser does, with the cookies of a session. Resolves to the
+// socket, or to the status of the refusal.
+function openScreen(url: string, origin: string, session: Session | null) {
+  return new Promise<WebSocket | number>(function(resolve, reject) {
+    const ws = new WebSocket(url, {
+      origin
+    , handshakeTimeout: 15000
+    , headers: session ? {Cookie: session.cookies()} : {}
+    })
+    ws.on('open', () => resolve(ws))
+    ws.on('unexpected-response', function(request, response) {
+      request.destroy()
+      resolve(response.statusCode!)
+    })
+    ws.on('error', reject)
+  })
+}
+
+async function checkOtherUsers(serial: string, baseUrl: string, checks: {
+  battery: Check, screen: Check, release: Check
+}) {
+  const devicePath = '/user/devices/' + encodeURIComponent(serial)
+  const [owner, other, admin] = await Promise.all([USER, OTHER_USER, ADMIN]
+    .map(user => signIn(baseUrl, user))) as [Session, Session, Session]
+  const owned = async() => (await owner.api('GET', devicePath)).status === 200
+  const lookUp = async(session: Session) => {
+    const found = await session.api('GET', '/devices/' + encodeURIComponent(serial))
+    return found.json.device as {owner: unknown, display: {url: string}} | undefined
+  }
+
+  await checks.battery.step('battery', () => checkBattery(checks.battery, admin, serial))
+
+  // A session that failed half way still holds the device, and as an automated one,
+  // which everybody who sees the device may also watch. So this one is manual.
+  if (await owned()) {
+    await owner.api('DELETE', devicePath)
+    await until('the session before to end', 60, async() => await owned() ? null : true)
+  }
+  await until('STF to hand the device over again', 60, async function() {
+    const claim = await owner.api('POST', '/user/devices', {serial, usage: 'manual'})
+    return claim.status === 200 || await owned() ? true : null
+  })
+
+  let screen: WebSocket | null = null
+  let closed: number | null = null
+  try {
+    await checks.screen.step('screen', async function() {
+      const origin = new URL(baseUrl).origin
+      // Seen by the other user, so that is not what the refusal is about.
+      const url = (await lookUp(other))?.display.url
+      checks.screen.expect(!!url, 'another user sees the device in STF')
+      const opened = await openScreen(url!, origin, owner)
+      checks.screen.expect(typeof opened !== 'number', 'the owner opens the screen' +
+        (typeof opened === 'number' ? ': ' + opened : ''))
+      if (typeof opened !== 'number') {
+        screen = opened
+        screen.on('close', code => {
+          closed = code
+        })
+      }
+      for (const [who, session] of [['another user', other], ['nobody', null]] as const) {
+        const answer = await openScreen(url!, origin, session)
+        checks.screen.expect(answer === 403, 'the screen is refused to ' + who + ': ' +
+          (typeof answer === 'number' ? answer : 'it opened'))
+        if (typeof answer !== 'number') {
+          answer.terminate()
+        }
+      }
+    })
+
+    await checks.release.step('release', async function() {
+      const refused = await other.api('DELETE', devicePath)
+      checks.release.expect(refused.status === 403,
+        'another user cannot release the device: ' + refused.status)
+      checks.release.expect(await owned(), 'the owner still has it')
+      const watching = !!screen && closed === null
+
+      const release = await admin.api('DELETE', devicePath)
+      checks.release.expect(release.status === 200,
+        'an administrator can release it: ' + release.status)
+      await until('the owner to lose the device', 10, async() => await owned() ? null : true)
+      const device = await lookUp(admin)
+      checks.release.expect(!!device && !device.owner, 'nobody has the device')
+      if (watching) {
+        // STF also checks open screens every 30 s, which is not what this is about.
+        await until('the screen of the owner to close', 10,
+          async() => closed === null ? null : true)
+        checks.release.expect(closed === 1008, 'STF closed the screen of the owner: ' + closed)
+      }
+      else {
+        console.log('  the owner had no open screen to lose, see screen_access')
+      }
+    })
+  }
+  finally {
+    (screen as WebSocket | null)?.terminate()
+    if (await owned()) {
+      await owner.api('DELETE', devicePath)
+    }
+  }
+}
+
 async function main() {
   const [serial, baseUrl, output] = process.argv.slice(2)
   if (!serial || !baseUrl || !output) {
@@ -328,6 +500,11 @@ async function main() {
   const started = Date.now()
   const remoteAdb = new Check('remote_adb')
   const cleanup = new Check('session_cleanup')
+  const others = {
+    battery: new Check('battery_metrics')
+  , screen: new Check('screen_access')
+  , release: new Check('admin_release')
+  }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-session-'))
   const devicePath = '/user/devices/' + encodeURIComponent(serial)
   let remote: string | null = null
@@ -340,7 +517,7 @@ async function main() {
     })
     const expected = expectedOn(sdk)
     console.log('API ' + sdk + ' expects ' + JSON.stringify(expected))
-    const api = await createApi(baseUrl)
+    const {api} = await signIn(baseUrl, USER)
 
     // A suite that failed half way still holds the device.
     const held = await api('DELETE', devicePath)
@@ -421,8 +598,20 @@ async function main() {
     fs.rmSync(work, {recursive: true, force: true})
   }
 
+  const othersStarted = Date.now()
+  try {
+    await checkOtherUsers(serial, baseUrl, others)
+  }
+  catch (err) {
+    const message = (err as Error).message
+    console.log('  stopped: ' + message)
+    Object.values(others).filter(check => !check.reached)
+      .forEach(check => check.expect(false, message))
+  }
+  console.log('  the checks with other users took ' + (Date.now() - othersStarted) + ' ms')
+
   const checks: Record<string, string> = {}
-  ;[remoteAdb, cleanup].forEach(function(check) {
+  ;[remoteAdb, cleanup, ...Object.values(others)].forEach(function(check) {
     checks[check.key] = check.value()
     check.problems.forEach(function(problem) {
       console.log('::error::' + check.key + ': ' + problem.replace(/\s+/g, ' '))

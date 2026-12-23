@@ -186,6 +186,33 @@ var LAYERS: Layer[] = [
       'images run adbd as root from boot)'
   }
 , {
+    key: 'battery_metrics'
+  , label: 'Battery'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'the metrics did not have the battery of the device'
+  , blurb: 'a new battery level reached the metrics, and the voltage, temperature ' +
+      'and health there were those of the device'
+  }
+, {
+    key: 'screen_access'
+  , label: 'Screen access'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'the screen was not open to exactly the user of the device'
+  , blurb: 'the user of the device could open its screen stream, and another user ' +
+      'and a visitor without a session could not'
+  }
+, {
+    key: 'admin_release'
+  , label: 'Admin release'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'an administrator could not take the device from its user, or anybody could'
+  , blurb: 'an administrator released the device of another user, whose screen ' +
+      'stream then ended, and an ordinary user could not'
+  }
+, {
     key: 'teardown'
   , label: 'Teardown'
   , seed: 'skip'
