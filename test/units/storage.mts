@@ -23,6 +23,7 @@ import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
 import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {onLoopback} from '../helpers/on-loopback.mts'
 import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 interface UploadFile {
@@ -104,7 +105,7 @@ var formidable: typeof Formidable = require('formidable')
 
       var createServer = http.createServer
       var capture = sandbox.stub(http, 'createServer').callsFake(function(app) {
-        server = createServer.call(http, app)
+        server = onLoopback(createServer.call(http, app))
         return server
       })
       try {
@@ -432,7 +433,7 @@ describe('storage image plugin', function() {
 
     var createServer = http.createServer
     var capture = sinon.stub(http, 'createServer').callsFake(function(app) {
-      server = createServer.call(http, app)
+      server = onLoopback(createServer.call(http, app))
       return server
     })
     try {
@@ -518,7 +519,7 @@ describe('storage apk plugin', function() {
 
     var createServer = http.createServer
     var capture = sinon.stub(http, 'createServer').callsFake(function(app) {
-      server = createServer.call(http, app)
+      server = onLoopback(createServer.call(http, app))
       return server
     })
     try {

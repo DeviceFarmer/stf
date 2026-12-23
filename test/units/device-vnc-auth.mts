@@ -9,6 +9,7 @@ import grouputil from '../../lib/util/grouputil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import wire from '../../lib/wire/index.js'
 import vnc from '../../lib/units/device/plugins/vnc/index.js'
+import {onLoopback} from '../helpers/on-loopback.mts'
 
 describe('Device VNC authentication', function() {
   let server: net.Server
@@ -58,7 +59,9 @@ describe('Device VNC authentication', function() {
 
   // Goes through the handshake up to the response and returns what is asked for it
   async function authenticate(get: () => Promise<{group: string}>) {
-    const created = sinon.spy(net, 'createServer')
+    const createServer = net.createServer
+    const created = sinon.stub(net, 'createServer').callsFake(
+      (options: any) => onLoopback(createServer(options)))
     let sent!: (message: [string, Buffer]) => void
     const asked = new Promise<[string, Buffer]>(resolve => {
       sent = resolve

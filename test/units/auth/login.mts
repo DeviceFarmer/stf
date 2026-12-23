@@ -8,6 +8,7 @@ import ldaputil from '../../../lib/util/ldaputil.js'
 import lifecycle from '../../../lib/util/lifecycle.js'
 import requtil from '../../../lib/util/requtil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
+import {onLoopback} from '../../helpers/on-loopback.mts'
 import {unhandledRejections} from '../../helpers/unhandled-rejections.mts'
 
 // The other auth suites mock this module too, so the unit gets this one explicitly
@@ -57,7 +58,7 @@ backends.forEach(function(backend) {
       restoreDb()
       const createServer = http.createServer
       const capture = sinon.stub(http, 'createServer').callsFake(function(app: any) {
-        server = createServer.call(http, app)
+        server = onLoopback(createServer.call(http, app))
         return server
       } as any)
       const observe = sinon.stub(lifecycle, 'observe').callsFake(function(observer) {

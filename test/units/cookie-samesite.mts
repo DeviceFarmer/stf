@@ -18,6 +18,7 @@ import {authArgs} from '../../lib/cli/local/index.js'
 import type AuthMock from '../../lib/units/auth/mock.js'
 import type AppUnit from '../../lib/units/app/index.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {onLoopback} from '../helpers/on-loopback.mts'
 
 function parseCli(module: any, args: string[]): any {
   let parsed: any
@@ -410,7 +411,7 @@ describe('Cookie SameSite and Secure configuration', function() {
       return new Promise(function(resolve) {
         var createServer = http.createServer
         var serverStub = sinon.stub(http, 'createServer').callsFake(function(...args: any[]) {
-          server = createServer.apply(http, args as any)
+          server = onLoopback(createServer.apply(http, args as any))
           return server
         })
 
@@ -616,7 +617,7 @@ describe('Cookie SameSite and Secure configuration', function() {
       return new Promise(function(resolve) {
         var createServer = http.createServer
         var serverStub = sinon.stub(http, 'createServer').callsFake(function(...args: any[]) {
-          server = createServer.apply(http, args as any)
+          server = onLoopback(createServer.apply(http, args as any))
           return server
         })
 
