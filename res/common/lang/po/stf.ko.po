@@ -137,6 +137,14 @@ msgstr "알림 메시지 활성화"
 msgid "Alert message level"
 msgstr "알림 메시지 수준"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr ""
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
 msgstr ""
@@ -185,6 +193,10 @@ msgstr ""
 msgid ""
 "Appium is not installed on the provider. Run \"npm install -g appium\" and "
 "\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
@@ -503,6 +515,10 @@ msgstr "심각"
 msgid "Current rotation:"
 msgstr "현재 회전:"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr ""
+
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "사용자 지정"
@@ -559,6 +575,14 @@ msgstr "사용자 지정 이메일 주소 구분자를 정의합니다"
 msgid "Define your own alert message"
 msgstr "사용자 지정 알림 메시지를 정의합니다"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "밀도"
@@ -574,6 +598,8 @@ msgstr "개발자 옵션"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "단말기"
@@ -628,8 +654,13 @@ msgstr "단말기 연결 상태"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "단말기 선택"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
@@ -643,6 +674,7 @@ msgstr "시간초과로 인해 단말기 사용이 종료되었습니다."
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "단말기 리스트"
@@ -667,6 +699,10 @@ msgstr "연결 끊김"
 msgid "Display"
 msgstr "화면"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "다운로드중..."
@@ -685,6 +721,7 @@ msgstr "더미"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "기간"
@@ -699,6 +736,7 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -737,8 +775,16 @@ msgstr "사용자 제거 시 확인 활성화/비활성화"
 msgid "Encrypted"
 msgstr "암호화"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr ""
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
 msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
@@ -845,6 +891,10 @@ msgstr "사용 가능한 저장 공간"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "속도"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1135,6 +1185,22 @@ msgstr "가로"
 msgid "Language"
 msgstr "언어"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "액티비티 실행"
@@ -1283,12 +1349,17 @@ msgstr "액세스 토큰에 대해 자세히 알아보기"
 msgid "Mute"
 msgstr "음소거"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr ""
+
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1321,6 +1392,7 @@ msgid "No ADB keys"
 msgstr "등록된 ADB 키가 없습니다"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "단말기가 없습니다"
 
@@ -1333,6 +1405,7 @@ msgstr "그룹이 없습니다"
 msgid "No Ports Forwarded"
 msgstr "포트 포워딩 설정이 없습니다"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "사용자가 없습니다"
@@ -1400,6 +1473,10 @@ msgstr "결과 없음"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "저장된 스크린샷이 없습니다"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr ""
 
 #: res/app/src/ui/maintenance.tsx
 msgid ""
@@ -1525,6 +1602,10 @@ msgstr "보류 중"
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "Pending groups"
 msgstr "보류 중인 그룹"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1708,6 +1789,7 @@ msgid "Reconnecting…"
 msgstr "재연결 중..."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
 msgstr ""
 
@@ -1964,12 +2046,22 @@ msgstr ""
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "일련 번호"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "서버 에러. 로그를 확인하세요"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2006,6 +2098,17 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "휴대폰 흔들기"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2065,6 +2168,7 @@ msgid "Standard"
 msgstr "표준"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "시작"
 
@@ -2092,6 +2196,10 @@ msgstr "시작일이 만료일과 같거나 이후입니다"
 #: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "상태"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
@@ -2155,6 +2263,12 @@ msgstr "온도"
 msgid "Text"
 msgstr "텍스트"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
 msgstr "IPA가 1 GiB 제한을 초과합니다."
@@ -2214,6 +2328,12 @@ msgstr "확인하는 동안 단말기 사용자가 바뀌었습니다. 단말기
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "단말기가 업로드된 파일을 다운로드할 수 없습니다. 다시 업로드하세요."
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
@@ -2450,6 +2570,10 @@ msgstr "전달된 경로가 파일이 아니거나 예상된 '.apk' 확장자로
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "AndroidManifest.xml 파일을 가져올 수 없습니다."
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "프로비저닝 프로파일이 만료되었습니다. IPA에 다시 서명하세요."
@@ -2464,6 +2588,14 @@ msgstr "일정은 그룹이 보류 중일 때만 변경할 수 있습니다"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
 msgstr ""
 
 #: res/app/src/core/install.ts
@@ -2528,6 +2660,11 @@ msgstr "이 iPhone은 프로비저닝 프로파일에 포함되어 있지 않습
 msgid "Time"
 msgstr "시간"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "팁:"
@@ -2535,6 +2672,10 @@ msgstr "팁:"
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "제목"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2654,12 +2795,17 @@ msgstr "업로드중..."
 msgid "Usable Devices"
 msgstr "사용 가능한 단말기"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "사용"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "사용자"
@@ -2669,6 +2815,7 @@ msgid "User list"
 msgstr "사용자 목록"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "사용자 선택"
@@ -2680,6 +2827,7 @@ msgstr "사용자 이름"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "사용자"
 
@@ -2780,6 +2928,10 @@ msgstr "WebDriverAgent를 다시 시작하는 중입니다. 단말기 잠금 해
 #: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "매주"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
