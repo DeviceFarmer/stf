@@ -284,6 +284,8 @@ test.describe('STF against a real device', function() {
 
   test('[check:device_shell] the shell widget runs a command on the device',
     async function() {
+      // stf remembers the pane, and an earlier run can have left another one open.
+      await h.openPane(page, 'Dashboard')
       const input = page.locator(h.SEL.shellInput)
       await expect(input, 'shell widget is present').toBeVisible({
         timeout: 30000
@@ -363,7 +365,7 @@ test.describe('STF against a real device', function() {
         }, {timeout: 30000, message: 'canvas pixels never changed after ' + what})
           .toBeTruthy()
       }
-      const goHome = () => page.click('[device-control-key="home"]')
+      const goHome = () => h.pressDeviceKey(page, 'home')
 
       // Use the stream for a while: an encoder can draw one frame and crash.
       do {
@@ -387,64 +389,171 @@ test.describe('STF against a real device', function() {
       await expect(page.locator(h.SEL.screenError)).toHaveCount(0)
     })
 
-  async function uploadFile() {
-    // /data/local/tmp is writable by the shell user on every API level, unlike
-    // the shared storage, which moved around between versions. The name has
-    // spaces, quotes and $ in it, so the device-side rename must quote it.
-    const dir = '/data/local/tmp'
-    const name = `stf upload 'e2e' $HOME ${Date.now()}.bin`
-    const bytes = crypto.randomBytes(300 * 1024)
-    const adb = ['-s', SERIAL!]
-
-    await page.getByRole('tab', {name: 'File Explorer'}).click()
-    const location = page.locator('.stf-explorer input[name="path"]')
-    await location.fill(dir)
-    await location.press('Enter')
-    await expect(page.locator('.stf-explorer .mantine-Breadcrumbs-root'))
-      .toContainText('tmp', {timeout: 30000})
-
-    try {
-      // Together, or a click that hangs leaves the wait to reject on its own, which
-      // fails the test past the catch below.
-      const [chooser] = await Promise.all([
-        page.waitForEvent('filechooser')
-      , page.click('.stf-explorer-upload')
-      ])
-      await chooser.setFiles({name, mimeType: 'application/octet-stream', buffer: bytes})
-
-      await expect(
-        page.locator('.stf-explorer-table tr').filter({hasText: name})
-      , 'the uploaded file is listed'
-      ).toHaveCount(1, {timeout: 90000})
-
-      const stored = execFileSync('adb', adb.concat(['exec-out', 'cat', `${dir}/${name}`]), {
-        maxBuffer: 4 * 1024 * 1024
-      })
-      expect(stored.equals(bytes), 'the device has the same bytes').toBe(true)
-      const left = execFileSync('adb', adb.concat(['shell', `ls -a ${dir}`])).toString()
-      expect(left, 'no temporary file is left behind').not.toContain('.stf-upload-')
-    }
-    finally {
-      execFileSync('adb', adb.concat(['shell', `rm -f ${dir}/stf\\ upload*`]))
-      // stf remembers the pane, and the shell check of the next run expects the dashboard.
-      await page.getByRole('tab', {name: 'Dashboard'}).click()
-    }
-  }
-
-  // file_upload does not gate a leg, but a failure would skip the release test below.
-  // So this test only keeps the error, and the last test throws it.
-  let uploadError: unknown = null
   test('[check:file_upload] the File Explorer uploads a file to the device',
     async function() {
+      // /data/local/tmp is writable by the shell user on every API level, unlike
+      // the shared storage, which moved around between versions. The name has
+      // spaces, quotes and $ in it, so the device-side rename must quote it.
+      const dir = '/data/local/tmp'
+      const name = `stf upload 'e2e' $HOME ${Date.now()}.bin`
+      const bytes = crypto.randomBytes(300 * 1024)
+
+      await h.openPane(page, 'File Explorer')
+      const location = page.locator('.stf-explorer input[name="path"]')
+      await location.fill(dir)
+      await location.press('Enter')
+      await expect(page.locator('.stf-explorer .mantine-Breadcrumbs-root'))
+        .toContainText('tmp', {timeout: 30000})
+
       try {
-        await uploadFile()
+        // Together, or a click that hangs leaves the wait to reject on its own, which
+        // fails the test before the cleanup below.
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser')
+        , page.click('.stf-explorer-upload')
+        ])
+        await chooser.setFiles({name, mimeType: 'application/octet-stream', buffer: bytes})
+
+        await expect(
+          page.locator('.stf-explorer-table tr').filter({hasText: name})
+        , 'the uploaded file is listed'
+        ).toHaveCount(1, {timeout: 90000})
+
+        const stored = execFileSync('adb', ['-s', SERIAL!, 'exec-out', 'cat', `${dir}/${name}`], {
+          maxBuffer: 4 * 1024 * 1024
+        , timeout: 30000
+        })
+        expect(stored.equals(bytes), 'the device has the same bytes').toBe(true)
+        const left = await h.shell(SERIAL!, `ls -a ${dir}`)
+        expect(left, 'the listing is complete').toContain(name)
+        expect(left, 'no temporary file is left behind').not.toContain('.stf-upload-')
       }
-      catch (err) {
-        console.log('the upload failed, see the last test: ' + err)
-        uploadError = err
-        // Not a pass: the last test does not run if the release fails too.
-        test.skip(true, 'the upload failed, see the last test')
+      finally {
+        // Not a failure of the upload, and it must not replace one.
+        await h.shell(SERIAL!, `rm -f ${dir}/stf\\ upload*`).catch(function(err) {
+          console.log('could not remove the uploaded file: ' + err)
+        })
       }
+    })
+
+  test('[check:app_install] an APK dropped on the dashboard is installed and started',
+    async function({}, testInfo) {
+      const apk = testInfo.outputPath('app.apk')
+      await h.buildApp(apk)
+      const packages = () => h.shell(SERIAL!, 'pm list packages ' + h.APP)
+      // Only there after an earlier run against an stf without cleanup.
+      await h.run('adb', ['-s', SERIAL!, 'uninstall', h.APP], 60000)
+      expect(await packages(), 'the app is not installed yet').toBe('')
+      const before = await h.appState(SERIAL!)
+
+      await h.openPane(page, 'Dashboard')
+      await page.locator(h.SEL.installFile).setInputFiles(apk)
+      // The status names the package once it is installed, or the error.
+      const status = page.locator(h.SEL.installStatus)
+      await expect(status).toContainText(/Uninstall|Oops/, {timeout: 120000})
+      await expect(status, 'the installation succeeded').toContainText(h.APP)
+
+      expect(await packages(), 'the app is installed').toBe('package:' + h.APP)
+      await expect.poll(async function() {
+        const state = await h.appState(SERIAL!)
+        return !!state && state.run !== before?.run
+      }, {timeout: 30000, message: 'stf did not start the app'}).toBe(true)
+    })
+
+  // The tests below use the app that the one above left in the foreground.
+  async function expectApp(what: string, reached: (state: h.AppState) => boolean) {
+    let state: h.AppState | null = null
+    await expect.poll(async function() {
+      state = await h.appState(SERIAL!)
+      return !!state && reached(state)
+    }, {timeout: 20000, message: what}).toBe(true).catch(function(err: Error) {
+      err.message += '\nThe app says ' + JSON.stringify(state)
+      throw err
+    })
+  }
+
+  test('[check:device_input] text, BACK and the mouse wheel reach the app',
+    async function() {
+      const text = 'Stf ci 42, ok?'
+      await h.tapDeviceScreen(page, 0.5, 0.15)
+      await page.waitForTimeout(500)
+      await page.keyboard.type(text, {delay: h.KEY_DELAY})
+      await expectApp('the text did not arrive', state => state.text === text)
+      // Text and other keys take different ways to the device.
+      await page.keyboard.press('Backspace', {delay: h.KEY_DELAY})
+      await expectApp('Backspace did not arrive', state => state.text === text.slice(0, -1))
+
+      const {back} = (await h.appState(SERIAL!))!
+      await h.pressDeviceKey(page, 'back')
+      await expectApp('BACK did not arrive once', state => state.back === back + 1)
+
+      await h.wheelDeviceScreen(page, 0.5, 0.6, 400)
+      await expectApp('the wheel did not scroll down', state => state.scroll > 0)
+      // Until the finger has lifted and the last of it arrived.
+      let scroll = 0
+      await expect.poll(async function() {
+        const before = scroll
+        scroll = (await h.appState(SERIAL!))!.scroll
+        return scroll > 0 && scroll === before
+      }, {message: 'the page did not stop', intervals: [1000]}).toBe(true)
+      await h.wheelDeviceScreen(page, 0.5, 0.6, -200)
+      await expectApp('the wheel did not scroll back up', state => state.scroll < scroll)
+    })
+
+  test('[check:screenshot] a screenshot shows the screen in full size', async function() {
+    await h.openPane(page, 'Screenshots')
+    const images = page.locator(h.SEL.screenshotImage)
+    const before = await images.count()
+    await page.locator('.stf-screenshots').getByRole('button', {name: 'Screenshot'}).click()
+    await expect(images).toHaveCount(before + 1, {timeout: 60000})
+
+    const newest = images.first()
+    await expect.poll(function() {
+      return newest.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    }, {message: 'the thumbnail did not load'}).toBeGreaterThan(0)
+    const shot = await newest.evaluate(async function(image: HTMLImageElement) {
+      const full = new Image()
+      full.src = image.closest('a')!.href
+      await full.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = full.naturalWidth
+      canvas.height = full.naturalHeight
+      const context = canvas.getContext('2d')!
+      context.drawImage(full, 0, 0)
+      const middle = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return {size: canvas.width + 'x' + canvas.height, color: Array.from(middle.slice(0, 3))}
+    })
+    // "Override size" comes second, if there is one.
+    const sizes = (await h.shell(SERIAL!, 'wm size')).match(/\d+x\d+/g)!
+    expect(shot.size, 'the size of the display').toBe(sizes.pop())
+    // The page of the app, give or take what JPEG does to it.
+    ;[0xc0, 0x20, 0x80].forEach(function(value, i) {
+      expect(Math.abs(shot.color[i]! - value), 'color ' + shot.color).toBeLessThan(24)
+    })
+  })
+
+  // Last, because stf clears the log of the device when it starts to read it.
+  test('[check:device_logs] a line logged on the device shows up in the Logs pane',
+    async function({}, testInfo) {
+      await testInfo.attach('logcat-before', {
+        body: (await h.run('adb', ['-s', SERIAL!, 'logcat', '-d', '-v', 'time'], 60000)).stdout
+      , contentType: 'text/plain'
+      })
+      const line = 'stf-ci-line-' + Date.now()
+      await h.openPane(page, 'Logs')
+      const pane = page.locator('.stf-logs')
+      // The table renders only the rows in view, so filter it.
+      await pane.locator('input[name="message"]').fill(line)
+      await pane.getByRole('button', {name: 'Get', exact: true}).click()
+      await expect(pane.getByRole('button', {name: 'Stop', exact: true})).toBeVisible()
+
+      // The button changes before stf reads the log, and what came earlier is cleared.
+      await expect.poll(async function() {
+        await h.shell(SERIAL!, 'log -t stf-ci ' + line)
+        return await page.locator(h.SEL.logRows).filter({hasText: line}).count()
+      }, {timeout: 30000, message: 'the line never showed up'}).toBeGreaterThan(0)
+      await pane.getByRole('button', {name: 'Stop', exact: true}).click()
+      await expect(pane.getByRole('button', {name: 'Get', exact: true})).toBeVisible()
     })
 
   test('[check:playwright_ui] releasing the device returns to the device list',
@@ -457,10 +566,4 @@ test.describe('STF against a real device', function() {
       await expect(search).toBeVisible()
       await expect(search).not.toBeFocused()
     })
-
-  test('[check:file_upload] the upload worked', async function() {
-    if (uploadError) {
-      throw uploadError
-    }
-  })
 })

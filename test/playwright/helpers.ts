@@ -11,8 +11,10 @@
 import {execFileSync, spawn} from 'child_process'
 import type {ChildProcess} from 'child_process'
 import fs from 'fs'
+import path from 'path'
 import type {Page, TestInfo} from '@playwright/test'
 
+import {run, shell} from '../../.github/scripts/adb-shell.mts'
 import * as h264Log from './h264-log.mts'
 
 export interface Capture {
@@ -36,6 +38,13 @@ export interface TouchPositions {
   device: string | null
   x: number[]
   y: number[]
+}
+
+export interface AppState {
+  run: string
+  back: number
+  scroll: number
+  text: string
 }
 
 export interface Fractions {
@@ -76,7 +85,15 @@ const SEL = {
   // locator resolves to two elements and strict mode rejects it.
 , shellResults: '.stf-shell pre.shell-results:not(.shell-results-empty)'
 , version: '.stf-menu .version-text'
+, installFile: '.stf-upload input[type="file"]'
+, installStatus: '.stf-upload .upload-status'
+, screenshotImage: '.stf-screenshots img.screenshot-image'
+, logRows: '.stf-logcat-table [data-priority]'
 }
+
+// Not the package of session-checks.mts: every build has its own signing key, so
+// an app that stayed would break the install there.
+const APP = 'com.devicefarmer.stf.ciapp'
 
 async function login(page: Page) {
   await page.goto('/auth/mock/')
@@ -227,12 +244,21 @@ function openSettings(serial: string) {
   return adb(['-s', serial], ['shell', 'am start -a android.settings.SETTINGS'])
 }
 
+// Down and up of a key are two messages. Those sent within a few milliseconds can
+// overtake each other in the two processors of stf local, and the device then
+// ignores the key. So hold a key and pause between characters, as people do.
+const KEY_DELAY = 100
+
+async function pressDeviceKey(page: Page, key: string) {
+  await page.click('[device-control-key="' + key + '"]', {delay: KEY_DELAY})
+}
+
 // minicap sends a frame only when the picture changes, so a still launcher can
 // leave the canvas empty. Recent apps and back home makes it change.
 async function nudgeScreen(page: Page, pause = 500) {
-  await page.click('[device-control-key="app_switch"]')
+  await pressDeviceKey(page, 'app_switch')
   await page.waitForTimeout(pause)
-  await page.click('[device-control-key="home"]')
+  await pressDeviceKey(page, 'home')
 }
 
 // pidof exits non-zero once nothing matches, and also when the image has no
@@ -491,6 +517,28 @@ function isCaptureBroken(log: string) {
   return /PTY will not be allocated/i.test(log)
 }
 
+async function openPane(page: Page, name: string) {
+  await page.getByRole('tab', {name, exact: true}).click()
+}
+
+async function buildApp(apk: string) {
+  const script = path.resolve(__dirname, '../../.github/scripts/build-test-apk.sh')
+  const build = await run('bash', [script, APP, apk], 120000)
+  if (build.code !== 0) {
+    throw new Error('cannot build the test APK: ' + build.stderr)
+  }
+}
+
+// What the app of build-test-apk.sh logged last, null if it never ran.
+async function appState(serial: string): Promise<AppState | null> {
+  const log = await shell(serial, 'logcat -d -v raw -s stf-ci-app:I')
+  const states = log.matchAll(/^run=(\d+) back=(\d+) scroll=(-?\d+) text=\[(.*)\]$/gm)
+  const last = Array.from(states).pop()
+  return last ? {
+    run: last[1]!, back: Number(last[2]), scroll: Number(last[3]), text: last[4]!
+  } : null
+}
+
 // device-screen is letterboxed around the real image, so aim at the canvas box
 // and dispatch on the element that actually listens (canvas has
 // pointer-events: none by design).
@@ -507,6 +555,16 @@ async function tapDeviceScreen(page: Page, fx?: number, fy?: number) {
   await page.waitForTimeout(150)
   await page.mouse.up()
   return {x: x, y: y, box: box}
+}
+
+// Positive scrolls down, as in the browser.
+async function wheelDeviceScreen(page: Page, fx: number, fy: number, deltaY: number) {
+  const box = await page.locator(SEL.canvas).boundingBox()
+  if (!box) {
+    throw new Error('device screen canvas has no box, screen is not rendered')
+  }
+  await page.mouse.move(box.x + fx * box.width, box.y + fy * box.height)
+  await page.mouse.wheel(0, deltaY)
 }
 
 async function swipeDeviceScreen(page: Page, from: [number, number], to: [number, number]) {
@@ -534,6 +592,15 @@ async function swipeDeviceScreen(page: Page, from: [number, number], to: [number
 
 export {
   SEL
+, APP
+, run
+, shell
+, KEY_DELAY
+, pressDeviceKey
+, openPane
+, buildApp
+, appState
+, wheelDeviceScreen
 , USER_NAME
 , USER_EMAIL
 , login

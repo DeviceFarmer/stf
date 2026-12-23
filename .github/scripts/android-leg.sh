@@ -9,7 +9,7 @@
 #   emulator_boot -> stf_device_present -> stf_device_usable
 #     -> subscriber_properties
 #     -> screen_stream / touch_roundtrip / device_shell / h264_screen / file_upload
-#        / playwright_ui
+#        / app_install / device_input / screenshot / device_logs / playwright_ui
 #     -> remote_adb / session_cleanup
 #
 # With STF_SCRCPY_SERVER set to a scrcpy-server jar, STF can stream H.264.

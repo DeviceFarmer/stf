@@ -120,11 +120,42 @@ var LAYERS: Layer[] = [
     key: 'file_upload'
   , label: 'Upload'
   , seed: 'skip'
-    // Not yet: on API 24 to 27 the test's own adb calls fail now and then,
-    // probably because adbd ends a shell without its exit code.
-  , gating: false
+  , gating: true
   , failure: 'the File Explorer did not upload a file to the device'
   , blurb: 'a file uploaded from the File Explorer reached `/data/local/tmp` with the same bytes'
+  }
+, {
+    key: 'app_install'
+  , label: 'Install'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'STF did not install and start an app'
+  , blurb: 'an APK dropped on the dashboard was installed and started by STF'
+  }
+, {
+    key: 'device_input'
+  , label: 'Input'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'text, BACK or the mouse wheel did not reach an app'
+  , blurb: 'the app got the typed text, Backspace, BACK and the mouse wheel in ' +
+      'both directions'
+  }
+, {
+    key: 'screenshot'
+  , label: 'Screenshot'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'a screenshot did not show the screen'
+  , blurb: 'a screenshot had the size of the display and showed the app'
+  }
+, {
+    key: 'device_logs'
+  , label: 'Logs'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'the Logs pane showed nothing from the device'
+  , blurb: 'a line logged on the device showed up in the Logs pane'
   }
 , {
     key: 'playwright_ui'
