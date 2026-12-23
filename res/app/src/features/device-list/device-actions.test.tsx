@@ -245,7 +245,6 @@ describe('administrator kick', () => {
     expect(actions.kick).not.toHaveBeenCalled()
   })
 
-  // group.kick goes by serial, so the release is fenced by the reservation the dialog named
   it('releases the reservation the dialog named even if the device changes hands meanwhile', async() => {
     actions.user.privilege = 'admin'
     actions.adminMode = true

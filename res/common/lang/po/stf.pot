@@ -577,7 +577,7 @@ msgstr ""
 msgid "Device booking state"
 msgstr ""
 
-#: res/app/src/features/device-list/device-actions.ts
+#: res/app/src/core/group.ts
 msgid "Device cannot get kicked from the group"
 msgstr ""
 
@@ -2379,6 +2379,22 @@ msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. Refresh the device list to check the reservation before trying again."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. The device is busy. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. The device is unreserved. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. You have a reservation for this device. Refresh the device list."
 msgstr ""
 
 #: res/app/src/core/install.ts

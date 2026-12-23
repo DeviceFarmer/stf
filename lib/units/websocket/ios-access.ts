@@ -50,6 +50,7 @@ interface PendingPacket {
   next: (error?: Error) => void
   deadline: number
   done: boolean
+  closed?: boolean
 }
 
 interface PacketQueue {
@@ -97,6 +98,7 @@ export function createDevicePacketGuard(
 , options: PacketGuardOptions = {}
 ) {
   const queues = new Map<string, PacketQueue>()
+  const pendingGroups = new Set<PendingPacket>()
   const inputPermissions = new Map<string, {checkpoint: number, until: number
     , groups: string, identity: string, reservationId: string | null}>()
   const gestures = new Map<string, {identity: string, scope: AuthorizedInput}>()
@@ -117,6 +119,12 @@ export function createDevicePacketGuard(
     }
     entry.done = true
     pendingCount--
+    pendingGroups.delete(entry)
+    if (entry.closed) {
+      // The client has already stopped listening. Reject only this packet, without tx.cancel.
+      entry.next(new Error('Transaction closed'))
+      return
+    }
     const [, channel, responseChannel] = entry.packet
     if (reason && typeof responseChannel === 'string' &&
         /^tx\.[\w.-]{1,128}$/.test(responseChannel)) {
@@ -168,6 +176,11 @@ export function createDevicePacketGuard(
     }
     while (queue.pending.length && !queue.failed) {
       const entry = queue.pending[0]!
+      if (entry.closed) {
+        queue.pending.shift()
+        finish(entry)
+        continue
+      }
       const event = entry.packet[0]
       if (typeof event !== 'string' || (!gestures.has(channel) &&
           (event.startsWith('input.touch') || event === 'input.gestureStop') &&
@@ -216,7 +229,7 @@ export function createDevicePacketGuard(
                 return UNDER_MAINTENANCE
               }
             }
-            if (input || devicePolicy?.requiresOwner?.(event)) {
+            if (input || event === 'group.kick' || devicePolicy?.requiresOwner?.(event)) {
               const serial = devicePolicy?.source(channel) ||
                 (channel.startsWith('ios:') ? channel.slice(4) : channel)
               const device = await loadOnce(serial)
@@ -224,6 +237,14 @@ export function createDevicePacketGuard(
               // Admin input still needs a manual owner to stamp the gesture with.
               if (input ? !device?.owner || (device.owner.email !== user.email && !admin) :
                 !admin && device?.owner?.email !== user.email) {
+                return 'Device access denied'
+              }
+              // A delayed release can come from the same user as the new reservation.
+              const data = entry.packet[3]
+              if (event === 'group.kick' && data && typeof data === 'object' &&
+                  'reservationId' in data && (typeof data.reservationId !== 'string' ||
+                    !data.reservationId.trim() ||
+                    data.reservationId !== device?.owner?.reservationId)) {
                 return 'Device access denied'
               }
             }
@@ -245,6 +266,10 @@ export function createDevicePacketGuard(
         }
         if (queue.failed) {
           return
+        }
+        if (entry.closed) {
+          commandClass = undefined
+          continue
         }
         // Re-authorize the undelivered tail after benign notifications, preserving
         // the original deadline even if notifications keep invalidating reads.
@@ -342,6 +367,15 @@ export function createDevicePacketGuard(
 
   return (packet: readonly unknown[], next: (error?: Error) => void) => {
     const [event, channel] = packet
+    // Cleanup bypasses device authorization and can overtake a pending reservation or release.
+    // Mark only matching requests on this socket, including any still waiting in the queue.
+    if (event === 'tx.cleanup' && typeof channel === 'string') {
+      for (const request of pendingGroups) {
+        if (request.packet[2] === channel) {
+          request.closed = true
+        }
+      }
+    }
     const checkDevice = devicePolicy?.matches(event) || false
     const ios = typeof channel === 'string' && channel.startsWith('ios:')
     if (!ios && !checkDevice) {
@@ -363,6 +397,9 @@ export function createDevicePacketGuard(
     if (!queue) {
       queue = {pending: [], failed: false}
       queues.set(channel, queue)
+    }
+    if (event === 'group.invite' || event === 'group.kick') {
+      pendingGroups.add(entry)
     }
     queue.pending.push(entry)
     if (queue.pending.length > maxPending || pendingCount > maxTotalPending) {
