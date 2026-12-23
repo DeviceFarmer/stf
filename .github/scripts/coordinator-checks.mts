@@ -404,6 +404,23 @@ class Client {
     fs.writeFileSync(path.join(LOG_DIR, 'source.xml'), source)
     return source
   }
+
+  // Any app can hang on a slow runner, and its "isn't responding" dialog covers the one
+  // under test. A dialog that has gone by itself is no problem, the caller looks again.
+  async closeNotResponding(lease: Lease, session: string, source: string) {
+    const title = /<[^>]*"android:id\/alertTitle"[^>]*>/.exec(source)?.[0] || ''
+    console.log('::warning::closing a dialog over the app under test: ' +
+      (/ text="([^"]*)"/.exec(title)?.[1] || 'no title'))
+    try {
+      const button = await this.command(lease, session, 'POST', '/element', {
+        using: 'id', value: 'android:id/aerr_wait'
+      })
+      await this.command(lease, session, 'POST', `/element/${button[W3C_ELEMENT]}/click`, {})
+    }
+    catch (err) {
+      console.log('  could not tap Wait: ' + (err as Error).message)
+    }
+  }
 }
 
 async function gridSessions(): Promise<string[]> {
@@ -486,8 +503,14 @@ async function checkRelease(client: Client, serial: string, stf: Fetcher) {
         script: 'mobile: startActivity'
       , args: [{intent: 'com.android.settings/.Settings', stop: true}]
       })
-      const shows = async(text: string) =>
-        (await client.source(lease, session)).includes(`text="${text.replace('&', '&amp;')}"`)
+      const shows = async function(text: string) {
+        const source = await client.source(lease, session)
+        if (source.includes('"android:id/aerr_wait"')) {
+          await client.closeNotResponding(lease, session, source)
+          return false
+        }
+        return source.includes(`text="${text.replaceAll('&', '&amp;')}"`)
+      }
       await until('the Settings app', 30, async() => await shows(ENTRY) || null)
       expect(!await shows(NEXT_ENTRY), 'the source shows the first page of the Settings app')
       const element = await client.command(lease, session, 'POST', '/element', {

@@ -25,7 +25,8 @@ collect_logs() {
 }
 trap collect_logs EXIT
 
-# A slow runner can bring up "System UI isn't responding" over the app under test.
+# A slow runner can bring up "System UI isn't responding" over the app under test. This
+# does not close a dialog that is already open, the checks do that.
 adb -s "$SERIAL" shell settings put global hide_error_dialogs 1
 
 # No `adb root` here, as on a real device: STF would undo it on the first release and
