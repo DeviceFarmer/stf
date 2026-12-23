@@ -142,6 +142,14 @@ msgstr "Aktivierung der Hinweismeldung"
 msgid "Alert message level"
 msgstr "Stufe der Hinweismeldung"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr ""
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
 msgstr ""
@@ -192,6 +200,10 @@ msgstr ""
 msgid ""
 "Appium is not installed on the provider. Run \"npm install -g appium\" and "
 "\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
@@ -517,6 +529,10 @@ msgstr "Kritisch"
 msgid "Current rotation:"
 msgstr "Aktuelle Drehung:"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr ""
+
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "Anpassen"
@@ -573,6 +589,14 @@ msgstr "Legen Sie Ihr eigenes Trennzeichen für E-Mail-Adressen fest"
 msgid "Define your own alert message"
 msgstr "Legen Sie Ihre eigene Hinweismeldung fest"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "Dichte"
@@ -588,6 +612,8 @@ msgstr "Entwickler"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "Gerät"
@@ -642,8 +668,13 @@ msgstr "Präsenzstatus des Geräts"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "Geräteauswahl"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
@@ -657,6 +688,7 @@ msgstr "Gerät wurde nach Zeitablauf automatisch entfernt."
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "Geräte"
@@ -681,6 +713,10 @@ msgstr "Getrennt"
 msgid "Display"
 msgstr "Display"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "Herunterladen..."
@@ -699,6 +735,7 @@ msgstr "Dummy"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "Dauer"
@@ -713,6 +750,7 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -753,8 +791,16 @@ msgstr "Bestätigung beim Entfernen von Benutzern aktivieren/deaktivieren"
 msgid "Encrypted"
 msgstr "Verschlüsselt"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr ""
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
 msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
@@ -861,6 +907,10 @@ msgstr "Freier Speicher"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "Frequenz"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1157,6 +1207,22 @@ msgstr "Querformat"
 msgid "Language"
 msgstr "Sprache"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "Starte Aktivität"
@@ -1307,12 +1373,17 @@ msgstr "Mehr über Zugangsschlüssel"
 msgid "Mute"
 msgstr "Stumm"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr ""
+
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1345,6 +1416,7 @@ msgid "No ADB keys"
 msgstr "Keine ADB-Schlüssel"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "Keine Geräte"
 
@@ -1357,6 +1429,7 @@ msgstr "Keine Gruppen"
 msgid "No Ports Forwarded"
 msgstr "Keine Ports weitergeleitet"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "Keine Benutzer"
@@ -1424,6 +1497,10 @@ msgstr "Keine Ergebnisse"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "Kein Bildschirmfoto aufgenommen"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr ""
 
 #: res/app/src/ui/maintenance.tsx
 msgid ""
@@ -1549,6 +1626,10 @@ msgstr "Ausstehend"
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "Pending groups"
 msgstr "Ausstehende Gruppen"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1734,6 +1815,7 @@ msgid "Reconnecting…"
 msgstr "Verbindung wird wiederhergestellt..."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
 msgstr ""
 
@@ -2001,12 +2083,22 @@ msgstr ""
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "Seriennummer"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "Serverfehler. Prüfen Sie den Log."
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2045,6 +2137,17 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "Telefon schütteln"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2104,6 +2207,7 @@ msgid "Standard"
 msgstr "Standard"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "Starten"
 
@@ -2131,6 +2235,10 @@ msgstr "Startdatum >= Ablaufdatum"
 #: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "Status"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
@@ -2194,6 +2302,12 @@ msgstr "Temperatur"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "Text"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
@@ -2268,6 +2382,12 @@ msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
 "Das Gerät konnte die hochgeladene Datei nicht herunterladen. Laden Sie sie "
 "erneut hoch."
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
@@ -2547,6 +2667,10 @@ msgstr ""
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "Der Parser konnte die Datei AndroidManifest.xml nicht abrufen."
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "Das Provisioning-Profil ist abgelaufen. Signieren Sie die IPA erneut."
@@ -2561,6 +2685,14 @@ msgstr "Der Zeitplan kann nur geändert werden, solange die Gruppe aussteht"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
 msgstr ""
 
 #: res/app/src/core/install.ts
@@ -2633,6 +2765,11 @@ msgstr "Dieses iPhone ist nicht im Provisioning-Profil enthalten."
 msgid "Time"
 msgstr "Zeit"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "Tipp:"
@@ -2640,6 +2777,10 @@ msgstr "Tipp:"
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "Titel"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2765,12 +2906,17 @@ msgstr "Hochladen..."
 msgid "Usable Devices"
 msgstr "Benutzbare Geräte"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "Benutzen"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "Benutzer"
@@ -2780,6 +2926,7 @@ msgid "User list"
 msgstr "Benutzerliste"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "Benutzerauswahl"
@@ -2791,6 +2938,7 @@ msgstr "Benutzername"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "Benutzer"
 
@@ -2893,6 +3041,10 @@ msgstr ""
 #: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "Wöchentlich"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
