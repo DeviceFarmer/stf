@@ -252,22 +252,22 @@ export interface GroupPlugin extends EventEmitter<GroupEvents> {
 export interface ConnectPlugin {
   port: number
   url: string
-  start(message: ConnectStartMessageFields | null): Bluebird<string>
-  stop(): Bluebird<void>
-  end(): Bluebird<void>
+  start(message: ConnectStartMessageFields | null): Promise<string>
+  stop(): Promise<void>
+  end(): Promise<void>
   isRunning(): boolean
 }
 
 export interface LogcatPlugin {
-  start(filters: LogcatFilter[]): Bluebird<void>
-  stop(): Bluebird<void>
-  reset(filters: LogcatFilter[]): Bluebird<void>
+  start(filters: LogcatFilter[]): Promise<void>
+  stop(): Promise<void>
+  reset(filters: LogcatFilter[]): Promise<void>
   isRunning(): boolean
 }
 
 export interface FilesystemPlugin {
-  retrieve(file: string): Bluebird<unknown>
-  store(href: string, file: string, onProgress: (fraction: number) => void): Bluebird<string>
+  retrieve(file: string): Promise<unknown>
+  store(href: string, file: string, onProgress: (fraction: number) => void): Promise<string>
 }
 
 export interface CleanupPlugin {

@@ -1,13 +1,12 @@
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import lifecycle from '../../../util/lifecycle.js'
 import type LogcatReader from '@devicefarmer/adbkit-logcat/lib/logcat/reader.js'
 import type LogcatEntry from '@devicefarmer/adbkit-logcat/lib/logcat/entry.js'
-import type {LogcatFilter} from '../../../types/wire.js'
 import type {
   Adb
 , DevicePluginOptions
@@ -37,73 +36,74 @@ export default syrup.serial()
     var plugin = Object.create(null) as LogcatPlugin
     var activeLogcat: LogcatReader | null = null
 
-    plugin.start = function(filters) {
-      return group.get()
-        .then(function(group) {
-          return plugin.stop()
-            .then(function() {
-              log.info('Starting logcat')
-              return adb.openLogcat(options.serial, {
-                clear: true
-              }) as unknown as Promise<LogcatReader>
-            })
-            .timeout(10000)
-            .then(function(logcat) {
-              activeLogcat = logcat
+    plugin.start = async function(filters) {
+      const {group: groupChannel} = await group.get()
 
-              function entryListener(entry: LogcatEntry) {
-                push.send([
-                  group.group
-                , wireutil.envelope(new wire.DeviceLogcatEntryMessage(
-                    options.serial
-                  , entry.date.getTime() / 1000
-                  , entry.pid
-                  , entry.tid
-                  , entry.priority
-                  , entry.tag
-                  , entry.message
-                  ))
-                ])
-              }
+      async function open() {
+        await plugin.stop()
+        log.info('Starting logcat')
+        return await adb.openLogcat(options.serial, {
+          clear: true
+        }) as unknown as LogcatReader
+      }
 
-              logcat.on('entry', entryListener)
+      const logcat = await withTimeout(open(), 10000)
+      activeLogcat = logcat
 
-              return plugin.reset(filters)
-            })
-        })
+      function entryListener(entry: LogcatEntry) {
+        push.send([
+          groupChannel
+        , wireutil.envelope(new wire.DeviceLogcatEntryMessage(
+            options.serial
+          , entry.date.getTime() / 1000
+          , entry.pid
+          , entry.tid
+          , entry.priority
+          , entry.tag
+          , entry.message
+          ))
+        ])
+      }
+
+      logcat.on('entry', entryListener)
+
+      await plugin.reset(filters)
     }
 
-    plugin.stop = Promise.method(function() {
+    plugin.stop = async function() {
       if (plugin.isRunning()) {
         log.info('Stopping logcat')
         activeLogcat!.end()
         activeLogcat = null
       }
-    })
+    }
 
-    plugin.reset = Promise.method(function(filters: LogcatFilter[]) {
-      if (plugin.isRunning()) {
-        activeLogcat!
-          .resetFilters()
-
-        if (filters.length) {
-          activeLogcat!.excludeAll()
-          filters.forEach(function(filter) {
-            activeLogcat!.include(filter.tag, filter.priority)
-          })
-        }
-      }
-      else {
+    plugin.reset = async function(filters) {
+      if (!plugin.isRunning()) {
         throw new Error('Logcat is not running')
       }
-    })
+
+      activeLogcat!
+        .resetFilters()
+
+      if (filters.length) {
+        activeLogcat!.excludeAll()
+        filters.forEach(function(filter) {
+          activeLogcat!.include(filter.tag, filter.priority)
+        })
+      }
+    }
 
     plugin.isRunning = function() {
       return !!activeLogcat
     }
 
     lifecycle.observe(plugin.stop)
-    group.on('leave', plugin.stop)
+    group.on('leave', function() {
+      plugin.stop().catch(function(err) {
+        log.error('Failed to stop logcat', err.stack)
+      })
+    })
 
     router
       .on(wire.LogcatStartMessage, function(channel, message) {

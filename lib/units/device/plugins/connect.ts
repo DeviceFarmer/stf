@@ -5,9 +5,9 @@
 import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import grouputil from '../../../util/grouputil.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
@@ -75,6 +75,9 @@ export default syrup.serial()
     // otherwise put the key back into knownKeys for the rest of the session.
     var removedFingerprints = new Set<string>()
 
+    // How often it was stopped, so that a start can tell whether that happened in between
+    var stops = 0
+
     plugin.port = options.connectPort
     plugin.url = urlformat(options.connectUrlPattern, plugin.port)
 
@@ -105,34 +108,33 @@ export default syrup.serial()
       }
     }
 
+    async function currentOwner() {
+      try {
+        return await group.get()
+      }
+      catch (err) {
+        if (!(err instanceof grouputil.NoGroupError)) {
+          throw err
+        }
+        return null
+      }
+    }
+
     // Keys only count when they come for the current owner, so a stale or foreign request can not
     // let anybody else in without going through the auth handler.
-    function setKnownKeys(message: ConnectStartMessageFields | null) {
-      return group.get()
-        .then(function(currentGroup) {
-          if (!message || message.email !== currentGroup.email) {
-            return []
-          }
-
-          return Promise.map(message.adbPublicKeys || [], function(publicKey) {
-            return adb.util.parsePublicKey(publicKey)
-              .catch(function(err) {
-                log.warn('Ignoring unparseable ADB public key', err.message)
-                return null
-              })
-          })
-        })
-        .catch(grouputil.NoGroupError, function() {
-          return []
-        })
-        .then(function(keys) {
-          knownKeys.length = 0
-          keys.forEach(function(key) {
-            if (key) {
-              addKnownKey(key)
-            }
-          })
-        })
+    async function readKeys(message: ConnectStartMessageFields | null) {
+      const owner = await currentOwner()
+      const publicKeys = message && owner && message.email === owner.email ?
+        message.adbPublicKeys || [] : []
+      return Promise.all(publicKeys.map(async function(publicKey) {
+        try {
+          return await adb.util.parsePublicKey(publicKey)
+        }
+        catch (err) {
+          log.warn('Ignoring unparseable ADB public key', (err as Error).message)
+          return null
+        }
+      }))
     }
 
     function encodePublicKey(key: ExtendedPublicKey) {
@@ -163,32 +165,24 @@ export default syrup.serial()
             // Sent along so the full key can be stored for the user it belongs to
             var publicKey = encodePublicKey(key)
 
+            async function askForOwner() {
+              const owner = await currentOwner()
+              push.send([
+                solo.channel
+              , wireutil.envelope(new wire.JoinGroupByAdbFingerprintMessage(
+                  options.serial
+                , key.fingerprint
+                , key.comment
+                , owner && owner.group
+                , publicKey
+                ))
+              ])
+            }
+
             function notify() {
-              group.get()
-                .then(function(currentGroup) {
-                  push.send([
-                    solo.channel
-                  , wireutil.envelope(new wire.JoinGroupByAdbFingerprintMessage(
-                      options.serial
-                    , key.fingerprint
-                    , key.comment
-                    , currentGroup.group
-                    , publicKey
-                    ))
-                  ])
-                })
-                .catch(grouputil.NoGroupError, function() {
-                  push.send([
-                    solo.channel
-                  , wireutil.envelope(new wire.JoinGroupByAdbFingerprintMessage(
-                      options.serial
-                    , key.fingerprint
-                    , key.comment
-                    , null
-                    , publicKey
-                    ))
-                  ])
-                })
+              askForOwner().catch(function(err) {
+                log.error('Unable to ask for the owner of ADB key "%s"', key.fingerprint, err.stack)
+              })
             }
 
             function joinListener(group: OwnerMessage, identifier?: string) {
@@ -233,8 +227,7 @@ export default syrup.serial()
 
             notify()
 
-            return promise
-              .timeout(120000)
+            return withTimeout(promise, 120000)
               .finally(function() {
                 group.removeListener('join', joinListener)
                 group.removeListener('autojoin', autojoinListener)
@@ -265,13 +258,24 @@ export default syrup.serial()
       })
     }
 
-    plugin.start = function(message) {
-      return setKnownKeys(message).then(function() {
-        return listen()
+    plugin.start = async function(message) {
+      const stopsBefore = stops
+      const keys = await readKeys(message)
+      // The owner may have left meanwhile. Starting now would let their keys in for the next one.
+      if (stops !== stopsBefore) {
+        throw new Error('Remote connect was stopped while it was starting')
+      }
+      knownKeys.length = 0
+      keys.forEach(function(key) {
+        if (key) {
+          addKnownKey(key)
+        }
       })
+      return listen()
     }
 
-    plugin.stop = Promise.method(function() {
+    plugin.stop = async function() {
+      stops++
       knownKeys.length = 0
       removedFingerprints.clear()
       if (plugin.isRunning()) {
@@ -279,20 +283,24 @@ export default syrup.serial()
         activeServer!.end()
         activeServer = null
       }
-    })
+    }
 
-    plugin.end = Promise.method(function() {
+    plugin.end = async function() {
       if (plugin.isRunning()) {
         activeServer!.end()
       }
-    })
+    }
 
     plugin.isRunning = function() {
       return !!activeServer
     }
 
     lifecycle.observe(plugin.stop)
-    group.on('leave', plugin.stop)
+    group.on('leave', function() {
+      plugin.stop().catch(function(err) {
+        log.error('Failed to stop connect service', err.stack)
+      })
+    })
 
     router
       // A removed key must not keep getting in through knownKeys. Without it, a later connection

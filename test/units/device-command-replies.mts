@@ -100,7 +100,7 @@ describe('Device reboot plugin', function() {
 })
 
 describe('Device shell plugin', function() {
-  async function run(result: () => Bluebird<PassThrough>) {
+  async function run(result: () => Promise<PassThrough>) {
     const {router, handlers} = makeRouter()
     const push = {send: sinon.spy()}
     const sub = {subscribe: sinon.spy(), unsubscribe: sinon.spy()}
@@ -114,21 +114,21 @@ describe('Device shell plugin', function() {
 
   it('replies okay once when the command ends', async function() {
     const stream = new PassThrough()
-    const {push} = await run(() => Bluebird.resolve(stream))
+    const {push} = await run(() => Promise.resolve(stream))
     stream.end('uid=2000')
     await untilDone(push)
     expect(sentReplies(push).map(reply => reply.kind)).to.eql(['progress', 'okay'])
   })
 
   it('replies fail when adb rejects with an ordinary error', async function() {
-    const {push} = await run(() => Bluebird.reject(new Error('device offline')))
+    const {push} = await run(() => Promise.reject(new Error('device offline')))
     expect(sentReplies(push)).to.eql([
       {channel: 'tx-channel', kind: 'fail', data: 'device offline'}
     ])
   })
 
   it('replies fail when adb does not answer in time', async function() {
-    const {push} = await withElapsedDeadline(() => run(() => new Bluebird(() => {})))
+    const {push} = await withElapsedDeadline(() => run(() => new Promise(() => {})))
     expect(sentReplies(push)).to.eql([
       {channel: 'tx-channel', kind: 'fail', data: 'operation timed out'}
     ])
@@ -136,7 +136,7 @@ describe('Device shell plugin', function() {
 
   it('replies fail and cleans up when the stream breaks', async function() {
     const stream = new PassThrough()
-    const {push, sub, handlers} = await run(() => Bluebird.resolve(stream))
+    const {push, sub, handlers} = await run(() => Promise.resolve(stream))
     stream.emit('error', new Error('connection reset'))
     await untilDone(push)
     expect(sentReplies(push)).to.eql([
