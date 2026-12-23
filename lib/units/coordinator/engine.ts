@@ -26,8 +26,8 @@ function matchesAdbRoute(capabilities: Record<string, unknown>, pool: AdbPool) {
     (typeof port === 'undefined' || port === pool.port)
 }
 
-/** The message of a W3C error reply to a new-session request that names no session. */
-function w3cCreationError(response: UpstreamResponse, status: number, error: string) {
+/** The message of a W3C error reply that names no session. */
+function w3cError(response: UpstreamResponse, status: number, error: string) {
   if (response.status !== status ||
       !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
     return null
@@ -55,7 +55,7 @@ function w3cCreationError(response: UpstreamResponse, status: number, error: str
 
 /** An explicit W3C argument rejection proves that no session was created. */
 function rejectedSessionCreation(response: UpstreamResponse) {
-  return w3cCreationError(response, 400, 'invalid argument') !== null
+  return w3cError(response, 400, 'invalid argument') !== null
 }
 
 // Selenium's relay wraps the error reply of the service it relays to (Appium) as
@@ -72,8 +72,16 @@ const driverRefusal = new RegExp('^(?:Could not start a new session\\. )*' +
  * driver times out, and the driver may still finish that session without Grid knowing it.
  */
 function driverRefusedSession(response: UpstreamResponse) {
-  const message = w3cCreationError(response, 500, 'session not created')
+  const message = w3cError(response, 500, 'session not created')
   return message !== null && driverRefusal.test(message)
+}
+
+/**
+ * The reply for a session that Appium ended or Grid can't route. In a web context
+ * Chromedriver sends the same one for its own session while Appium's is alive.
+ */
+function unknownSession(response: UpstreamResponse) {
+  return w3cError(response, 404, 'invalid session id') !== null
 }
 
 export class Coordinator {
@@ -1000,15 +1008,7 @@ export class Coordinator {
         })
       }
       if (lease.sessionId) {
-        const session = lease.sessionId
-        const response = await this.backend.webdriver('DELETE',
-          '/session/' + encodeURIComponent(session))
-        const unknownSession = response.status === 404
-        if (response.status >= 300 && (!unknownSession || !lease.appiumNodeId)) {
-          throw new Error('Appium session cleanup failed')
-        }
-        await this.confirmAppiumSessionEnded(session,
-          unknownSession ? lease.appiumNodeId : undefined)
+        await this.endAppiumSession(lease.sessionId, lease.appiumNodeId)
         const settled = await this.exclusive(async() => {
           // Preserve the SID until an accepted command settles; a late failure must
           // retain the identity needed to reconfirm termination on the next cleanup.
@@ -1062,6 +1062,53 @@ export class Coordinator {
         lease.error = 'cleanup_unconfirmed'
         await this.save()
       })
+    }
+  }
+
+  private async endAppiumSession(sessionId: string, nodeId?: string) {
+    const response = await this.backend.webdriver('DELETE',
+      '/session/' + encodeURIComponent(sessionId))
+    const unknown = response.status === 404
+    if (response.status >= 300 && (!unknown || !nodeId)) {
+      throw new Error('Appium session cleanup failed')
+    }
+    await this.confirmAppiumSessionEnded(sessionId, unknown ? nodeId : undefined)
+  }
+
+  /**
+   * Ends the lease's session if Appium dropped it, for example after newCommandTimeout, and
+   * returns whether that is confirmed. Grid keeps the slot of such a session until a DELETE.
+   * An unknown session may only mean that Grid lost the route, so without a confirmation
+   * from its node the session stays bound to its active lease.
+   */
+  private async endDroppedSession(lease: Lease) {
+    const {sessionId, appiumNodeId} = lease
+    if (!sessionId || !appiumNodeId) {
+      return false
+    }
+    const fenced = await this.exclusive(async() => {
+      // Cleanup of a lease that is no longer active ends the session itself.
+      if (lease.state !== 'active') {
+        return false
+      }
+      this.closingSessions.add(lease.id)
+      return true
+    })
+    if (!fenced) {
+      return false
+    }
+    try {
+      // Appium answers this route itself in every context, so the reply is about its session.
+      const probe = await this.backend.webdriver('GET',
+        '/session/' + encodeURIComponent(sessionId) + '/context')
+      if (!unknownSession(probe)) {
+        return false
+      }
+      await this.endAppiumSession(sessionId, appiumNodeId)
+      return true
+    }
+    catch {
+      return false
     }
   }
 
@@ -1214,14 +1261,16 @@ export class Coordinator {
     if (!create && !route.startsWith('/session/')) {
       throw new CoordinatorError(404, 'webdriver_route', 'Unsupported WebDriver route')
     }
+    const sessionExists = () => new CoordinatorError(409, 'session_exists',
+      'Lease already has an Appium session')
     const closingSession = method === 'DELETE' && parts.length === 2 ? parts[1] : undefined
     const operation = async(): Promise<UpstreamResponse> => {
       let payload = body
       await this.exclusive(async() => {
         this.assertActive(lease)
         if (create) {
-          if (lease.sessionId || lease.creatingSession) {
-            throw new CoordinatorError(409, 'session_exists', 'Lease already has an Appium session')
+          if (lease.creatingSession || lease.sessionId && !lease.appiumNodeId) {
+            throw sessionExists()
           }
           payload = this.createCapabilities(lease, body)
         }
@@ -1233,9 +1282,15 @@ export class Coordinator {
         }
       })
       await this.refreshOwnership(lease)
+      if (create && lease.sessionId && !await this.endDroppedSession(lease)) {
+        this.assertActive(lease)
+        throw sessionExists()
+      }
       await this.exclusive(async() => {
         this.assertActive(lease)
         if (create) {
+          delete lease.sessionId
+          delete lease.appiumNodeId
           lease.creatingSession = true
         }
         lease.commandInFlight = true
@@ -1256,6 +1311,13 @@ export class Coordinator {
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true
+        }
+        else if (closingSession && response.status === 404 && lease.appiumNodeId) {
+          sessionClosed = await this.confirmAppiumSessionEnded(closingSession, lease.appiumNodeId)
+            .then(() => true, () => false)
+        }
+        else if (!create && !closingSession && unknownSession(response)) {
+          sessionClosed = await this.endDroppedSession(lease)
         }
         if (create && response.status < 300) {
           try {
@@ -1319,9 +1381,7 @@ export class Coordinator {
     }
     const previous = this.commands.get(id) || Promise.resolve()
     const result = previous.catch(() => {}).then(operation).finally(() => {
-      if (closingSession) {
-        this.closingSessions.delete(lease.id)
-      }
+      this.closingSessions.delete(lease.id)
     })
     this.commands.set(id, result)
     try {

@@ -173,6 +173,14 @@ Appium's own error reply and lists no session for the device. Grid's other
 the session, return HTTP 502 and quarantine the lease until its cleanup confirms
 that the session ended.
 
+A lease holds one session at a time. Appium ends a session after 120 seconds
+without a command, and renewing the lease does not prevent that. The lease
+stays active. When a command, a session DELETE or a new session request finds
+that Appium no longer knows the session, the coordinator confirms with Grid that
+the session's node freed its slot, and then the lease accepts a new session. If
+Grid doesn't confirm it, the session stays bound to the lease and a new session
+request returns HTTP 409.
+
 Renew on a separate timer at the returned `heartbeatIntervalSeconds`.
 WebDriver activity does not renew the lease. The default worker lease
 lifetime is 180 seconds and the default absolute limit is six hours. The
