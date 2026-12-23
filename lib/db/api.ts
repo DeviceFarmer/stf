@@ -2318,6 +2318,12 @@ dbapi.loadDeviceByOrigin = function(groups, serial) {
   })
 }
 
+// RethinkDB errors quote the whole query in the message and the stack, and callers log those.
+// For queries that contain an access token.
+function withoutQuery(err: Error & {msg?: string}): never {
+  throw err.msg ? new Error(err.name + ': ' + err.msg) : err
+}
+
 dbapi.saveUserAccessToken = function(email, token) {
   return db.run(r.table('accessTokens').insert({
     email: email
@@ -2325,6 +2331,7 @@ dbapi.saveUserAccessToken = function(email, token) {
   , title: token.title
   , jwt: token.jwt
   }, {returnChanges: true}))
+    .catch(withoutQuery)
 }
 
 dbapi.removeUserAccessTokens = function(email) {
@@ -2341,6 +2348,7 @@ dbapi.removeUserAccessToken = function(email, title) {
 
 dbapi.removeAccessToken = function(id) {
   return db.run(r.table('accessTokens').get<AccessTokenDocument>(id).delete())
+    .catch(withoutQuery)
 }
 
 dbapi.loadAccessTokens = function(email) {
@@ -2351,6 +2359,7 @@ dbapi.loadAccessTokens = function(email) {
 
 dbapi.loadAccessToken = function(id) {
   return db.run(r.table('accessTokens').get<AccessTokenDocument>(id))
+    .catch(withoutQuery)
 }
 
 export default dbapi

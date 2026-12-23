@@ -32,6 +32,7 @@ import jwtutil from '../../util/jwtutil.js'
 
 import apiutil from '../../util/apiutil.js'
 import adbutil from '../../util/adbutil.js'
+import checkWritten from '../../util/check-written.js'
 import cypressRequest from '@cypress/request'
 import type {DefaultEventsMap} from 'socket.io'
 import type {
@@ -437,6 +438,13 @@ export default function(options: WebsocketOptions) {
       }
     }
 
+    // For writes whose failure the user is not told about
+    function logFailure(action: string, subject: string) {
+      return function(err: Error) {
+        log.error('Unable to %s "%s"', action, subject, err.stack)
+      }
+    }
+
     let disconnectSocket: (value?: unknown) => void
     messageListener = wirerouter()
       .on(wire.UpdateAccessTokenMessage, function() {
@@ -805,6 +813,7 @@ export default function(options: WebsocketOptions) {
         // Device note
         .on('device.note', function(data) {
           return dbapi.setDeviceNote(data.serial, data.note)
+            .then(checkWritten)
             .then(function() {
               return dbapi.loadDevice(user.groups.subscribed, data.serial)
             })
@@ -823,15 +832,20 @@ export default function(options: WebsocketOptions) {
                 })
               }
             })
+            .catch(logFailure('save or announce the note of device', data.serial))
         })
         // Client specific messages
         //
         // Settings
         .on('user.settings.update', function(data) {
           dbapi.updateUserSettings(user.email, data)
+            .then(checkWritten)
+            .catch(logFailure('save the settings of', user.email))
         })
         .on('user.settings.reset', function() {
           dbapi.resetUserSettings(user.email)
+            .then(checkWritten)
+            .catch(logFailure('reset the settings of', user.email))
         })
         .on('user.keys.accessToken.generate', function(data) {
           var jwt = jwtutil.encode({
@@ -850,18 +864,22 @@ export default function(options: WebsocketOptions) {
           , id: tokenId
           , jwt: jwt
           })
+            .then(checkWritten)
             .then(function() {
               socket.emit('user.keys.accessToken.generated', {
                 title: title
               , tokenId: tokenId
               })
             })
+            .catch(logFailure('create an access token for', user.email))
         })
         .on('user.keys.accessToken.remove', function(data) {
           return dbapi.removeUserAccessToken(user.email, data.title)
+            .then(checkWritten)
             .then(function() {
               socket.emit('user.keys.accessToken.updated')
             })
+            .catch(logFailure('remove an access token of', user.email))
         })
         .on('user.keys.adb.add', function(data) {
           return Promise.resolve(adb.util.parsePublicKey(data.key))
@@ -880,6 +898,7 @@ export default function(options: WebsocketOptions) {
                     , fingerprint: key.fingerprint
                     , publicKey: data.key.trim()
                     })
+                      .then(checkWritten)
                   }
                 })
                 .then(function() {
@@ -947,6 +966,7 @@ export default function(options: WebsocketOptions) {
                 title: title
               , fingerprint: data.fingerprint
               })
+                .then(checkWritten)
                 .then(function() {
                   socket.emit('user.keys.adb.added', {
                     title: title
@@ -964,6 +984,7 @@ export default function(options: WebsocketOptions) {
         })
         .on('user.keys.adb.remove', function(data) {
           return dbapi.deleteUserAdbKey(user.email, data.fingerprint)
+            .then(checkWritten)
             .then(function(stats) {
               socket.emit('user.keys.adb.removed', data)
               if (stats.replaced) {
@@ -976,6 +997,7 @@ export default function(options: WebsocketOptions) {
                 ])
               }
             })
+            .catch(logFailure('remove an ADB key of', user.email))
         })
         // Touch events
         .on('input.touchDown', function(channel, data) {
@@ -1484,6 +1506,7 @@ export default function(options: WebsocketOptions) {
                 )
               ])
             })
+            .catch(logFailure('start a remote connection for', user.email))
         })
         .on('connect.stop', function(channel, responseChannel) {
           joinChannel(responseChannel)

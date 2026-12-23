@@ -193,6 +193,16 @@ describe('API requests that fail', function() {
     })
   })
 
+  // The id of an access token is what a client sends to authenticate
+  const tokenHandlers = ['getAccessToken', 'deleteAccessToken']
+  tokenHandlers.forEach(function(name) {
+    it(name + ' should not log the token when it fails', async function() {
+      dbapi.loadAccessToken = fail
+      await expectServerError(controllers.user![name]!, {id: 'token-id'})
+      expect(errors[0]).not.to.include('token-id')
+    })
+  })
+
   it('getGroupUsers should answer when reading a user fails', async function() {
     dbapi.getUserGroup = async() => group()
     usersapi.getUserInfo.callsFake(fail)
