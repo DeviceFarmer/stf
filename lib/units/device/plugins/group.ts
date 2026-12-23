@@ -17,12 +17,14 @@ import type {
 , GroupPlugin
 , Router
 , ServicePlugin
+, SessionGate
 , SoloPlugin
 , ZmqSocket
 } from '../../../types/device-plugins.js'
 import soloSyrup from './solo.js'
 import identitySyrup from './util/identity.js'
 import serviceSyrup from './service.js'
+import sessionGateSyrup from './session-gate.js'
 import {restoreRotationState, type RotationState} from './util/rotation-state.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
@@ -48,6 +50,7 @@ export default syrup.serial()
   .dependency(pushSyrup)
   .dependency(subSyrup)
   .dependency(channelsSyrup)
+  .dependency(sessionGateSyrup)
   .define(function(
     options: DevicePluginOptions
   , solo: SoloPlugin
@@ -57,6 +60,7 @@ export default syrup.serial()
   , push: ZmqSocket
   , sub: ZmqSocket
   , channels: Channels
+  , gate: SessionGate
   ) {
     var log = logger.createLogger('device:plugins:group')
     var currentGroup: OwnerMessage | null = null
@@ -72,7 +76,7 @@ export default syrup.serial()
     // Removal of the saved baseline after a restore, which polls the device for a while.
     let baselineCleared: Promise<void> | null = null
     const shutdown = new AbortController()
-    const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
+    const beforeJoin: Array<Parameters<GroupPlugin['beforeJoin']>[0]> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
     const isManualUsage = (usage?: string | null) =>
       (usage ?? 'manual') === 'manual' || usage === 'adb'
@@ -202,6 +206,11 @@ export default syrup.serial()
       if (joining || leaving || stopping) {
         return Promise.reject(new grouputil.AlreadyGroupedError())
       }
+      // An autojoin without an identifier gives back a session that was cut off
+      const restored = identifier === ''
+      if (!gate.admit(newGroup.email, restored)) {
+        return Promise.reject(new Error('The last session is still being cleaned up'))
+      }
       const operation = plugin.get()
         .then(function() {
           if (currentGroup!.group !== newGroup.group || leaseId) {
@@ -221,11 +230,11 @@ export default syrup.serial()
           if (beforeJoin.length) {
             const manual = !leaseId && isManualUsage(usage)
             for (const prepare of beforeJoin) {
-              await prepare(shutdown.signal, manual)
+              await prepare(shutdown.signal, manual, {owner: newGroup, restored})
             }
             shutdown.signal.throwIfAborted()
           }
-          await prepareRotation(identifier === '')
+          await prepareRotation(restored)
           let group: OwnerMessage, automationLeaseId: string | null
           try {
             shutdown.signal.throwIfAborted()
@@ -263,6 +272,7 @@ export default syrup.serial()
           return currentGroup
         })
       joining = operation
+      operation.then(() => gate.settle(true), () => gate.settle(false))
       return operation.finally(function() {
         if (joining === operation) {
           joining = null

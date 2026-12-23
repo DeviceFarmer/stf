@@ -133,7 +133,9 @@ async function attachFoldableGroup(shell: ReturnType<typeof fakeDevice>['shell']
       , async waitForRotation() {}
     }, router, {send() {}}, {
       subscribe() {}, unsubscribe() {}
-    }, Object.assign(new EventEmitter(), {register() {}, unregister() {}})) as GroupPlugin
+    }, Object.assign(new EventEmitter(), {register() {}, unregister() {}}), {
+      admit: () => true, settle() {}
+    }) as GroupPlugin
     const posture = await plugin.invoke(options, adb, group) as FoldablePosture
     return {group, posture}
   }

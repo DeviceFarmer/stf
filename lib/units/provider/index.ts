@@ -15,6 +15,11 @@ import lifecycle from '../../util/lifecycle.js'
 import srv from '../../util/srv.js'
 import zmqutil from '../../util/zmqutil.js'
 
+import {
+  isSessionMessage
+, type SessionRecord
+, type SessionReply
+} from '../device/plugins/util/session-record.js'
 import timeutil from '../../util/timeutil.js'
 import type {ChildProcess, Serializable} from 'child_process'
 import type {Device} from '@devicefarmer/adbkit'
@@ -38,6 +43,9 @@ export default function(options: ProviderOptions) {
   var log = logger.createLogger('provider')
   var client: ReturnType<typeof adbutil> = require('../../util/adbutil.js').default(options)
   var workers: {[serial: string]: WorkerPromise} = {}
+  // Sessions a device was not cleaned up after yet, for the next worker of the device. Kept here as
+  // the worker, or the device, can go away in the middle of a session.
+  var sessions = new Map<string, SessionRecord>()
   // Set when the provider shuts down; no new workers are started after that
   var ending = false
   var solo = wireutil.makePrivateChannel()
@@ -288,6 +296,20 @@ export default function(options: ProviderOptions) {
         }
 
         function messageListener(message: Serializable) {
+          if (isSessionMessage(message)) {
+            if (message.type === 'get session') {
+              const record = sessions.get(device.id) ?? null
+              // A worker that is gone already needs no answer
+              proc.send({type: 'session', record} satisfies SessionReply, () => {})
+            }
+            else if (message.record) {
+              sessions.set(device.id, message.record)
+            }
+            else {
+              sessions.delete(device.id)
+            }
+            return
+          }
           switch (message) {
             case 'ready':
               _.pull(lists.waiting, device.id)

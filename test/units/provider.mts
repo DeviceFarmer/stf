@@ -210,6 +210,33 @@ describe('Provider', function() {
     }
   )
 
+  it('should give the next worker the session its device was not cleaned up after',
+    async function() {
+      const answers: unknown[] = []
+      const ask = (index: number) => {
+        const proc = Object.assign(procs[index]!, {send: (reply: unknown) => answers.push(reply)})
+        proc.emit('message', {type: 'get session'})
+      }
+      const record = {owner: 'user@example.test'}
+      await online('serial1')
+      ask(0)
+      procs[0]!.emit('message', {type: 'set session', record})
+
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await settle()
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      ask(1)
+      procs[1]!.emit('message', {type: 'set session', record: null})
+      ask(1)
+
+      expect(answers).to.deep.equal([null, record, null].map(function(saved) {
+        return {type: 'session', record: saved}
+      }))
+    }
+  )
+
   it('should keep the worker when a device flaps back online within the debounce window',
     async function() {
       await online('serial1')

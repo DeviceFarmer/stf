@@ -1,3 +1,4 @@
+import type {SessionRecord} from '../units/device/plugins/util/session-record.js'
 import type {EventEmitter} from 'events'
 import type {Readable} from 'stream'
 import type EventEmitter3 from 'eventemitter3'
@@ -237,10 +238,33 @@ export interface GroupEvents {
   autojoin: [identifier: string, joined: boolean]
 }
 
+export interface SessionGate {
+  // open: anybody can have the device. waiting: only a session that is given back. restoring: such
+  // a join is under way. closed: nobody, as the device is being cleaned up or held back
+  state: 'open' | 'waiting' | 'restoring' | 'closed'
+  // The session the device was not cleaned up after yet, if any
+  record: SessionRecord | null
+  device: string
+  bootId: string
+  rootByDefault: boolean
+  // Resolves once the worker has told the others that the device is ready
+  announced: Promise<void>
+  announce(): void
+  admit(owner: string, restored: boolean): boolean
+  // Tells how the join that was admitted ended
+  settle(joined: boolean): void
+  // Also saves it outside the worker
+  save(record: SessionRecord | null): void
+}
+
 export interface GroupPlugin extends EventEmitter<GroupEvents> {
   get(): Promise<OwnerMessage>
   isManualOwner(requester: string, reservationId: string): boolean
-  beforeJoin(handler: (signal: AbortSignal, manual: boolean) => PromiseLike<void>): void
+  beforeJoin(handler: (
+    signal: AbortSignal
+  , manual: boolean
+  , join: {owner: OwnerMessage, restored: boolean}
+  ) => PromiseLike<void>): void
   beforeLeave(handler: (owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>): void
   manageManualRotation(): void
   join(

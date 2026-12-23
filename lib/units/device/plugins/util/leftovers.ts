@@ -38,6 +38,10 @@ export function parseAdbRoot(output: string): {requested: boolean, root: boolean
   var lines = output.split(/\r?\n/).map(function(line) {
     return line.trim()
   })
+  // adbd ends its shells when it restarts, which looks like an empty answer
+  if (!lines[1]) {
+    throw new Error('No answer about the user of adb shells')
+  }
   return {requested: lines[0] === '1', root: lines[1] === '0'}
 }
 
