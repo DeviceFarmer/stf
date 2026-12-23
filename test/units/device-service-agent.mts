@@ -152,7 +152,11 @@ describe('Device service plugin agent connection', function() {
 
   it('asks the service for the clipboard while the agent is being relaunched', async function() {
     const {plugin, sockets} = await setup()
-    ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() => new Promise(() => {}))
+    let release!: () => void
+    ;(devutil.killProcsByComm as sinon.SinonStub).callsFake(() =>
+      new Promise<void>(resolve => {
+        release = resolve
+      }))
     const services = sockets['localabstract:stfservice']!
     sockets['localabstract:stfagent']![0]!.emit('end')
     const before = services[0]!.written.length
@@ -162,7 +166,9 @@ describe('Device service plugin agent connection', function() {
     // Ends the wait for an answer
     services[0]!.emit('end')
     await copied
-    await until(() => services.length === 2)
+    // A relaunch left waiting would end the test process once it runs out of time
+    release()
+    await until(() => services.length === 2 && sockets['localabstract:stfagent']!.length === 2)
     await settle()
     expect(fatal.called).to.equal(false)
   })
