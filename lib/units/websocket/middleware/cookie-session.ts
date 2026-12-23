@@ -9,7 +9,8 @@ export default function(options: CookieSessionInterfaces.CookieSessionOptions) {
   var session = cookieSession(options)
   return function(socket: WebsocketMiddlewareSocket, next: WebsocketMiddlewareNext) {
     var req = socket.request
-    var res = Object.create(null)
+    // There is no response to a websocket, but an invalid cookie makes the session clear it
+    var res = Object.assign(Object.create(null), {getHeader() {}, setHeader() {}})
     session(req as express.Request, res, next as express.NextFunction)
   }
 }
