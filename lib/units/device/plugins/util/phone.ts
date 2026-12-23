@@ -4,7 +4,7 @@ import syrup from '@devicefarmer/stf-syrup'
 
 import streamutil from '../../../../util/streamutil.js'
 import logger from '../../../../util/logger.js'
-import {delay, withTimeout} from '../../../../util/timeout.js'
+import {delay, openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import type {Properties} from '@devicefarmer/adbkit'
 import type {
   Adb
@@ -51,7 +51,7 @@ export default syrup.serial()
 
     function fetchFromAgent() {
       log.info('Fetching subscriber info from the agent')
-      return withTimeout(adb.shell(options.serial, util.format(
+      return openWithTimeout(adb.shell(options.serial, util.format(
         "export CLASSPATH='%s';" +
         ' if [ "$(id -u)" = 0 ] && command -v su >/dev/null 2>&1;' +
         ' then set -- su shell; else set --; fi;' +

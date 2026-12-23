@@ -48,7 +48,7 @@ describe('device resources', function() {
     })
     device.push.callsFake(async function(src: string, dest: string, mode: number) {
       steps.push('push ' + dest + ' ' + mode.toString(8))
-      const transfer = new EventEmitter()
+      const transfer = Object.assign(new EventEmitter(), {cancel: sinon.spy()})
       transfers.push(transfer)
       transfer.on('newListener', event => {
         if (event === 'end') {
@@ -130,7 +130,7 @@ describe('device resources', function() {
       })
 
       it('should wait for the transfer, and fail with it however often it fails', async function() {
-        const transfer = new EventEmitter()
+        const transfer = Object.assign(new EventEmitter(), {cancel: sinon.spy()})
         device.push.resolves(transfer)
         expect(await unhandledRejections(async function() {
           const loaded = failure(load(name))
@@ -193,6 +193,21 @@ describe('device resources', function() {
     it('should give up when the push does not start', async function() {
       device.push.callsFake(never)
       expect((await timedOut('minitouch', device.push, 10000))!.name).to.equal('TimeoutError')
+    })
+
+    it('should give up when the removal of the old file does not end', async function() {
+      const remove = sinon.stub().resolves(new Readable({read() {}}))
+      device.shell.callsFake(async command =>
+        Array.isArray(command) ? remove() : Readable.from([]))
+      expect((await timedOut('minitouch', remove, 10000))!.name).to.equal('TimeoutError')
+    })
+
+    it('should give up and cancel the push when it does not end', async function() {
+      const transfer = Object.assign(new EventEmitter(), {cancel: sinon.spy()})
+      device.push.resolves(transfer)
+      expect((await timedOut('minitouch', device.push, 60000))!.name).to.equal('TimeoutError')
+      expect(transfer.cancel.callCount).to.equal(1)
+      expect(() => transfer.emit('error', new Error('late'))).to.not.throw()
     })
 
     it('should give up when the file cannot be checked', async function() {
@@ -320,6 +335,12 @@ describe('device resources', function() {
         device[step].callsFake(never)
         expect((await timedOut('service', device[step], ms))!.name).to.equal('TimeoutError')
       })
+    })
+
+    it('should give up when granting a permission never ends', async function() {
+      const grants = sinon.stub().returns(new Readable({read() {}}))
+      granted = grants
+      expect((await timedOut('service', grants, 15000))!.name).to.equal('TimeoutError')
     })
 
     // Each is a step of the check, and how long it may take

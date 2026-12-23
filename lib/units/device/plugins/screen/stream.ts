@@ -20,7 +20,7 @@ import BroadcastSet from './util/broadcastset.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
-import {TimeoutError, delay, withTimeout} from '../../../../util/timeout.js'
+import {TimeoutError, delay, openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import {isFoldablePostureMode} from '../../../../util/displayutil.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
@@ -824,7 +824,7 @@ export default syrup.serial()
         this.runningDisplay = display.target
         const frameRate = options.screenFrameRate > 0 ? ` -r ${options.screenFrameRate}` : ''
         log.info('Launching screen service %s', this.grabber)
-        return withTimeout(minicap.run(this.grabber,
+        return openWithTimeout(minicap.run(this.grabber,
           `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`), 10000)
       }
 
@@ -873,7 +873,7 @@ export default syrup.serial()
 
       _connectService() {
         function tryConnect(times: number, wait: number): Promise<Duplex> {
-          return withTimeout(
+          return openWithTimeout(
             adb.openLocal(options.serial, 'localabstract:minicap'), 10000)
             .catch(function(err) {
               if (/closed/.test(err.message) && times > 1) {

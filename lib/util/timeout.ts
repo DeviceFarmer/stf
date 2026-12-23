@@ -32,3 +32,15 @@ export function withTimeout<T>(
     })
   })
 }
+
+// Like withTimeout, for a stream or connection that is being opened: one that opens after the time
+// limit has no user anymore, so it is closed.
+export function openWithTimeout<T extends {destroy(): unknown}>(
+  opening: PromiseLike<T>
+, ms: number
+): Promise<T> {
+  return withTimeout(opening, ms).catch(function(err) {
+    opening.then(late => late.destroy(), () => {})
+    throw err
+  })
+}
