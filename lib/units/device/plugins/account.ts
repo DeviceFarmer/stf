@@ -3,6 +3,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import {delay, withTimeout} from '../../../util/timeout.js'
 import type {
   Adb
 , DeviceIdentity
@@ -38,8 +39,7 @@ export default syrup.serial()
     var log = logger.createLogger('device:plugins:account')
 
     function checkAccount(type: string, account: string) {
-      return service.getAccounts({type: type})
-        .timeout(30000)
+      return withTimeout(service.getAccounts({type: type}), 30000)
         .then(function(accounts) {
           if (accounts.indexOf(account) >= 0) {
             return true
@@ -73,8 +73,7 @@ export default syrup.serial()
 
       log.info('Getting account(s)')
 
-      service.getAccounts(message)
-        .timeout(30000)
+      withTimeout(service.getAccounts(message), 30000)
         .then(function(accounts) {
           push.send([
             channel
@@ -95,8 +94,7 @@ export default syrup.serial()
 
       log.info('Removing "%s" account(s)', message.type)
 
-      service.removeAccount(message)
-        .timeout(30000)
+      withTimeout(service.removeAccount(message), 30000)
         .then(function() {
           push.send([
             channel
@@ -117,8 +115,7 @@ export default syrup.serial()
 
       log.info('Showing add account menu for Google Account')
 
-      service.addAccountMenu()
-        .timeout(30000)
+      withTimeout(service.addAccountMenu(), 30000)
         .then(function() {
           push.send([
             channel
@@ -143,156 +140,136 @@ export default syrup.serial()
 
       var version = identity.version!.substring(0, 3)
 
-      function automation() {
+      async function automation() {
         switch (version) {
           case '2.3': // tested: 2.3.3-2.3.6
-            return service.pressKey('dpad_down').delay(1000)
-              .then(function() {
-                return service.pressKey('dpad_down')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.pressKey('dpad_down')
-              }).delay(2000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.type(message.user)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.type(message.password)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              })
+            await service.pressKey('dpad_down')
+            await delay(1000)
+            await service.pressKey('dpad_down')
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(2000)
+            await service.pressKey('dpad_down')
+            await delay(2000)
+            await service.pressKey('enter')
+            await delay(2000)
+            service.type(message.user)
+            await delay(1000)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('enter')
+            await delay(1000)
+            service.type(message.password)
+            await delay(1000)
+            await service.pressKey('enter')
+            return
           case '4.0': // tested: 4.0.3 and 4.0.4
-            return service.pressKey('tab').delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.type(message.user)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.type(message.password)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              })
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(2000)
+            service.type(message.user)
+            await delay(1000)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('enter')
+            await delay(1000)
+            service.type(message.password)
+            await delay(1000)
+            await service.pressKey('enter')
+            return
           case '4.1': // tested: 4.1.1 and 4.1.2
-            return service.pressKey('tab').delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.type(message.user)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.type(message.password)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              })
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(2000)
+            service.type(message.user)
+            await delay(1000)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('enter')
+            await delay(1000)
+            service.type(message.password)
+            await delay(1000)
+            await service.pressKey('enter')
+            return
           case '4.2': // tested: 4.2.2
-            return service.pressKey('tab').delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.type(message.user)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.type(message.password)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('tab')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('tab')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('tab')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              })
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(2000)
+            service.type(message.user)
+            await delay(1000)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('enter')
+            await delay(1000)
+            service.type(message.password)
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(1000)
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            return
           // case '4.3': // tested: 4.3
           // case '4.4': // tested: 4.4.2
           default:
-            return service.pressKey('tab').delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(2000)
-              .then(function() {
-                return service.type(message.user)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('switch_charset')
-              }).delay(100)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.type(message.password)
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('tab')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('tab')
-              }).delay(1000)
-              .then(function() {
-                return service.pressKey('enter')
-              })
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(2000)
+            service.type(message.user)
+            await delay(1000)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('switch_charset')
+            await delay(100)
+            await service.pressKey('enter')
+            await delay(1000)
+            service.type(message.password)
+            await delay(1000)
+            await service.pressKey('enter')
+            await delay(1000)
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('tab')
+            await delay(1000)
+            await service.pressKey('enter')
+            return
         }
+      }
+
+      async function addAccount() {
+        try {
+          await adb.clear(options.serial, 'com.google.android.gsf.login')
+        }
+        catch {
+          // The package name is different in 2.3, so let's try the old name
+          // if the new name fails.
+          await adb.clear(options.serial, 'com.google.android.gsf')
+        }
+        await service.addAccountMenu()
+        await delay(5000)
+        // Just in case the add account menu has any button focused
+        await touch.tap({x: 0, y: 0.9})
+        await delay(500)
+        await automation()
+        await delay(3000)
+        await service.pressKey('home')
+        await checkAccount(type, account)
       }
 
       // First check if the account is already added so we don't continue
@@ -304,31 +281,7 @@ export default syrup.serial()
           ])
         })
         .catch(function() {
-          return adb.clear(options.serial, 'com.google.android.gsf.login')
-            .catch(function() {
-              // The package name is different in 2.3, so let's try the old name
-              // if the new name fails.
-              return adb.clear(options.serial, 'com.google.android.gsf')
-            })
-            .then(function() {
-              return service.addAccountMenu()
-            })
-            .delay(5000)
-            .then(function() {
-              // Just in case the add account menu has any button focused
-              return touch.tap({x: 0, y: 0.9})
-            })
-            .delay(500)
-            .then(function() {
-              return automation()
-            })
-            .delay(3000)
-            .then(function() {
-              return service.pressKey('home')
-            })
-            .then(function() {
-              return checkAccount(type, account)
-            })
+          return addAccount()
             .then(function() {
               push.send([
                 channel

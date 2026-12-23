@@ -3,10 +3,10 @@
 **/
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 import _ from 'lodash'
 
 import logger from '../../../util/logger.js'
+import {delay} from '../../../util/timeout.js'
 import util from 'util'
 import type {
   Adb
@@ -176,9 +176,9 @@ export default syrup.serial()
       log.info('Cleanup %s folder', folder)
       return listFiles(folder, STF_TMP_FILES)
         .then(function(files) {
-          return Promise.map(files, function(file) {
+          return Promise.all(files.map(function(file) {
             return removeFile(file, signal)
-          })
+          }))
         })
         .catch(function(err) {
           log.warn('Unable to clean %s folder', folder, err)
@@ -272,9 +272,9 @@ export default syrup.serial()
           return listPackages()
             .then(function(currentPackages) {
               var remove = _.difference(currentPackages, initialPackages)
-              return Promise.map(remove, function(pkg) {
+              return Promise.all(remove.map(function(pkg) {
                 return uninstallPackage(pkg, signal)
-              })
+              }))
             })
         }
         plugin.disableBluetooth = function() {
@@ -298,10 +298,10 @@ export default syrup.serial()
           return service.cleanBluetoothBonds()
         }
 
-        plugin.cleanFolders = function(signal) {
-          return Promise.each(options.cleanupFolder, function(folder) {
-            return cleanFolder(folder, signal)
-          })
+        plugin.cleanFolders = async function(signal) {
+          for (const folder of options.cleanupFolder) {
+            await cleanFolder(folder, signal)
+          }
         }
 
         // Background processes started over adb (`adb shell 'cmd &'`) outlive
@@ -350,9 +350,10 @@ export default syrup.serial()
         plugin.removeTmpLeftovers = function(entries, signal) {
           return listTmpEntries()
             .then(function(current) {
-              return Promise.map(selectNewEntries(entries, current, STF_TMP_FILES), function(file) {
+              const added = selectNewEntries(entries, current, STF_TMP_FILES)
+              return Promise.all(added.map(function(file) {
                 return removeFile(file, signal)
-              })
+              }))
             })
         }
 
@@ -412,7 +413,7 @@ export default syrup.serial()
                 unrootAfterLeave = adbRoot.requested && !stop.aborted
                 const pids = taken.pids
                 return pids ?
-                  Promise.delay(cleanupTimings.orphanSettleMs).then(function() {
+                  delay(cleanupTimings.orphanSettleMs).then(function() {
                     return plugin.killLeftoverProcesses(pids, stop, adbRoot.root)
                   }) :
                   Promise.resolve()
@@ -437,19 +438,22 @@ export default syrup.serial()
             }
           ]
 
-          var done = Promise.each(steps, function(fn) {
-            if (stop.aborted) {
-              return Promise.resolve()
-            }
-            // One failing step must not skip the others.
-            return Promise.resolve()
-              .then(fn)
-              .catch(function(err) {
+          async function runSteps() {
+            for (const fn of steps) {
+              if (stop.aborted) {
+                return
+              }
+              // One failing step must not skip the others.
+              try {
+                await fn()
+              }
+              catch (err) {
                 log.warn('Cleanup step failed', err)
-              })
-          })
+              }
+            }
+          }
 
-          return Promise.race([done.return(), abandoned])
+          return Promise.race([runSteps(), abandoned])
             .then(function() {
               if (signal.aborted) {
                 return
@@ -464,5 +468,7 @@ export default syrup.serial()
             })
         })
       })
-      .return(plugin)
+      .then(function() {
+        return plugin
+      })
   })

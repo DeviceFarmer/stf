@@ -3,6 +3,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {
   DevicePluginOptions
 , Router
@@ -30,8 +31,7 @@ export default syrup.serial()
 
       log.info('Setting ringer mode to mode "%s"', message.mode)
 
-      service.setRingerMode(message.mode)
-        .timeout(30000)
+      withTimeout(service.setRingerMode(message.mode), 30000)
         .then(function() {
           push.send([
             channel
@@ -52,8 +52,7 @@ export default syrup.serial()
 
       log.info('Getting ringer mode')
 
-      service.getRingerMode()
-        .timeout(30000)
+      withTimeout(service.getRingerMode(), 30000)
         .then(function(mode) {
           push.send([
             channel

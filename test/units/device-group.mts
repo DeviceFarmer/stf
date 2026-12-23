@@ -6,8 +6,8 @@ import path from 'node:path'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 import wire from '../../lib/wire/index.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import {adbReservationCapability} from '../../lib/util/grouputil.js'
@@ -19,7 +19,7 @@ import {
 } from '../../lib/units/device/plugins/util/rotation-state.js'
 import type {RotationState} from '../../lib/units/device/plugins/util/rotation-state.js'
 
-type Handler = (channel: string, message: unknown) => Bluebird<void>
+type Handler = (channel: string, message: unknown) => Promise<void>
 
 interface SetupOptions {
   lockRotation?: boolean
@@ -45,8 +45,8 @@ function setup(screenReset = false, {
   })
   var service = {
     wake: sinon.spy()
-  , acquireWakeLock: sinon.spy()
-  , releaseWakeLock: sinon.spy()
+  , acquireWakeLock: sinon.stub().resolves()
+  , releaseWakeLock: sinon.stub().resolves()
   , pressKey: sinon.spy()
   , thawRotation: sinon.spy()
   , freezeRotation: sinon.spy()
@@ -55,7 +55,7 @@ function setup(screenReset = false, {
       sinon.stub().resolves(rotation)
   , persistRotationBaseline: sinon.stub().resolves()
   , clearRotationBaseline: sinon.stub().resolves()
-  , getDisplay: sinon.stub().callsFake(() => Bluebird.resolve({rotation: displayRotation}))
+  , getDisplay: sinon.stub().callsFake(() => Promise.resolve({rotation: displayRotation}))
   }
   var plugin = group.invoke(
     {serial: 'test-device', groupTimeout: 1000, screenReset, lockRotation}
@@ -85,7 +85,7 @@ async function transaction(
     if (replies.length > before) {
       return wire.TransactionDoneMessage.decode(replies.at(-1)!.message)
     }
-    await new globalThis.Promise(resolve => setTimeout(resolve, 1))
+    await new Promise(resolve => setTimeout(resolve, 1))
   }
   throw new Error('Timed out waiting for the ownership transaction')
 }
@@ -318,6 +318,111 @@ describe('Device group plugin', function() {
     expect(await joined).to.equal(false)
     expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(0)
     expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(0)
+  })
+
+  it('takes and releases the device when the service cannot hold the wake lock', async function() {
+    const {plugin, push, service} = setup()
+    // Not a stub: sinon handles the rejection of a promise its stub returns
+    const calls: string[] = []
+    Object.assign(service, {
+      acquireWakeLock: async() => {
+        calls.push('acquire')
+        throw new Error('connection closed')
+      }
+    , releaseWakeLock: async() => {
+        calls.push('release')
+        throw new Error('connection closed')
+      }
+    })
+    const unhandled = await unhandledRejections(async() => {
+      await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+      await plugin.leave('ungroup_request')
+    })
+    expect(unhandled).to.have.length(0)
+    expect(calls).to.deep.equal(['acquire', 'release'])
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
+  })
+
+  it('runs preparation and cleanup handlers one after the other', async function() {
+    const {plugin} = setup()
+    const events: string[] = []
+    const step = (name: string) => async() => {
+      events.push(`${name} begins`)
+      await new Promise(resolve => setTimeout(resolve, 2))
+      events.push(`${name} ends`)
+    }
+    plugin.beforeJoin(step('join 1'))
+    plugin.beforeJoin(step('join 2'))
+    plugin.beforeLeave(step('leave 1'))
+    plugin.beforeLeave(step('leave 2'))
+    plugin.on('join', () => events.push('joined'))
+    plugin.on('leave', () => events.push('left'))
+    const joining = plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    // Waits for the join under way
+    const leaving = plugin.leave('ungroup_request')
+    expect(plugin.leave('ungroup_request')).to.equal(leaving)
+    await joining
+    await leaving
+    expect(events).to.deep.equal([
+      'join 1 begins', 'join 1 ends', 'join 2 begins', 'join 2 ends', 'joined'
+    , 'leave 1 begins', 'leave 1 ends', 'leave 2 begins', 'leave 2 ends', 'left'
+    ])
+  })
+
+  it('starts no further cleanup handler once the worker is stopping', async function() {
+    const {plugin, push} = setup()
+    await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    const second = sinon.stub().resolves()
+    let entered!: () => void
+    const started = new Promise<void>(resolve => {
+      entered = resolve
+    })
+    plugin.beforeLeave((_owner, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {once: true})
+      entered()
+    }))
+    plugin.beforeLeave(second)
+    const leaving = plugin.leave('ungroup_request')
+    await started
+    const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as () => Promise<unknown>
+    await stop()
+    await leaving
+    await new Promise(resolve => setTimeout(resolve, 5))
+    sinon.assert.notCalled(second)
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
+  })
+
+  it('replies why the device could not be taken or released', async function() {
+    const context = setup()
+    const {plugin} = context
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    const other = new wire.OwnerMessage('other@example.test', 'Other', 'other')
+    const mismatch = [new wire.DeviceRequirement('serial', 'x', wire.RequirementType.EXACT)]
+    const ask = async(type: {$code: number}, message: unknown) => {
+      const reply = await transaction(context, type, message)
+      return reply.success ? 'okay' : reply.data
+    }
+    const group = (who: unknown, requirements: unknown[] = []) =>
+      ask(wire.GroupMessage, {owner: who, timeout: null, usage: null, requirements})
+    const ungroup = (requirements: unknown[] = []) => ask(wire.UngroupMessage, {requirements})
+
+    expect(await ungroup()).to.equal('Not a member of any group')
+    expect(await group(owner, mismatch)).to.equal('Requirement mismatch for "serial"')
+    let ready = false
+    plugin.beforeJoin(async() => {
+      if (!ready) {
+        throw new Error('not yet')
+      }
+    })
+    expect(await group(owner)).to.equal('Device preparation failed')
+    ready = true
+    expect(await group(owner)).to.equal('okay')
+    expect(await group(other)).to.equal('Already a member of another group')
+    expect(await ungroup(mismatch)).to.equal('Requirement mismatch for "serial"')
+    const send = sinon.stub(plugin, 'leave').rejects(new Error('boom'))
+    expect(await ungroup()).to.equal('Device cleanup failed')
+    send.restore()
+    expect(await ungroup()).to.equal('okay')
   })
 
   it('fences manual commands and competing reservations until awaited cleanup completes',
@@ -554,7 +659,7 @@ describe('Device group plugin', function() {
       context.service.getRotationState.callsFake(() => {
         // The leave it starts waits for this join
         stop().catch(() => null)
-        return globalThis.Promise.resolve(autoOff)
+        return Promise.resolve(autoOff)
       })
       const joined = await context.plugin.join(owner()).then(() => true, () => false)
       expect(joined).to.equal(false)
@@ -567,7 +672,7 @@ describe('Device group plugin', function() {
       const context = setup(false, {lockRotation: true, rotation: autoOff})
       const stop = (lifecycle.observe as sinon.SinonStub).lastCall.args[0] as
         () => Promise<unknown>
-      context.service.getDisplay.callsFake(() => new Bluebird(() => {
+      context.service.getDisplay.callsFake(() => new Promise(() => {
         stop().catch(() => null)
       }))
       const joined = await context.plugin.join(owner()).then(() => true, () => false)
@@ -610,7 +715,7 @@ describe('Device group plugin', function() {
 
     it('removes the saved copy when the join fails after the lock failed', async function() {
       const context = setup(false, {lockRotation: true, rotation: autoOff})
-      context.service.getDisplay.callsFake(() => Bluebird.reject(new Error('no display')))
+      context.service.getDisplay.callsFake(() => Promise.reject(new Error('no display')))
       const joined = await context.plugin.join(owner(), 0, 'automation', 'id', 'lease-1')
         .then(() => true, () => false)
       expect(joined).to.equal(false)
@@ -632,7 +737,7 @@ describe('Device group plugin', function() {
     it('restores the saved settings even if the lock failed, without a screen reset',
       async function() {
         const context = setup(false, {lockRotation: true, rotation: autoOff})
-        context.service.getDisplay.callsFake(() => Bluebird.reject(new Error('no display')))
+        context.service.getDisplay.callsFake(() => Promise.reject(new Error('no display')))
         await session(context)
         expect(context.service.freezeRotation.args).to.eql([[90]])
         expect(context.service.thawRotation.callCount).to.equal(0)
@@ -662,7 +767,7 @@ describe('Device group plugin', function() {
       // Only the live settings, no copy saved on the device
       const context = setup(true, {lockRotation: true, rotation: autoOff})
       context.service.getRotationState.callsFake((_signal: AbortSignal, savedOnly?: boolean) =>
-        globalThis.Promise.resolve(savedOnly ? null : autoOff))
+        Promise.resolve(savedOnly ? null : autoOff))
       await autoGroup(context.handlers, '')
       await context.plugin.leave('ungroup_request')
       expect(context.service.getRotationState.args.map(args => args[1])).to.eql([true])
@@ -712,12 +817,12 @@ describe('Device group plugin', function() {
         const context = setup(false, {lockRotation: true, rotation: autoOff})
         let clear!: () => void
         context.service.clearRotationBaseline.callsFake(() =>
-          new globalThis.Promise<void>(resolve => {
+          new Promise<void>(resolve => {
             clear = resolve
           }))
         await session(context)
         const joined = context.plugin.join(owner())
-        await new globalThis.Promise(resolve => setImmediate(resolve))
+        await new Promise(resolve => setImmediate(resolve))
         expect(context.service.getRotationState.callCount).to.equal(1)
         clear()
         await joined

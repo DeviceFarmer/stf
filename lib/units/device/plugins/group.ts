@@ -1,7 +1,6 @@
 import events from 'events'
 import {randomUUID} from 'node:crypto'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
@@ -71,7 +70,7 @@ export default syrup.serial()
     let savedRotation: RotationState | null = null
     let rotationLocked = false
     // Removal of the saved baseline after a restore, which polls the device for a while.
-    let baselineCleared: globalThis.Promise<void> | null = null
+    let baselineCleared: Promise<void> | null = null
     const shutdown = new AbortController()
     const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
@@ -83,13 +82,13 @@ export default syrup.serial()
       plugin.leave('automatic_timeout').catch(log.error.bind(log))
     })
 
-    plugin.get = Promise.method(function() {
+    plugin.get = async function() {
       if (!currentGroup) {
         throw new grouputil.NoGroupError()
       }
 
       return currentGroup
-    })
+    }
 
     plugin.isManualOwner = (requester, reservationId) => !!reservationId &&
       !joining && !leaving && !stopping && currentLeaseId === null && isManualUsage(currentUsage) &&
@@ -160,7 +159,7 @@ export default syrup.serial()
       if (restore) {
         restoreRotationState(service, saved)
       }
-      const cleared: globalThis.Promise<void> = service.clearRotationBaseline(saved,
+      const cleared: Promise<void> = service.clearRotationBaseline(saved,
         AbortSignal.any([shutdown.signal, AbortSignal.timeout(baselineClearTimeoutMs)]))
         .catch(error => {
           log.warn('Unable to remove the saved rotation settings: %s', error)
@@ -210,13 +209,18 @@ export default syrup.serial()
           }
           return currentGroup!
         })
-        .catch(grouputil.NoGroupError, async function() {
+        .catch(async function(err) {
+          if (!(err instanceof grouputil.NoGroupError)) {
+            throw err
+          }
           if (stopping) {
             throw new Error('Device worker is stopping')
           }
           if (beforeJoin.length) {
             const manual = !leaseId && isManualUsage(usage)
-            await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
+            for (const prepare of beforeJoin) {
+              await prepare(shutdown.signal, manual)
+            }
             shutdown.signal.throwIfAborted()
           }
           await prepareRotation(identifier === '')
@@ -272,15 +276,9 @@ export default syrup.serial()
 
     function runBeforeLeave(group: OwnerMessage) {
       const {signal} = shutdown
-      let onAbort!: () => void
-      const stopped = new Promise<void>(resolve => {
-        onAbort = resolve
-      })
-      const listener = events.addAbortListener(signal, onAbort)
 
-      // Shutdown can arrive after a connected leave has already started.
-      return Promise.race<unknown>([
-        Promise.each(beforeLeave, async handler => {
+      async function runHandlers() {
+        for (const handler of beforeLeave) {
           if (signal.aborted) {
             return
           }
@@ -293,9 +291,17 @@ export default syrup.serial()
               log.warn('Device cleanup before release failed: %s', error)
             }
           }
-        })
-      , stopped
-      ]).finally(() => listener[Symbol.dispose]())
+        }
+      }
+
+      let onAbort!: () => void
+      const stopped = new Promise<void>(resolve => {
+        onAbort = resolve
+      })
+      const listener = events.addAbortListener(signal, onAbort)
+
+      // Shutdown can arrive after a connected leave has already started.
+      return Promise.race([runHandlers(), stopped]).finally(() => listener[Symbol.dispose]())
     }
 
     plugin.leave = function(reason, reservationId) {
@@ -309,7 +315,8 @@ export default syrup.serial()
         }
         return leaving
       }
-      const operation = Promise.resolve(joining).reflect().then(() => plugin.get())
+      const joined = Promise.resolve(joining).catch(() => null)
+      const operation = joined.then(() => plugin.get())
         .then(function(group) {
           if (managedUngroup()) {
             throw new grouputil.RequirementMismatchError('leaseId')
@@ -321,7 +328,7 @@ export default syrup.serial()
             return group
           }
 
-          return runBeforeLeave(group).return(group)
+          return runBeforeLeave(group).then(() => group)
         })
         .then(function(group) {
           const thawRotation = !manualRotationManaged || !isManualUsage(currentUsage)
@@ -340,7 +347,9 @@ export default syrup.serial()
             service.pressKey('home')
           }
           resetRotation(thawRotation)
-          service.releaseWakeLock()
+          service.releaseWakeLock().catch(function(err) {
+            log.warn('Unable to release the wake lock: %s', err)
+          })
           plugin.emit('leave', group)
           return group
         })
@@ -355,7 +364,9 @@ export default syrup.serial()
 
     plugin.on('join', function() {
       service.wake()
-      service.acquireWakeLock()
+      service.acquireWakeLock().catch(function(err) {
+        log.warn('Unable to acquire the wake lock: %s', err)
+      })
     })
 
     router
@@ -365,7 +376,7 @@ export default syrup.serial()
         const capabilities = message.usage === 'adb' && message.owner.reservationId ?
           {...identity, [adbReservationCapability.name]: adbReservationCapability.version} :
           identity
-        return grouputil.match(capabilities, message.requirements)
+        return Promise.resolve(grouputil.match(capabilities, message.requirements))
           .then(function() {
             return plugin.join(
               message.owner, message.timeout, message.usage, undefined, message.leaseId
@@ -378,13 +389,11 @@ export default syrup.serial()
             , reply.okay(null, {owner})
             ])
           })
-          .catch(grouputil.RequirementMismatchError, function(err) {
-            push.send([
-              channel
-            , reply.fail(err.message)
-            ])
-          })
-          .catch(grouputil.AlreadyGroupedError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof grouputil.RequirementMismatchError ||
+                err instanceof grouputil.AlreadyGroupedError)) {
+              throw err
+            }
             push.send([
               channel
             , reply.fail(err.message)
@@ -394,9 +403,10 @@ export default syrup.serial()
             push.send([channel, reply.fail('Device preparation failed')])
           })
       })
-      .on(wire.AutomationLeaseMessage, function(channel, message) {
+      .on(wire.AutomationLeaseMessage, async function(channel, message) {
         const reply = wireutil.reply(options.serial)
-        return Promise.try(function() {
+
+        async function runAction() {
           if (message.serial !== options.serial || currentLeaseId !== message.leaseId ||
               currentGroup?.email !== message.owner.email) {
             throw new Error('Stale automation lease')
@@ -408,14 +418,18 @@ export default syrup.serial()
           }
           if (message.action === 'release') {
             automationLease.clear()
-            return plugin.leave('automation_release', currentGroup.reservationId).then(() => null)
+            await plugin.leave('automation_release', currentGroup.reservationId)
+            return null
           }
           throw new Error('Invalid automation lease action')
-        }).then(function(body) {
-          push.send([channel, reply.okay(null, body)])
-        }).catch(function(error) {
-          push.send([channel, reply.fail(error.message)])
-        })
+        }
+
+        try {
+          push.send([channel, reply.okay(null, await runAction())])
+        }
+        catch (error) {
+          push.send([channel, reply.fail((error as Error).message)])
+        }
       })
       .on(wire.AutoGroupMessage, function(channel, message) {
         // A restore after a reboot carries the usage and timeout of the reservation it replays
@@ -437,10 +451,10 @@ export default syrup.serial()
       })
       .on(wire.UngroupMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        return grouputil.match(
+        return Promise.resolve(grouputil.match(
           ident as unknown as Record<string, string | undefined>
         , message.requirements
-        )
+        ))
           .then(function() {
             return plugin.leave('ungroup_request', message.reservationId)
           })
@@ -450,7 +464,11 @@ export default syrup.serial()
             , reply.okay()
             ])
           })
-          .catch(grouputil.NoGroupError, grouputil.RequirementMismatchError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof grouputil.NoGroupError ||
+                err instanceof grouputil.RequirementMismatchError)) {
+              throw err
+            }
             push.send([
               channel
             , reply.fail(err.message)
@@ -480,10 +498,17 @@ export default syrup.serial()
       stopping = true
       shutdown.abort(new Error('Device worker is stopping'))
       return plugin.leave('device_absent')
-        // A concurrent leave from a stale reservation may finish without releasing the owner.
-        .catch(grouputil.RequirementMismatchError, () => plugin.leave('device_absent'))
-        .catch(grouputil.NoGroupError, function() {
-          return true
+        .catch(function(err) {
+          if (!(err instanceof grouputil.RequirementMismatchError)) {
+            throw err
+          }
+          // A concurrent leave from a stale reservation may finish without releasing the owner.
+          return plugin.leave('device_absent')
+        })
+        .catch(function(err) {
+          if (!(err instanceof grouputil.NoGroupError)) {
+            throw err
+          }
         })
     })
 

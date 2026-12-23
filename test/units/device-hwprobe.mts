@@ -1,11 +1,10 @@
-import {Readable} from 'node:stream'
+import {PassThrough, Readable} from 'node:stream'
 import childProcess from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 import deviceData from '@devicefarmer/stf-device-db'
 
@@ -262,6 +261,28 @@ describe('device hardware probe (hwprobe)', function() {
     }
     const r2 = await hwprobeSyrup.invoke(dummyOptions, streamErrAdb)
     expect(r2).to.deep.equal(emptyHwProbeResult())
+  })
+
+  it('gives up on a shell that does not start or finish in 10 seconds', async function() {
+    const out = new PassThrough()
+    const stuck = [() => new Promise(() => {}), async() => out]
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      for (const shell of stuck) {
+        let result: unknown = null
+        hwprobeSyrup.invoke(dummyOptions, {shell}).then((res: unknown) => {
+          result = res
+        })
+        await clock.tickAsync(9999)
+        expect(result).to.equal(null)
+        await clock.tickAsync(1)
+        expect(result).to.deep.equal(emptyHwProbeResult())
+      }
+      expect(out.destroyed).to.equal(true)
+    }
+    finally {
+      clock.restore()
+    }
   })
 
   it('executes PROBE_COMMAND cleanly in a POSIX shell when paths are missing', function() {

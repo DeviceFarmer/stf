@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import phoneSyrup from '../../lib/units/device/plugins/util/phone.js'
@@ -325,6 +324,33 @@ describe('device phone info', function() {
 
       expect(run.properties).to.deep.equal({network: 'LTE'})
     })
+
+  async function expectToGiveUp(limit: number, shell: () => PromiseLike<Readable>) {
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      var found: unknown = null
+      fetch({fromService: {network: 'LTE'}, shell: shell}).then(function(run) {
+        found = run.properties
+      })
+      await clock.tickAsync(limit - 1)
+      expect(found).to.equal(null)
+      await clock.tickAsync(1)
+      expect(found).to.deep.equal({network: 'LTE'})
+    }
+    finally {
+      clock.restore()
+    }
+  }
+
+  it('should give up on an agent that does not start in 15 seconds', async function() {
+    await expectToGiveUp(15000, () => new Promise(() => {}))
+  })
+
+  it('should give up on an agent that does not finish in 10 seconds', async function() {
+    var out = new Readable({read: function() {}})
+    await expectToGiveUp(10000, async() => out)
+    expect(out.destroyed).to.equal(true)
+  })
 })
 
 describe('device phone refresh', function() {
@@ -386,6 +412,28 @@ describe('device phone refresh', function() {
 
     var fresh = await run.properties.refresh()
     expect(fresh).to.deep.equal({imei: 'a'})
+  })
+
+  it('should go on without the SIM state when it cannot be read in 10 seconds', async function() {
+    var run = await invokePhone([{imei: 'a', iccid: 'one'}, {imei: 'a', iccid: 'two'}], [])
+    run.adb.getProperties.callsFake(() => new Promise(() => {}))
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      var fresh: unknown = null
+      run.properties.refresh().then(function(properties) {
+        fresh = properties
+      })
+      await clock.tickAsync(9999)
+      expect(fresh).to.equal(null)
+      // The agent is asked next, which takes a few more turns
+      for (var i = 0; i < 20 && !fresh; ++i) {
+        await clock.tickAsync(1)
+      }
+      expect(fresh).to.deep.equal({imei: 'a', iccid: 'two'})
+    }
+    finally {
+      clock.restore()
+    }
   })
 
   it('should keep refresh available on refreshed values', async function() {

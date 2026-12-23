@@ -2,13 +2,13 @@ import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
 import protobuf from '../../lib/wire/protobuf.js'
 import pathutil from '../../lib/util/pathutil.js'
 import devutil from '../../lib/util/devutil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import wire from '../../lib/wire/index.js'
+import {TimeoutError} from '../../lib/util/timeout.js'
 import service from '../../lib/units/device/plugins/service.js'
 import type {ServicePlugin} from '../../lib/types/device-plugins.js'
 
@@ -25,12 +25,12 @@ function endedStream() {
 }
 
 async function setup() {
-  sinon.stub(devutil, 'killProcsByComm').callsFake(() => Bluebird.resolve())
+  sinon.stub(devutil, 'killProcsByComm').callsFake((() => Promise.resolve()) as any)
   sinon.stub(devutil, 'ensureUnusedLocalSocket').callsFake(
-    (_adb, _serial, sock) => Bluebird.resolve(sock))
+    ((_adb: unknown, _serial: string, sock: string) => Promise.resolve(sock)) as any)
   sinon.stub(devutil, 'waitForLocalSocket').callsFake(
-    () => Bluebird.resolve(new PassThrough() as any))
-  const adb = {shell: sinon.stub().callsFake(() => Bluebird.resolve(endedStream()))}
+    (() => Promise.resolve(new PassThrough())) as any)
+  const adb = {shell: sinon.stub().callsFake(() => Promise.resolve(endedStream()))}
   const handlers = new Map<unknown, Handler>()
   const router = {
     on(type: unknown, handler: Handler) {
@@ -84,7 +84,7 @@ describe('Device service plugin identify', function() {
   it('replies okay only after the identify screen was shown', async function() {
     const {plugin, push, identify} = await setup()
     let finish!: () => void
-    sinon.stub(plugin, 'identity').callsFake(() => new Bluebird<void>(resolve => {
+    sinon.stub(plugin, 'identity').callsFake(() => new Promise<void>(resolve => {
       finish = resolve
     }))
 
@@ -105,7 +105,7 @@ describe('Device service plugin identify', function() {
   it('replies fail when the service reports failure', async function() {
     const {plugin, push, identify} = await setup()
     sinon.stub(plugin, 'identity').callsFake(
-      () => Bluebird.reject(new Error('Unable to identify device')))
+      () => Promise.reject(new Error('Unable to identify device')))
 
     identify('tx-channel')
     await untilReplies(push)
@@ -119,7 +119,7 @@ describe('Device service plugin identify', function() {
   it('replies fail when the service does not answer in time', async function() {
     const {plugin, push, identify} = await setup()
     sinon.stub(plugin, 'identity').callsFake(
-      () => Bluebird.reject(new Bluebird.TimeoutError('operation timed out')))
+      () => Promise.reject(new TimeoutError('operation timed out')))
 
     identify('tx-channel')
     await untilReplies(push)
@@ -131,7 +131,7 @@ describe('Device service plugin identify', function() {
 
   it('replies fail when the service rejects with a non-Error value', async function() {
     const {plugin, push, identify} = await setup()
-    sinon.stub(plugin, 'identity').callsFake(() => Bluebird.reject('boom' as any))
+    sinon.stub(plugin, 'identity').callsFake(() => Promise.reject('boom' as any))
 
     identify('tx-channel')
     await untilReplies(push)
@@ -143,7 +143,7 @@ describe('Device service plugin identify', function() {
 
   it('replies fail when the service rejects with undefined', async function() {
     const {plugin, push, identify} = await setup()
-    sinon.stub(plugin, 'identity').callsFake(() => Bluebird.reject(undefined)) // eslint-disable-line no-undefined
+    sinon.stub(plugin, 'identity').callsFake(() => Promise.reject(undefined)) // eslint-disable-line no-undefined
 
     identify('tx-channel')
     await untilReplies(push)
