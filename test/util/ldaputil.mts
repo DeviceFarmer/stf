@@ -2,6 +2,8 @@ import {createRequire} from 'node:module'
 import type net from 'node:net'
 
 import * as chai from 'chai'
+import * as ldapts from 'ldapts'
+import sinon from 'sinon'
 var expect = chai.expect
 
 import ldaputil from '../../lib/util/ldaputil.js'
@@ -45,6 +47,7 @@ describe('ldaputil', function() {
     var GROUPS = ['cn=devs,' + BASE, 'cn=ops,' + BASE]
 
     var server: LdapServer, options: LdapOptions, lastFilter: string | null
+      , sockets: net.Socket[]
 
     function normalize(dn: object) {
       return dn.toString().replace(/, /g, ',')
@@ -53,6 +56,8 @@ describe('ldaputil', function() {
     beforeEach(function(done) {
       lastFilter = null
       server = ldap.createServer()
+      sockets = []
+      server.server.on('connection', socket => sockets.push(socket))
 
       server.bind(BASE, function(req, res, next) {
         var dn = normalize(req.dn)
@@ -104,7 +109,58 @@ describe('ldaputil', function() {
     })
 
     afterEach(function(done) {
+      sockets.forEach(socket => socket.destroy())
       server.close(done)
+    })
+
+    // Fails unless the login connected and the client closed every connection it opened
+    async function expectClosed() {
+      expect(sockets).to.have.length(1)
+      for (let i = 0; i < 100 && !sockets[0]!.destroyed; i++) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      expect(sockets[0]!.destroyed).to.equal(true)
+    }
+
+    async function failure(password = 'alicepw') {
+      return ldaputil.login(options, 'alice', password).then(function() {
+        throw new Error('should not have resolved')
+      }, (err: Error) => err)
+    }
+
+    it('should close the connection after a login', async function() {
+      await ldaputil.login(options, 'alice', 'alicepw')
+      await expectClosed()
+    })
+
+    it('should close the connection when the user does not bind', async function() {
+      expect(await failure('wrongpw')).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      await expectClosed()
+    })
+
+    it('should close the connection when the service bind fails', async function() {
+      options.bind.credentials = 'wrongpw'
+      const err = await failure()
+      expect(err).to.not.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      expect(err.constructor.name).to.equal('InvalidCredentialsError')
+      await expectClosed()
+    })
+
+    it('should close the connection when the search filter is invalid', async function() {
+      options.search.filter = '(uid=alice'
+      expect((await failure()).message).to.match(/paren/i)
+      await expectClosed()
+    })
+
+    it('should report the failure of the login when closing fails too', async function() {
+      const unbind = sinon.stub(ldapts.Client.prototype, 'unbind').rejects(new Error('unbind'))
+      try {
+        expect(await failure('wrongpw')).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+        expect(unbind.callCount).to.equal(1)
+      }
+      finally {
+        unbind.restore()
+      }
     })
 
     it('should resolve the entry attributes when the user binds', function() {
