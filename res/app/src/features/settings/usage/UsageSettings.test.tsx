@@ -143,13 +143,24 @@ it('loads a custom range only when it is valid and applied', async() => {
   await screen.findByText('Acme One')
 })
 
+it('keeps the open table and its search while it reloads', async() => {
+  const container = show('admin')
+  await screen.findByText('Idle')
+  fireEvent.click(screen.getByRole('tab', {name: 'Sessions'}))
+  fireEvent.change(screen.getByLabelText('Session selection'), {target: {value: 'alice'}})
+  await choose('Period', 'Last 30 days')
+  await waitFor(() => expect(container.querySelector('[aria-busy=false]')).toBeTruthy())
+  expect(usageCalls()).toHaveLength(2)
+  expect(cells(container).map((row) => row[2])).toEqual(['Alice'])
+})
+
 it('ignores an answer that arrives after a newer request', async() => {
   let answerFirst: (value: unknown) => void = () => {}
   get.mockImplementationOnce(() => new Promise((resolve) => {
     answerFirst = resolve
   }))
   const container = show('user')
-  fireEvent.click(screen.getByRole('button', {name: 'Refresh'}))
+  await choose('Period', 'Last 30 days')
   await screen.findByText('Acme One')
   answerFirst({sessions: sessions.slice(1, 2)})
   await Promise.resolve()

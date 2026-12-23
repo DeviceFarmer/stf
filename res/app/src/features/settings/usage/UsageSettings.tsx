@@ -77,10 +77,13 @@ function userOptions(sessions: UsageSession[], selected: string | null): Option[
 }
 
 function deviceOptions(devices: KnownDevice[], selected: string | null): Option[] {
-  return toOptions(
-    new Map(devices.map((device) => [device.serial, labelled(deviceName(device), device.serial)]))
-    , selected
-  )
+  const labels = new Map<string, string>()
+  for (const device of devices) {
+    if (device.model || !labels.has(device.serial)) {
+      labels.set(device.serial, labelled(deviceName(device), device.serial))
+    }
+  }
+  return toOptions(labels, selected)
 }
 
 function CustomRange({range, onChange, reason}: {
@@ -162,7 +165,10 @@ export default function UsageSettings() {
   )
   const [range, setRange] = useState<UsageWindow>(query)
   const [filters, setFilters] = useState(noFilters)
-  const result = useUsage(query)
+  const latest = useUsage(query)
+  // Kept on screen while it reloads, so the open table keeps its search and page
+  const result = latest?.query.everyone === query.everyone ? latest : null
+  const loading = latest?.query !== query
   const custom = period === customPeriod
   const reason = custom ? validateRange(range, new Date()) : ''
   const users = useMemo(
@@ -247,9 +253,16 @@ export default function UsageSettings() {
         {custom && <CustomRange range={range} onChange={setRange} reason={reason} />}
         <Group gap='sm'>
           {custom ? (
-            <Button size='xs' variant='filled' disabled={reason !== ''} onClick={applyRange}>{t('Apply')}</Button>
+            <Button size='xs' variant='filled' loading={loading} disabled={reason !== ''} onClick={applyRange}>
+              {t('Apply')}
+            </Button>
           ) : (
-            <Button size='xs' leftSection={<IconRefresh size={14} />} onClick={() => selectPeriod(period)}>
+            <Button
+              size='xs'
+              loading={loading}
+              leftSection={<IconRefresh size={14} />}
+              onClick={() => selectPeriod(period)}
+            >
               {t('Refresh')}
             </Button>
           )}
@@ -267,7 +280,11 @@ export default function UsageSettings() {
             {t('The CSV file has the full duration of each session, including any part outside the period.')}
           </Text>
         </Group>
-        {result ? <UsageReport result={result} filters={filters} /> : <Center p='xl'><Loader size='sm' /></Center>}
+        {result ? (
+          <div aria-busy={loading} style={{opacity: loading ? 0.5 : 1}}>
+            <UsageReport result={result} filters={filters} />
+          </div>
+        ) : <Center p='xl'><Loader size='sm' /></Center>}
       </Stack>
     </WidgetCard>
   )

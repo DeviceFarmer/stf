@@ -53,7 +53,7 @@ describe('deviceTotals', () => {
       , session('2026-12-01T14:00:00Z', '2026-12-01T15:00:00Z', {serial: 'phone-2', model: 'Two'})
     ], window)
     expect(totals).toEqual([
-      {serial: 'phone-1', device: 'phone-1', sessions: 2, users: 2, ms: 6 * hour, share: 0.25}
+      {serial: 'phone-1', device: 'Acme One', sessions: 2, users: 2, ms: 6 * hour, share: 0.25}
       , {serial: 'phone-2', device: 'Two', sessions: 1, users: 1, ms: hour, share: 1 / 24}
     ])
   })

@@ -36,7 +36,7 @@ async function loadUsage(query: UsageQuery): Promise<UsageResult> {
   }
 }
 
-// Null while the answer to this query is on its way
+// The last answer, which is for an older query while the next one is on its way
 export function useUsage(query: UsageQuery): UsageResult | null {
   const [result, setResult] = useState<UsageResult | null>(null)
 
@@ -52,5 +52,5 @@ export function useUsage(query: UsageQuery): UsageResult | null {
     }
   }, [query])
 
-  return result?.query === query ? result : null
+  return result
 }

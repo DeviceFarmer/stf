@@ -86,7 +86,7 @@ export function filterSessions(sessions: UsageSession[], {email, serial}: UsageF
 }
 
 // Known devices without a session are listed with zeros. Sessions are ordered by start, so the
-// latest one names the device.
+// latest one that knows the model names the device.
 export function deviceTotals(
   sessions: UsageSession[]
   , window: UsageWindow
@@ -100,10 +100,12 @@ export function deviceTotals(
   for (const session of sessions) {
     let total = totals.get(session.serial)
     if (!total) {
-      total = {device: '', sessions: 0, users: new Set(), ms: 0}
+      total = {device: session.serial, sessions: 0, users: new Set(), ms: 0}
       totals.set(session.serial, total)
     }
-    total.device = deviceName(session)
+    if (session.model) {
+      total.device = deviceName(session)
+    }
     total.sessions++
     total.users.add(session.email)
     total.ms += msInWindow(session, window)
