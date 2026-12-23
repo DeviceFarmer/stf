@@ -11,6 +11,10 @@ export default function(stream: Readable, options: TransformOptions) {
     // Screens are opaque, and GraphicsMagick 1.3.48 garbles the RGBA PNGs iOS devices capture
     var transform = gm(stream).out('+matte')
 
+    // GraphicsMagick would wait for the rest of the image forever. Missing from the types.
+    ;(transform as unknown as {options(options: object): void})
+      .options({disposers: [{emitter: stream, events: ['error']}]})
+
     if (options.gravity) {
       transform.gravity(options.gravity)
     }

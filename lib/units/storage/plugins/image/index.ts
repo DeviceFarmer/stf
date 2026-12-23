@@ -3,6 +3,7 @@
 **/
 
 import http from 'http'
+import {pipeline} from 'stream'
 import util from 'util'
 
 import express from 'express'
@@ -41,8 +42,32 @@ export default function(options: ImagePluginOptions) {
       , req.params.id
       , req.params.name
       )
+
+      function fail(err: Error) {
+        if (res.destroyed || res.writableEnded) {
+          return
+        }
+        log.error(
+          'Unable to transform resource "%s"'
+        , req.params.id
+        , err.stack
+        )
+        if (res.headersSent) {
+          // Ending normally would make a truncated image look complete
+          res.destroy()
+          return
+        }
+        res.removeHeader('Content-Disposition')
+        res.status(500)
+          .json({
+            success: false
+          })
+      }
+
       return get(orig, options)
         .then(function(stream) {
+          // Added first, so that the client gets the error and not the end of the output
+          stream.on('error', fail)
           return transform(stream, {
             crop: parseCrop(req.query.crop as string | undefined)
           , gravity: parseGravity(req.query.gravity as string | undefined)
@@ -56,19 +81,13 @@ export default function(options: ImagePluginOptions) {
               'attachment; filename="' + req.params.name + '"')
           }
 
-          out.pipe(res)
+          pipeline(out, res, function(err) {
+            if (err) {
+              fail(err)
+            }
+          })
         })
-        .catch(function(err) {
-          log.error(
-            'Unable to transform resource "%s"'
-          , req.params.id
-          , err.stack
-          )
-          res.status(500)
-            .json({
-              success: false
-            })
-        })
+        .catch(fail)
     })
   )
 
