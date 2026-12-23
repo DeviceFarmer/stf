@@ -74,10 +74,13 @@ describe('poorxy', function() {
     ['cut', 'reset'].forEach(way => {
       it(`fails a response with ${name} when the service connection is ${way}`, async function() {
         partialHeaders = headers as http.OutgoingHttpHeaders
-        const response = await fetch(origin + '/s/blob/id/' + way)
-        expect(response.status).to.equal(200)
-        const error = await response.text().then(() => null, reason => reason)
-        expect(error).to.be.an('error')
+        // Not fetch(): on Node.js 22 it takes a cut response with chunks for a complete one
+        const [response] = await once(http.get(origin + '/s/blob/id/' + way), 'response')
+        expect(response.statusCode).to.equal(200)
+        response.on('error', () => {})
+        response.resume()
+        await new Promise(resolve => response.once('close', resolve))
+        expect(response.complete).to.equal(false)
       })
     })
   })
