@@ -11,10 +11,17 @@ import {onLoopback} from '../helpers/on-loopback.mts'
 
 describe('poorxy', function() {
   var target: http.Server, server: http.Server, origin: string
-  let sockets: WebSocketServer
+  let sockets: WebSocketServer, partialHeaders: http.OutgoingHttpHeaders
 
   before(function(done) {
     target = http.createServer(function(req, res) {
+      if (/\/(cut|reset)$/.test(req.url || '')) {
+        res.writeHead(200, partialHeaders)
+        // Leave the proxy time to pass the first part on, a reset can overtake it
+        res.write('partial', () => setTimeout(() => req.url?.endsWith('/reset') ?
+          req.socket.resetAndDestroy() : res.destroy(), 50))
+        return
+      }
       res.end(req.url)
     })
     sockets = new WebSocketServer({server: target})
@@ -59,6 +66,24 @@ describe('poorxy', function() {
     sockets.close()
     server.close(function() {
       target.close(done)
+    })
+  })
+
+  ;[
+    ['a declared length', {'Content-Length': 100}]
+  , ['chunks', {}]
+  ].forEach(([name, headers]) => {
+    ['cut', 'reset'].forEach(way => {
+      it(`fails a response with ${name} when the service connection is ${way}`, async function() {
+        partialHeaders = headers as http.OutgoingHttpHeaders
+        // Not fetch(): on Node.js 22 it takes a cut response with chunks for a complete one
+        const [response] = await once(http.get(origin + '/s/blob/id/' + way), 'response')
+        expect(response.statusCode).to.equal(200)
+        response.on('error', () => {})
+        response.resume()
+        await new Promise(resolve => response.once('close', resolve))
+        expect(response.complete).to.equal(false)
+      })
     })
   })
 
