@@ -1,5 +1,4 @@
 import r from 'rethinkdb'
-import Promise from 'bluebird'
 
 import setup from './setup.js'
 import logger from '../util/logger.js'
@@ -28,9 +27,9 @@ function connect() {
   , authKey: process.env.RETHINKDB_ENV_AUTHKEY
   }
 
-  return srv.resolve(options.url)
+  return Promise.resolve(srv.resolve(options.url))
     .then(function(records: {name: string | null, port: number | string | null}[]) {
-      function next(): Promise<r.Connection> {
+      async function next(): Promise<r.Connection> {
         var record = records.shift()
 
         if (!record) {
@@ -39,16 +38,21 @@ function connect() {
 
         log.info('Connecting to %s:%d', record.name, record.port)
 
-        return r.connect({
+        try {
+          return await r.connect({
             host: record.name as string
           , port: record.port as number
           , db: options.db
           , authKey: options.authKey
           })
-          .catch(r.Error.RqlDriverError, function(): Promise<r.Connection> {
-            log.info('Unable to connect to %s:%d', record!.name, record!.port)
-            return next()
-          })
+        }
+        catch (err) {
+          if (!(err instanceof r.Error.RqlDriverError)) {
+            throw err
+          }
+          log.info('Unable to connect to %s:%d', record.name, record.port)
+          return next()
+        }
       }
 
       return next()

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
-import Bluebird from 'bluebird'
 import sinon from 'sinon'
 import type {Response} from 'express'
 import type {ApiRequest} from '../../lib/types/units-api.js'
@@ -43,7 +42,7 @@ function fixture(privilege = 'admin', expected: Record<string, string> = {
   const device = {serial: 'device', present: true, ready: true
     , owner: {...owner}, channel: 'runtime-one', usage: 'automation'}
   loadDevice.reset()
-  loadDevice.returns(Bluebird.resolve({toArray: async() => [device]}))
+  loadDevice.returns(Promise.resolve({toArray: async() => [device]}))
   let resolveResponse!: () => void
   const responded = new Promise<void>(resolve => {
     resolveResponse = resolve
@@ -169,7 +168,7 @@ describe('conditional device release API', function() {
 
   it('does not expose a device outside subscribed groups', async function() {
     const f = fixture()
-    loadDevice.returns(Bluebird.resolve({toArray: async() => []}))
+    loadDevice.returns(Promise.resolve({toArray: async() => []}))
     f.release()
     await f.responded
     assert.equal(f.response.statusCode, 404)

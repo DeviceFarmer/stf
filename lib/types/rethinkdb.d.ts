@@ -1,12 +1,13 @@
-import Bluebird from 'bluebird'
 import 'rethinkdb'
 
+// The driver has a bluebird of its own and returns promises from that. They are declared as native
+// ones so that nobody relies on the extra methods.
 declare module 'rethinkdb' {
   export const Error: {
     RqlDriverError: new(message?: string) => ReqlDriverError
   }
 
-  export function connect(opts: ConnectionOptions): Bluebird<Connection>
+  export function connect(opts: ConnectionOptions): Promise<Connection>
   export function tableCreate(
     name: string
   , options?: {primaryKey?: string}
@@ -31,7 +32,7 @@ declare module 'rethinkdb' {
   type RunCallback<T> = (err: Error, result: T) => void
 
   interface Operation<T> {
-    run(conn: Connection, opts?: Partial<OperationOptions> | RunCallback<T>): Bluebird<T>
+    run(conn: Connection, opts?: Partial<OperationOptions> | RunCallback<T>): Promise<T>
   }
 
   interface ValueChange {

@@ -2,6 +2,7 @@
 * Copyright © 2019 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import Bluebird from 'bluebird'
 import _ from 'lodash'
 
 import dbapi from '../../../db/api.js'
@@ -129,7 +130,7 @@ function removeDevice(serial: string, req: ApiRequest, res: Response) {
       , data: 'not deleted'
       }
 
-      return dbapi.loadDeviceBySerial(serial).then(function(device) {
+      return Bluebird.resolve(dbapi.loadDeviceBySerial(serial).then(function(device) {
         if (device && device.group.id === device.group.origin) {
           return deleteGroupDevice(device.group.owner.email, device.group.id)
             .then<void | false>(function(group) {
@@ -146,7 +147,7 @@ function removeDevice(serial: string, req: ApiRequest, res: Response) {
       })
       .then(function() {
         return result
-      })
+      }))
     }
     return apiutil.setIntervalWrapper(
       wrappedDeleteDeviceInDatabase

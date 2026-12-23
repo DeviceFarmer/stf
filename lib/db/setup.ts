@@ -1,5 +1,6 @@
+import {setTimeout as delay} from 'timers/promises'
+
 import r from 'rethinkdb'
-import Promise from 'bluebird'
 
 import logger from '../util/logger.js'
 import tables from './tables.js'
@@ -18,18 +19,20 @@ export default function(conn: r.Connection) {
     return err.msg && err.msg.indexOf('No master available') !== -1
   }
 
-  function createDatabase() {
-    return r.dbCreate(conn.db!).run(conn)
-      .then(function() {
-        log.info('Database "%s" created', conn.db)
-      })
-      .catch(alreadyExistsError, function() {
-        log.info('Database "%s" already exists', conn.db)
-        return Promise.resolve()
-      })
+  async function createDatabase() {
+    try {
+      await r.dbCreate(conn.db!).run(conn)
+      log.info('Database "%s" created', conn.db)
+    }
+    catch (err) {
+      if (!alreadyExistsError(err as {msg?: string})) {
+        throw err
+      }
+      log.info('Database "%s" already exists', conn.db)
+    }
   }
 
-  function createIndex(table: string, index: string, options: DbIndexSpec): Promise<void> {
+  async function createIndex(table: string, index: string, options: DbIndexSpec): Promise<void> {
     var args: unknown[] = [index]
     var rTable = r.table(table)
 
@@ -42,54 +45,55 @@ export default function(conn: r.Connection) {
       }
     }
 
-    return (rTable.indexCreate as IndexCreate).apply(rTable, args).run(conn)
-      .then(function() {
+    try {
+      try {
+        await (rTable.indexCreate as IndexCreate).apply(rTable, args).run(conn)
         log.info('Index "%s"."%s" created', table, index)
-      })
-      .catch(alreadyExistsError, function() {
+      }
+      catch (err) {
+        if (!alreadyExistsError(err as {msg?: string})) {
+          throw err
+        }
         log.info('Index "%s"."%s" already exists', table, index)
-        return Promise.resolve()
-      })
-      .then(function() {
-        log.info('Waiting for index "%s"."%s"', table, index)
-        return r.table(table).indexWait(index).run(conn)
-      })
-      .then(function() {
-        log.info('Index "%s"."%s" is ready', table, index)
-        return Promise.resolve()
-      })
-      .catch(noMasterAvailableError, function() {
-        return Promise.delay(1000).then(function() {
-          return createIndex(table, index, options)
-        })
-      })
+      }
+      log.info('Waiting for index "%s"."%s"', table, index)
+      await r.table(table).indexWait(index).run(conn)
+      log.info('Index "%s"."%s" is ready', table, index)
+    }
+    catch (err) {
+      if (!noMasterAvailableError(err as {msg?: string})) {
+        throw err
+      }
+      await delay(1000)
+      return createIndex(table, index, options)
+    }
   }
 
-  function createTable(table: string, options: DbTableSpec): Promise<void | void[]> {
+  async function createTable(table: string, options: DbTableSpec): Promise<void> {
     var tableOptions = {
       primaryKey: options.primaryKey
     }
-    return r.tableCreate(table, tableOptions).run(conn)
-      .then(function() {
-        log.info('Table "%s" created', table)
-      })
-      .catch(alreadyExistsError, function() {
+    try {
+      await r.tableCreate(table, tableOptions).run(conn)
+      log.info('Table "%s" created', table)
+    }
+    catch (err) {
+      if (alreadyExistsError(err as {msg?: string})) {
         log.info('Table "%s" already exists', table)
-        return Promise.resolve()
-      })
-      .catch(noMasterAvailableError, function() {
-        return Promise.delay(1000).then(function() {
-          return createTable(table, options)
-        })
-      })
-      .then<void | void[]>(function() {
-        if (!options.indexes) {
-          return Promise.resolve()
-        }
-        return Promise.all(Object.keys(options.indexes).map(function(index) {
-          return createIndex(table, index, options.indexes![index]!)
-        }))
-      })
+      }
+      else if (noMasterAvailableError(err as {msg?: string})) {
+        await delay(1000)
+        await createTable(table, options)
+      }
+      else {
+        throw err
+      }
+    }
+    if (options.indexes) {
+      await Promise.all(Object.keys(options.indexes).map(function(index) {
+        return createIndex(table, index, options.indexes![index]!)
+      }))
+    }
   }
 
   return createDatabase()
@@ -98,5 +102,7 @@ export default function(conn: r.Connection) {
         return createTable(table, tables[table]!)
       }))
     })
-    .return(conn)
+    .then(function() {
+      return conn
+    })
 }

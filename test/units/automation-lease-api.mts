@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import events from 'node:events'
-import Bluebird from 'bluebird'
 import sinon from 'sinon'
 import type {Response} from 'express'
 import type {AddUserDeviceBody, ApiLock, ApiRequest, AutomationLeaseBody}
@@ -12,7 +11,7 @@ import wireutil from '../../lib/wire/util.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 let device: any, receipt: string | null
-const loadDevice = sinon.spy(() => Bluebird.resolve({
+const loadDevice = sinon.spy(() => Promise.resolve({
   toArray: async() => device ? [{...device}] : []
 }))
 const hasDeviceAutomationRelease = sinon.spy(
@@ -27,7 +26,7 @@ const restoreLock = mockModule(new URL('../../lib/util/lockutil.js', import.meta
   unlockDevice
 , lockGenericDevice(_req: unknown, _res: unknown, lock: ApiLock) {
     lock.device = device
-    return Bluebird.resolve(true)
+    return Promise.resolve(true)
   }
 }})
 const {addUserDevice, renewAutomationLease, releaseAutomationLease, deleteUserDeviceBySerial,
