@@ -26,15 +26,15 @@ var handler = function(argv: CommandArgv<typeof builder, {number: number}>) {
   var log = logger.createLogger('cli:generate-fake-user')
   var fake: typeof import('../../util/fakeuser.js').default =
     require('../../util/fakeuser.js').default
-  var n = argv.number
 
-  async function next(): Promise<null> {
-    const email = await fake.generate()
-    log.info('Created fake user "%s"', email)
-    return --n ? next() : null
+  async function generate() {
+    for (let n = 1; n <= argv.number; n++) {
+      const email = await fake.generate()
+      log.info('Created fake user "%s"', email)
+    }
   }
 
-  return next()
+  return generate()
     .then(function() {
       process.exit(0)
     })

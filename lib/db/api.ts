@@ -161,7 +161,7 @@ interface DbApi {
     serial: string
   , group: Pick<GroupDocument, 'name' | 'class' | 'isActive'>
   ): Promise<r.WriteResult>
-  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult>
+  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult | null>
   askUpdateDeviceOriginGroup(
     serial: string
   , group: GroupRef
@@ -1392,14 +1392,22 @@ dbapi.updateDeviceGroupName = function(serial, group) {
 
 dbapi.updateDeviceCurrentGroupFromOrigin = function(serial) {
   return db.run(r.table('devices').get<DeviceDocument>(serial)).then(function(device) {
-    return db.run(r.table('groups').get<GroupDocument>(device!.group.origin)).then(function(group) {
+    // A group can still list a device that was deleted
+    if (!device) {
+      return null
+    }
+    return db.run(r.table('groups').get<GroupDocument>(device.group.origin)).then(function(group) {
+      if (!group) {
+        log.warn('Unable to find the origin group "%s" of device "%s"', device.group.origin, serial)
+        return null
+      }
       return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {
         id: r.row('group')('origin')
       , name: r.row('group')('originName')
-      , owner: group!.owner
-      , lifeTime: group!.dates[0]
-      , class: group!.class
-      , repetitions: group!.repetitions
+      , owner: group.owner
+      , lifeTime: group.dates[0]
+      , class: group.class
+      , repetitions: group.repetitions
       }}))
     })
   })
