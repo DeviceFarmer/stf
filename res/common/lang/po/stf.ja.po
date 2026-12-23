@@ -137,6 +137,14 @@ msgstr "アラートメッセージの有効化"
 msgid "Alert message level"
 msgstr "アラートメッセージのレベル"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr ""
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
 msgstr ""
@@ -185,6 +193,10 @@ msgstr ""
 msgid ""
 "Appium is not installed on the provider. Run \"npm install -g appium\" and "
 "\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
@@ -502,6 +514,10 @@ msgstr "重大"
 msgid "Current rotation:"
 msgstr "現在の回転:"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr ""
+
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "カスタマイズ"
@@ -558,6 +574,14 @@ msgstr "独自のメールアドレスの区切り文字を定義する"
 msgid "Define your own alert message"
 msgstr "独自のアラートメッセージを定義する"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "表示密度"
@@ -573,6 +597,8 @@ msgstr "開発者"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "デバイス"
@@ -627,8 +653,13 @@ msgstr "デバイスの接続状態"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "デバイスの選択"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
@@ -642,6 +673,7 @@ msgstr "デバイスは自動タイムアウトにより切断されました。
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "端末リスト"
@@ -666,6 +698,10 @@ msgstr "切断中"
 msgid "Display"
 msgstr "ディスプレー"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "ダウンロード中..."
@@ -684,6 +720,7 @@ msgstr "ダミー"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "期間"
@@ -698,6 +735,7 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -736,8 +774,16 @@ msgstr "ユーザ削除時の確認を有効/無効にする"
 msgid "Encrypted"
 msgstr "暗号化"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr ""
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
 msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
@@ -844,6 +890,10 @@ msgstr "空き容量"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "クロック"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1134,6 +1184,22 @@ msgstr "横"
 msgid "Language"
 msgstr "言語"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "アクティビティを起動する"
@@ -1282,12 +1348,17 @@ msgstr "アクセストークンについて"
 msgid "Mute"
 msgstr "音を消す"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr ""
+
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1320,6 +1391,7 @@ msgid "No ADB keys"
 msgstr "ADBキーはありません"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "デバイスはありません"
 
@@ -1332,6 +1404,7 @@ msgstr "グループはありません"
 msgid "No Ports Forwarded"
 msgstr "フォワードされたポートはありません"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "ユーザはいません"
@@ -1399,6 +1472,10 @@ msgstr "結果はありません"
 #: res/app/src/features/control/panes/screenshots/ScreenshotsPane.tsx
 msgid "No screenshots taken"
 msgstr "キャプチャはありません"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr ""
 
 #: res/app/src/ui/maintenance.tsx
 msgid ""
@@ -1524,6 +1601,10 @@ msgstr "保留中"
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "Pending groups"
 msgstr "保留中のグループ"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1707,6 +1788,7 @@ msgid "Reconnecting…"
 msgstr "再接続中..."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
 msgstr ""
 
@@ -1963,12 +2045,22 @@ msgstr ""
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "シリアル"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "サーバーエラー。ログを確認してください。"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2005,6 +2097,17 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "端末をシェイク"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2064,6 +2167,7 @@ msgid "Standard"
 msgstr "標準"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "開始"
 
@@ -2091,6 +2195,10 @@ msgstr "開始日が有効期限以降になっています"
 #: res/app/src/features/group-list/columns.tsx
 msgid "Status"
 msgstr "ステータス"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
@@ -2154,6 +2262,12 @@ msgstr "温度"
 msgid "Text"
 msgstr "テキスト"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
 msgstr "IPAが1 GiBの上限を超えています。"
@@ -2213,6 +2327,12 @@ msgstr "確認中にデバイスの使用者が変わりました。何も解放
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "デバイスがアップロードされたファイルをダウンロードできませんでした。もう一度アップロードしてください。"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
@@ -2448,6 +2568,10 @@ msgstr "パーサーに渡されたパスがファイルではないか、想定
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "パーサーがAndroidManifest.xmlファイルを取得できませんでした。"
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "プロビジョニングプロファイルの有効期限が切れています。IPAに再署名してください。"
@@ -2462,6 +2586,14 @@ msgstr "スケジュールはグループが保留中の間のみ変更できま
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
 msgstr ""
 
 #: res/app/src/core/install.ts
@@ -2526,6 +2658,11 @@ msgstr "このiPhoneはプロビジョニングプロファイルに含まれて
 msgid "Time"
 msgstr "時刻"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "ヒント："
@@ -2533,6 +2670,10 @@ msgstr "ヒント："
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "タイトル"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2652,12 +2793,17 @@ msgstr "アップロード中..."
 msgid "Usable Devices"
 msgstr "利用可能"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "利用する"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "ユーザ"
@@ -2667,6 +2813,7 @@ msgid "User list"
 msgstr "ユーザリスト"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "ユーザの選択"
@@ -2678,6 +2825,7 @@ msgstr "ユーザ名"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "ユーザ"
 
@@ -2778,6 +2926,10 @@ msgstr "WebDriverAgentを再起動中です。デバイスのロック解除と�
 #: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "毎週"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
