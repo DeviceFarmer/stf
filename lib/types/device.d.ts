@@ -1,6 +1,5 @@
 import type {Duplex, Readable} from 'stream'
 import type {Properties as AdbProperties} from '@devicefarmer/adbkit'
-import type Bluebird from 'bluebird'
 import type FormData from 'form-data'
 import type adbutil from '../util/adbutil.js'
 import type zmqutil from '../util/zmqutil.js'
@@ -102,7 +101,7 @@ export interface Minicap {
   apk: string
   // The grabber to use: --screen-grabber, with auto resolved for this device
   grabber: ScreenGrabber
-  run(mode: string, cmd: string): Bluebird<Duplex>
+  run(mode: string, cmd: string): Promise<Duplex>
 }
 
 export interface ScrcpyResource {
@@ -115,7 +114,7 @@ export interface ScrcpyResource {
 
 export interface Minitouch {
   bin: string
-  run(cmd?: string): Bluebird<Duplex>
+  run(cmd?: string): Promise<Duplex>
 }
 
 export interface Minirev {

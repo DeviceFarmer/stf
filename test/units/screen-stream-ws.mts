@@ -1,7 +1,6 @@
 import EventEmitter, {once} from 'node:events'
 import {PassThrough} from 'node:stream'
 import {setTimeout as delay} from 'node:timers/promises'
-import Bluebird from 'bluebird'
 import {expect} from 'chai'
 import sinon from 'sinon'
 import WebSocket from 'ws'
@@ -320,7 +319,7 @@ describe('Foldable capture recovery', function() {
         const width = widths[captures] ?? target.width
         const frame = ++captures
         events.emit('capture', frame)
-        return Bluebird.resolve(width).then(value => {
+        return Promise.resolve(width).then(value => {
           captureSocket = new PassThrough()
           captureSocket.write(capture(value, frame))
           return captureSocket
@@ -330,18 +329,18 @@ describe('Foldable capture recovery', function() {
         const stoppingOutput = output
         const stopped = ++stops === 1 ? firstStop : null
         events.emit('stopping')
-        return Bluebird.resolve(stopped).then(() => {
+        return Promise.resolve(stopped).then(() => {
           stoppingOutput.end()
         })
       }
-    , util: {readAll: () => Bluebird.resolve(Buffer.alloc(0))}
+    , util: {readAll: () => Promise.resolve(Buffer.alloc(0))}
     }
     const minicap = {
       grabber: 'minicap-apk'
     , run: () => {
         output = new PassThrough()
         output.write('PID: 100\n')
-        return Bluebird.resolve(output)
+        return Promise.resolve(output)
       }
     }
     const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})

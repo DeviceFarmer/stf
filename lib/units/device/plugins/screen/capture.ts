@@ -10,7 +10,6 @@ import logger from '../../../../util/logger.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
 import type {Duplex, Readable} from 'stream'
-import type Bluebird from 'bluebird'
 import adbSyrup from '../../support/adb.js'
 import routerSyrup from '../../support/router.js'
 import pushSyrup from '../../support/push.js'
@@ -37,7 +36,7 @@ interface Storage {
 }
 
 interface Minicap {
-  run(mode: string, cmd: string): Bluebird<Duplex>
+  run(mode: string, cmd: string): Promise<Duplex>
 }
 
 interface Display {
@@ -49,7 +48,7 @@ interface Display {
 }
 
 interface CapturePlugin {
-  capture(): Bluebird<unknown>
+  capture(): Promise<unknown>
 }
 
 export default syrup.serial()

@@ -4,12 +4,13 @@ import crypto from 'crypto'
 
 import EventEmitter from 'eventemitter3'
 import createDebug from 'debug'
-import Promise from 'bluebird'
 
+import logger from '../../../../../util/logger.js'
 import PixelFormat from './pixelformat.js'
 import type {Socket} from 'net'
 
 var debug = createDebug('vnc:connection')
+var log = logger.createLogger('device:plugins:vnc:connection')
 
 interface VncSecurity {
   type: number
@@ -146,6 +147,7 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
   declare _authChallenge: Buffer
   declare conn: Socket
   declare _blockingOps: Promise<unknown>[]
+  declare _ended: boolean
 
   constructor(conn: Socket, options: VncConnectionOptions) {
     super()
@@ -204,13 +206,16 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
       .on('close', this._bound._closeListener)
 
     this._blockingOps = []
+    this._ended = false
 
     this._writeServerVersion()
     this._read()
   }
 
+  // Sends what is already written, but takes no more input. A client may keep its side open.
   end() {
-    this.conn.end()
+    this._ended = true
+    this.conn.destroySoon()
   }
 
   writeFramebufferUpdate(rectangles: VncRectangle[]) {
@@ -339,21 +344,29 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
   }
 
   _read() {
-    Promise.all(this._blockingOps).bind(this)
-      .then(this._unguardedRead)
+    Promise.all(this._blockingOps)
+      .then(() => this._unguardedRead())
+      .catch(err => {
+        // One client must not end the worker. The rest of its input can no longer be told apart.
+        log.error('Failed to handle VNC client input', err.stack)
+        this._error(err)
+      })
   }
 
   _auth(type: number, data?: VncAuthData) {
     var security = this._serverSupportedSecurityByType[type]!
     this._blockingOps.push(
-      security.auth(data).bind(this)
-        .then(function(this: VncConnection) {
+      security.auth(data)
+        .then(() => {
+          if (this._ended || this.conn.destroyed) {
+            return
+          }
           this._changeState(VncConnection.STATE_NEED_CLIENT_INIT)
           this._writeSecurityResult(VncConnection.SECURITYRESULT_OK)
           this.emit('authenticated')
           this._read()
         })
-        .catch(function(this: VncConnection) {
+        .catch(() => {
           this._writeSecurityResult(
             VncConnection.SECURITYRESULT_FAIL, 'Authentication failure')
           this.end()
@@ -363,7 +376,7 @@ class VncConnection extends EventEmitter.EventEmitter<VncConnectionEvents> {
 
   _unguardedRead() {
     var chunk: NoAssertBuffer | null, lo, hi
-    while (this._append(this.conn.read())) {
+    while (!this._ended && this._append(this.conn.read())) {
       do {
         debug('state', StateReverse[this._state])
         chunk = null

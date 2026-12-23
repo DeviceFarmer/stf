@@ -7,7 +7,6 @@ import util from 'util'
 import os from 'os'
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 import * as uuid from 'uuid'
 import jpeg from '@julusian/jpeg-turbo'
 
@@ -16,12 +15,12 @@ import grouputil from '../../../../util/grouputil.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
 import lifecycle from '../../../../util/lifecycle.js'
+import {withTimeout} from '../../../../util/timeout.js'
 
 import VncServer from './util/server.js'
 import VncConnection from './util/connection.js'
 import PointerTranslator from './util/pointertranslator.js'
 import type {EventEmitter} from 'events'
-import type Bluebird from 'bluebird'
 import type {OwnerMessage} from '../../../../types/wire.js'
 import routerSyrup from '../../support/router.js'
 import pushSyrup from '../../support/push.js'
@@ -47,7 +46,7 @@ interface VncAuthData {
 }
 
 interface Group extends EventEmitter {
-  get(): Bluebird<OwnerMessage>
+  get(): Promise<OwnerMessage>
   keepalive(): void
 }
 
@@ -134,8 +133,7 @@ export default syrup.serial()
 
       notify()
 
-      return promise
-        .timeout(5000)
+      return withTimeout(promise, 5000)
         .finally(function() {
           group.removeListener('join', joinListener)
           group.removeListener('autojoin', autojoinListener)
