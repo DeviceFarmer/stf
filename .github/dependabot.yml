@@ -29,3 +29,8 @@ updates:
   - dependency-name: express-validator
     versions:
     - 6.9.2
+  # webpack 5.114.0 and 5.114.1 build without errors, but the sign-in page
+  # renders blank. Skip the 5.114 line; 5.115 and later still get a pull request.
+  - dependency-name: webpack
+    versions:
+    - 5.114.x
