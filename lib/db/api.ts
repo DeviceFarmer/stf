@@ -2325,6 +2325,10 @@ dbapi.saveUserAccessToken = function(email, token) {
   , title: token.title
   , jwt: token.jwt
   }, {returnChanges: true}))
+    .catch(function(err) {
+      // The driver puts the whole query, and with it the token, in the message and the stack
+      throw err.msg ? new Error(err.name + ': ' + err.msg) : err
+    })
 }
 
 dbapi.removeUserAccessTokens = function(email) {

@@ -17,6 +17,7 @@ import zmqutil from '../../util/zmqutil.js'
 import type {DeviceDocument, UserIdentity} from '../../types/stf.js'
 import type {WriteResult} from 'rethinkdb'
 import adbutil from '../../util/adbutil.js'
+import checkWritten from '../../util/check-written.js'
 import {readIosProperties} from '../../util/ios-device-status.js'
 
 var adb = adbutil()
@@ -48,14 +49,6 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
   // Said out loud because it is fleet-wide policy set per process: a fleet whose processors
   // disagree restores an arbitrary subset of departures, with nothing else to show for it.
   log.info('Automatic owner restore is %s', options.autoRestoreOwner ? 'on' : 'off')
-
-  // RethinkDB can report a failed write in the result instead of rejecting
-  function checkWritten<T extends {errors: number, first_error?: unknown}>(stats: T) {
-    if (stats.errors) {
-      throw new Error(String(stats.first_error))
-    }
-    return stats
-  }
 
   // For writes that nothing waits for: a failed one is logged and the unit carries on
   function logFailure(action: string, serial: string, write: Promise<WriteResult>) {

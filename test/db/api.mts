@@ -1,3 +1,5 @@
+import {createRequire} from 'node:module'
+
 import * as chai from 'chai'
 import r from 'rethinkdb'
 var expect = chai.expect
@@ -611,5 +613,25 @@ describe('dbapi device usage', function() {
     queries = []
     await dbapi.listDeviceUsage({from, to})
     expect(indexes().sort()).to.deep.equal(['end', 'open'])
+  })
+})
+
+describe('dbapi.saveUserAccessToken', function() {
+  afterEach(function() {
+    runResult = null
+  })
+
+  // RethinkDB errors quote the failed query, and callers log the whole stack
+  it('should keep the token out of the error when the write fails', async function() {
+    const {ReqlOpFailedError} = createRequire(import.meta.url)('rethinkdb/errors')
+    const token = {title: 'ci', id: 'token-id', jwt: 'token-jwt'}
+    runResult = async() => {
+      throw new ReqlOpFailedError('primary replica not available'
+      , r.table('accessTokens').insert(token), [])
+    }
+    const err = await dbapi.saveUserAccessToken('me@example.test', token)
+      .then(() => null, (e: Error) => e)
+    expect(err!.message).to.equal('ReqlOpFailedError: primary replica not available')
+    expect(err!.stack).not.to.include('token-id').and.not.to.include('token-jwt')
   })
 })
