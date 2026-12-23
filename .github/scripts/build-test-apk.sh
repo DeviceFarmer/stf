@@ -48,8 +48,7 @@ cat > "$work/AndroidManifest.xml" <<XML
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="$package" android:versionCode="1" android:versionName="1">
   <application android:label="STF CI" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name=".MainActivity" android:exported="true"
-        android:windowSoftInputMode="stateAlwaysHidden">
+    <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
@@ -79,10 +78,11 @@ public class MainActivity extends Activity
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
-    field = new EditText(this);
-    // An open keyboard would take BACK for itself, and cover the page. The manifest
-    // keeps it closed at the start, this when the field is tapped.
-    field.setShowSoftInputOnFocus(false);
+    // Keys reach the field without the keyboard app, so keep that out: it can take
+    // BACK or the focus, even if it only shows its stylus toolbar or a tutorial.
+    field = new EditText(this) {
+      @Override public boolean onCheckIsTextEditor() { return false; }
+    };
     field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
     field.addTextChangedListener(this);
     View content = new View(this);
