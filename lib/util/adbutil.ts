@@ -10,7 +10,7 @@ import type {
 , StartActivityOptions
 , WaitOptions
 } from '@devicefarmer/adbkit'
-import type {Readable} from 'stream'
+import type {Duplex, Readable} from 'stream'
 
 interface AdbOptions {
   adbHost: string
@@ -79,8 +79,20 @@ export default function(options?: AdbOptions): AdbWrapper {
   , openLocal: function(serial, path) {
       return this.client.getDevice(serial).openLocal(path)
     }
-  , openLogcat: function(serial, options) {
-      return this.client.getDevice(serial).openLogcat(options)
+  , openLogcat: async function(serial, options) {
+      const reader = await this.client.getDevice(serial).openLogcat(options)
+      // The adb connection is piped into the reader's stream. The reader's own end() only ends that
+      // stream: the connection stays open, so logcat goes on running on the device, and data that
+      // arrives right then is an error. Destroying the stream ignores the data, and unpipes the
+      // connection so that it can be closed.
+      const internals = reader as unknown as {stream: Duplex, end(): unknown}
+      const {stream} = internals
+      stream.once('unpipe', (connection: Duplex) => connection.destroy())
+      internals.end = function() {
+        stream.destroy()
+        return reader
+      }
+      return reader
     }
   , shell: function(serial, command) {
       return this.client.getDevice(serial).shell(command)
