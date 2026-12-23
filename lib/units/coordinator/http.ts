@@ -5,7 +5,8 @@ import {CoordinatorAccess, type Principal} from './access.js'
 import {CoordinatorError} from './config.js'
 import {validMaintenanceId, validMaintenanceSerial} from './maintenance.js'
 import {Coordinator} from './engine.js'
-import type {AllocationInput, CoordinatorOptions, CaptureReconciliationInput} from './types.js'
+import type {AllocationInput, CoordinatorOptions, CaptureReconciliationInput
+, ForcedReleaseInput} from './types.js'
 
 const log = logger.createLogger('coordinator')
 
@@ -58,7 +59,17 @@ function allocation(body: unknown, options: CoordinatorOptions): AllocationInput
   return input
 }
 
-function recovery(body: unknown, operator: Principal): CaptureReconciliationInput | undefined {
+/** The device and the reason an operator gives for a recovery that needs a manual check. */
+function operatorStatement(value: Record<string, unknown>) {
+  return typeof value.serial === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(value.serial) &&
+    typeof value.reason === 'string' && value.reason.trim() && value.reason.length <= 1024 &&
+    value.reason === value.reason.trim() && !value.reason.split('').some(character =>
+    character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ?
+    {serial: value.serial, reason: value.reason} : null
+}
+
+function recovery(body: unknown, operator: Principal):
+  CaptureReconciliationInput | ForcedReleaseInput | undefined {
   if (body === undefined) {
     return undefined
   }
@@ -69,19 +80,26 @@ function recovery(body: unknown, operator: Principal): CaptureReconciliationInpu
   if (Object.keys(value).length === 0) {
     return undefined
   }
+  const statement = operatorStatement(value)
+  if (Object.hasOwn(value, 'forceRelease')) {
+    const expected = ['forceRelease', 'serial', 'deviceChecked', 'reason']
+    if (Object.keys(value).length !== expected.length ||
+        Object.keys(value).some(key => !expected.includes(key)) ||
+        value.forceRelease !== true || value.deviceChecked !== true || !statement) {
+      throw new CoordinatorError(400, 'invalid_forced_release',
+        'A forced release requires the exact serial, a checked device and an operator reason')
+    }
+    return {...statement, deviceChecked: true, actor: 'operator', projectId: operator.projectId}
+  }
   const keys = ['reconcileUnowned', 'serial', 'captureTransportRetired', 'reason']
   if (Object.keys(value).length !== keys.length ||
       Object.keys(value).some(key => !keys.includes(key)) ||
       value.reconcileUnowned !== true || value.captureTransportRetired !== true ||
-      typeof value.serial !== 'string' || !/^[A-Za-z0-9._:-]{1,256}$/.test(value.serial) ||
-      typeof value.reason !== 'string' || !value.reason.trim() ||
-      value.reason.length > 1024 || value.reason !== value.reason.trim() ||
-      value.reason.split('').some(character =>
-        character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+      !statement) {
     throw new CoordinatorError(400, 'invalid_reconciliation',
       'Reconciliation requires the exact serial, retired capture transport and an operator reason')
   }
-  return {serial: value.serial, captureTransportRetired: true, reason: value.reason
+  return {...statement, captureTransportRetired: true
     , actor: 'operator', projectId: operator.projectId}
 }
 
