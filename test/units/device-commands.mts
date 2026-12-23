@@ -313,7 +313,7 @@ describe('device commands', function() {
   describe('shell', function() {
     it('should give up when the command does not start within 10 seconds', async function() {
       const time = fakeTime()
-      await start(shellPlugin, {shell: never}, router, push, {})
+      await start(shellPlugin, {shell: never}, router, push, {}, group)
       command(wire.ShellCommandMessage, {command: 'id', timeout: 1000})
       await time.tickAsync(9999)
       expect(sent).to.eql([])
@@ -326,7 +326,7 @@ describe('device commands', function() {
       const stream = Object.assign(new PassThrough(), {})
       const end = sinon.spy(stream, 'end')
       const sub = {subscribe: sinon.spy(), unsubscribe: sinon.spy()}
-      await start(shellPlugin, {shell: async() => stream}, router, push, sub)
+      await start(shellPlugin, {shell: async() => stream}, router, push, sub, group)
       command(wire.ShellCommandMessage, {command: 'top', timeout: 1000})
       await until(() => sub.subscribe.called)
 

@@ -4,30 +4,63 @@ import logger from '../../../util/logger.js'
 import {withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import events from 'events'
 import type {Duplex} from 'stream'
 import type {ShellKeepAliveMessage} from '../../../types/wire.js'
-import type {Adb, DevicePluginOptions, Router, ZmqSocket} from '../../../types/device-plugins.js'
+import type {
+  Adb
+, DevicePluginOptions
+, GroupPlugin
+, Router
+, ZmqSocket
+} from '../../../types/device-plugins.js'
 import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import subSyrup from '../support/sub.js'
+import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(routerSyrup)
   .dependency(pushSyrup)
   .dependency(subSyrup)
+  .dependency(groupSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
   , router: Router
   , push: ZmqSocket
   , sub: ZmqSocket
+  , group: GroupPlugin
   ) {
     var log = logger.createLogger('device:plugins:shell')
+    const session = followSession(group)
 
-    // Sends what the command prints until it ends, or until nobody keeps it alive
-    async function relay(stream: Duplex, channel: string | Buffer, timeout: number) {
+    // Closing the stream is what ends a command, so one that starts when nobody waits for it any
+    // more has to be closed too
+    async function open(command: string, signal: AbortSignal) {
+      signal.throwIfAborted()
+      const opening = adb.shell(options.serial, command)
+      try {
+        const stream = await withTimeout(opening, 10000)
+        signal.throwIfAborted()
+        return stream
+      }
+      catch (err) {
+        opening.then(stream => stream.destroy(), () => {})
+        throw err
+      }
+    }
+
+    // Sends what the command prints until it ends, nobody keeps it alive or the device is released
+    async function relay(
+      stream: Duplex
+    , channel: string | Buffer
+    , timeout: number
+    , signal: AbortSignal
+    ) {
       var reply = wireutil.reply(options.serial)
       var timer: ReturnType<typeof setTimeout> | undefined
         , resolve_!: () => void, reject_!: (err: Error) => void
@@ -77,11 +110,16 @@ export default syrup.serial()
       router.on(wire.ShellKeepAliveMessage, keepAliveListener)
 
       timer = setTimeout(forceStop, timeout)
+      const release = events.addAbortListener(signal, function() {
+        stream.destroy()
+        reject_(signal.reason)
+      })
 
       try {
         await ended
       }
       finally {
+        release[Symbol.dispose]()
         stream.removeListener('readable', readableListener)
         stream.removeListener('end', endListener)
         stream.removeListener('error', errorListener)
@@ -92,13 +130,14 @@ export default syrup.serial()
     }
 
     router.on(wire.ShellCommandMessage, async function(channel, message) {
+      const signal = session()
       var reply = wireutil.reply(options.serial)
 
       log.info('Running shell command "%s"', message.command)
 
       try {
-        const stream = await withTimeout(adb.shell(options.serial, message.command), 10000)
-        await relay(stream, channel, message.timeout)
+        const stream = await open(message.command, signal)
+        await relay(stream, channel, message.timeout, signal)
       }
       catch (err) {
         log.error('Shell command "%s" failed', message.command, (err as Error).stack)
