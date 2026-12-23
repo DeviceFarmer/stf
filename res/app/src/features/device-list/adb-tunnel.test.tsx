@@ -41,6 +41,11 @@ async function advance(ms = 0) {
   await act(async() => vi.advanceTimersByTimeAsync(ms))
 }
 
+function setHidden(hidden: boolean) {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
+  fireEvent(document, new Event('visibilitychange'))
+}
+
 describe('device card ADB tunnel badge', () => {
   beforeEach(() => {
     appState.config.adbTunnelStatusEnabled = true
@@ -54,6 +59,7 @@ describe('device card ADB tunnel badge', () => {
     cleanup()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     delete appState.config.adbTunnelStatusEnabled
   })
 
@@ -144,6 +150,92 @@ describe('device card ADB tunnel badge', () => {
     expect(signal?.aborted).toBe(true)
     await advance(10000)
     expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares one poller between components and stops it with the last one', async() => {
+    const request = vi.fn<typeof fetch>().mockImplementation(async() =>
+      Response.json({devices: [{serial: 'tunnel', reservationId: 'reservation-tunnel'}]}))
+    vi.stubGlobal('fetch', request)
+    const first = render(<DeviceCards devices={[phone('other')]} />)
+    const second = render(<DeviceCards devices={[phone('tunnel')]} />)
+
+    await advance()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(adbBadge('tunnel')).not.toBeNull()
+    first.unmount()
+    await advance(2000)
+    expect(request).toHaveBeenCalledTimes(2)
+    second.unmount()
+    await advance(10000)
+    expect(request).toHaveBeenCalledTimes(2)
+
+    request.mockImplementation(() => new Promise(() => {}))
+    render(<DeviceCards devices={[phone('tunnel')]} />)
+    await advance()
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(adbBadge('tunnel')).toBeNull()
+  })
+
+  it('pauses while the page is hidden and refreshes when it is shown again', async() => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({devices: [{serial: 'tunnel', reservationId: 'reservation-tunnel'}]}))
+      .mockResolvedValueOnce(Response.json({devices: [{serial: 'tunnel', reservationId: 'reservation-tunnel'}]}))
+      .mockImplementation(async() => Response.json({devices: []}))
+    vi.stubGlobal('fetch', request)
+    render(<DeviceCards devices={[phone('tunnel')]} />)
+    await advance()
+    expect(adbBadge('tunnel')).not.toBeNull()
+
+    setHidden(true)
+    await advance(10000)
+    expect(request).toHaveBeenCalledTimes(1)
+
+    // What was known before may be long outdated
+    setHidden(false)
+    expect(adbBadge('tunnel')).toBeNull()
+    await advance()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(adbBadge('tunnel')).not.toBeNull()
+    await advance(2000)
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(adbBadge('tunnel')).toBeNull()
+  })
+
+  it('does not poll before the page is first shown', async() => {
+    const request = vi.fn<typeof fetch>().mockImplementation(async() => Response.json({devices: []}))
+    vi.stubGlobal('fetch', request)
+    setHidden(true)
+    render(<DeviceCards devices={[phone('tunnel')]} />)
+    await advance(10000)
+    expect(request).not.toHaveBeenCalled()
+
+    setHidden(false)
+    await advance()
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a request the page was hidden during and keeps a single poll', async() => {
+    let answer: (response: Response) => void = () => {}
+    const request = vi.fn<typeof fetch>()
+      .mockImplementationOnce(() => new Promise(resolve => {
+        answer = resolve
+      }))
+      .mockImplementation(async() => Response.json({devices: []}))
+    vi.stubGlobal('fetch', request)
+    render(<DeviceCards devices={[phone('tunnel')]} />)
+    setHidden(true)
+    expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
+    setHidden(false)
+    // Another event without a change does not start a second poll
+    setHidden(false)
+    await advance()
+    expect(request).toHaveBeenCalledTimes(2)
+
+    answer(Response.json({devices: [{serial: 'tunnel', reservationId: 'reservation-tunnel'}]}))
+    await advance()
+    expect(adbBadge('tunnel')).toBeNull()
+    await advance(2000)
+    expect(request).toHaveBeenCalledTimes(3)
   })
 
   it('skips polling on farms without a configured gateway status endpoint', async() => {
