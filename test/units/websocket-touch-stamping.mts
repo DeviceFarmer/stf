@@ -124,6 +124,8 @@ function fixture() {
         new wire.JoinGroupMessage(device.serial, device.owner)
       ))
     }
+    // Later events come from another connection to the same unit
+    , reconnect: () => connect(socket)
     , failLoad: () => {
       failLoad = true
     }
@@ -140,6 +142,29 @@ function fixture() {
     }
   }
 }
+
+describe('Order of commands', function() {
+  it('is numbered for each connection, except for touches', async function() {
+    const f = fixture()
+    try {
+      await f.dispatch('input.type', {text: 'a'})
+      await f.dispatch('input.gestureStart', {seq: 0})
+      await f.dispatch('input.keyPress', {key: 'enter'})
+      f.reconnect()
+      await f.dispatch('input.type', {text: 'b'})
+      const [first, touch, second, other] = f.envelopes()
+      assert.ok(first!.orderId)
+      assert.equal(second!.orderId, first!.orderId)
+      assert.deepEqual([first!.orderSeq, second!.orderSeq], [0, 1])
+      assert.equal(touch!.orderId, null)
+      assert.notEqual(other!.orderId, first!.orderId)
+      assert.equal(other!.orderSeq, 0)
+    }
+    finally {
+      await f.close()
+    }
+  })
+})
 
 describe('Foldable posture commands', function() {
   it('stamps the authenticated owner and rejects invalid or automated requests',

@@ -5,6 +5,7 @@ import sinon from 'sinon'
 import {WebSocket} from 'ws'
 import wire from '../../lib/wire/index.js'
 import wireutil from '../../lib/wire/util.js'
+import {numbered, orderWaitMs} from '../../lib/wire/ordered.js'
 import {IosBridge, type BridgeOptions} from '../../lib/units/ios-provider/bridge.js'
 import {PrototypeClient, type IosDeviceState} from '../../lib/units/ios-provider/client.js'
 import type {IosDeviceStatus} from '../../lib/util/ios-device-status.js'
@@ -308,6 +309,57 @@ describe('Linux iOS integration', function() {
     assert.deepEqual(frames, [jpegFrame, jpegFrame])
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Length: 99999999\r\n\r\n')))
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Type: image/jpeg\r\n\r\n')))
+  })
+
+  // What a sender puts on the wire, to be delivered in any order
+  function inOrder(channel: string, ...messages: Buffer[]) {
+    const sent: Buffer[] = []
+    const push = numbered({send: ([, data]) => sent.push(data as Buffer)})
+    messages.forEach(message => push.send([channel, message]))
+    return sent
+  }
+
+  it('runs commands in the order they were sent', async() => {
+    const f = await fixture()
+    await f.join()
+    const typed = () => f.requests.filter(r => r.path === '/text').map(r => r.body.text)
+    const sent = inOrder(f.bridge.channel
+    , ...['S', 't', 'f'].map(text => wireutil.envelope(new wire.TypeMessage(text))))
+    for (const index of [2, 0, 1]) {
+      f.bridge.handle(f.bridge.channel, sent[index]!)
+    }
+    await until(() => typed().length === 3)
+    assert.deepEqual(typed(), ['S', 't', 'f'])
+  })
+
+  it('goes on after a lost command, also when the next one cannot be read', async() => {
+    const f = await fixture()
+    await f.join()
+    const broken = new wire.Envelope(wire.TypeMessage.$code, Buffer.from([255])).encodeNB()
+    const sent = inOrder(f.bridge.channel, broken, broken
+    , wireutil.envelope(new wire.TypeMessage('a')))
+    f.bridge.handle(f.bridge.channel, sent[1]!)
+    f.bridge.handle(f.bridge.channel, sent[2]!)
+    assert.deepEqual(f.requests.filter(r => r.path === '/text'), [])
+    await until(() => f.requests.some(r => r.path === '/text' && r.body.text === 'a'))
+  })
+
+  it('does not run a command that waited in an earlier session', async() => {
+    const f = await fixture()
+    await f.join()
+    const [lost, waiting] = inOrder(f.bridge.channel
+    , wireutil.envelope(new wire.TypeMessage('lost'))
+    , wireutil.transaction('waiting', new wire.PasteMessage('waiting')))
+    f.bridge.handle(f.bridge.channel, waiting!)
+    await f.bridge.leave('ungroup_request')
+    f.requestGroup(900000)
+    await until(() => f.bridge.owner !== null)
+    await new Promise(resolve => setTimeout(resolve, orderWaitMs + 50))
+    f.bridge.handle(f.bridge.channel, lost!)
+    const reply = f.sent.find(({channel}) => channel === 'waiting')
+    assert.equal(wire.TransactionDoneMessage.decode(reply!.envelope.message).success, false)
+    assert.equal((await f.transact(new wire.PasteMessage('next'))).success, true)
+    assert.deepEqual(f.requests.filter(r => r.path === '/text').map(r => r.body.text), ['next'])
   })
 
   it('rotates a Mac iPhone and reports the rotation its frames show', async() => {

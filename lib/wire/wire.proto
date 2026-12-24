@@ -304,6 +304,9 @@ message Envelope {
   required MessageType type = 1;
   required bytes message = 2;
   optional string channel = 3;
+  // Number commands so that the device can put them back in order, see ordered.ts
+  optional string orderId = 4;
+  optional uint32 orderSeq = 5;
 }
 
 message TransactionProgressMessage {

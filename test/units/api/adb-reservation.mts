@@ -173,6 +173,11 @@ describe('ADB reservation API', function() {
         const cancel = wire.Envelope.decode(capture.dispatched[1]![1])
         const ungroup = wire.UngroupMessage.decode(cancel.message)
         assert.equal(ungroup.reservationId, group.owner.reservationId)
+    // The device puts them back in this order
+    const [first, second] = capture.dispatched.map(([, data]) => wire.Envelope.decode(data))
+    assert.ok(first!.orderId)
+    assert.equal(second!.orderId, first!.orderId)
+    assert.deepEqual([first!.orderSeq, second!.orderSeq], [0, 1])
         capture.transactionFailed(start.channel!, 'Device preparation failed')
         capture.joined('adb', group.owner.reservationId!)
         assert.equal(capture.replies.length, 1)

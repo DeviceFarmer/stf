@@ -40,6 +40,7 @@ export default function(options: DeviceOptions) {
         .dependency(require('./plugins/install.js').default)
         .dependency(require('./plugins/forward/index.js').default)
         .dependency(require('./plugins/group.js').default)
+        .dependency(require('./plugins/order.js').default)
         .dependency(require('./plugins/cleanup.js').default)
         .dependency(require('./plugins/reboot.js').default)
         .dependency(require('./plugins/connect.js').default)
