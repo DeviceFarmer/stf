@@ -107,8 +107,14 @@ function setup() {
         if (!gate.admit(email, restored)) {
           return false
         }
-        for (const handler of beforeJoin) {
-          await handler(null, true, {owner: {email}, restored})
+        try {
+          for (const handler of beforeJoin) {
+            await handler(null, true, {owner: {email}, restored})
+          }
+        }
+        catch (err) {
+          gate.settle(false)
+          throw err
         }
         gate.settle(true)
         group.emit('join', {email})
@@ -258,6 +264,17 @@ describe('a session that was cut off', () => {
     assert.equal(await group.join('a@example.test', true), true)
     assert.deepEqual(statuses, [wire.DeviceStatus.CONNECTING, wire.DeviceStatus.ONLINE])
   })
+
+  it('is not reported as available while it is cleaned up after it could not be given back',
+    async() => {
+      const {gate, group, statuses} = await context.connect()
+      await until(() => statuses.length === 1)
+      group.beforeJoin(() => Promise.reject(new Error('Not now')))
+      await assert.rejects(group.join('a@example.test', true))
+      await until(() => gate.state === 'open' && statuses.length === 4)
+      const {CONNECTING, ONLINE} = wire.DeviceStatus
+      assert.deepEqual(statuses, [CONNECTING, ONLINE, CONNECTING, ONLINE])
+    })
 
   async function reportedByNextWorker(restored: boolean) {
     Object.assign(context.provider.record!, {unavailable: true, cleaned: !restored})

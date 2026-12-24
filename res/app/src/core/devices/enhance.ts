@@ -89,6 +89,11 @@ export function statusNamePassive(state: string): string {
   return translate(statePassives[state as DeviceState] || gettext('Unknown'))
 }
 
+/** Whether the device or its worker ended the session, and not somebody. */
+export function leftByItself(reason?: string): boolean {
+  return reason === 'device_absent' || reason === 'status_change'
+}
+
 export function likelyLeaveReason(reason?: string): string {
   return translate((reason && likelyLeaveReasons[reason]) || gettext('Unknown reason.'))
 }

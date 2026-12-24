@@ -349,6 +349,10 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.device = acquired
     await render()
     expect(state.report).toHaveBeenLastCalledWith(state.device, true)
+    // Its worker restarts
+    state.device = {...acquired, status: 4, using: false}
+    await render()
+    expect(state.report).toHaveBeenLastCalledWith(state.device, true)
     state.device = phone({platform, owner: null, usage: null})
     await render()
     expect(state.report).toHaveBeenLastCalledWith(state.device, false)
@@ -1052,6 +1056,20 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.invite).toHaveBeenCalledTimes(3)
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(state.mountCount).toBeGreaterThan(mountsAfterFirst)
+  })
+  it('rejoins in a background tab after the device worker restarted', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+    const restored = phone({platform, owner: {email: state.user.email, reservationId: 'r2'}, usage: null, using: true
+      , likelyLeaveReason: 'status_change'})
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
   })
   it('keeps the disconnect modal open if the device goes offline again while reconnectSession is in flight', async() => {
     const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})

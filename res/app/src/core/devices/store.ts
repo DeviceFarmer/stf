@@ -1,5 +1,6 @@
 import {useEffect, useEffectEvent, useState, useSyncExternalStore} from 'react'
 import {api} from '../api'
+import {appState} from '../app-state'
 import {mergeObject} from '../collection'
 import {emit, onSocket} from '../socket'
 import {enhanceDevice, isClaimedForOther} from './enhance'
@@ -18,7 +19,13 @@ interface GroupDevicesEvent {
 }
 
 function merged(device: Device, data: Partial<Device>): Device {
-  return enhanceDevice(mergeObject(device, data))
+  const next = mergeObject(device, data)
+  if (next.owner && data.using === undefined && appState.user) {
+    // Both were cleared while the device could not be used, but its owner is still known
+    next.using = next.owner.email === appState.user.email
+    next.adminAccess = !next.using && appState.user.privilege === 'admin'
+  }
+  return enhanceDevice(next)
 }
 
 export async function loadDevice(serial: string): Promise<Device> {

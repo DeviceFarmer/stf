@@ -72,6 +72,96 @@ describe('createTransaction', () => {
     expect(results[1]!.error).toBe('nope')
   })
 
+  it.each([
+    ['went away', 'device.remove', {present: false}]
+    , ['has no worker', 'device.change', {status: 4}]
+    , ['is online but went away', 'device.change', {present: false, status: 3}]
+    , ['has a new worker', 'device.change', {ready: true}]
+    , ['was introduced again', 'device.add', {ready: false, status: 3}]
+  ])('ends a transaction with what it got when the device %s', async(_, event, data) => {
+    vi.useFakeTimers()
+    try {
+      const tx = createTransaction({serial: 'a'})
+      const error = tx.promise.catch(caught => caught)
+      fire('tx.progress', tx.channel, {seq: 0, source: 'a', data: 'first'})
+      fire(event, {data: {serial: 'a', ...data}})
+      await vi.advanceTimersByTimeAsync(1000)
+      expect((await error).code).toBe('Device was disconnected')
+      expect((await error).result.data).toEqual(['first'])
+      expect(handlers.get(event)?.size).toBe(0)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes an answer that arrives just after the device went away', async() => {
+    const tx = createTransaction({serial: 'a'})
+    fire('device.remove', {data: {serial: 'a', present: false}})
+    fire('tx.done', tx.channel, {seq: 0, source: 'a', success: true})
+    expect((await tx.promise).success).toBe(true)
+  })
+
+  it('goes on when the device was only away for a moment, or for an old status', async() => {
+    vi.useFakeTimers()
+    try {
+      const tx = createTransaction({serial: 'a', statusTimeStamp: '5'})
+      fire('device.change', {data: {serial: 'a', status: 4, statusTimeStamp: '4'}})
+      await vi.advanceTimersByTimeAsync(5000)
+      fire('device.change', {data: {serial: 'a', status: 1, statusTimeStamp: '6'}})
+      fire('device.change', {data: {serial: 'a', status: 3, statusTimeStamp: '7'}})
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(tx.result.settled).toBe(false)
+      // One of two is not enough
+      tx.promise.catch(() => undefined)
+      const absent = createTransaction({serial: 'a'})
+      absent.promise.catch(() => undefined)
+      fire('device.remove', {data: {serial: 'a', present: false}})
+      fire('device.change', {data: {serial: 'a', status: 3}})
+      fire('device.change', {data: {serial: 'b', present: true}})
+      await vi.advanceTimersByTimeAsync(500)
+      expect(absent.result.settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(absent.result.settled).toBe(true)
+      expect(tx.result.settled).toBe(true)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ends when there is a new worker, although the device is online', async() => {
+    vi.useFakeTimers()
+    try {
+      const tx = createTransaction({serial: 'a'})
+      tx.promise.catch(() => undefined)
+      fire('device.change', {data: {serial: 'a', ready: true}})
+      fire('device.change', {data: {serial: 'a', status: 3, statusTimeStamp: '8'}})
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(tx.result.settled).toBe(true)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('goes on for other devices, other changes and an iPhone', async() => {
+    vi.useFakeTimers()
+    try {
+      const android = createTransaction({serial: 'a'})
+      const iphone = createTransaction({serial: 'i', platform: 'iOS'})
+      fire('device.remove', {data: {serial: 'b', present: false}})
+      fire('device.change', {data: {serial: 'a', status: 3}})
+      fire('device.change', {data: {serial: 'a', battery: {}}})
+      fire('device.remove', {data: {serial: 'i', present: false}})
+      await vi.advanceTimersByTimeAsync(5000)
+      expect([android.result.settled, iphone.result.settled]).toEqual([false, false])
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('bounds iOS status transactions and removes listeners on timeout', async() => {
     vi.useFakeTimers()
     try {

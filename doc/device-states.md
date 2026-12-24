@@ -28,7 +28,8 @@ Notes:
   `present` becomes `false` when the device is unplugged, when its worker stops or when no
   heartbeat arrives within the reaper `--heartbeat-timeout` (30 seconds by default).
 * `ready` becomes `false` when a provider finds the device and `true` when the device worker
-  finishes its setup. It is not reset when the device goes away. Always check `present` first.
+  finishes its setup. It is not reset when the device goes away, or when its worker ends. Always
+  check `present` and `status` too.
 * The API returns `owner` as `null` and `using` and `adminAccess` as `false` when `present` is
   `false`, even if the device still has an owner in the database.
 * `using` does not tell whether someone else holds the device. Use `owner` for that.
@@ -64,7 +65,7 @@ The provider reads the `adb` state of each device and stores it as a number.
 | 1 | offline | `offline`, or any state not listed here, such as `recovery`, `sideload`, `rescue`, `bootloader`, `host` or `no permissions (...)` | `adb` sees the device but STF cannot talk to it. |
 | 2 | unauthorized | `unauthorized` | The device has not accepted the `adb` key of the provider. |
 | 3 | online | `device` or `emulator` | `adb` can use the device. |
-| 4 | connecting | `connecting` | `adb` is still connecting to the device. |
+| 4 | connecting | `connecting` | `adb` is still connecting to the device, or the device waits for a [new worker or a cleanup](#connected-present). |
 | 5 | authorizing | `authorizing` | `adb` is still checking its key with the device. |
 
 The provider starts a device worker only when the state is `device` or `emulator`. The device
@@ -133,8 +134,9 @@ and `automation`.
 
 ### Connected (`present`)
 
-* **Cause:** `adb` is still connecting to the device or checking its key.
-* **What to do:** wait. If it does not change, reconnect the device.
+* **Cause:** `adb` is still connecting to the device or checking its key. Or the device worker ended
+  and the next one is not ready yet, or STF still cleans up after a session that was cut off.
+* **What to do:** wait. If it does not change, read the provider logs and reconnect the device.
 
 ### Preparing (`preparing`)
 

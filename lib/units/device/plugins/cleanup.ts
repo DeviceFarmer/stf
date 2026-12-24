@@ -468,6 +468,11 @@ export default syrup.serial()
         }
 
         group.beforeJoin(async function(_signal, _manual, {owner}) {
+          if (gate.state === 'restoring') {
+            // Before others hear of the owner: the web UI only takes in who uses a device that can
+            // be used. It is kept for that owner, so nobody else gets it now.
+            report(true)
+          }
           // A session that is given back keeps its baseline
           if (gate.state === 'restoring' && gate.record) {
             return
@@ -520,10 +525,6 @@ export default syrup.serial()
             ))
           ])
         }
-        // A session that is given back
-        group.on('join', function() {
-          report(true)
-        })
 
         async function readAdbRoot() {
           const adbRoot = parseAdbRoot(await readShell(ADB_ROOT_COMMAND))
@@ -755,6 +756,10 @@ export default syrup.serial()
             return
           }
           gate.state = 'closed'
+          if (reported) {
+            // It could not be given back
+            report(false)
+          }
           if (gate.record) {
             log.important('Cleaning up after "%s", whose session was cut off', gate.record.owner)
             if (options.screenReset) {

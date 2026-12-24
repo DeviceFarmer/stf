@@ -45,6 +45,7 @@ vi.mock('../api', () => ({
   }
 }))
 
+const {appState} = await import('../app-state')
 const {onTrackersReloaded, reloadTrackers, releaseGracePeriod, useDevice, useDevices, useUserDevices} = await import('./store')
 
 function fire(event: string, payload: unknown) {
@@ -72,6 +73,27 @@ describe('shared device trackers', () => {
   afterEach(async() => {
     await advance(releaseGracePeriod)
     vi.useRealTimers()
+  })
+
+  it('keeps track of who uses a device that is not online for a while', async() => {
+    appState.user = {email: 'me@example.com', privilege: 'admin'} as typeof appState.user
+    const {result, unmount} = renderHook(() => useDevice('a'))
+    await advance(50)
+    const change = async(data: object) => {
+      fire('device.change', {important: true, data: {serial: 'a', ...data}})
+      await advance(50)
+      return result.current.device!
+    }
+    await change({present: true, ready: true, status: 4})
+    await change({owner: {email: 'me@example.com'}, using: true, adminAccess: false})
+    expect(result.current.device).toMatchObject({using: false, state: 'present'})
+    expect(await change({status: 3})).toMatchObject({using: true, state: 'using'})
+    await change({owner: {email: 'other@example.com'}, using: false, adminAccess: true})
+    expect(await change({status: 4})).toMatchObject({adminAccess: false})
+    expect(await change({status: 3})).toMatchObject({using: false, adminAccess: true, state: 'busy'})
+    expect(await change({owner: null, using: false})).toMatchObject({adminAccess: false})
+    unmount()
+    appState.user = null as unknown as typeof appState.user
   })
 
   it('reuses a released tracker within the grace period and drops it afterwards', async() => {
