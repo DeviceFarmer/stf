@@ -160,7 +160,7 @@ describe('websocket when the database fails', function() {
     push.throws(new Error('string expected'))
     expect(await send('connect.start', {})).to.eql([])
     expect(errors).to.have.length(1)
-    expect(errors[0]).to.include('start a remote connection').and.include('string expected')
+    expect(errors[0]).to.include('start or stop a remote connection').and.include('string expected')
   })
 
   it('device.note should send the saved note to everyone', async function() {

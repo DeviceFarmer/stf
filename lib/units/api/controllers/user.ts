@@ -176,11 +176,17 @@ function authorizeAutomationLease(
   return false
 }
 
+// Names the session a request is for, as it can reach the device after a release and the next
+// reservation. An administrator may act on the device of somebody else, whoever has it by then.
+function ownReservation(req: ApiRequest, device: DeviceDocument) {
+  return device.owner?.email === req.user.email ? device.owner.reservationId : null
+}
+
 function ungroupDevice(
   push: ReturnType<typeof numbered>
 , serial: string
 , channel: string
-, reservationId?: string
+, reservationId?: string | null
 ) {
   const requirements = wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
   push.send([
@@ -590,7 +596,8 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
 
     req.options.channelRouter.on(wireutil.global, messageListener)
 
-    ungroupDevice(req.options.push, serial, device.channel, reservationId)
+    ungroupDevice(req.options.push, serial, device.channel, reservationId ||
+      (device.platform === 'iOS' ? null : ownReservation(req, device)))
   })
 }
 
@@ -600,9 +607,6 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
 
   withOwnedDevice(req, res, serial, 'Device is not owned by you or is not available'
   , function(device) {
-    // The request can reach the device after a release and the next reservation. Administrators
-    // may reboot the device of somebody else, whoever has it by then.
-    const reservationId = device.owner?.email === req.user.email ? device.owner.reservationId : null
     // Claimed before the reboot is asked for, since the device can be gone before the next
     // write would land. Reboot itself is dispatched and not waited on: it takes the adb
     // connection with it, so the worker that would acknowledge dies first.
@@ -615,7 +619,7 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
       .then(function() {
         req.options.push.send([
           device.channel
-        , wireutil.envelope(new wire.RebootMessage(reservationId))
+        , wireutil.envelope(new wire.RebootMessage(ownReservation(req, device)))
         ])
 
         let message = 'Device reboot requested'
@@ -686,7 +690,9 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
           device.channel
         , wireutil.transaction(
             responseChannel
-          , new wire.ConnectStartMessage(req.user.email, adbPublicKeys)
+          , new wire.ConnectStartMessage(
+              req.user.email, adbPublicKeys, ownReservation(req, device)
+            )
           )
         ])
       })
@@ -739,7 +745,7 @@ function remoteDisconnectUserDeviceBySerial(req: ApiRequest, res: Response) {
       device.channel
     , wireutil.transaction(
         responseChannel
-      , new wire.ConnectStopMessage()
+      , new wire.ConnectStopMessage(ownReservation(req, device))
       )
     ])
   })

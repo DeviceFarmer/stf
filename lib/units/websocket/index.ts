@@ -275,6 +275,8 @@ export default function(options: WebsocketOptions) {
     const cleanupFences = new Map<string, {channel: string, identity: AuthorizedInput}>()
     const authorizedInput = new WeakMap<object, AuthorizedInput>()
     const authorizedRotations = new WeakMap<object, string>()
+    // The user's reservation of a device, by channel, as of the last command that was let through
+    const reservations = new Map<string, string>()
     const inputIdentity = (data: object): AuthorizedInput =>
       authorizedInput.get(data) || {gestureId: null, reservationId: null}
     const fenceKey = (channel: string, identity: AuthorizedInput) =>
@@ -320,6 +322,13 @@ export default function(options: WebsocketOptions) {
     }, {resetGesture, onAuthorizedRotation(data, reservationId) {
       if (data && typeof data === 'object' && reservationId) {
         authorizedRotations.set(data, reservationId)
+      }
+    }, onAuthorizedCommand(channel, reservationId) {
+      if (reservationId) {
+        reservations.set(channel, reservationId)
+      }
+      else {
+        reservations.delete(channel)
       }
     }, onAuthorizedInput(packet, identity) {
       const data = packet[2]
@@ -436,6 +445,22 @@ export default function(options: WebsocketOptions) {
         ;(socket as unknown as events.EventEmitter).on(event, guarded)
         return client
       }
+    }
+
+    // Requests to start or stop Remote ADB go out in the order they came, although a start first
+    // reads the keys of the user
+    let connecting: Promise<void> | null = null
+    function sendConnect<T>(ready: Promise<T>, send: (value: T) => void): Promise<void> {
+      const sent: Promise<void> = Promise.all([ready, connecting])
+        .then(([value]) => send(value))
+        .catch(logFailure('start or stop a remote connection for', user.email))
+        .finally(function() {
+          if (connecting === sent) {
+            connecting = null
+          }
+        })
+      connecting = sent
+      return sent
     }
 
     // For writes whose failure the user is not told about
@@ -1151,7 +1176,7 @@ export default function(options: WebsocketOptions) {
             channel
           , wireutil.transaction(
               responseChannel
-            , new wire.RebootMessage()
+            , new wire.RebootMessage(reservations.get(channel))
             )
           ])
         })
@@ -1312,6 +1337,7 @@ export default function(options: WebsocketOptions) {
               responseChannel
             , new wire.UngroupMessage(
                 wireutil.toDeviceRequirements(data.requirements)
+              , reservations.get(channel)
               )
             )
           ])
@@ -1497,32 +1523,28 @@ export default function(options: WebsocketOptions) {
         })
         .on('connect.start', function(channel, responseChannel) {
           joinChannel(responseChannel)
+          const reservationId = reservations.get(channel)
           // Read fresh, as keys may have been added or filled in since the socket was opened
-          return dbapi.loadUserAdbPublicKeys(user.email)
+          const keys = dbapi.loadUserAdbPublicKeys(user.email)
             .catch(function(err) {
               log.error('Failed to load ADB public keys of "%s"', user.email, err.stack)
               return []
             })
-            .then(function(adbPublicKeys) {
-              push.send([
-                channel
-              , wireutil.transaction(
-                  responseChannel
-                , new wire.ConnectStartMessage(user.email, adbPublicKeys)
-                )
-              ])
-            })
-            .catch(logFailure('start a remote connection for', user.email))
+          return sendConnect(keys, function(adbPublicKeys) {
+            push.send([
+              channel
+            , wireutil.transaction(
+                responseChannel
+              , new wire.ConnectStartMessage(user.email, adbPublicKeys, reservationId)
+              )
+            ])
+          })
         })
         .on('connect.stop', function(channel, responseChannel) {
           joinChannel(responseChannel)
-          push.send([
-            channel
-          , wireutil.transaction(
-              responseChannel
-            , new wire.ConnectStopMessage()
-            )
-          ])
+          const message = new wire.ConnectStopMessage(reservations.get(channel))
+          const send = () => push.send([channel, wireutil.transaction(responseChannel, message)])
+          return connecting ? sendConnect(connecting, send) : send()
         })
         .on('browser.open', function(channel, responseChannel, data) {
           joinChannel(responseChannel)

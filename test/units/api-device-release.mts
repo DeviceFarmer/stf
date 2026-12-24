@@ -196,6 +196,23 @@ describe('conditional device release API', function() {
     assert.equal(f.response.statusCode, 200)
   })
 
+  it('names the session of the owner, and no session of somebody else', async function() {
+    const requested = async(email: string, platform?: string) => {
+      const f = fixture('admin', {})
+      Object.assign(f.device, {platform, usage: null, owner: {...owner, email}})
+      f.req.user.email = owner.email
+      f.release()
+      await until(() => f.push.send.calledOnce)
+      f.left()
+      await f.responded
+      const envelope = wire.Envelope.decode(f.push.send.firstCall.args[0][1])
+      return wire.UngroupMessage.decode(envelope.message).reservationId
+    }
+    assert.equal(await requested(owner.email), owner.reservationId)
+    assert.equal(await requested('other@example.test'), null)
+    assert.equal(await requested(owner.email, 'iOS'), null)
+  })
+
   it('removes the listener on timeout and ignores a late leave', async function() {
     const f = fixture()
     const respond = sinon.spy(f.response, 'json')
