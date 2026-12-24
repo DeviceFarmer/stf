@@ -186,22 +186,34 @@ describe('poorxy ADB gateway route', function() {
     expect(await response.text()).to.equal('alive')
   })
 
-  it('tells the gateway when the client leaves before the answer', async function() {
-    let received: (res: http.ServerResponse) => void
-    const request = new Promise<http.ServerResponse>(resolve => {
-      received = resolve
+  ;[
+    ['/adb-tunnel/v1/sessions', 'before the answer']
+  , ['/api/v1/user/devices', 'before the answer']
+  , ['/', 'before the answer']
+  , ['/s/blob/id/app.apk', 'midway']
+  ].forEach(([path, moment]) => {
+    it(`tells the service behind ${path} when the client leaves ${moment}`, async function() {
+      let received: (res: http.ServerResponse) => void
+      const request = new Promise<http.ServerResponse>(resolve => {
+        received = resolve
+      })
+      const port = await start((req, res) => {
+        req.resume()
+        req.once('end', () => received(res))
+      }, path === '/adb-tunnel/v1/sessions')
+      const client = http.request({port, method: 'POST', path})
+      client.on('error', () => {})
+      client.end('{}')
+      const res = await request
+      const closed = once(res, 'close', {signal: AbortSignal.timeout(1500)})
+      if (moment === 'midway') {
+        const answer = once(client, 'response')
+        res.write('partial')
+        await answer
+      }
+      client.destroy()
+      await closed
+      expect(res.writableFinished).to.equal(false)
     })
-    const port = await start((req, res) => {
-      req.resume()
-      req.once('end', () => received(res))
-    }, true)
-    const client = http.request({port, method: 'POST', path: '/adb-tunnel/v1/sessions'})
-    client.on('error', () => {})
-    client.end('{}')
-    const res = await request
-    const closed = once(res, 'close')
-    client.destroy()
-    await closed
-    expect(res.writableFinished).to.equal(false)
   })
 })

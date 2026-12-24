@@ -64,6 +64,17 @@ export default function(options: PoorxyOptions) {
     })
   })
 
+  // http-proxy only notices a client that leaves while it still sends its request. Tell the
+  // service later too, so that it can stop working on an answer nobody gets. The ADB gateway
+  // gives a device it has just reserved back then.
+  proxy.on('proxyReq', function(proxyReq, _req, res) {
+    res.once('close', function() {
+      if (!res.writableFinished) {
+        proxyReq.destroy()
+      }
+    })
+  })
+
   server.on('upgrade', function(req, socket, head) {
     // Until the service accepts the upgrade nothing else listens for errors, and the ADB
     // gateway takes a while. A client that resets its connection then must not stop the proxy.
@@ -147,18 +158,6 @@ export default function(options: PoorxyOptions) {
   })
 
   if (adbGatewayUrl) {
-    // The gateway gives a device it has just reserved back when the client leaves before the
-    // answer. http-proxy only notices a client that leaves while it still sends its request.
-    proxy.on('proxyReq', function(proxyReq, req, res) {
-      if (req.url?.startsWith('/adb-tunnel/')) {
-        res.once('close', function() {
-          if (!res.writableFinished) {
-            proxyReq.destroy()
-          }
-        })
-      }
-    })
-
     app.all('/adb-tunnel/{*path}', function(req, res) {
       proxy.web(req, res, {
         target: adbGatewayUrl
