@@ -407,13 +407,37 @@ var adbGatewayArgs = function(argv: Pick<CommandArgv<typeof builder>, 'adbGatewa
     , publicUrl))
   }
 
+  var listen = util.format('127.0.0.1:%d', argv.adbGatewayPort)
+  var stfUrl = util.format('http://127.0.0.1:%d/', argv.apiPort)
+  var route = util.format('%s=127.0.0.1:%d-%d'
+  , provider, argv.providerMinPort, argv.providerMaxPort)
+
+  // The gateway's own checks, which would otherwise stop it after the other units have started
+  var {StfAccess} = require('../../units/adb-gateway/access.js')
+  var {parseListen, parseProvider} = require('../../units/adb-gateway/settings.js')
+  function check(ports: string, run: () => unknown) {
+    try {
+      run()
+    }
+    catch (err) {
+      throw new Error(util.format('--adb-gateway cannot use %s: %s', ports, (err as Error).message))
+    }
+  }
+  check(util.format('--adb-gateway-port %d', argv.adbGatewayPort), () => parseListen(listen))
+  check(util.format('--api-port %d', argv.apiPort)
+  , () => parseListen(util.format('127.0.0.1:%d', argv.apiPort)))
+  check(util.format('--provider-min-port %d with --provider-max-port %d'
+  , argv.providerMinPort, argv.providerMaxPort), () => new StfAccess({
+    stfUrl
+  , providers: Object.fromEntries([parseProvider(route)])
+  }))
+
   return [
     'adb-gateway'
-  , '--listen', util.format('127.0.0.1:%d', argv.adbGatewayPort)
-  , '--stf-url', util.format('http://127.0.0.1:%d/', argv.apiPort)
+  , '--listen', listen
+  , '--stf-url', stfUrl
   , '--public-url', publicUrl
-  , '--provider', util.format('%s=127.0.0.1:%d-%d'
-    , provider, argv.providerMinPort, argv.providerMaxPort)
+  , '--provider', route
   ]
 }
 
