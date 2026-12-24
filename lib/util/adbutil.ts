@@ -2,6 +2,8 @@
 * Copyright © 2024 code initially contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import net from 'net'
+
 import adbkit from '@devicefarmer/adbkit'
 import type {
   Client
@@ -59,14 +61,41 @@ interface AdbWrapper {
   trackDevices(): ReturnType<Client['trackDevices']>
 }
 
+// Firewalls and NAT forget a TCP connection that stays idle for too long, and its next use then
+// fails. Probe idle connections to the ADB server often enough to stay known, but give up only
+// after 5 minutes without an answer, so that a short network outage doesn't end them.
+const KEEPALIVE_DELAY = 60 * 1000
+const KEEPALIVE_INTERVAL = 30 * 1000
+const KEEPALIVE_COUNT = 10
+
+function keepConnectionsAlive(client: Client) {
+  // Older Node.js versions can't set the interval and count, and would give up after 10 seconds.
+  // An idle connection survives longer outages than that without any probes.
+  if (net.Socket.prototype.setKeepAlive.length < 4) {
+    return
+  }
+  const connection = client.connection
+  client.connection = async function() {
+    const conn = await connection.call(client)
+    conn.socket.setKeepAlive(true, KEEPALIVE_DELAY, KEEPALIVE_INTERVAL, KEEPALIVE_COUNT)
+    return conn
+  }
+}
+
+function createClient(options?: AdbOptions): Client {
+  const client = typeof options === 'undefined' ?
+    adbkit.Adb.createClient() :
+    adbkit.Adb.createClient({
+      host: options.adbHost
+    , port: options.adbPort
+    })
+  keepConnectionsAlive(client)
+  return client
+}
+
 export default function(options?: AdbOptions): AdbWrapper {
   return {
-    client: typeof options === 'undefined' ?
-      adbkit.Adb.createClient() :
-      adbkit.Adb.createClient({
-        host: options.adbHost
-      , port: options.adbPort
-      })
+    client: createClient(options)
   , Keycode: adbkit.KeyCodes
   , Parser: adbkit.Parser
   , util: adbkit.Adb.util
