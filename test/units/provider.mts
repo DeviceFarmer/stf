@@ -37,14 +37,15 @@ function wait(ms: number) {
 }
 
 describe('Provider', function() {
-  var push: FakeSocket, sub: FakeSocket, tracker: EventEmitter, procs: FakeProc[]
+  var push: FakeSocket, sub: FakeSocket, procs: FakeProc[]
+    , tracker: EventEmitter & {end: sinon.SinonSpy}
     , fork: sinon.SinonSpy, cleanup: (() => unknown) | null, slowKill: boolean
     , failFork: boolean
 
   beforeEach(async function() {
     push = fakeSocket()
     sub = fakeSocket()
-    tracker = new EventEmitter()
+    tracker = Object.assign(new EventEmitter(), {end: sinon.spy()})
     procs = []
     cleanup = null
     slowKill = false
@@ -87,6 +88,7 @@ describe('Provider', function() {
 
     // Let the provider attach its listeners to the tracker
     await wait(10)
+    tracker.emit('changeSet')
   })
 
   function start(endpoints: string[] = []) {
@@ -347,6 +349,22 @@ describe('Provider', function() {
       expect(alive()).to.deep.equal([procs[1]])
       expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
     })
+  })
+
+  it('should keep a worker through a lost device tracker', async function() {
+    await online('serial1')
+    tracker.emit('error', new Error('Connection closed'))
+    tracker = Object.assign(new EventEmitter(), {end: sinon.spy()})
+    await wait(600)
+    tracker.emit('add', {id: 'serial1', type: 'device'})
+    tracker.emit('changeSet')
+    await settle()
+    expect(fork.calledOnce).to.equal(true)
+    expect(sent(wire.DeviceIntroductionMessage)).to.have.length(1)
+
+    tracker.emit('remove', {id: 'serial1', type: 'device'})
+    await settle()
+    expect(alive()).to.have.length(0)
   })
 
   it('should not take a failed message to a worker for its end', async function() {

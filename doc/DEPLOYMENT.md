@@ -477,6 +477,8 @@ The event body contains the IMSI and IMEI; treat delivered events as sensitive.
 
 The provider unit connects to ADB and start worker processes for each device. It then sends and receives commands from the processor.
 
+If the provider loses its connection to ADB, it connects again, and devices that are still there keep their sessions. If ADB itself does not answer for 10 seconds, all devices of the provider go away until it does. After 2 minutes the provider exits with an error, so run it with a restart policy, as below.
+
 The name of the provider shows up in the device list, making it easier to see where the physical devices are located. In this configuration the name is set to the hostname.
 
 This is a template unit, meaning that you'll need to start it with an instance identifier. In this example configuration the identifier is used to specify the provider ID, which can then be matched against in the [nginx](http://nginx.org/) configuration later on. The ID should be unique and persistent. This is only one way to set things up, you may choose to do things differently if it seems sketchy.
