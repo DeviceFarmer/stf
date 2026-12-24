@@ -41,6 +41,7 @@ test.describe('STF against a real device', function() {
       }
     })
     page = await context.newPage()
+    await h.trackScreenSocket(page)
     await h.login(page)
     // Start on minicap, or a stf with scrcpy-server would stream H.264 from the
     // first test on and nothing would cover minicap. The H.264 test lifts this.
@@ -554,6 +555,26 @@ test.describe('STF against a real device', function() {
       }, {timeout: 30000, message: 'the line never showed up'}).toBeGreaterThan(0)
       await pane.getByRole('button', {name: 'Stop', exact: true}).click()
       await expect(pane.getByRole('button', {name: 'Get', exact: true})).toBeVisible()
+    })
+
+  // Needs a real browser, because pointer-events in CSS decides what a click hits.
+  test('[check:playwright_ui] a click on Retry brings back a disconnected screen',
+    async function() {
+      await h.closeScreenSocket(page)
+      const status = page.locator(h.SEL.screenStatus)
+      await expect(status).toContainText('Screen disconnected')
+      await status.getByRole('button', {name: 'Retry'}).click({timeout: 10000})
+
+      let nextNudge = Date.now() + 5000
+      await expect.poll(async function() {
+        const frames = await page.locator(h.SEL.screen + '.has-frame').count()
+        if (!frames && Date.now() >= nextNudge) {
+          nextNudge = Date.now() + 10000
+          await h.nudgeScreen(page)
+        }
+        return frames
+      }, {timeout: 60000, message: 'no frame was drawn after Retry'}).toBe(1)
+      await expect(status).toHaveCount(0)
     })
 
   test('[check:playwright_ui] releasing the device returns to the device list',
