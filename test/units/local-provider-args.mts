@@ -102,6 +102,26 @@ describe('stf local ADB gateway args', function() {
     expect(() => local.adbGatewayArgs(parse(local, ['local', '--provider', 'my mac'])))
       .to.throw(/--provider name/)
   })
+
+  it('should refuse ports the gateway does not accept', function() {
+    // Devices get every fourth port from the second one on for Remote ADB
+    expect(() => gatewayArgs('--provider-min-port', '5036', '--provider-max-port', '5100'))
+      .to.throw(/cannot use --provider-min-port 5036 with --provider-max-port 5100: .*not 5037/)
+    expect(() => gatewayArgs('--provider-min-port', '5037', '--provider-max-port', '5100'))
+      .to.not.throw()
+    expect(() => gatewayArgs('--provider-min-port', '7400', '--provider-max-port', '7402'))
+      .to.throw(/--provider-max-port 7402: .*at least one device/)
+    expect(() => gatewayArgs('--adb-gateway-port', '70000'))
+      .to.throw(/cannot use --adb-gateway-port 70000: The listen port must be a TCP port/)
+    expect(() => gatewayArgs('--api-port', '70000'))
+      .to.throw(/cannot use --api-port 70000: .*must be a TCP port/)
+  })
+
+  it('should leave the signals to the handlers of stf local', function() {
+    const before = process.listenerCount('SIGTERM')
+    gatewayArgs()
+    expect(process.listenerCount('SIGTERM')).to.equal(before)
+  })
 })
 
 describe('--screen-h264-keyframe-interval', function() {

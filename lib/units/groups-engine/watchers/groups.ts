@@ -144,7 +144,8 @@ export default function(push: Socket, pushdev: Socket, channelRouter: EventEmitt
     if (apiutil.isOriginGroup(group.class)) {
       return Promise.all(group.devices.map(async function(serial) {
         return dbapi.loadDeviceBySerial(serial).then<r.WriteResult[] | false>(function(device) {
-          return device!.group.id === group.id ?
+          // A group can still list a device that was deleted
+          return device?.group.id === group.id ?
             doUpdateDevicesCurrentGroup(group, [serial]) :
             false
         })

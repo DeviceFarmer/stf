@@ -32,6 +32,11 @@ interface LdapServer {
 interface Ldapjs {
   createServer(): LdapServer
   InvalidCredentialsError: new() => Error
+  InappropriateAuthenticationError: new() => Error
+  ConstraintViolationError: new() => Error
+  UnwillingToPerformError: new() => Error
+  BusyError: new() => Error
+  UnavailableError: new() => Error
 }
 
 type LdapOptions = Parameters<typeof ldaputil.login>[0] & {username: {field: string}}
@@ -48,6 +53,8 @@ describe('ldaputil', function() {
 
     var server: LdapServer, options: LdapOptions, lastFilter: string | null
       , sockets: net.Socket[]
+      // Replaces the answer to the bind of the user
+      , answerUser: ((next: (err?: Error) => void) => void) | null
 
     function normalize(dn: object) {
       return dn.toString().replace(/, /g, ',')
@@ -55,12 +62,16 @@ describe('ldaputil', function() {
 
     beforeEach(function(done) {
       lastFilter = null
+      answerUser = null
       server = ldap.createServer()
       sockets = []
       server.server.on('connection', socket => sockets.push(socket))
 
       server.bind(BASE, function(req, res, next) {
         var dn = normalize(req.dn)
+        if (dn === ALICE_DN && answerUser) {
+          return answerUser(next)
+        }
         var accepted = (dn === ADMIN_DN && req.credentials === 'adminpw') ||
           (dn === ALICE_DN && req.credentials === 'alicepw')
 
@@ -190,6 +201,31 @@ describe('ldaputil', function() {
             expect(err.user).to.equal('alice')
             expect(err.message).to.equal('Invalid credentials for user "alice"')
           })
+    })
+
+    ;(['InappropriateAuthenticationError', 'ConstraintViolationError', 'UnwillingToPerformError'
+    ] as const).forEach(function(name) {
+      it('should reject with InvalidCredentialsError on ' + name, async function() {
+        answerUser = next => next(new ldap[name]())
+        expect(await failure()).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      })
+    })
+
+    ;([
+      ['the connection drops', () => sockets.forEach(socket => socket.destroy()), /closed/]
+    , ['the server does not answer', () => {}, /timed out/]
+    , ['the server is busy', next => next(new ldap.BusyError()), /0x33/]
+    , ['the server is unavailable', next => next(new ldap.UnavailableError()), /0x34/]
+    ] as [string, NonNullable<typeof answerUser>, RegExp][]
+    ).forEach(function([when, answer, message]) {
+      it('should not blame the password when ' + when, async function() {
+        options.timeout = 200
+        answerUser = answer
+        const err = await failure()
+        expect(err).to.not.be.an.instanceof(ldaputil.InvalidCredentialsError)
+        expect(err.message).to.match(message)
+        await expectClosed()
+      })
     })
 
     it('should reject with InvalidCredentialsError when no entry matches', function() {

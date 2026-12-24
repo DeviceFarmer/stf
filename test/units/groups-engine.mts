@@ -226,6 +226,18 @@ describe('groups engine', function() {
       })
     })
 
+    it('should skip a deleted device after new dates of an origin group', async function() {
+      dbapi.loadDeviceBySerial.callsFake(async function(serial) {
+        return serial === 'one' ? null : {serial, owner: null, group: {id: 'group'}}
+      })
+      const changed = group({class: 'standard', ...later})
+      const feed = await watch(watchGroups)
+      feed(null, {old_val: group({class: 'standard'}), new_val: changed})
+      await settle()
+      expect(dbapi.updateDeviceCurrentGroup.args).to.eql([['two', changed]])
+      expect(errors).to.eql([])
+    })
+
     it('should announce a removed user with the devices of the group', async function() {
       dbapi.loadDeviceBySerial.callsFake(async function(serial) {
         return {serial, owner: null, group: {id: serial === 'one' ? 'group' : 'other'}}
