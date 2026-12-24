@@ -5,9 +5,10 @@
 import syrup from '@devicefarmer/stf-syrup'
 import _ from 'lodash'
 
+import lifecycle from '../../../util/lifecycle.js'
 import logger from '../../../util/logger.js'
 import timeutil from '../../../util/timeutil.js'
-import {delay, withTimeout} from '../../../util/timeout.js'
+import {TimeoutError, delay, withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import util from 'util'
@@ -83,6 +84,11 @@ export const cleanupTimings = {
 , maxAttempts: 2
   // How often a device that is held back is checked again.
 , holdCheckMs: 30000
+  // Listing what is on the device takes about a second. A slow device next to many others on a busy
+  // host can need many times that, so only one that takes this long counts as not answering.
+, baselineMs: 60000
+  // How long the refusal of a join gets to go out before the device worker ends.
+, refusalMs: 1000
 }
 
 // What is left of a cleanup that ran out of time must not touch the next owner.
@@ -325,7 +331,9 @@ export default syrup.serial()
       return packages
     }
 
-    return startingBaseline()
+    // Without an answer the provider starts the worker again
+    return withTimeout(startingBaseline(), cleanupTimings.baselineMs
+    , 'Unable to list what is on the device in time')
       .then(function(initialPackages) {
         if (!initialPackages.includes(stfservice.pkg)) {
           initialPackages.push(stfservice.pkg)
@@ -449,7 +457,19 @@ export default syrup.serial()
           if (gate.state === 'restoring' && gate.record) {
             return
           }
-          await takeBaseline()
+          try {
+            await withTimeout(takeBaseline(), cleanupTimings.baselineMs)
+          }
+          catch (err) {
+            // The cleanup would not know what to remove, and the session could not use the device
+            // either. Only a worker that got through its start can offer the device again.
+            if (err instanceof TimeoutError) {
+              log.fatal('The device does not answer, starting its worker again')
+              gate.state = 'closed'
+              setTimeout(() => lifecycle.fatal(), cleanupTimings.refusalMs)
+            }
+            throw err
+          }
           gate.save(makeRecord(owner.email))
         })
 

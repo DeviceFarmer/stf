@@ -96,6 +96,7 @@ enum MessageType {
   FoldablePostureMessage         = 104;
   FileSystemPushMessage      = 105;
   IosSourceMessage           = 106;
+  DeviceLogcatEndedMessage   = 107;
   GroupUserChangeMessage     = 1200;
   DeviceGroupChangeMessage   = 1201;
   DeviceOriginGroupMessage   = 1202;
@@ -693,6 +694,11 @@ message DeviceLogcatEntryMessage {
   required uint32 priority = 5;
   required string tag = 6;
   required string message = 7;
+}
+
+// Logcat stopped although nobody asked for it
+message DeviceLogcatEndedMessage {
+  required string serial = 1;
 }
 
 message LogcatFilter {

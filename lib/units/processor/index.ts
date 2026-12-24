@@ -611,6 +611,9 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     .on(wire.DeviceLogcatEntryMessage, function(channel, message, data) {
       appDealer.send([channel, data])
     })
+    .on(wire.DeviceLogcatEndedMessage, function(channel, message, data) {
+      appDealer.send([channel, data])
+    })
     .on(wire.AirplaneModeEvent, function(channel, message, data) {
       logFailure('save the airplane mode', message.serial
       , dbapi.setDeviceAirplaneMode(message.serial, message.enabled))

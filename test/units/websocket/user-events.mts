@@ -83,6 +83,13 @@ describe('websocket user events', function() {
     ])
   })
 
+  it('should tell the owner that logcat ended', function() {
+    receive('my-group', new wire.DeviceLogcatEndedMessage('serial1'))
+    expect(emit.args.map(([event, {serial}]) => [event, serial])).to.eql([
+      ['logcat.ended', 'serial1']
+    ])
+  })
+
   it('should disconnect a deleted user and stop listening', async function() {
     receive('my-group', new wire.DeleteUserMessage('me@example.test'))
     await new Promise(resolve => setImmediate(resolve))

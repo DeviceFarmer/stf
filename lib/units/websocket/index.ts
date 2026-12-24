@@ -719,6 +719,9 @@ export default function(options: WebsocketOptions) {
       .on(wire.DeviceLogcatEntryMessage, function(channel, message) {
         socket.emit('logcat.entry', message)
       })
+      .on(wire.DeviceLogcatEndedMessage, function(channel, message) {
+        socket.emit('logcat.ended', message)
+      })
       .on(wire.AirplaneModeEvent, function(channel, message) {
         socket.emit('device.change', {
           important: true

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
+import sinon from 'sinon'
 import type {SessionGate} from '../../lib/types/device-plugins.js'
 import cleanupPlugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
 import gatePlugin from '../../lib/units/device/plugins/session-gate.js'
@@ -374,6 +375,21 @@ describe('a session that was cut off', () => {
     await wait(30)
     assert.equal(gate.state, 'open')
     assert.equal(context.provider.record!.cleaned, false)
+  })
+
+  it('does not start when the device does not answer', async() => {
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      const starting = assert.rejects(gatePlugin.invoke({serial: 'fixture', cleanup: true}, {
+        shell: () => new Promise(() => {}), util: {readAll: () => {}}
+      }), {name: 'TimeoutError'})
+      await new Promise((resolve) => setImmediate(resolve))
+      await clock.tickAsync(10000)
+      await starting
+    }
+    finally {
+      clock.restore()
+    }
   })
 
   it('waits for the probe before it counts down', async() => {

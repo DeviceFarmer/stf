@@ -11,7 +11,7 @@ import streamutil from '../../../util/streamutil.js'
 import logger from '../../../util/logger.js'
 import ms from '../../../wire/messagestream.js'
 import lifecycle from '../../../util/lifecycle.js'
-import {delay, withTimeout} from '../../../util/timeout.js'
+import {delay, openWithTimeout, withTimeout} from '../../../util/timeout.js'
 import {computeDisplaySize} from '../../../util/displayutil.js'
 import type {Duplex, Transform} from 'stream'
 import type {
@@ -380,13 +380,13 @@ export default syrup.serial()
       log.info('Launching agent')
       await withTimeout(stopAgent(), 15000)
       await withTimeout(devutil.ensureUnusedLocalSocket(adb, options.serial, agent.sock), 10000)
-      const out = await withTimeout(adb.shell(options.serial, util.format(
+      const out = await openWithTimeout(adb.shell(options.serial, util.format(
         "export CLASSPATH='%s'; exec app_process /system/bin '%s'"
       , apk.path
       , apk.main
       )), 10000)
       streamutil.talk(log, 'Agent says: "%s"', out)
-      const conn = await withTimeout(
+      const conn = await openWithTimeout(
         devutil.waitForLocalSocket(adb, options.serial, agent.sock), 10000)
       agent.socket = conn
       agent.reader = conn.pipe(new ms.DelimitedStream()) as Transform

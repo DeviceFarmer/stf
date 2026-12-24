@@ -3,6 +3,8 @@ import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
 import type {RunningInstall} from '../../lib/types/device-plugins.js'
 import type {SessionRecord} from '../../lib/units/device/plugins/util/session-record.js'
+import sinon from 'sinon'
+import lifecycle from '../../lib/util/lifecycle.js'
 import plugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
 import {SCRCPY_SERVER_DEST} from '../../lib/units/device/resources/scrcpy.js'
 import {
@@ -29,14 +31,19 @@ function fakeDevice() {
   , readdirCalls: 0
   , psOutput: null as string | null
   , readdirGate: null as Promise<void> | null
+    // An adb call that never gets an answer
+  , stuck: null as 'ps' | 'readdir' | 'getPackages' | null
   , events: [] as string[]
     // service.adb.root and the uid of adb shells
   , adbRoot: {prop: '', uid: 2000}
   }
 
+  const answered = (call: typeof device.stuck) =>
+    device.stuck === call ? new Promise<never>(() => {}) : Promise.resolve()
   const unquote = (arg: string) => arg.slice(1, -1).replace(/'\\''/g, "'")
   const run = async(cmd: string): Promise<string> => {
     if (cmd === PS_COMMAND) {
+      await answered('ps')
       device.psCalls++
       device.events.push('ps')
       if (device.psOutput !== null) {
@@ -95,10 +102,14 @@ function fakeDevice() {
   , readdir: async(_serial: string, folder: string) => {
       assert.equal(folder, TMP)
       device.readdirCalls++
+      await answered('readdir')
       await device.readdirGate
       return Array.from(device.files, (file) => ({name: file.slice(TMP.length + 1)}))
     }
-  , getPackages: async() => device.packages.slice()
+  , getPackages: async() => {
+      await answered('getPackages')
+      return device.packages.slice()
+    }
   , uninstall: async(_serial: string, pkg: string) => {
       device.packages = device.packages.filter((p) => p !== pkg)
       return true
@@ -146,8 +157,11 @@ function fakeGate() {
 
 const router = {on: () => {}}
 
-async function start(onStop: (device: Device) => unknown = () => {}) {
+async function start(
+  onStop: (device: Device) => unknown = () => {}, stuck: Device['stuck'] = null
+) {
   const {device, adb} = fakeDevice()
+  device.stuck = stuck
   const group = fakeGroup()
   const gate = fakeGate()
   const connect = {
@@ -499,6 +513,32 @@ describe('device cleanup plugin', () => {
     assert.deepEqual(device.events.slice(-3), ['kill 700 701', 'released', 'unroot'])
     assert.equal(gate.state, 'closed')
     assert.equal(gate.record?.cleaned, true)
+  })
+
+  ;(['ps', 'readdir', 'getPackages'] as const).forEach((call) => {
+    it(`does not start when ${call} gets no answer`, async() => {
+      cleanupTimings.baselineMs = 20
+      await assert.rejects(start(() => {}, call), {name: 'TimeoutError'})
+    })
+  })
+
+  it('refuses a join and ends the worker when the device does not answer', async() => {
+    const {device, group, gate} = await start()
+    const fatal = sinon.stub(lifecycle, 'fatal')
+    try {
+      Object.assign(cleanupTimings, {baselineMs: 20, refusalMs: 20})
+      device.stuck = 'ps'
+      await assert.rejects(group.join(), {name: 'TimeoutError'})
+      // Nobody else gets in until then
+      assert.equal(gate.state, 'closed')
+      assert.equal(gate.record, null)
+      assert.equal(fatal.callCount, 0)
+      await new Promise((resolve) => setTimeout(resolve, 40))
+      assert.equal(fatal.callCount, 1)
+    }
+    finally {
+      fatal.restore()
+    }
   })
 
   it('waits for the shells of Remote ADB to end before looking for leftovers', async() => {

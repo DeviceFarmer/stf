@@ -248,6 +248,33 @@ describe('device commands', function() {
       expect(entries(reader)).to.equal(0)
     })
 
+    ;['end', 'error'].forEach(function(event) {
+      it('should tell the owner once when it stops by itself, on ' + event, async function() {
+        const plugin = await startLogcat()
+        await plugin.start([])
+        reader.emit(event, event === 'error' ? new Error('broken') : undefined)
+        reader.emit('end')
+        expect(sent.map(([channel, type]) => [channel, type])).to.eql([
+          ['alice-group', 'DeviceLogcatEndedMessage']
+        ])
+        expect(plugin.isRunning()).to.equal(false)
+        expect(reader.end.callCount).to.equal(1)
+      })
+    })
+
+    it('should not tell the owner when a replaced or stopped reader ends', async function() {
+      const plugin = await startLogcat()
+      await plugin.start([])
+      const previous = reader
+      reader = fakeReader()
+      await plugin.start([])
+      previous.emit('end')
+      expect(plugin.isRunning()).to.equal(true)
+      await plugin.stop()
+      reader.emit('end')
+      expect(sent).to.eql([])
+    })
+
     it('should stop when the owner leaves, even if that fails', async function() {
       const plugin = await startLogcat()
       await plugin.start([])
