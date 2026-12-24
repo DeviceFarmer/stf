@@ -309,6 +309,8 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
+**NOTE:** The older OpenID 2.0 login (`stf auth-openid`, or `--auth-type openid` in `stf local`) is deprecated. Use `stf auth-oauth2` as above instead; it also works with OpenID Connect providers.
+
 #### Option C: LDAP
 
 **Requires** the `rethinkdb-proxy-28015.service` unit on the same host, like the other auth options.

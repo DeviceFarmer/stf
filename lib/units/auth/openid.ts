@@ -37,6 +37,9 @@ export default function(options: OpenIdAuthOptions) {
   var log = logger.createLogger('auth-openid')
   var app = express()
 
+  log.warn('OpenID 2.0 login is deprecated. Use the auth-oauth2 unit with an OAuth 2.0 or ' +
+    'OpenID Connect provider instead.')
+
   app.set('strict routing', true)
   app.set('case sensitive routing', true)
 

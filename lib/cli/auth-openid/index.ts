@@ -6,7 +6,7 @@ var require = createRequire(import.meta.url)
 
 var command = 'auth-openid'
 
-var describe = 'Start an OpenID auth unit.'
+var describe = 'Start an OpenID 2.0 auth unit. Deprecated, use auth-oauth2 instead.'
 
 var builder = function(yargs: Argv) {
   return yargs
