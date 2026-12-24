@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import diagnostics from 'node:diagnostics_channel'
 import {once} from 'node:events'
+import fsCallbacks from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import {createRequire} from 'node:module'
-import type {AddressInfo} from 'node:net'
+import net, {type AddressInfo} from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
@@ -320,6 +321,65 @@ var formidable: typeof Formidable = require('formidable')
       expect(added).to.eql([])
     }
 
+    function parts(sizes: number[]) {
+      return sizes.map((size, i) => '--x\r\nContent-Disposition: form-data; name="file' + i +
+        '"; filename="a.apk"\r\nContent-Type: ' + contentType + '\r\n\r\n' + 'z'.repeat(size) +
+        '\r\n').join('')
+    }
+
+    it('should remove every file of a form over the size limit', async function() {
+      var before = await fs.readdir(directory)
+      var response = await fetch(origin + '/s/upload/apk', {
+        method: 'POST'
+      , headers: {'Content-Type': 'multipart/form-data; boundary=x'}
+      , body: parts([17, 1, 1, 1]) + '--x--\r\n'
+      })
+      expect(response.status).to.equal(413)
+      // The files could still be about to appear
+      await new Promise(resolve => setTimeout(resolve, 100))
+      await expectNoNewFiles(before)
+    })
+
+    it('should remove the files of a malformed form', async function() {
+      var before = await fs.readdir(directory)
+      var response = await fetch(origin + '/s/upload/apk', {
+        method: 'POST'
+      , headers: {'Content-Type': 'multipart/form-data; boundary=x'}
+      , body: parts([3]) + '--x\r\nBad@Header: 1\r\n\r\nabc\r\n--x--\r\n'
+      })
+      expect(response.status).to.equal(400)
+      // The files could still be about to appear
+      await new Promise(resolve => setTimeout(resolve, 100))
+      await expectNoNewFiles(before)
+    })
+
+    it('should remove the files of an upload the client aborts', async function() {
+      var before = await fs.readdir(directory)
+      var opened = 0
+      var open = fsCallbacks.open
+      // As on a busy disk, where the client can be gone before the file exists
+      var stub = sinon.stub(fsCallbacks, 'open').callsFake(function(...args: unknown[]) {
+        opened++
+        setTimeout(() => (open as (...args: unknown[]) => void)(...args), 50)
+      } as typeof open)
+      try {
+        var client = net.connect((server.address() as AddressInfo).port, '127.0.0.1')
+        client.on('error', function() {})
+        client.write('POST /s/upload/apk HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1000\r\n' +
+          'Content-Type: multipart/form-data; boundary=x\r\n\r\n' + parts([3, 3]))
+        for (var i = 0; i < 200 && opened < 2; i++) {
+          await new Promise(resolve => setTimeout(resolve, 5))
+        }
+        client.destroy()
+        await new Promise(resolve => setTimeout(resolve, 200))
+      }
+      finally {
+        stub.restore()
+      }
+      expect(opened).to.equal(2)
+      await expectNoNewFiles(before)
+    })
+
     if (backend === 's3') {
       it('should remove the local copy of an uploaded file', async function() {
         var before = await fs.readdir(directory)
@@ -506,7 +566,8 @@ describe('storage image plugin', function() {
     // Takes the place of GraphicsMagick, and like it answers only after reading the whole image
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-image-'))
     await fs.writeFile(path.join(directory, 'gm'), '#!/bin/sh\necho $$ > "' + directory +
-      '/pid"\nexec "' + process.execPath + '" -e "process.stdout.write(fs.readFileSync(0))"\n'
+      '/pid"\nexec "' + process.execPath + '" -e "const image = fs.readFileSync(0); setTimeout(' +
+      '() => process.stdout.write(image), image.includes(\'slow\') ? 300 : 0)"\n'
     , {mode: 0o755})
     originalPath = process.env.PATH
     process.env.PATH = directory + path.delimiter + originalPath
@@ -542,7 +603,8 @@ describe('storage image plugin', function() {
     origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
   })
 
-  beforeEach(function() {
+  beforeEach(async function() {
+    await fs.rm(path.join(directory, 'pid'), {force: true})
     blobHandler = function(req, res) {
       res.end(bytes)
     }
@@ -570,23 +632,31 @@ describe('storage image plugin', function() {
     var answer = fetch(origin + '/s/image/some-id/emulator-5554.jpg?download', {
       signal: AbortSignal.timeout(4000)
     })
+    var pid = await conversion()
+    cut()
+    var response = await answer
+    expect(response.status).to.equal(500)
+    expect(response.headers.has('content-disposition')).to.equal(false)
+    expect(await response.json()).to.deep.equal({success: false})
+    await expectStopped(pid)
+  })
+
+  async function conversion() {
     var pid = 0
     for (var tries = 0; tries < 300 && !pid; tries++) {
       await new Promise(resolve => setTimeout(resolve, 10))
       pid = Number(await fs.readFile(path.join(directory, 'pid'), 'utf8').catch(() => 0))
     }
     expect(pid, 'the conversion started').to.be.above(0)
-    cut()
-    var response = await answer
-    expect(response.status).to.equal(500)
-    expect(response.headers.has('content-disposition')).to.equal(false)
-    expect(await response.json()).to.deep.equal({success: false})
+    return pid
+  }
 
+  async function expectStopped(pid: number) {
     for (var i = 0; i < 50 && isRunning(pid); i++) {
       await new Promise(resolve => setTimeout(resolve, 10))
     }
     expect(isRunning(pid)).to.equal(false)
-  })
+  }
 
   function isRunning(pid: number) {
     try {
@@ -597,11 +667,85 @@ describe('storage image plugin', function() {
     }
   }
 
+  ['before the answer', 'midway'].forEach(function(moment) {
+    it('should stop when the client leaves while storage stalls ' + moment, async function() {
+      this.timeout(5000)
+      var stalled = new Promise<http.ServerResponse>(function(resolve) {
+        blobHandler = function(req, res) {
+          if (moment === 'midway') {
+            res.writeHead(200, {'Content-Length': 1024})
+            res.write(bytes)
+          }
+          resolve(res)
+        }
+      })
+      var client = http.get(origin + '/s/image/some-id/emulator-5554.jpg')
+      client.on('error', function() {})
+      var blob = await stalled
+      var closed = once(blob, 'close', {signal: AbortSignal.timeout(1500)})
+      try {
+        var pid = moment === 'midway' ? await conversion() : 0
+        client.destroy()
+        await closed
+        if (pid) {
+          await expectStopped(pid)
+        }
+      }
+      finally {
+        blob.destroy()
+      }
+
+      blobHandler = function(req, res) {
+        res.end(bytes)
+      }
+      var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg', {
+        signal: AbortSignal.timeout(2000)
+      })
+      expect(response.status).to.equal(200)
+      expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
+    })
+  })
+
+  it('should survive a client that leaves during the conversion', async function() {
+    this.timeout(5000)
+    blobHandler = function(req, res) {
+      res.end('slow')
+    }
+    var client = http.get(origin + '/s/image/some-id/emulator-5554.jpg')
+    client.on('error', function() {})
+    var pid = await conversion()
+    // Time to read the image, so that its end does not stop the conversion
+    await new Promise(resolve => setTimeout(resolve, 150))
+    client.destroy()
+    for (var i = 0; i < 200 && isRunning(pid); i++) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg')
+    expect(response.status).to.equal(200)
+    expect(await response.text()).to.equal('slow')
+  })
+
+  it('should fail when the conversion gives no image', async function() {
+    blobHandler = function(req, res) {
+      res.end()
+    }
+    var response = await fetch(origin + '/s/image/some-id/app.apk?download')
+    expect(response.status).to.equal(500)
+    expect(response.headers.has('content-disposition')).to.equal(false)
+    expect(await response.json()).to.deep.equal({success: false})
+  })
+
   it('should fail when the image is missing', async function() {
     blobHandler = function(req, res) {
       res.writeHead(404).end()
     }
     var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg')
+    expect(response.status).to.equal(500)
+    expect(await response.json()).to.deep.equal({success: false})
+  })
+
+  it('should refuse a download name that does not fit in a header', async function() {
+    var response = await fetch(origin + '/s/image/some-id/a%0Ab.jpg?download')
     expect(response.status).to.equal(500)
     expect(await response.json()).to.deep.equal({success: false})
   })
