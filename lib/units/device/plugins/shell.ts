@@ -1,7 +1,7 @@
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
-import {withTimeout} from '../../../util/timeout.js'
+import {openWithTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import events from 'events'
@@ -42,16 +42,12 @@ export default syrup.serial()
     // more has to be closed too
     async function open(command: string, signal: AbortSignal) {
       signal.throwIfAborted()
-      const opening = adb.shell(options.serial, command)
-      try {
-        const stream = await withTimeout(opening, 10000)
-        signal.throwIfAborted()
-        return stream
+      const stream = await openWithTimeout(adb.shell(options.serial, command), 10000)
+      if (signal.aborted) {
+        stream.destroy()
+        throw signal.reason
       }
-      catch (err) {
-        opening.then(stream => stream.destroy(), () => {})
-        throw err
-      }
+      return stream
     }
 
     // Sends what the command prints until it ends, nobody keeps it alive or the device is released

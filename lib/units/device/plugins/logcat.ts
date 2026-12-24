@@ -121,7 +121,22 @@ export default syrup.serial()
         throw err
       }
 
+      // Nobody starts it again, so the user has to know
+      function endListener(err?: Error) {
+        if (activeLogcat !== logcat) {
+          return
+        }
+        log.warn('Logcat ended by itself', err ? err.message : '')
+        closeActive()
+        push.send([
+          groupChannel
+        , wireutil.envelope(new wire.DeviceLogcatEndedMessage(options.serial))
+        ])
+      }
+
       logcat.on('entry', entryListener)
+      logcat.on('end', endListener)
+      logcat.on('error', endListener)
       activeLogcat = logcat
     }
 

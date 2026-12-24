@@ -76,6 +76,19 @@ onSocket('logcat.entry', (message: LogcatMessage) => {
   }
 })
 
+// Logcat stopped on the device although nobody pressed the button
+onSocket('logcat.ended', ({serial}: {serial: string}) => {
+  // Entries that arrive in a tab that did not start logging show it as running
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushEntries()
+  }
+  if (useLogcatStore.getState().devices[serial]?.started) {
+    runningControls.delete(serial)
+    updateDevice(serial, () => ({started: false}))
+  }
+})
+
 onSocket('device.change', (event: {data?: {serial?: string, using?: boolean, adminAccess?: boolean}}) => {
   const serial = event.data?.serial
   // An administrator keeps the logs of someone else's device they still have access to

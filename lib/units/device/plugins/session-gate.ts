@@ -1,6 +1,7 @@
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {Adb, DevicePluginOptions, SessionGate} from '../../../types/device-plugins.js'
 import adbSyrup from '../support/adb.js'
 import {ADB_ROOT_COMMAND, parseAdbRoot} from './util/leftovers.js'
@@ -17,8 +18,9 @@ export default syrup.serial()
   .define(async function(options: DevicePluginOptions, adb: Adb): Promise<SessionGate> {
     const log = logger.createLogger('device:plugins:session-gate')
 
-    const read = async(command: string) =>
-      (await adb.util.readAll(await adb.shell(options.serial, command))).toString()
+    const read = async(command: string) => (await withTimeout(
+      adb.shell(options.serial, command).then(adb.util.readAll), 10000
+    )).toString()
 
     let announce!: () => void
     const gate: SessionGate = {
