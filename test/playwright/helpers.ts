@@ -12,6 +12,7 @@ import {execFileSync, spawn} from 'child_process'
 import type {ChildProcess} from 'child_process'
 import fs from 'fs'
 import path from 'path'
+import {expect} from '@playwright/test'
 import type {Page, TestInfo} from '@playwright/test'
 
 import {run, shell} from '../../.github/scripts/adb-shell.mts'
@@ -58,6 +59,12 @@ export interface Fractions {
 // different name, so this pair has to stay stable across runs.
 const USER_NAME = process.env.STF_USERNAME || 'ci_user'
 const USER_EMAIL = process.env.STF_EMAIL || 'ci_user@ci.local'
+// The other accounts of session-checks.mts.
+const OTHER_USER = {name: 'ci_other_user', email: 'ci_other_user@ci.local'}
+const ADMIN = {
+  name: process.env.STF_ADMIN_NAME || 'administrator'
+, email: process.env.STF_ADMIN_EMAIL || 'administrator@fakedomain.com'
+}
 
 const SEL = {
   loginForm: 'form[name="signin"]'
@@ -96,14 +103,34 @@ const SEL = {
 // an app that stayed would break the install there.
 const APP = 'com.devicefarmer.stf.ciapp'
 
-async function login(page: Page) {
+async function login(page: Page, user = {name: USER_NAME, email: USER_EMAIL}) {
   await page.goto('/auth/mock/')
   await page.waitForSelector(SEL.loginSubmit)
-  await page.fill(SEL.loginName, USER_NAME)
-  await page.fill(SEL.loginEmail, USER_EMAIL)
+  await page.fill(SEL.loginName, user.name)
+  await page.fill(SEL.loginEmail, user.email)
   await page.click(SEL.loginSubmit)
   await page.waitForURL(/#\/devices/, {timeout: 90000})
   await page.waitForSelector(SEL.deviceList)
+}
+
+// A release may take up to 65 s, it waits for the cleanup.
+const RELEASE_TIMEOUT = 70000
+
+// The API takes changes made with a browser session only with this header.
+async function xsrfHeaders(page: Page): Promise<Record<string, string>> {
+  const xsrf = (await page.context().cookies()).find(cookie => cookie.name === 'XSRF-TOKEN')
+  return xsrf ? {'X-XSRF-TOKEN': decodeURIComponent(xsrf.value)} : {}
+}
+
+// Also while the provider's worker is still starting on the device, or cleaning it.
+async function waitUntilFree(page: Page, serial: string) {
+  await expect.poll(async function() {
+    // A device the provider has not registered yet answers 404 without a device.
+    const current = (await (await page.request.get('/api/v1/devices/' +
+      encodeURIComponent(serial) + '?fields=present,ready,status,owner')).json()).device
+    return current?.present === true && current.ready === true && current.status === 3 &&
+      current.owner === null
+  }, {message: 'the device is ready and free', timeout: 180000, intervals: [1000]}).toBe(true)
 }
 
 // The device list is fed by the provider over websocket, so a freshly booted
@@ -626,7 +653,12 @@ export {
 , wheelDeviceScreen
 , USER_NAME
 , USER_EMAIL
+, OTHER_USER
+, ADMIN
 , login
+, xsrfHeaders
+, waitUntilFree
+, RELEASE_TIMEOUT
 , waitForDeviceTile
 , collectConsoleErrors
 , captureInputEvents

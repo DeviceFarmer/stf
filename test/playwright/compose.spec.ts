@@ -1,7 +1,9 @@
 import {test, expect} from '@playwright/test'
+import type {Page} from '@playwright/test'
 import {execFile, spawn} from 'child_process'
 import {once} from 'events'
 import fs from 'fs'
+import http from 'http'
 import os from 'os'
 import path from 'path'
 import {promisify} from 'util'
@@ -23,6 +25,34 @@ async function hostAdbPublicKey(env: NodeJS.ProcessEnv) {
     // Some installations, such as the CI runner, keep only the private half.
     return (await execFileAsync('adb', ['pubkey', userKey], {env})).stdout.trim()
   }
+}
+
+// The status that a browser with these cookies gets when it opens the screen. 101 is success.
+function openScreen(url: string, origin: string, cookie: string) {
+  return new Promise<number>(function(resolve, reject) {
+    const request = http.get(url.replace(/^ws:/, 'http:'), {
+      agent: false
+    , timeout: 15000
+    , headers: {
+        Connection: 'Upgrade'
+      , Upgrade: 'websocket'
+      , 'Sec-WebSocket-Version': '13'
+      , 'Sec-WebSocket-Key': Buffer.alloc(16).toString('base64')
+      , Origin: origin
+      , ...(cookie ? {Cookie: cookie} : {})
+      }
+    })
+    request.on('upgrade', function(response, socket) {
+      socket.destroy()
+      resolve(response.statusCode!)
+    })
+    request.on('response', function(response) {
+      response.destroy()
+      resolve(response.statusCode!)
+    })
+    request.on('timeout', () => request.destroy(new Error('no answer to the screen request')))
+    request.on('error', reject)
+  })
 }
 
 test('[check:compose_api] Nginx routes an authenticated request to the API',
@@ -100,20 +130,11 @@ test('[check:compose_adb_gateway] stc tunnels ADB through the gateway and then t
     const ownDevice = '/api/v1/user/devices/' + encodeURIComponent(serial!)
     await h.login(page)
     const api = page.request
-    const xsrf = (await page.context().cookies()).find(function(cookie) {
-      return cookie.name === 'XSRF-TOKEN'
-    })
-    const headers = xsrf ? {'X-XSRF-TOKEN': decodeURIComponent(xsrf.value)} : {}
+    const headers = await h.xsrfHeaders(page)
     // An earlier spec may still hold the device without the reservation that an ADB tunnel needs.
     await api.delete(ownDevice, {headers})
     // This spec can run first, while the provider's worker is still starting on the device.
-    await expect.poll(async function() {
-      // A device the provider has not registered yet answers 404 without a device.
-      const current = (await (await api.get('/api/v1/devices/' +
-        encodeURIComponent(serial!) + '?fields=present,ready,status,owner')).json()).device
-      return current?.present === true && current.ready === true && current.status === 3 &&
-        current.owner === null
-    }, {message: 'the device is ready and free', timeout: 180000, intervals: [1000]}).toBe(true)
+    await h.waitUntilFree(page, serial!)
 
     const created = await api.post('/api/v1/user/accessTokens?title=compose-adb-gateway', {headers})
     expect(created.status()).toBe(201)
@@ -190,4 +211,41 @@ test('[check:compose_adb_gateway] stc tunnels ADB through the gateway and then t
     await page.goto('/#/devices')
     await expect(page.locator('.mantine-Badge-root', {hasText: /^ADB$/})).toHaveCount(0)
     await api.delete(ownDevice, {headers})
+  })
+
+// Without the --screen-access-* options of the provider everybody gets the screen.
+test('[check:compose_screen_access] only the user of the device can open its screen',
+  async function({page, browser, baseURL}) {
+    const serial = process.env.STF_DEVICE_SERIAL
+    test.skip(!serial, 'STF_DEVICE_SERIAL is required')
+    test.setTimeout(300000)
+    const ownDevice = '/api/v1/user/devices/' + encodeURIComponent(serial!)
+    const cookies = async(of: Page) => (await of.context().cookies(baseURL!))
+      .map(cookie => cookie.name + '=' + cookie.value).join('; ')
+    const otherContext = await browser.newContext({baseURL: baseURL!})
+    await h.login(page)
+    const headers = await h.xsrfHeaders(page)
+    try {
+      const other = await otherContext.newPage()
+      await h.login(other, h.OTHER_USER)
+      await h.waitUntilFree(page, serial!)
+      // Manual, because everybody who sees a device in automated use may watch it.
+      const claim = await page.request.post('/api/v1/user/devices', {
+        headers, data: {serial, usage: 'manual'}
+      })
+      expect(claim.status(), await claim.text()).toBe(200)
+
+      // Seen by the other user, so that is not what the refusal is about.
+      const {device} = await (await other.request.get('/api/v1/devices/' +
+        encodeURIComponent(serial!))).json()
+      const url = device.display.url as string
+      expect(await openScreen(url, baseURL!, await cookies(page)), 'the user of the device')
+        .toBe(101)
+      expect(await openScreen(url, baseURL!, await cookies(other)), 'another user').toBe(403)
+      expect(await openScreen(url, baseURL!, ''), 'a visitor without a session').toBe(403)
+    }
+    finally {
+      await page.request.delete(ownDevice, {headers, timeout: h.RELEASE_TIMEOUT})
+      await otherContext.close()
+    }
   })
