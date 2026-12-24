@@ -618,6 +618,10 @@ export default syrup.serial()
 
           var steps: Array<() => PromiseLike<unknown>> = [
             killLeftovers
+          , function() {
+              // Android 10 and later only keep the service from reading the clipboard
+              return service.setClipboard('', stop)
+            }
           , waitForInstalls
           , removeTmpLeftovers
           , function() {

@@ -190,6 +190,8 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   setRotationHandler(
     handler: (rotation: number, requester?: string | null, reservationId?: string | null) => void
   ): void
+  // Whether keys, typing and rotations sent by users reach the device
+  setInputEnabled(enabled: boolean): void
   freezeRotation(rotation: number): void
   thawRotation(rotation?: number): void
   // Until the last rotation is sent, with the unlock that follows unless it stays locked

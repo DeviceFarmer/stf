@@ -109,8 +109,23 @@ export default syrup.serial()
     var plugin = new events.EventEmitter() as ServicePlugin
     let rotationHandler: Parameters<ServicePlugin['setRotationHandler']>[0] | null = null
 
+    // Off from the start of a release until the next owner has the device
+    let inputEnabled = true
+    const heldKeys = new Set<number>()
+
     plugin.setRotationHandler = handler => {
       rotationHandler = handler
+    }
+
+    plugin.setInputEnabled = enabled => {
+      inputEnabled = enabled
+      if (!enabled) {
+        // Their key up would come too late
+        for (const keyCode of heldKeys) {
+          keyEvent({event: apk.wire.KeyEvent.UP, keyCode})
+        }
+        heldKeys.clear()
+      }
     }
 
     var agent = {
@@ -416,6 +431,25 @@ export default syrup.serial()
         apk.wire.MessageType.DO_KEYEVENT
       , new apk.wire.KeyEventRequest(data)
       )
+    }
+
+    function ownerKey(event: number, key: string) {
+      if (!inputEnabled) {
+        return
+      }
+      try {
+        const keyCode = keyutil.namedKey(key)
+        keyEvent({event, keyCode})
+        if (event === apk.wire.KeyEvent.DOWN) {
+          heldKeys.add(keyCode)
+        }
+        else {
+          heldKeys.delete(keyCode)
+        }
+      }
+      catch (e) {
+        log.warn((e as Error).message)
+      }
     }
 
     plugin.type = function(text) {
@@ -1207,42 +1241,23 @@ export default syrup.serial()
               })
           })
           .on(wire.KeyDownMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.DOWN
-              , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.DOWN, message.key)
           })
           .on(wire.KeyUpMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.UP
-                , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.UP, message.key)
           })
           .on(wire.KeyPressMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.PRESS
-                , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.PRESS, message.key)
           })
           .on(wire.TypeMessage, function(channel, message) {
-            plugin.type(message.text)
+            if (inputEnabled) {
+              plugin.type(message.text)
+            }
           })
           .on(wire.RotateMessage, function(channel, message) {
+            if (!inputEnabled) {
+              return
+            }
             if (rotationHandler) {
               rotationHandler(message.rotation, message.requester, message.reservationId)
             }

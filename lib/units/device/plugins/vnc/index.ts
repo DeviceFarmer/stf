@@ -328,14 +328,14 @@ export default syrup.serial()
 
           conn.on('close', function() {
             screenStream.broadcastSet.remove(id)
-            group.removeListener('leave', groupLeaveListener)
+            group.removeListener('leaving', groupLeaveListener)
           })
 
           conn.on('userActivity', function() {
             group.keepalive()
           })
 
-          group.on('leave', groupLeaveListener)
+          group.on('leaving', groupLeaveListener)
         })
 
         lifecycle.observe(function() {

@@ -162,8 +162,8 @@ async function start(onStop: (device: Device) => unknown = () => {}) {
   , cleanupFolder: []
   , cleanupDisableBluetooth: false
   , cleanupBluetoothBonds: false
-  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect, {running: () => []}
-  , gate, router, {send: () => {}})
+  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {setClipboard: async() => {}}, connect
+  , {running: () => []}, gate, router, {send: () => {}})
   return {device, group, gate}
 }
 
@@ -186,6 +186,9 @@ describe('device cleanup steps', () => {
     const service = {
       cleanBluetoothBonds: async() => {
         device.events.push('bonds removed')
+      }
+    , setClipboard: async(text: string) => {
+        device.events.push(`clipboard "${text}"`)
       }
     , disableBluetooth: async(signal: AbortSignal) => {
         assert.equal(signal.aborted, false)
@@ -241,8 +244,8 @@ describe('device cleanup steps', () => {
     assert.deepEqual(folders, [
       '/sdcard/a begins', '/sdcard/a ends', '/sdcard/b begins', '/sdcard/b ends'
     ])
-    assert.deepEqual(device.events.filter((event) => /b(onds|luetooth)/.test(event)), [
-      'bonds removed', 'bluetooth false'
+    assert.deepEqual(device.events.filter((event) => /b(onds|luetooth|oard)/.test(event)), [
+      'clipboard ""', 'bonds removed', 'bluetooth false'
     ])
   })
 
