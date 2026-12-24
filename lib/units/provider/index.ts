@@ -28,6 +28,12 @@ import type {ProviderOptions} from '../../types/provider.js'
 
 var require = createRequire(import.meta.url)
 
+// A worker that ends by itself starts again after this long, twice as long each time it ends again
+// soon, up to the maximum. It counts from the beginning again once a worker was ready for a while.
+const RESTART_DELAY = 500
+const MAX_RESTART_DELAY = 60 * 1000
+const STABLE_TIME = 60 * 1000
+
 interface WorkerPromise extends Promise<void> {
   // Settles once the worker is gone or given up on, and never fails
   stop(): Promise<void>
@@ -204,6 +210,10 @@ export default function(options: ProviderOptions) {
       // should be started once it has exited
       var stopping = false
       var respawn = false
+      // How often in a row the worker had to be started again
+      let restarts = 0
+      // When the current worker said that it is ready, if it did
+      let readyAt: number | null = null
 
       // Wait for others to acknowledge the device
       var register = new Promise<void>(function(resolve) {
@@ -269,22 +279,8 @@ export default function(options: ProviderOptions) {
 
         function exitListener(code: number | null, signal: NodeJS.Signals | null) {
           didExit = true
-          if (signal) {
-            log.warn(
-              'Device worker "%s" was killed with signal %s, assuming ' +
-              'deliberate action and not restarting'
-              , device.id
-              , signal
-            )
-            resolve_()
-          }
-          else if (code === 0) {
-            log.info('Device worker "%s" stopped cleanly', device.id)
-            resolve_()
-          }
-          else {
-            reject_(new procutil.ExitError(code as number))
-          }
+          // Ignored if the provider stopped the worker
+          reject_(new Error(signal ? 'killed with signal ' + signal : 'exited with code ' + code))
         }
 
         function errorListener(err: Error) {
@@ -293,6 +289,11 @@ export default function(options: ProviderOptions) {
             , device.id
             , err.message
           )
+          // There is no exit if the process did not even start
+          if (!proc.pid && !didExit) {
+            didExit = true
+            reject_(err)
+          }
         }
 
         function messageListener(message: Serializable) {
@@ -314,6 +315,7 @@ export default function(options: ProviderOptions) {
             case 'ready':
               _.pull(lists.waiting, device.id)
               lists.ready.push(device.id)
+              readyAt = Date.now()
               break
             default:
               log.warn(
@@ -410,14 +412,28 @@ export default function(options: ProviderOptions) {
           return
         }
 
+        // Starts the worker again after a while. A change of the device replaces the timer: it starts
+        // the worker at once, or not at all.
+        function restart() {
+          if (ending || !wanted()) {
+            return
+          }
+          const wait = Math.min(RESTART_DELAY * 2 ** restarts++, MAX_RESTART_DELAY)
+          log.info('Restarting device worker "%s" in %dms', device.id, wait)
+          clearTimeout(timer)
+          timer = setTimeout(work, wait)
+        }
+
         stopping = false
         respawn = false
+        readyAt = null
         var resolveReleased: () => void, current: WorkerPromise
         try {
           current = worker = spawn()
         }
         catch (err) {
           logFailure(err as Error)
+          restart()
           return
         }
         current.released = new Promise<void>(function(resolve) {
@@ -431,6 +447,9 @@ export default function(options: ProviderOptions) {
             delete workers[device.id]
           }
           worker = null
+          if (readyAt !== null && Date.now() - readyAt >= STABLE_TIME) {
+            restarts = 0
+          }
           resolveReleased()
         }
 
@@ -464,28 +483,10 @@ export default function(options: ProviderOptions) {
             }
 
             respawnIfWanted()
-          })
-          .catch(function(err) {
-            if (!(err instanceof procutil.ExitError)) {
-              throw err
-            }
-            if (!willStop && !ending) {
-              log.error(
-                'Device worker "%s" died with code %s'
-                , device.id
-                , err.code
-              )
-              log.info('Restarting device worker "%s"', device.id)
-              setTimeout(function() {
-                release()
-                if (!willStop) {
-                  work()
-                }
-              }, 500)
-              return
-            }
+          }, function(err) {
+            log.error('Device worker "%s" ended by itself: %s', device.id, err.message)
             release()
-            respawnIfWanted()
+            restart()
           })
           .catch(logFailure)
       }
