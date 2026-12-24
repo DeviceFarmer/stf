@@ -46,10 +46,13 @@ import {
 , PS_LABEL_COMMAND
 , UNROOT_COMMAND
 , isToolboxPs
+, ignoredSignalsCommand
 , killCommand
 , parseAdbRoot
+, parseIgnoringHangup
 , parsePs
 , selectLeftoverProcesses
+, selectNewCommands
 , selectNewEntries
 , shellQuote
 , type DeviceProcess
@@ -401,10 +404,19 @@ export default syrup.serial()
           return (root ? listLabelledProcesses() : listProcesses().then(function(procs): Listing {
             return {procs, labelled: false}
           }))
-            .then(function({procs, labelled}) {
-              var leftovers = selectLeftoverProcesses(procs, pids, labelled)
+            .then(async function({procs, labelled}) {
+              const commands = selectNewCommands(procs, pids)
+              const ignored = commands.length ?
+                await readShell(ignoredSignalsCommand(commands)).catch(function(err) {
+                  log.warn('Unable to tell which commands ignore the end of their connection', err)
+                  return ''
+                }) :
+                ''
+              var leftovers = selectLeftoverProcesses(
+                procs, pids, labelled, parseIgnoringHangup(ignored)
+              )
               if (!leftovers.length || stopped(signal)) {
-                return Promise.resolve('')
+                return ''
               }
               leftovers.forEach(function(proc) {
                 log.info('Killing leftover process %d "%s"', proc.pid, proc.name)

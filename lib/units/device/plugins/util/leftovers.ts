@@ -8,6 +8,10 @@
 // connection, so "uid shell, parent init, not adbd, not there at join" is what a
 // session left behind.
 //
+// A command that ignores the hang-up signal (`trap '' HUP`, nohup) goes on below
+// adbd when its connection ends, as does a shell that waits for it. Nothing STF
+// runs ignores that signal.
+//
 // After `adb root`, adbd and everything started from its shells run as root in
 // the su SELinux domain. Services that init starts never run in that domain,
 // so a root orphan labelled su is a session's leftover too.
@@ -48,7 +52,10 @@ export function parseAdbRoot(output: string): {requested: boolean, root: boolean
 const SHELL_USER = 'shell'
 const ROOT_USER = 'root'
 const ROOT_SHELL_LABEL = 'u:r:su:s0'
-const KEEP_NAMES = ['adbd']
+
+function isAdbd({name}: DeviceProcess): boolean {
+  return name.split('/').pop() === 'adbd'
+}
 
 function toInt(value?: string): number {
   return value && /^\d+$/.test(value) ? Number(value) : NaN
@@ -117,13 +124,38 @@ export function parsePs(output: string): DeviceProcess[] {
   return procs
 }
 
+// What adbd started since `baseline`, for STF or for a user, and everything below it
+export function selectNewCommands(procs: DeviceProcess[], baseline: ReadonlySet<number>): number[] {
+  const below = new Set(procs.filter(isAdbd).map(({pid}) => pid))
+  // Goes on as long as it finds more, since a child can be listed before its parent
+  for (let size = 0; size !== below.size;) {
+    size = below.size
+    procs.filter(({ppid}) => below.has(ppid)).forEach(({pid}) => below.add(pid))
+  }
+  return procs.filter((proc) => below.has(proc.pid) && !isAdbd(proc) && !baseline.has(proc.pid))
+    .map(({pid}) => pid)
+}
+
+// Prints which signals each process ignores
+export function ignoredSignalsCommand(pids: number[]): string {
+  return `for p in ${pids.join(' ')}; do while read k v; do ` +
+    'case $k in SigIgn:) echo $p $v;; esac; done < /proc/$p/status; done 2>/dev/null'
+}
+
+// The processes that ignore SIGHUP, which is the lowest bit
+export function parseIgnoringHangup(output: string): Set<number> {
+  const ignoring = output.matchAll(/^(\d+) [\da-f]*[13579bdf]\r?$/gm)
+  return new Set([...ignoring].map(([, pid]) => Number(pid)))
+}
+
 // The processes to kill: shell-uid orphans that were not running at `baseline`
-// time, and every shell-uid process below them. With `root`, for an adbd that
+// time, those in `ignoring`, and every shell-uid process below them. With `root`, for an adbd that
 // runs as root, also root orphans in the su domain and everything below them.
 export function selectLeftoverProcesses(
   procs: DeviceProcess[]
 , baseline: ReadonlySet<number>
 , root = false
+, ignoring: ReadonlySet<number> = new Set()
 ): DeviceProcess[] {
   var children = new Map<number, DeviceProcess[]>()
   procs.forEach(function(proc) {
@@ -148,10 +180,10 @@ export function selectLeftoverProcesses(
   procs.forEach(function(proc) {
     var fromShell = proc.user === SHELL_USER ||
       (root && proc.user === ROOT_USER && proc.label === ROOT_SHELL_LABEL)
-    if (proc.ppid === 1 &&
+    if ((proc.ppid === 1 || ignoring.has(proc.pid)) &&
         fromShell &&
         !baseline.has(proc.pid) &&
-        KEEP_NAMES.indexOf(proc.name.split('/').pop()!) === -1) {
+        !isAdbd(proc)) {
       add(proc)
     }
   })

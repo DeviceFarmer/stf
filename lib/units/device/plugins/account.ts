@@ -17,6 +17,7 @@ import type {
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
 import identitySyrup from './util/identity.js'
+import {followSession} from './util/session.js'
 import touchSyrup from './touch/index.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
@@ -41,22 +42,21 @@ export default syrup.serial()
   , group: GroupPlugin
   ) {
     var log = logger.createLogger('device:plugins:account')
+    const session = followSession(group)
 
-    function checkAccount(type: string, account: string) {
-      return withTimeout(service.getAccounts({type: type}), 30000)
-        .then(function(accounts) {
-          if (accounts.indexOf(account) >= 0) {
-            return true
-          }
-          throw new Error('The account is not added')
-        })
+    async function checkAccount(type: string, account: string, signal: AbortSignal) {
+      const accounts = await withTimeout(service.getAccounts({type: type}, signal), 30000)
+      if (accounts.indexOf(account) >= 0) {
+        return true
+      }
+      throw new Error('The account is not added')
     }
 
     router.on(wire.AccountCheckMessage, function(channel, message) {
       var reply = wireutil.reply(options.serial)
 
       log.info('Checking if account "%s" is added', message.account)
-      checkAccount(message.type, message.account)
+      checkAccount(message.type, message.account, session())
         .then(function() {
             push.send([
               channel
@@ -77,7 +77,7 @@ export default syrup.serial()
 
       log.info('Getting account(s)')
 
-      withTimeout(service.getAccounts(message), 30000)
+      withTimeout(service.getAccounts(message, session()), 30000)
         .then(function(accounts) {
           push.send([
             channel
@@ -98,7 +98,7 @@ export default syrup.serial()
 
       log.info('Removing "%s" account(s)', message.type)
 
-      withTimeout(service.removeAccount(message), 30000)
+      withTimeout(service.removeAccount(message, session()), 30000)
         .then(function() {
           push.send([
             channel
@@ -119,7 +119,7 @@ export default syrup.serial()
 
       log.info('Showing add account menu for Google Account')
 
-      withTimeout(service.addAccountMenu(), 30000)
+      withTimeout(service.addAccountMenu(session()), 30000)
         .then(function() {
           push.send([
             channel
@@ -146,25 +146,15 @@ export default syrup.serial()
 
       // The steps belong to the owner who asked for them. Once a release begins or somebody else
       // has the device, none of them may run any more.
-      var ended = false
-
-      function endSession() {
-        ended = true
-      }
-
-      function inSession() {
-        if (ended) {
-          throw new Error('The device was released')
-        }
-      }
+      const signal = session()
 
       async function press(key: string) {
-        inSession()
+        signal.throwIfAborted()
         await service.pressKey(key)
       }
 
       function type(text: string) {
-        inSession()
+        signal.throwIfAborted()
         service.type(text)
       }
 
@@ -281,41 +271,38 @@ export default syrup.serial()
       }
 
       async function addAccount() {
-        inSession()
+        signal.throwIfAborted()
         try {
           await adb.clear(options.serial, 'com.google.android.gsf.login')
         }
         catch {
           // The package name is different in 2.3, so let's try the old name
           // if the new name fails.
-          inSession()
+          signal.throwIfAborted()
           await adb.clear(options.serial, 'com.google.android.gsf')
         }
-        inSession()
-        await service.addAccountMenu()
+        signal.throwIfAborted()
+        await service.addAccountMenu(signal)
         await delay(5000)
-        inSession()
+        signal.throwIfAborted()
         // Just in case the add account menu has any button focused
         await touch.tap({x: 0, y: 0.9})
         await delay(500)
         await automation()
         await delay(3000)
         await press('home')
-        await checkAccount(accountType, account)
+        await checkAccount(accountType, account, signal)
       }
 
       async function addMissingAccount() {
         // A request may arrive when the device has just been released
         await group.get()
-        const known = await checkAccount(accountType, account).catch(() => false)
+        const known = await checkAccount(accountType, account, signal).catch(() => false)
         if (known) {
           throw new Error('account was already added')
         }
         await addAccount()
       }
-
-      group.on('leaving', endSession)
-      group.on('join', endSession)
 
       return addMissingAccount()
         .then(function() {
@@ -330,10 +317,6 @@ export default syrup.serial()
             channel
           , reply.fail('Add account failed: ' + err.message)
           ])
-        })
-        .finally(function() {
-          group.removeListener('leaving', endSession)
-          group.removeListener('join', endSession)
         })
     })
   })

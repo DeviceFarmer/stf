@@ -179,7 +179,6 @@ describe('Device account plugin', function() {
       }
       await clock.tickAsync(100)
     }
-    expect(group.eventNames()).to.have.length(0)
     return {steps, replies: replies(push)}
   }
 
@@ -239,6 +238,39 @@ describe('Device account plugin', function() {
     , change: {event: 'leaving', after: 500}
     })
     expect(added.steps).to.have.length(2)
+  })
+
+  it('refuses every request once the release begins', async function() {
+    const {router, handlers} = makeRouter()
+    const push = {send: sinon.spy()}
+    const group = Object.assign(new EventEmitter(), {get: async() => ({})})
+    const done: string[] = []
+    const run = (name: string) => async(...args: any[]) => {
+      args.at(-1).throwIfAborted()
+      done.push(name)
+      return ['joe']
+    }
+    await (account as any).invoke({serial: SERIAL}, {getAccounts: run('get')
+    , removeAccount: run('remove'), addAccountMenu: run('menu')}
+    , {version: '12'}, {}, router, push, {}, group)
+    const request = async() => {
+      done.length = 0
+      push.send.resetHistory()
+      const data = {type: 'com.google', account: 'joe'}
+      for (const type of ['Check', 'Get', 'Remove', 'AddMenu'] as const) {
+        handlers.get(wire[`Account${type}Message`])!('tx', data)
+      }
+      await new Promise(resolve => setImmediate(resolve))
+      return replies(push).map(reply => reply.slice(1))
+    }
+    group.emit('join')
+    expect((await request()).map(([kind]) => kind)).to.deep.equal(Array(4).fill('okay'))
+    expect(done).to.deep.equal(['get', 'get', 'remove', 'menu'])
+    group.emit('leaving')
+    expect(await request()).to.deep.equal(Array(4).fill(['fail', 'The device was released']))
+    group.emit('leave')
+    expect(await request()).to.deep.equal(Array(4).fill(['fail', 'The device was released']))
+    expect(done).to.deep.equal([])
   })
 
   it('does nothing on a device nobody has', async function() {

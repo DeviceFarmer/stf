@@ -122,6 +122,7 @@ describe('device file upload', function() {
 
   function upload(
     adb: ReturnType<typeof createFakeDevice>['adb'], file: string, href = '/s/blob/id/name'
+  , group = new EventEmitter()
   ) {
     var router = createRouter()
     var progress: number[] = []
@@ -136,7 +137,7 @@ describe('device file upload', function() {
             resolve(wire.TransactionDoneMessage.decode(envelope.message))
           }
         }
-      }, {})
+      }, {}, group)
     })
 
     router.emit(wire.FileSystemPushMessage.$code, 'test-channel', {href, file})
@@ -157,6 +158,39 @@ describe('device file upload', function() {
     expect(device.files.get('/sdcard/Download/notes.txt')).to.deep.equal(bytes)
     expect(progress[0]).to.equal(0)
     expect(progress[progress.length - 1]).to.equal(100)
+  })
+
+  it('should stop when the device is released, and leave nothing behind', async function() {
+    var device = createFakeDevice()
+    var group = new EventEmitter()
+    // Never gets to the end
+    var transfer = Object.assign(new EventEmitter(), {
+      cancel: sinon.spy(), stats: {bytesTransferred: 0}
+    })
+    device.adb.push.callsFake(function() {
+      setImmediate(() => group.emit('leaving'))
+      return Promise.resolve(transfer)
+    })
+
+    var {response} = await upload(device.adb, '/sdcard/a.txt', undefined, group)
+    expect(response.success).to.equal(false)
+    expect(response.data).to.equal('The device was released')
+    sinon.assert.calledOnce(transfer.cancel)
+    expect(device.removed).to.deep.equal([device.adb.push.firstCall.args[2]])
+  })
+
+  it('should not move the file in place once the device is released', async function() {
+    var device = createFakeDevice()
+    var group = new EventEmitter()
+    // The whole file is there, and this is the check before the move
+    device.adb.stat.callsFake(async function() {
+      group.emit('leaving')
+      return {size: bytes.length}
+    })
+
+    var {response} = await upload(device.adb, '/sdcard/a.txt', undefined, group)
+    expect(response.data).to.equal('The device was released')
+    expect(device.files.size).to.equal(0)
   })
 
   it('should store an empty file', async function() {

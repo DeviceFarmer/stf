@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import {
-  isToolboxPs
+  ignoredSignalsCommand
+, isToolboxPs
 , killCommand
 , parseAdbRoot
+, parseIgnoringHangup
 , parsePs
 , selectLeftoverProcesses
+, selectNewCommands
 , selectNewEntries
 , shellQuote
 } from '../../lib/units/device/plugins/util/leftovers.js'
@@ -141,6 +144,43 @@ describe('device cleanup leftovers', () => {
       , {pid: 12, ppid: 11, user: 'root', name: 'sh'}
       ]
       assert.deepEqual(pidsOf(selectLeftoverProcesses(procs, new Set())), [10])
+    })
+  })
+
+  describe('commands that ignore the end of their connection', () => {
+    const procs = parsePs(toyboxPs).concat(
+      // sh -c "trap '' HUP; sleep 304"
+      {pid: 3680, ppid: 518, user: 'shell', name: 'sh'}
+    , {pid: 3681, ppid: 3680, user: 'shell', name: 'sleep'}
+    )
+    const baseline = new Set([1, 457, 518, 2560, 3488])
+
+    it('are looked for among what adbd started since the baseline', () => {
+      assert.deepEqual(selectNewCommands(procs, baseline), [3587, 3600, 3610, 3690, 3680, 3681])
+      assert.deepEqual(
+        selectNewCommands([...procs].reverse(), new Set([...baseline, 3587, 3600, 3610, 3690]))
+      , [3681, 3680])
+      assert.deepEqual(selectNewCommands(parsePs(toolboxPs), new Set([210])), [900])
+    })
+
+    it('are the ones that ignore signal 1', () => {
+      assert.match(ignoredSignalsCommand([3587, 3680]), /^for p in 3587 3680; do /)
+      assert.deepEqual(parseIgnoringHangup(
+        '3587 0000002000000000\n3600 0000000000001000\r\n' +
+        '3680 0000002000000001\n3690 000000000000000f\r\n'
+      ), new Set([3680, 3690]))
+      assert.deepEqual(parseIgnoringHangup(''), new Set())
+    })
+
+    it('are selected with what runs below them, unless they ran at baseline', () => {
+      const ignoring = new Set([3680])
+      const select = (ran: Set<number>) => pidsOf(
+        selectLeftoverProcesses(procs, ran, false, ignoring))
+      assert.deepEqual(select(baseline), [3669, 3670, 3671, 3674, 3680, 3681])
+      assert.deepEqual(select(new Set([...baseline, 3680])), [3669, 3670, 3671, 3674])
+      // A shell that waits for the one that ignores it ends by itself
+      assert.deepEqual(pidsOf(selectLeftoverProcesses(procs, baseline, false, new Set([3681])))
+      , [3669, 3670, 3671, 3674, 3681])
     })
   })
 
