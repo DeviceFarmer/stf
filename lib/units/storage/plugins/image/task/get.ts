@@ -8,9 +8,16 @@ import url from 'url'
 
 import request from '@cypress/request'
 
-export default function(path: string, options: {storageUrl: string}) {
+export default function(path: string, options: {storageUrl: string}
+, signal?: AbortSignal) {
   return new Promise<stream.PassThrough>(function(resolve, reject) {
     var req = request.get(url.resolve(options.storageUrl, path))
+
+    signal?.addEventListener('abort', function() {
+      req.abort()
+      // The request itself reports nothing when it is aborted before the response
+      reject(new Error('Aborted'))
+    })
 
     req.on('response', function(res) {
         if (res.statusCode !== 200) {

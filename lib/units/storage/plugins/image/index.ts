@@ -64,7 +64,19 @@ export default function(options: ImagePluginOptions) {
           })
       }
 
-      return get(orig, options)
+      // The client may have left while the request was waiting for its turn
+      if (res.destroyed) {
+        return Promise.resolve()
+      }
+
+      // Stops the download, and GraphicsMagick with it, when the client leaves. Also when the
+      // answer is complete, as GraphicsMagick may not have read all of a file it can't convert.
+      const closed = new AbortController()
+      res.once('close', function() {
+        closed.abort()
+      })
+
+      return get(orig, options, closed.signal)
         .then(function(stream) {
           // Added first, so that the client gets the error and not the end of the output
           stream.on('error', fail)
@@ -74,18 +86,37 @@ export default function(options: ImagePluginOptions) {
           })
         })
         .then(function(out) {
-          res.status(200)
-
-          if (typeof req.query.download !== 'undefined') {
-            res.set('Content-Disposition',
-              'attachment; filename="' + req.params.name + '"')
-          }
-
-          pipeline(out, res, function(err) {
-            if (err) {
-              fail(err)
-            }
+          // Not returned: only the start of a conversion counts for the concurrency limit
+          new Promise<void>(function(resolve) {
+            out.once('readable', resolve).once('close', resolve)
           })
+            .then(function() {
+              // The client left, or already got an error
+              if (res.destroyed || res.headersSent) {
+                out.destroy()
+                return
+              }
+              if (!out.readableLength) {
+                throw new Error('GraphicsMagick gave no image')
+              }
+
+              res.status(200)
+
+              if (typeof req.query.download !== 'undefined') {
+                res.set('Content-Disposition',
+                  'attachment; filename="' + req.params.name + '"')
+              }
+
+              pipeline(out, res, function(err) {
+                if (err) {
+                  fail(err)
+                }
+              })
+            })
+            .catch(function(err) {
+              out.destroy()
+              fail(err)
+            })
         })
         .catch(fail)
     })
