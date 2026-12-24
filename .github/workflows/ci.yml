@@ -940,9 +940,9 @@ jobs:
           path: |
             test/playwright/node_modules
             ~/.cache/ms-playwright
+          # No restore-keys: install-playwright.sh keeps the node_modules it finds, so an
+          # older cache would run the tests with the old version.
           key: ${{ steps.cachekey.outputs.playwright-key }}
-          restore-keys: |
-            playwright-${{ env.CACHE_EPOCH }}-${{ runner.os }}-
 
       - name: Install the ADB relay, Playwright and stc
         timeout-minutes: 15

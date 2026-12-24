@@ -50,3 +50,16 @@ updates:
   directory: "/.github/scripts/appium-grid"
   schedule:
     interval: weekly
+# The end-to-end tests. CI runs them for every pull request, and picks the browser
+# that belongs to the installed Playwright.
+- package-ecosystem: npm
+  directory: "/test/playwright"
+  schedule:
+    interval: weekly
+  # There is no lockfile here, so raise the version in package.json even when it
+  # already allows the new one. The CI cache depends on that file.
+  versioning-strategy: increase
+  groups:
+    playwright:
+      patterns:
+      - "*"
