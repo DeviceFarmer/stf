@@ -51,6 +51,8 @@ interface DeviceView extends deviceutil.Claimable {
   lastOwnerRelease?: DeviceDocument['lastOwnerRelease']
   ownerTimeout?: DeviceDocument['ownerTimeout']
   ownerSession?: DeviceDocument['ownerSession']
+  releaseRequested?: DeviceDocument['releaseRequested']
+  crashRestores?: DeviceDocument['crashRestores']
 }
 
 interface DataUtil {
@@ -215,6 +217,8 @@ datautil.normalize = function(device: DeviceView, user: deviceutil.Viewer) {
   datautil.applyOwner(device, user)
   Object.assign(device, datautil.claimFor(device, user))
   delete device.restoreOwner
+  delete device.releaseRequested
+  delete device.crashRestores
   delete device.ownerTimeout
   delete device.automationRelease
   delete device.pendingOwnerReleases

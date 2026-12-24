@@ -42,6 +42,7 @@ function setup() {
       device: 'fixture\nserial', bootId: BOOT, owner: 'a@example.test'
     , packages: ['com.android.settings'], pids: [518], tmpEntries: [`${TMP}/minitouch`]
     , rootByDefault: false, cleaned: false, unroots: 0, unavailable: false
+    , restorableUntil: null
     } as SessionRecord | null
   }
   const run = (cmd: string) => {
@@ -211,6 +212,44 @@ describe('a session that was cut off', () => {
     assert.ok(context.device.packages.includes('com.left'))
     await group.leave()
     assertClean()
+  })
+
+  it('is not given back after its release began', async() => {
+    const first = await context.connect()
+    await first.group.join('a@example.test', true)
+    let finish = () => {}
+    let started = false
+    context.beforeUninstall = () => {
+      started = true
+      return new Promise((resolve) => {
+        finish = resolve
+      })
+    }
+    const release = first.group.leave()
+    await until(() => started)
+
+    context.beforeUninstall = () => Promise.resolve()
+    const {gate, group} = await context.connect()
+    assert.equal(await group.join('a@example.test', true), false)
+    await until(() => gate.state === 'open')
+    assertClean()
+    finish()
+    await release
+  })
+
+  it('is not given back when it was cut off for too long', async() => {
+    context.provider.record!.restorableUntil = Date.now() - 1
+    const {gate, group} = await context.connect()
+    assert.equal(await group.join('a@example.test', true), false)
+    await until(() => gate.state === 'open')
+    assertClean()
+  })
+
+  it('can be cut off again after it was given back', async() => {
+    context.provider.record!.restorableUntil = Date.now() + 60000
+    const {group} = await context.connect()
+    assert.equal(await group.join('a@example.test', true), true)
+    assert.equal(context.provider.record!.restorableUntil, null)
   })
 
   it('is reported as available again when it is given back late', async() => {

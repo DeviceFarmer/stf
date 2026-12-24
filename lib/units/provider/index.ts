@@ -20,6 +20,7 @@ import {
 , type SessionRecord
 , type SessionReply
 } from '../device/plugins/util/session-record.js'
+import deviceutil from '../../util/deviceutil.js'
 import timeutil from '../../util/timeutil.js'
 import trackDevices, {type DeviceTracker} from './tracker.js'
 import type {ChildProcess, Serializable} from 'child_process'
@@ -446,6 +447,11 @@ export default function(options: ProviderOptions) {
             delete workers[device.id]
           }
           worker = null
+          // The same limit as for a device that went away, however many workers it takes
+          const session = sessions.get(device.id)
+          if (session) {
+            session.restorableUntil ??= Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+          }
           if (readyAt !== null && Date.now() - readyAt >= STABLE_TIME) {
             restarts = 0
           }

@@ -40,6 +40,7 @@ export default syrup.serial()
         // A session the processor gives back goes on as it was. One that was cleaned up has ended
         // for good, so nobody gives it back.
         if (gate.state !== 'waiting' || !restored || gate.record?.cleaned ||
+            Date.now() > (gate.record?.restorableUntil ?? Infinity) ||
             gate.record && gate.record.owner !== owner) {
           return false
         }

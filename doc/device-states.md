@@ -45,6 +45,12 @@ Notes:
   owner it is kept for. If the owner releases the device before it goes away, for example
   when a requested reboot never happens, the claim ends. See [Busy](#busy-busy).
   Putting the device into maintenance also ends the claim.
+* With `--auto-restore-owner`, the owner also gets the device back when the device worker crashes or
+  is killed, with everything the session left on it. The device stays reserved until the next worker
+  is ready. A release asked for meanwhile counts: the API may answer `504`, but the device is cleaned
+  up and becomes available. The same happens when no worker is ready for 2 minutes (unless the provider
+  runs with `--no-cleanup`), or when the worker crashes more than 3 times in 10 minutes while the
+  same user has the device, as something in the session may be the cause.
 * `bookable` is not a device field. It is a group class. `GET /api/v1/devices?target=bookable`
   lists the devices whose origin group is a group you subscribe to and whose current group is not
   of class `standard`. It does not check the class of the origin group.

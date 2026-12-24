@@ -102,6 +102,27 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     devDealer.send([channel, data])
   })
 
+  // A release gets lost while there is no device worker, and the owner must not get the device back
+  // from the next one
+  if (options.autoRestoreOwner) {
+    appDealer.on('message', function(channel, data) {
+      let request
+      try {
+        const envelope = wire.Envelope.decode(data)
+        if (envelope.type !== wire.UngroupMessage.$code) {
+          return
+        }
+        request = wire.UngroupMessage.decode(envelope.message)
+      }
+      catch {
+        // Up to the receiver
+        return
+      }
+      logFailure('save the requested release', String(channel)
+      , dbapi.requestDeviceRelease(String(channel), request.reservationId))
+    })
+  }
+
   Promise.all(options.endpoints.devDealer.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
@@ -379,7 +400,7 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     })
     // Worker initialized
     .on(wire.DeviceReadyMessage, function(channel, message, data) {
-      dbapi.setDeviceReady(message.serial, message.channel)
+      dbapi.setDeviceReady(message.serial, message.channel, options.autoRestoreOwner)
         .then(checkWritten)
         .then(function(stats) {
           devDealer.send([

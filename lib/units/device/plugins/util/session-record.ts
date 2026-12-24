@@ -20,6 +20,8 @@ export interface SessionRecord {
   unroots: number
   // Whether the device was reported as not available, which the next worker has to take back
   unavailable: boolean
+  // Until when the session can be given back: set once it is cut off, and 0 once its release began
+  restorableUntil: number | null
 }
 
 export type SessionMessage =
