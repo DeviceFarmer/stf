@@ -203,6 +203,10 @@ msgstr ""
 msgid "Apps"
 msgstr "应用程序"
 
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
 "Are you sure you want to reboot this device and keep using it afterwards?"
@@ -1983,6 +1987,18 @@ msgstr "SDK"
 msgid "SIM"
 msgstr "SIM"
 
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid ""
+"STF reaches this device over the network. After the restart it may stay "
+"unavailable until someone sets up its connection again."
+msgstr ""
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid ""
+"STF reaches this device over the network. Without Wi-Fi it may become "
+"unavailable until someone enables Wi-Fi on the device again."
+msgstr ""
+
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
 msgstr "日志格式示例"
@@ -2334,10 +2350,6 @@ msgstr "应用已安装但无法打开。请在 iPhone 上打开它并检查开�
 #: res/app/src/core/install.ts
 msgid "The app was not found on the iPhone after installation."
 msgstr "安装后在 iPhone 上找不到该应用。"
-
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "当前view有安全标记，并且不能远程查看"
 
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
