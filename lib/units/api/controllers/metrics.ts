@@ -11,8 +11,8 @@ import type {ApiRequest} from '../../../types/units-api.js'
 // Counters are computed on scrape rather than on a timer, so that the returned values are always
 // the ones of the very moment the Prometheus server asked for them
 function getMetrics(req: ApiRequest, res: Response) {
-  // The admin tag of the operation is only enforced by the security handler on the access token
-  // authentication path, not on the browser session one, hence this explicit check
+  // The security handler already enforces the admin tag of the operation, for access tokens and
+  // browser sessions alike. This is a second check, in case the tag is ever lost.
   if (req.user.privilege === apiutil.USER) {
     apiutil.respond(res, 403, 'Forbidden: privileged operation (admin)')
     return
