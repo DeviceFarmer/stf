@@ -42,8 +42,9 @@ export default function(options: DeviceOptions) {
         .dependency(require('./plugins/forward/index.js').default)
         .dependency(require('./plugins/group.js').default)
         .dependency(require('./plugins/order.js').default)
-        .dependency(require('./plugins/cleanup.js').default)
+        // Refuses a join before the cleanup prepares for that session
         .dependency(require('./plugins/reboot.js').default)
+        .dependency(require('./plugins/cleanup.js').default)
         .dependency(require('./plugins/connect.js').default)
         .dependency(require('./plugins/account.js').default)
         .dependency(require('./plugins/ringer.js').default)

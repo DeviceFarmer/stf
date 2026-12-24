@@ -310,8 +310,9 @@ export default syrup.serial()
       })
       .on(wire.ConnectStartMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        plugin.start(message)
-          .then(function(url) {
+        // The owner is taken now, as they may have left when it has started
+        Promise.all([plugin.start(message), currentOwner()])
+          .then(function([url, owner]) {
             push.send([
               channel
             , reply.okay(url)
@@ -323,6 +324,7 @@ export default syrup.serial()
             , wireutil.envelope(new wire.ConnectStartedMessage(
                 options.serial
               , url
+              , owner ? owner.reservationId : ''
               ))
             ])
             log.important('Remote Connect Started for device "%s" at "%s"', options.serial, url)
@@ -337,8 +339,8 @@ export default syrup.serial()
       })
       .on(wire.ConnectStopMessage, function(channel) {
         var reply = wireutil.reply(options.serial)
-        plugin.stop()
-          .then(function() {
+        Promise.all([currentOwner(), plugin.stop()])
+          .then(function([owner]) {
             push.send([
               channel
             , reply.okay()
@@ -348,6 +350,7 @@ export default syrup.serial()
               channel
             , wireutil.envelope(new wire.ConnectStoppedMessage(
                 options.serial
+              , owner ? owner.reservationId : ''
               ))
             ])
             log.important('Remote Connect Stopped for device "%s"', options.serial)

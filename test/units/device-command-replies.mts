@@ -5,8 +5,9 @@ import {expect} from 'chai'
 import sinon from 'sinon'
 
 import wire from '../../lib/wire/index.js'
-import reboot from '../../lib/units/device/plugins/reboot.js'
+import reboot, {rebootTimings} from '../../lib/units/device/plugins/reboot.js'
 import shell from '../../lib/units/device/plugins/shell.js'
+import {delay} from '../../lib/util/timeout.js'
 
 type Handler = (channel: string, message?: unknown) => void
 
@@ -70,16 +71,103 @@ async function withElapsedDeadline<T>(run: () => Promise<T>) {
 }
 
 describe('Device reboot plugin', function() {
-  async function run(result: () => Promise<boolean>) {
+  const timings = {...rebootTimings}
+
+  afterEach(function() {
+    Object.assign(rebootTimings, timings)
+  })
+
+  async function load(result: () => Promise<boolean>) {
     const {router, handlers} = makeRouter()
     const push = {send: sinon.spy()}
     const adb = {reboot: sinon.stub().callsFake(result)}
-    await (reboot as any).invoke({serial: SERIAL}, adb, router, push)
-    handlers.get(wire.RebootMessage)!('tx-channel')
-    await untilDone(push)
+    const group = Object.assign(new EventEmitter(), {
+      get: sinon.stub().rejects(new Error('No group')), beforeJoin: sinon.stub()
+    })
+    await (reboot as any).invoke({serial: SERIAL}, adb, router, push, group)
+    async function request(message: object = {}) {
+      push.send.resetHistory()
+      adb.reboot.resetHistory()
+      handlers.get(wire.RebootMessage)!('tx-channel', message)
+      await untilDone(push)
+      return sentReplies(push).map(({kind, data}) => [kind, data])
+    }
+    function join(reservationId: string) {
+      group.get.resolves({reservationId})
+      group.emit('join')
+    }
+    const beforeJoin = group.beforeJoin.firstCall.args[0] as () => Promise<void>
+    const refused = () => beforeJoin().then(() => null, (err: Error) => err.message)
+    return {push, adb, group, request, join, refused}
+  }
+
+  async function run(result: () => Promise<boolean>) {
+    const {push, adb, request} = await load(result)
+    await request()
     sinon.assert.calledOnceWithExactly(adb.reboot, SERIAL)
     return sentReplies(push)
   }
+
+  it('reboots only for the reservation it was requested in', async function() {
+    const {adb, group, request, join} = await load(() => Promise.resolve(true))
+    const refused = [['fail', 'The device was released']]
+    join('a')
+    expect(await request({reservationId: 'a'})).to.eql([['okay', 'success']])
+    group.emit('leaving')
+    expect(await request({reservationId: 'a'})).to.eql(refused)
+    group.get.rejects(new Error('No group'))
+    group.emit('leave')
+    expect((await request({reservationId: 'a'}))[0]![0]).to.equal('fail')
+    join('b')
+    expect(await request({reservationId: 'a'})).to.eql(refused)
+    sinon.assert.notCalled(adb.reboot)
+    expect(await request({reservationId: 'b'})).to.eql([['okay', 'success']])
+  })
+
+  it('reboots without a reservation, whoever has the device', async function() {
+    const {group, request, join} = await load(() => Promise.resolve(true))
+    const okay = [['okay', 'success']]
+    expect(await request({reservationId: null})).to.eql(okay)
+    join('a')
+    expect(await request({reservationId: null})).to.eql(okay)
+    group.emit('leaving')
+    expect(await request({reservationId: null})).to.eql(okay)
+  })
+
+  it('keeps the next owner out until the device has gone down', async function() {
+    rebootTimings.goingDownMs = 100
+    let accept!: (value: boolean) => void
+    const {request, join, refused} = await load(() => new Promise(resolve => {
+      accept = resolve
+    }))
+    join('a')
+    expect(await refused()).to.equal(null)
+    const requested = request({reservationId: 'a'})
+    await until(() => !!accept)
+    expect(await refused()).to.equal('The device is rebooting')
+    accept(true)
+    await requested
+    expect(await refused()).to.equal('The device is rebooting')
+    // A device that stays after all
+    await delay(300)
+    expect(await refused()).to.equal(null)
+  })
+
+  it('keeps the next owner out also when a second request fails', async function() {
+    const results = [Promise.resolve(true), Promise.reject(new Error('device offline'))]
+    results[1]!.catch(() => {})
+    const {request, refused} = await load(() => results.shift()!)
+    rebootTimings.goingDownMs = 300
+    await request()
+    await request()
+    expect(await refused()).to.equal('The device is rebooting')
+  })
+
+  it('lets the next owner in after a reboot that failed', async function() {
+    const {request, refused} = await load(() => Promise.reject(new Error('device offline')))
+    await request()
+    expect(await refused()).to.equal(null)
+  })
 
   it('replies okay once when the device reboots', async function() {
     const replies = await run(() => Promise.resolve(true))

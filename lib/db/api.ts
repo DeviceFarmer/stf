@@ -195,8 +195,15 @@ interface DbApi {
   loadUserDevices(email: string): Promise<r.Cursor>
   saveDeviceLog(serial: string, entry: DeviceLogEntry): Promise<r.WriteResult>
   saveDeviceInitialState(serial: string, device: DeviceInitialState): Promise<DeviceDocument | null>
-  setDeviceConnectUrl(serial: string, url: string): Promise<r.WriteResult>
-  unsetDeviceConnectUrl(serial: string): Promise<r.WriteResult>
+  setDeviceConnectUrl(
+    serial: string
+  , url: string
+  , reservationId?: string | null
+  ): Promise<r.WriteResult>
+  unsetDeviceConnectUrl(
+    serial: string
+  , reservationId?: string | null
+  ): Promise<r.WriteResult>
   saveDeviceStatus(serial: string, status: number, statusTimeStamp: number): Promise<r.WriteResult>
   setDeviceIosStatus(serial: string, status: IosDeviceStatus): Promise<r.WriteResult>
   setDeviceOwner(
@@ -1820,18 +1827,32 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   })
 }
 
-dbapi.setDeviceConnectUrl = function(serial, url) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    remoteConnectUrl: url
-  , remoteConnect: true
+// The device can report it after its owner left, or even when the next one has it. Older devices
+// do not say which reservation it is about, and it is '' when nobody had the device. A processor
+// older than the reservations stores an owner without one.
+function updateRemoteConnect(
+  serial: string
+, reservationId: string | null | undefined
+, state: Pick<DeviceDocument, 'remoteConnect' | 'remoteConnectUrl'>
+) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return typeof reservationId === 'string' ? r.branch(r.branch(
+      device('owner').default(null).eq(null)
+    , reservationId === ''
+    , reservationId !== '' &&
+        device('owner')('reservationId').default(reservationId).eq(reservationId)
+    ), state, {}) : state
   }))
 }
 
-dbapi.unsetDeviceConnectUrl = function(serial) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    remoteConnectUrl: null
-  , remoteConnect: false
-  }))
+dbapi.setDeviceConnectUrl = function(serial, url, reservationId) {
+  return updateRemoteConnect(serial, reservationId, {remoteConnectUrl: url, remoteConnect: true})
+}
+
+dbapi.unsetDeviceConnectUrl = function(serial, reservationId) {
+  return updateRemoteConnect(serial, reservationId, {remoteConnectUrl: null, remoteConnect: false})
 }
 
 dbapi.saveDeviceStatus = function(serial, status, statusTimeStamp) {

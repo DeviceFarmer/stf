@@ -126,6 +126,22 @@ describe('processor when the database fails', function() {
     })
   })
 
+  it('should pass on whose remote connection started and stopped', async function() {
+    const calls: unknown[][] = []
+    const write = (name: string) => async(...args: unknown[]) => {
+      calls.push([name, ...args])
+      return {errors: 0}
+    }
+    dbapi.setDeviceConnectUrl = write('set')
+    dbapi.unsetDeviceConnectUrl = write('unset')
+    await receive(new wire.ConnectStartedMessage('phone', 'host:1', 'a'))
+    await receive(new wire.ConnectStoppedMessage('phone', 'a'))
+    await receive(new wire.ConnectStoppedMessage('phone'))
+    expect(calls).to.eql([
+      ['set', 'phone', 'host:1', 'a'], ['unset', 'phone', 'a'], ['unset', 'phone', null]
+    ])
+  })
+
   it('should log that the owner of an absent device cannot be reserved', async function() {
     dbapi.reserveDeviceOwner = fail
     dbapi.setDeviceAbsent = async() => ({errors: 0})
