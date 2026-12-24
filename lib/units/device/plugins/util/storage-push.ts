@@ -1,3 +1,4 @@
+import events from 'events'
 import stream from 'stream'
 import url from 'url'
 import util from 'util'
@@ -31,12 +32,16 @@ export interface StoragePushOptions {
   allowEmpty?: boolean
   // Bytes handed to adb so far, and the size storage announced (null or NaN without one).
   onProgress?: (transferred: number, contentLength: number | null) => void
+  // Stops the transfer, which then rejects with the reason of the signal.
+  signal?: AbortSignal
 }
 
 // Streams a file from storage to the device. Resolves with the target once the whole file
 // is on the device.
 export async function pushFromStorage(options: StoragePushOptions): Promise<string> {
   var {adb, serial, target, log} = options
+  const {signal} = options
+  signal?.throwIfAborted()
   var resolve_!: (value: string) => void, reject_!: (err: Error) => void
     , source!: stream.Transform
   var promise = new Promise<string>(function(resolve, reject) {
@@ -100,6 +105,14 @@ export async function pushFromStorage(options: StoragePushOptions): Promise<stri
     clearTimeout(stall.timer)
   }
   promise.then(stopWatchingForStall, stopWatchingForStall)
+
+  if (signal) {
+    const listener = events.addAbortListener(signal, function() {
+      reject_(signal.reason)
+    })
+    const stopListening = () => listener[Symbol.dispose]()
+    promise.then(stopListening, stopListening)
+  }
 
   // A failed push must not leave the download running.
   promise.catch(function() {

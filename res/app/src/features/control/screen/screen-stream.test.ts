@@ -113,6 +113,7 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   const onWdaInputReady = vi.fn()
   const onAndroidDisplay = vi.fn()
   const onAndroidInputReady = vi.fn()
+  const onAndroidCodec = vi.fn()
   const screen: ScreenGeometry = {rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}}
   const positioner = document.createElement('div')
   const stream = startScreenStream({url: 'wss://stf.test/screen', root
@@ -120,11 +121,11 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
     , screen
     , wdaScreen
     , getDevice: () => device, isShown: shown, canControl, onDisplayError, onFirstFrame
-    , onInputReady, onWdaInputReady, onStatusChange, onAndroidDisplay, onAndroidInputReady})
+    , onInputReady, onWdaInputReady, onStatusChange, onAndroidDisplay, onAndroidInputReady, onAndroidCodec})
   return {
     device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, onStatusChange
   , canControl, onDisplayError, onFirstFrame, onInputReady, onWdaInputReady, onAndroidDisplay
-  , onAndroidInputReady, screen, positioner
+  , onAndroidInputReady, onAndroidCodec, screen, positioner
   }
 }
 
@@ -1802,5 +1803,84 @@ describe('Android H.264 video', () => {
     expect(context.drawImage).toHaveBeenCalledTimes(2)
     expect(onAndroidInputReady).toHaveBeenLastCalledWith(rotated.revision)
     stream.stop()
+  })
+
+  describe('recording', () => {
+    const keyframe = (sps = 0x1f) => Uint8Array.from([2
+    , 0, 0, 0, 1, 0x67, 0x42, 0x80, sps, 0xda, 0, 0, 0, 1, 0x68, 0xce, 0, 0, 0, 1, 0x65, 0x88]).buffer
+
+    async function recordingFixture() {
+      const view = await h264Fixture()
+      const callbacks = {onStart: vi.fn(), onPart: vi.fn(), onEnd: vi.fn()}
+      expect(view.stream.startRecording(callbacks)).toBe(false)
+      await showH264Frame(view.socket)
+      expect(view.onAndroidCodec).toHaveBeenLastCalledWith('h264')
+      view.socket.sent = []
+      expect(view.stream.startRecording(callbacks)).toBe(true)
+      expect(view.stream.startRecording(callbacks)).toBe(false)
+      expect(view.socket.sent).toEqual(['h264 keyframe'])
+      view.socket.message(keyframe())
+      expect(callbacks.onStart).toHaveBeenCalledOnce()
+      expect(callbacks.onPart).not.toHaveBeenCalled()
+      return {...view, callbacks}
+    }
+
+    it('saves one file on stop, and can start again', async() => {
+      const {stream, socket, callbacks} = await recordingFixture()
+      // another viewer made the encoder restart
+      socket.message(h264Header())
+      socket.message(keyframe())
+      stream.stopRecording()
+      expect(callbacks.onPart).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), 1)
+      expect(callbacks.onEnd).toHaveBeenCalledExactlyOnceWith('user', 1)
+      expect(stream.startRecording(callbacks)).toBe(true)
+      stream.stop()
+    })
+
+    it('goes on in a second file after a new header', async() => {
+      const {stream, socket, callbacks} = await recordingFixture()
+      socket.message(h264Header({width: 960, height: 432}))
+      expect(callbacks.onPart).not.toHaveBeenCalled()
+      socket.message(keyframe(0x20))
+      expect(callbacks.onPart).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), 1)
+      expect(callbacks.onEnd).not.toHaveBeenCalled()
+      stream.stopRecording()
+      expect(callbacks.onEnd).toHaveBeenCalledExactlyOnceWith('user', 2)
+      stream.stop()
+    })
+
+    type Interruption = [string, (view: Awaited<ReturnType<typeof recordingFixture>>) => void]
+    const interruptions: Interruption[] = [
+      ['the tab is hidden', ({hidden, stream}) => {
+        hidden.mockReturnValue(true)
+        stream.checkEnabled()
+      }]
+    , ['the device is released', ({device, stream}) => {
+        device.using = false
+        stream.checkEnabled()
+      }]
+    , ['the connection is lost', ({socket}) => socket.close()]
+    , ['the screen falls back to JPEG', ({socket}) => socket.message('h264 unavailable')]
+    , ['the page is left', ({stream}) => stream.stop()]
+    ]
+    it.each(interruptions)('saves what was recorded when %s', async(_, interrupt) => {
+      const view = await recordingFixture()
+      interrupt(view)
+      expect(view.callbacks.onPart).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), 1)
+      expect(view.callbacks.onEnd).toHaveBeenCalledExactlyOnceWith('interrupted', 1)
+      expect(view.onAndroidCodec).toHaveBeenLastCalledWith(null)
+      expect(view.stream.startRecording(view.callbacks)).toBe(false)
+      view.stream.stop()
+      expect(view.callbacks.onEnd).toHaveBeenCalledOnce()
+    })
+
+    it('is not offered on the JPEG screen', async() => {
+      const {stream, socket, onAndroidCodec} = await h264Fixture(false)
+      socket.message(jpegFrame())
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onAndroidCodec).toHaveBeenLastCalledWith('jpeg')
+      expect(stream.startRecording({onStart: vi.fn(), onPart: vi.fn(), onEnd: vi.fn()})).toBe(false)
+      stream.stop()
+    })
   })
 })

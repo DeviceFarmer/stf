@@ -141,7 +141,7 @@ var handler = function() {
   }
 
   function checkOSRelease() {
-    log.info('OS Platform: %s', os.release())
+    log.info('OS Release: %s', os.release())
   }
 
   function checkNodeVersion() {

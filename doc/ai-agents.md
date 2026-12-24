@@ -290,7 +290,7 @@ With `platform` set to `android` or `ios`, appium-mcp adds capabilities of its o
 ### Limitations
 
 - Renewing cannot extend a lease past `maxDurationSeconds`, 1800 seconds in the example. The lease's `deadlineAt` shows when it ends. The coordinator allows up to 21600 seconds (6 hours) by default.
-- After more than 120 seconds without a command, the Appium session ends. The lease pins `newCommandTimeout` to 120, and renewing the lease does not change that. The lease keeps the dead session, so a new `create` fails with `Lease already has an Appium session`. Release the lease and request a new one. Tell the agent to keep the session busy, or expect to re-request.
+- After more than 120 seconds without a command, the Appium session ends. The lease pins `newCommandTimeout` to 120, and renewing the lease does not change that. The lease stays active, so the agent can `create` a new session on the same device. On versions up to 3.11.0, the new `create` fails with `Lease already has an Appium session`: release the lease and request a new one.
 - A command that takes longer than the coordinator's `--upstream-timeout-seconds` (30 by default) ends the lease, even while you renew it. The coordinator answers 502 and quarantines the lease until it has cleaned up. appium-mcp retries after a 502, so the agent sees only `Lease is no longer active`. Request a new device.
 - Restarting the coordinator ends every lease. `renew.sh` then gets HTTP 409 and stops. Request a new device.
 - If you stop renewing, the lease expires after 180 seconds. The next command fails with `Lease is no longer active`.
@@ -341,7 +341,8 @@ The agent gets about the same access as a person at the device.
 | `WebDriverError: [object Object]`, or `401` after the session was created | appium-mcp is not using the auth proxy. Check `remoteServerUrl`. |
 | `A requested capability conflicts with the allocated connection` | You used `platform=android` or `ios`. Use `platform=general`. |
 | `A requested capability is unsupported or has an invalid value` | A capability is not accepted, for example `appium:settings[...]`. See the accepted list in [coordinator.md](coordinator.md#request-and-use-a-device). |
-| `A session is either terminated or not started`, then `Lease already has an Appium session` on a new `create` | The session ended after 120 seconds idle. Release the lease and request a new one. |
+| `A session is either terminated or not started` | The session ended, usually after 120 seconds idle. Create a new one on the same lease. |
+| `Lease already has an Appium session` | The lease's session is still running, or Grid doesn't confirm that it ended. Delete that session first. If that doesn't help, release the lease and request a new one. |
 | An iOS request stays `queued` | The iPhone is busy or not ready, no Grid slot has its UDID and iOS version, or its signing report is missing, too old or expires too soon. See [Request a device](#request-a-device). |
 | `Unable to launch … because the device was not, or could not be, unlocked` | The iPhone is locked. Unlock it and activate the app again. |
 | `Lease is no longer active` | The renew loop stopped, its interval was too long, the lease reached `maxDurationSeconds`, or a command took longer than the coordinator's `--upstream-timeout-seconds`. Request a new device. |

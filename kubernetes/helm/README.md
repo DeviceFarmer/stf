@@ -11,12 +11,13 @@
 - [Network isolation](#network-isolation)
 - [USB providers](#usb-providers)
 - [Appium coordinator](#appium-coordinator)
+- [ADB gateway](#adb-gateway)
 - [Database migration and upgrades](#database-migration-and-upgrades)
 - [Verification](#verification)
 
 ## Destiny
 
-The Helm chart in [`kubernetes/helm`](.) deploys the STF server, a browser-facing proxy and an optional single-node RethinkDB. Android and Linux iOS USB providers and the Appium coordinator are opt-in. The chart uses the existing STF commands and images. Install Appium Grid and test clients separately if you need them.
+The Helm chart in [`kubernetes/helm`](.) deploys the STF server, a browser-facing proxy and an optional single-node RethinkDB. Android and Linux iOS USB providers, the Appium coordinator and the ADB gateway are opt-in. The chart uses the existing STF commands and images. Install Appium Grid and test clients separately if you need them.
 
 Run the [quickstart](#quickstart-a-new-installation) from the root of the STF repository to render and install an instance without USB providers.
 
@@ -27,7 +28,7 @@ kubernetes/helm/
 ├── Chart.yaml          # Declares chart metadata and the supported Kubernetes version.
 ├── values.yaml         # Sets default deployment options.
 ├── values.schema.json  # Validates supplied values.
-├── templates/          # Renders services, migrations, USB providers and the coordinator.
+├── templates/          # Renders services, migrations, USB providers, the coordinator and the ADB gateway.
 ├── examples/           # Provides sample values for local, USB and coordinator deployments.
 └── tests/              # Checks rendered resources and the installation lifecycle.
 ```
@@ -109,6 +110,7 @@ Keep installation values in an environment-specific file outside the STF checkou
 | `bootstrap.adminName`, `bootstrap.adminEmail` | Optional explicit root-owner overrides; empty values preserve an existing owner |
 | `resourceNames`, `selectorOverrides` | Explicit names/selectors for a separately reviewed adoption plan |
 | `coordinator` | Optional persistent Appium lease coordinator, existing credentials and external Grid |
+| `adbGateway` | Optional gateway that lets the `stc` CLI connect ADB to the Android devices through `publicOrigin` |
 
 The bundled database is a single StatefulSet, not a highly available database service. If `database.bundled: false`, set `database.external.host`, port and database name, and verify the database is reachable from the release namespace. Refer to [`values.yaml`](values.yaml) for the exact keys. A claim alone does not preserve in-progress upload metadata across a storage-process restart.
 
@@ -248,6 +250,30 @@ increment a `coordinator.podAnnotations` revision). Pool changes trigger a
 rollout automatically. See [state compatibility and recovery](../../doc/coordinator.md#recovery-and-maintenance)
 before changing images or restoring a backup. The coordinator preserves
 unsupported runner history and stops at startup.
+
+## ADB gateway
+
+The [ADB gateway](../../doc/adb-gateway.md) lets developers connect their own ADB to the farm's Android devices with the `stc` CLI, through the same HTTPS origin as the browser. It is off by default. It needs an STF image that has the `stf adb-gateway` command. The 3.11.0 image doesn't; until a later release is out, build the image from this checkout and set `image` to it.
+
+Create a Secret with a random token, then turn the gateway on. The gateway and the `app` unit share the token to show the **ADB** badge.
+
+```sh
+kubectl --context "$KUBE_CONTEXT" --namespace stf create secret generic stf-adb-gateway \
+  --from-literal=STF_ADB_TUNNEL_GATEWAY_TOKEN="$(openssl rand -hex 32)"
+```
+
+```yaml
+publicOrigin: https://stf.example.com
+adbGateway:
+  enabled: true
+  existingSecret: stf-adb-gateway
+```
+
+- `publicOrigin` must be HTTPS, because `stc` sends access tokens to it. The chart proxy routes `/adb-tunnel/` to the gateway, so the Ingress needs no extra rule, but it must pass WebSocket upgrades and the `Authorization` header.
+- The gateway knows every `android.providers` entry with its port range. Add others with `adbGateway.extraArgs`, for example `--provider=lab-2=10.0.0.12:7400-7700`. `--session-ttl`, `--max-sessions` and `--poll-interval` from the gateway's [options](../../doc/adb-gateway.md#options) go there too.
+- The gateway runs as a single replica, because it keeps the open tunnels in memory. A restart or upgrade ends them; users connect again with `stc`.
+- With `networkPolicy.enabled`, only pods of this release reach the gateway's own port. Providers of another release need a policy there that admits this gateway to their ports.
+- After changing the token in the Secret, restart both units that read it: `kubectl rollout restart deployment/stf-adb-gateway deployment/stf-app`.
 
 ## Database migration and upgrades
 

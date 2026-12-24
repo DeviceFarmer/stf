@@ -60,6 +60,11 @@ app.kubernetes.io/component: {{ .component | quote }}
     secretKeyRef: {name: {{ .Values.database.external.existingSecret | quote }}, key: {{ .Values.database.external.authKeyKey | quote }}}
 {{- end }}
 {{- end -}}
+{{- define "stf.adbTunnelToken" -}}
+- name: STF_ADB_TUNNEL_GATEWAY_TOKEN
+  valueFrom:
+    secretKeyRef: {name: {{ .Values.adbGateway.existingSecret | quote }}, key: {{ .Values.adbGateway.key | quote }}}
+{{- end -}}
 {{- define "stf.waitMigration" -}}
 {{- if .Values.migration.enabled -}}
 - name: wait-migration

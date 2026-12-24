@@ -331,6 +331,34 @@ describe('coordinator HTTP and real upstream adapters', function() {
       assert.deepEqual(f.store.state, original)
     })
 
+  it('accepts a forced release only from the operator with a complete statement', async() => {
+    const f = await uncertainCapture()
+    const lease = f.engine.leaseView(f.id)
+    const body = {forceRelease: true, deviceChecked: true, serial: 'phone-a', reason: 'Rebooted'}
+    const seen: unknown[] = []
+    f.engine.recover = async(id, input) => {
+      seen.push([id, input])
+      return lease
+    }
+    for (const invalid of [{...body, extra: true}, {...body, forceRelease: false}
+      , {...body, deviceChecked: false}, {...body, deviceChecked: 'true'}, {...body, serial: ''}
+      , {...body, reason: ' '}, {...body, reason: 'a\nb'}, {...body, reason: 'x'.repeat(1025)}
+      , {...body, actor: 'operator'}, {forceRelease: true, serial: 'phone-a', reason: 'Rebooted'}
+      , {...f.body, forceRelease: true}]) {
+      const response = await f.call(f.route, 'POST', invalid)
+      assert.equal(response.status, 400)
+      assert.equal(response.body.error.code, 'invalid_forced_release')
+    }
+    assert.equal((await f.call(f.route, 'POST', body, null)).status, 401)
+    for (const token of [projectA, projectB]) {
+      assert.equal((await f.call(f.route, 'POST', body, 'Bearer ' + token)).status, 403)
+    }
+    assert.deepEqual(seen, [])
+    assert.equal((await f.call(f.route, 'POST', body)).status, 202)
+    assert.deepEqual(seen, [[f.id, {serial: 'phone-a', reason: 'Rebooted', deviceChecked: true
+      , actor: 'operator', projectId: 'legacy'}]])
+  })
+
   it('keeps ordinary cleanup conservative and explicitly audits operator reconciliation',
     async function() {
       const f = await uncertainCapture()

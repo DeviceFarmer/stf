@@ -1,6 +1,7 @@
 import {expect} from 'chai'
 import yargs from 'yargs'
 
+import * as adbGateway from '../../lib/cli/adb-gateway/index.js'
 import * as local from '../../lib/cli/local/index.js'
 import * as device from '../../lib/cli/device/index.js'
 import * as provider from '../../lib/cli/provider/index.js'
@@ -67,6 +68,39 @@ describe('stf local provider args', function() {
         process.env.STF_SCRCPY_SERVER = saved
       }
     }
+  })
+})
+
+describe('stf local ADB gateway args', function() {
+  function gatewayArgs(...args: string[]) {
+    return local.adbGatewayArgs(parse(local, ['local', '--provider', 'lab-1'].concat(args)))
+  }
+
+  it('should be off by default', function() {
+    expect(parse(local, ['local']).adbGateway).to.equal(false)
+  })
+
+  it('should point the gateway at the local units', function() {
+    const argv = parse(adbGateway, gatewayArgs('--port', '8100', '--api-port', '8106'
+    , '--adb-gateway-port', '8107', '--provider-min-port', '8400', '--provider-max-port', '8500'))
+    expect(argv.listen).to.equal('127.0.0.1:8107')
+    expect(argv.stfUrl).to.equal('http://127.0.0.1:8106/')
+    expect(argv.publicUrl).to.equal('http://localhost:8100/')
+    expect(argv.provider).to.deep.equal(['lab-1=127.0.0.1:8400-8500'])
+  })
+
+  it('should accept another address only behind HTTPS', function() {
+    expect(() => gatewayArgs('--public-ip', '192.0.2.1'))
+      .to.throw(/cannot serve http:\/\/192\.0\.2\.1:7100\/.*loopback/)
+    expect(parse(adbGateway, gatewayArgs('--public-ip', '192.0.2.1'
+    , '--app-url', 'https://stf.example.org/')).publicUrl).to.equal('https://stf.example.org/')
+  })
+
+  it('should refuse a missing provider and a name the gateway does not accept', function() {
+    expect(() => local.adbGatewayArgs(parse(local, ['local', '--no-provider'])))
+      .to.throw(/local Android provider/)
+    expect(() => local.adbGatewayArgs(parse(local, ['local', '--provider', 'my mac'])))
+      .to.throw(/--provider name/)
   })
 })
 

@@ -198,7 +198,7 @@ describe('device APK transfer', function() {
       res.setHeader('Content-Length', body.length)
       res.end(body)
     })
-    server.listen(0, function() {
+    server.listen(0, '127.0.0.1', function() {
       origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
       done()
     })
@@ -242,7 +242,7 @@ describe('device APK transfer', function() {
             resolve(wire.TransactionDoneMessage.decode(envelope.message))
           }
         }
-      })
+      }, new EventEmitter())
     })
 
     router.emit(wire.InstallMessage.$code, 'test-channel', {
@@ -271,7 +271,7 @@ describe('device APK transfer', function() {
             }
           }
         }
-      })
+      }, new EventEmitter())
     })
 
     for (var i = 0; i < count; ++i) {

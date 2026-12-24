@@ -173,6 +173,14 @@ Appium's own error reply and lists no session for the device. Grid's other
 the session, return HTTP 502 and quarantine the lease until its cleanup confirms
 that the session ended.
 
+A lease holds one session at a time. Appium ends a session after 120 seconds
+without a command, and renewing the lease does not prevent that. The lease
+stays active. When a command, a session DELETE or a new session request finds
+that Appium no longer knows the session, the coordinator confirms with Grid that
+the session's node freed its slot, and then the lease accepts a new session. If
+Grid doesn't confirm it, the session stays bound to the lease and a new session
+request returns HTTP 409.
+
 Renew on a separate timer at the returned `heartbeatIntervalSeconds`.
 WebDriver activity does not renew the lease. The default worker lease
 lifetime is 180 seconds and the default absolute limit is six hours. The
@@ -196,7 +204,7 @@ finished or the device entered quarantine.
 | GET | `/api/v1/leases` | List leases |
 | GET, DELETE | `/api/v1/leases/:id` | Read or release a lease. Operators can release across projects |
 | POST | `/api/v1/leases/:id/renew` | Renew an active lease with an empty JSON object |
-| POST | `/api/v1/leases/:id/recover` | Retry quarantined cleanup as an operator |
+| POST | `/api/v1/leases/:id/recover` | Retry quarantined cleanup or [force a release](#release-a-device-after-an-unresolved-session) as an operator |
 | POST | `/api/v1/maintenance` | Drain an iOS device as an operator |
 | GET, DELETE | `/api/v1/maintenance/:id` | Read or complete an iOS drain |
 
@@ -228,6 +236,41 @@ Then send the exact `serial`, `reconcileUnowned: true`,
 `captureTransportRetired: true` and a `reason` to the recovery endpoint. The
 coordinator checks that the capture safety window expired and that the device
 has no other owner or session. It records the acknowledgment in lease history.
+
+### Release a device after an unresolved session
+
+If the outcome of a session creation is unknown, for example because Grid's
+relay to Appium timed out, the lease is quarantined. Recovery with `{}` works
+once Grid lists the session. If Grid never lists it, the device stays reserved,
+because Appium may still run a session that Grid doesn't know about. An operator
+can release such a lease after a manual check:
+
+1. Find the device's sessions in the log of the Appium server behind the Grid
+   node and make sure that they all ended. Grid can repeat a creation that timed
+   out, so there may be more than one. Appium ends a session 120 seconds after
+   its last command. To end one sooner, send `DELETE /session/SESSION_ID` to that
+   Appium server, or restart the server if nobody else uses it.
+2. Check that nothing automates the device anymore, or reboot it and wait until
+   STF shows it as ready.
+3. Send the lease's exact `serial`, `forceRelease: true`, `deviceChecked: true`
+   and a `reason` to the recovery endpoint with the operator token:
+
+```sh
+curl --fail --config "$COORDINATOR_DIR/curl.conf" \
+  --json '{"forceRelease":true,"deviceChecked":true,"serial":"SERIAL","reason":"Session ended in Appium, device rebooted"}' \
+  http://127.0.0.1:8080/api/v1/leases/LEASE_ID/recover
+```
+
+Do the check first. The coordinator can't see a session that Grid doesn't list,
+and such a session can disturb the next lease on the same device. The
+coordinator only accepts the request while Grid lists no session for the device,
+isn't creating one on the device's route and has an idle slot for it. It records
+the statement as `forcedRelease` in the lease, writes it to the log and then
+runs the normal cleanup. If that cleanup fails, the lease is quarantined again
+and recovery with `{}` retries it. A lease that still has a `sessionId` can't be
+released this way.
+
+### iOS maintenance and state
 
 iOS allocations require fresh WebDriverAgent signing telemetry that covers the
 requested duration plus five minutes. To drain an iOS device, post its

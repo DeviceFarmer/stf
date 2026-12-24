@@ -109,6 +109,34 @@ try {
   assert.equal(manual.automationLeaseId, null)
   assert.equal(manual.usage, null, 'a manual claim must clear stale managed usage')
 
+  // Remote Debug ends with its owner, but a late leave of an earlier owner must not touch it.
+  await seed('remote-connect')
+  const remote = async() => {
+    const {remoteConnect, remoteConnectUrl} = await read('remote-connect')
+    return {remoteConnect, remoteConnectUrl}
+  }
+  const running = {remoteConnect: true, remoteConnectUrl: 'host:7401'}
+  const stopped = {remoteConnect: false, remoteConnectUrl: null}
+  applied(await a.setDeviceOwner('remote-connect', A), true)
+  await a.setDeviceConnectUrl('remote-connect', 'host:7401')
+  applied(await a.releaseDeviceOwner('remote-connect', A), true)
+  assert.deepEqual(await remote(), stopped)
+  applied(await a.setDeviceOwner('remote-connect', B), true)
+  await a.setDeviceConnectUrl('remote-connect', 'host:7401')
+  applied(await b.releaseDeviceOwner('remote-connect', A), false)
+  applied(await b.releaseDeviceOwner('remote-connect', owner('never-joined')), false)
+  assert.deepEqual(await remote(), running)
+  applied(await b.setDeviceOwner('remote-connect', B), true)
+  assert.deepEqual(await remote(), running, 'a repeated join changes nothing')
+  await a.setDeviceAbsent('remote-connect')
+  assert.deepEqual(await remote(), running, 'a worker that missed heartbeats still serves it')
+
+  // The next join can be stored before the leave, also when the same user takes the device again.
+  applied(await a.setDeviceOwner('remote-connect', owner('reservation-c')), true)
+  assert.deepEqual(await remote(), stopped)
+  applied(await b.releaseDeviceOwner('remote-connect', B), false)
+  assert.deepEqual(await remote(), stopped)
+
   // Offline transport drops release on device_absent before DeviceAbsentMessage arrives.
   await seed('offline-restore')
   applied(await a.setDeviceOwner('offline-restore', A, 'automation', null, 180000), true)

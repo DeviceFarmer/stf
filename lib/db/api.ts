@@ -161,7 +161,7 @@ interface DbApi {
     serial: string
   , group: Pick<GroupDocument, 'name' | 'class' | 'isActive'>
   ): Promise<r.WriteResult>
-  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult>
+  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult | null>
   askUpdateDeviceOriginGroup(
     serial: string
   , group: GroupRef
@@ -1392,14 +1392,22 @@ dbapi.updateDeviceGroupName = function(serial, group) {
 
 dbapi.updateDeviceCurrentGroupFromOrigin = function(serial) {
   return db.run(r.table('devices').get<DeviceDocument>(serial)).then(function(device) {
-    return db.run(r.table('groups').get<GroupDocument>(device!.group.origin)).then(function(group) {
+    // A group can still list a device that was deleted
+    if (!device) {
+      return null
+    }
+    return db.run(r.table('groups').get<GroupDocument>(device.group.origin)).then(function(group) {
+      if (!group) {
+        log.warn('Unable to find the origin group "%s" of device "%s"', device.group.origin, serial)
+        return null
+      }
       return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {
         id: r.row('group')('origin')
       , name: r.row('group')('originName')
-      , owner: group!.owner
-      , lifeTime: group!.dates[0]
-      , class: group!.class
-      , repetitions: group!.repetitions
+      , owner: group.owner
+      , lifeTime: group.dates[0]
+      , class: group.class
+      , repetitions: group.repetitions
       }}))
     })
   })
@@ -1867,8 +1875,9 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
     // it, and continuing then would hand this owner the previous owner's session.
     const current = device('owner').default({})
     const stamp = device('ownerSession').default({})
-    const sameOwner = current('email').default(null).eq(owner.email)
+    const sameHolder = current('email').default(null).eq(owner.email)
       .and(current('reservationId').default('').eq(reservationId || ''))
+    const sameOwner = sameHolder
       .and(stamp('email').default(null).eq(owner.email))
       .and(stamp('reservationId').default('').eq(reservationId || ''))
     // A new reservation supersedes an older reboot/restore claim in the same write.
@@ -1877,6 +1886,9 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
     , automationLeaseId: automationLeaseId || null
     , ownerTimeout: timeout || null
     , restoreOwner: null
+      // Another processor may still have to store the leave that ended the previous Remote Debug
+    , remoteConnect: r.branch(sameHolder, device('remoteConnect').default(false), false)
+    , remoteConnectUrl: r.branch(sameHolder, device('remoteConnectUrl').default(null), null)
     , ownerSession: r.branch(sameOwner, device('ownerSession').default(null)
       , {id: sessionId, start: at, email: owner.email, reservationId})
     }
@@ -1969,6 +1981,8 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason, re
     const release = {
       owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
     , usageChangedAt: r.now(), logs_enabled: false, ownerSession: null
+      // The device stops Remote Debug by itself when its owner leaves
+    , remoteConnect: false, remoteConnectUrl: null
     , restoreOwner: releaseRestoreOwner(device, leaseId, expiresAt, reason, reserveOnAbsent)
     , automationRelease: r.branch(leaseId.ne(null)
       , {email: owner.email, leaseId}, device('automationRelease').default(null))

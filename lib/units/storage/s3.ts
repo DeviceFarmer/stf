@@ -8,6 +8,7 @@ import util from 'util'
 import path from 'path'
 import fs from 'fs'
 import {stat, unlink} from 'fs/promises'
+import {pipeline, type Readable} from 'stream'
 import crypto from 'crypto'
 
 import express from 'express'
@@ -20,8 +21,7 @@ import credentialProviders from '@aws-sdk/credential-providers'
 import logger from '../../util/logger.js'
 import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
-import {reportPartErrors} from './form.js'
-import type {Readable} from 'stream'
+import {parseForm} from './form.js'
 
 var require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
@@ -61,18 +61,26 @@ export default function(options: S3StorageOptions) {
   app.set('case sensitive routing', true)
   app.set('trust proxy', true)
 
-  app.use(bodyParser.json())
-
   app.disable('x-powered-by')
 
+  function removeLocal(path: string) {
+    return unlink(path)
+      .catch(function(err) {
+        log.warn('Unable to clean up "%s"', path, err.stack)
+      })
+  }
+
+  // Removes the local file, whether or not it gets stored
   function putObject(plugin: string, file: UploadedFile) {
     var id = uuid.v4()
+    var body: fs.ReadStream | undefined
 
     return stat(file.path)
       .then(function(stats) {
+        body = fs.createReadStream(file.path)
         return s3.send(new s3sdk.PutObjectCommand({
           Key: id
-        , Body: fs.createReadStream(file.path)
+        , Body: body
         , ContentLength: stats.size
         , Bucket: options.bucket
         , Metadata: {
@@ -95,6 +103,12 @@ export default function(options: S3StorageOptions) {
         )
         throw err
       })
+      .finally(function() {
+        // A failed request leaves the file open, which keeps the disk space in use.
+        // If it is only being opened, that fails once the file is gone.
+        body?.on('error', function() {}).destroy()
+        return removeLocal(file.path)
+      })
   }
 
   function getHref(plugin: string, id: string, name: string | null | undefined) {
@@ -111,9 +125,10 @@ export default function(options: S3StorageOptions) {
       maxFileSize: options.maxFileSize
     , allowEmptyFiles: true
     , minFileSize: 0
+      // The other parsers store the body without checking its size, or store nothing
+    , enabledPlugins: [formidable.multipart]
     })
     var plugin = req.params.plugin
-    reportPartErrors(form)
     // Formidable appends to files[field] from the write stream flush callback,
     // so the array ends up in completion order. Tag each file as it is announced
     // to recover the actual submission order.
@@ -121,12 +136,17 @@ export default function(options: S3StorageOptions) {
     form.on('fileBegin', function(name, file) {
       file.submissionSequence = sequence++
     })
-    form.parse(req)
+    parseForm(form, req)
       .then(function([, files]) {
         var requests = Object.keys(files).map(function(field) {
           var uploaded = files[field]!.reduce(function(latest, candidate) {
             return candidate.submissionSequence! > latest.submissionSequence! ?
               candidate : latest
+          })
+          files[field]!.forEach(function(file) {
+            if (file !== uploaded) {
+              removeLocal(file.filepath)
+            }
           })
           var file = {
             name: uploaded.originalFilename
@@ -139,7 +159,6 @@ export default function(options: S3StorageOptions) {
                 field: field
               , id: id
               , name: file.name
-              , temppath: file.path
               }
             })
         })
@@ -162,16 +181,6 @@ export default function(options: S3StorageOptions) {
             return mapped
           })()
         })
-        return storedFiles
-      })
-      .then(function(storedFiles) {
-        return Promise.all(storedFiles.map(function(file) {
-          return unlink(file.temppath)
-            .catch(function(err) {
-              log.warn('Unable to clean up "%s"', file.temppath, err.stack)
-              return true
-            })
-        }))
       })
       .catch(function(err) {
         if (err.httpCode === 413) {
@@ -180,6 +189,15 @@ export default function(options: S3StorageOptions) {
             .json({
               success: false
             , error: 'FileTooLarge'
+            })
+          return
+        }
+        if (err.httpCode === 400 || err.httpCode === 415) {
+          log.warn('Refused an upload: %s', err.message)
+          res.status(err.httpCode)
+            .json({
+              success: false
+            , error: 'InvalidUpload'
             })
           return
         }
@@ -192,7 +210,7 @@ export default function(options: S3StorageOptions) {
       })
   })
 
-  app.post('/s/download/:plugin', requtil.validators.tempUrlValidator,
+  app.post('/s/download/:plugin', bodyParser.json(), requtil.validators.tempUrlValidator,
     function(req: express.Request<{plugin: string}>, res: express.Response) {
       var plugin = req.params.plugin
       requtil.validate(req)
@@ -208,7 +226,6 @@ export default function(options: S3StorageOptions) {
               return {
                 id: id
               , name: file.name
-              , temppath: file.path
               }
             })
         })
@@ -223,14 +240,6 @@ export default function(options: S3StorageOptions) {
               , name: file.name
               , href: getHref(plugin, file.id, file.name)
               }
-            })
-          return file
-        })
-        .then(function(file) {
-          return unlink(file.temppath)
-            .catch(function(err) {
-              log.warn('Unable to clean up "%s"', file.temppath, err.stack)
-              return true
             })
         })
         .catch(function(err) {
@@ -264,7 +273,12 @@ export default function(options: S3StorageOptions) {
         if (data.ContentType) {
           res.set('Content-Type', data.ContentType)
         }
-        (data.Body as Readable).pipe(res)
+        // Unlike pipe(), closes the response when S3 drops the connection
+        pipeline(data.Body as Readable, res, function(err) {
+          if (err) {
+            log.warn('Unable to send "%s"', req.params.id, err.message)
+          }
+        })
       })
       .catch(function(err) {
         log.error('Unable to retrieve "%s"', req.params.id, err.stack)

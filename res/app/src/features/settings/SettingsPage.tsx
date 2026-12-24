@@ -5,6 +5,7 @@ import {useMediaQuery} from '@mantine/hooks'
 import {
   IconAdjustmentsHorizontal
   , IconDeviceMobile
+  , IconHistory
   , IconKey
   , IconLayoutGrid
   , IconSettings
@@ -20,6 +21,7 @@ import DevicesSettings from './devices/DevicesSettings'
 import GeneralSettings from './general/GeneralSettings'
 import GroupsSettings from './groups/GroupsSettings'
 import KeysSettings from './keys/KeysSettings'
+import UsageSettings from './usage/UsageSettings'
 import UsersSettings from './users/UsersSettings'
 import classes from './SettingsPage.module.css'
 
@@ -37,6 +39,7 @@ const settingsTabs: SettingsTab[] = [
   {id: 'general', title: gettext('General'), icon: IconAdjustmentsHorizontal, component: GeneralSettings}
   , {id: 'keys', title: gettext('Keys'), icon: IconKey, component: KeysSettings}
   , {id: 'groups', title: gettext('Groups'), icon: IconLayoutGrid, component: GroupsSettings}
+  , {id: 'usage', title: gettext('Usage'), icon: IconHistory, component: UsageSettings}
   , {id: 'devices', title: gettext('Devices'), icon: IconDeviceMobile, component: DevicesSettings, adminOnly: true}
   , {id: 'users', title: gettext('Users'), icon: IconUser, component: UsersSettings, adminOnly: true}
 ]

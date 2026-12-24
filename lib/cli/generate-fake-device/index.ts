@@ -22,15 +22,15 @@ var handler = function(argv: CommandArgv<typeof builder, {model: string, number:
   var log = logger.createLogger('cli:generate-fake-device')
   var fake: typeof import('../../util/fakedevice.js').default =
     require('../../util/fakedevice.js').default
-  var n = argv.number
 
-  async function next(): Promise<null> {
-    const serial = await fake.generate(argv.model)
-    log.info('Created fake device "%s"', serial)
-    return --n ? next() : null
+  async function generate() {
+    for (let n = 1; n <= argv.number; n++) {
+      const serial = await fake.generate(argv.model)
+      log.info('Created fake device "%s"', serial)
+    }
   }
 
-  return next()
+  return generate()
     .then(function() {
       process.exit(0)
     })

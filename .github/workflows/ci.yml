@@ -436,6 +436,7 @@ jobs:
           key: ${{ needs.build.outputs.playwright-cache-key }}
 
       - name: Install Playwright
+        id: playwright
         timeout-minutes: 15
         run: bash .github/scripts/install-playwright.sh
 
@@ -449,6 +450,25 @@ jobs:
         run: |
           cd test/playwright
           npx playwright test ui.spec.ts
+
+      - name: Maintenance, usage history and metrics (fake devices)
+        id: deviceless
+        if: ${{ !cancelled() && steps.playwright.outcome == 'success' && steps.fakedevice.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          STF_URL: http://127.0.0.1:7100
+        run: |
+          cd test/playwright
+          npx playwright test --config device-less
+
+      # Last of the steps that use this stf local: it stops it and starts another one.
+      - name: Cookie attributes with and without the cookie options
+        id: cookies
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        timeout-minutes: 5
+        env:
+          STF_LOG_DIR: stf-logs
+        run: bash .github/scripts/cookie-leg.sh
 
       - name: Start SeaweedFS for the s3 storage backend
         if: always()
@@ -499,10 +519,12 @@ jobs:
           STF_UP: ${{ steps.start.outcome }}
           FAKE: ${{ steps.fakedevice.outcome }}
           E2E: ${{ steps.e2e.outcome }}
+          DEVICELESS: ${{ steps.deviceless.outcome }}
+          COOKIES: ${{ steps.cookies.outcome }}
           STORAGE: ${{ steps.storage.outcome }}
           VERDICT_EXTRA: ${{ steps.checks.outputs.extra }}
         run: |
-          DETAILS="stf local $STF_UP, fake devices $FAKE, web UI suite $E2E, storage $STORAGE"
+          DETAILS="stf local $STF_UP, fake devices $FAKE, web UI suite $E2E, features on fake devices $DEVICELESS, cookie options $COOKIES, storage $STORAGE"
           bash .github/scripts/verdict.sh integration \
             'Integration + device-less E2E (stf local + RethinkDB + Playwright + SeaweedFS)' \
             '${{ job.status }}' "$DETAILS"

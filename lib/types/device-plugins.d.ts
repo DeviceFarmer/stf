@@ -180,7 +180,8 @@ export interface AccountRemoval {
 
 export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   type(text: string): void
-  paste(text: string): Promise<void>
+  // With a signal, these stop before a step that would come after it aborts
+  paste(text: string, signal?: AbortSignal): Promise<void>
   copy(): Promise<string | null>
   getDisplay(id: number): Promise<DisplayProperties>
   wake(): void
@@ -190,6 +191,8 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   ): void
   freezeRotation(rotation: number): void
   thawRotation(rotation?: number): void
+  // Until the last rotation is sent, with the unlock that follows unless it stays locked
+  waitForRotation(): Promise<void>
   getRotationState(signal: AbortSignal, savedOnly?: boolean): Promise<RotationState | null>
   persistRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   clearRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
@@ -199,7 +202,7 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   acquireWakeLock(): Promise<void>
   releaseWakeLock(): Promise<void>
   identity(): Promise<void>
-  setClipboard(text: string): Promise<void>
+  setClipboard(text: string, signal?: AbortSignal): Promise<void>
   getClipboard(): Promise<string | null>
   getBrowsers(): Promise<BrowserList>
   getProperties(properties: string[]): Promise<PhoneProperties>
@@ -207,11 +210,13 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   removeAccount(data: AccountRemoval): Promise<boolean>
   addAccountMenu(): Promise<boolean>
   cleanupBondedBluetoothDevices(): Promise<boolean>
-  setRingerMode(mode: number): Promise<void>
+  setRingerMode(mode: number, signal?: AbortSignal): Promise<void>
   getRingerMode(): Promise<string>
-  setWifiEnabled(enabled: boolean): Promise<void>
+  setWifiEnabled(enabled: boolean, signal?: AbortSignal): Promise<void>
   getWifiStatus(): Promise<boolean>
-  setBluetoothEnabled(enabled: boolean): Promise<void>
+  setBluetoothEnabled(enabled: boolean, signal?: AbortSignal): Promise<void>
+  // Turns Bluetooth off if it is on, or about to be because of an earlier change
+  disableBluetooth(signal?: AbortSignal): Promise<void>
   cleanBluetoothBonds(): Promise<void>
   getBluetoothStatus(): Promise<boolean>
   getSdStatus(ignored?: unknown): Promise<boolean>
@@ -271,9 +276,21 @@ export interface FilesystemPlugin {
   store(href: string, file: string, onProgress: (fraction: number) => void): Promise<string>
 }
 
+export interface RunningInstall {
+  pkg: string
+  // Resolves once nothing of it runs on the device any more, with whether the app got installed
+  settled: Promise<boolean>
+}
+
+export interface InstallPlugin {
+  running(): RunningInstall[]
+  // Whether the current session asked for this app
+  isRequested(pkg: string): boolean
+}
+
 export interface CleanupPlugin {
   removePackages(signal?: AbortSignal): Promise<unknown[]>
-  disableBluetooth(): Promise<void>
+  disableBluetooth(signal?: AbortSignal): Promise<void>
   cleanBluetoothBonds(): Promise<void>
   cleanFolders(signal?: AbortSignal): Promise<void>
   killLeftoverProcesses(

@@ -50,6 +50,7 @@ function setup(screenReset = false, {
   , pressKey: sinon.spy()
   , thawRotation: sinon.spy()
   , freezeRotation: sinon.spy()
+  , waitForRotation: sinon.stub().resolves()
   , getRotationState: rotation instanceof Error ?
       sinon.stub().rejects(rotation) :
       sinon.stub().resolves(rotation)
@@ -829,6 +830,62 @@ describe('Device group plugin', function() {
         await joined
         expect(context.service.getRotationState.callCount).to.equal(2)
       })
+
+    it('starts the next session only after the rotation is unlocked again', async function() {
+      const context = setup(true, {rotation: autoOn})
+      await session(context)
+      let unlocked!: () => void
+      context.service.waitForRotation.returns(new Promise<void>(resolve => {
+        unlocked = resolve
+      }))
+      const prepare = sinon.stub().resolves()
+      context.plugin.beforeJoin(prepare)
+      const joined = context.plugin.join(owner())
+      await new Promise(resolve => setImmediate(resolve))
+      expect(prepare.callCount).to.equal(0)
+      expect(context.service.getRotationState.callCount).to.equal(1)
+      unlocked()
+      await joined
+      expect(context.service.getRotationState.callCount).to.equal(2)
+    })
+
+    it('stops the worker only after the rotation is unlocked again', async function() {
+      const context = setup(true, {rotation: autoOn})
+      await context.plugin.join(owner())
+      let unlocked!: () => void
+      context.service.waitForRotation.returns(new Promise<void>(resolve => {
+        unlocked = resolve
+      }))
+      let stopped = false
+      const stopping = (lifecycle.observe as sinon.SinonStub).lastCall.args[0]().then(() => {
+        stopped = true
+      })
+      await new Promise(resolve => setImmediate(resolve))
+      expect(context.service.thawRotation.args).to.eql([[180]])
+      expect(stopped).to.equal(false)
+      unlocked()
+      await stopping
+    })
+
+    it('stops the worker in the end when the rotation is never unlocked', async function() {
+      const context = setup(true, {rotation: autoOn})
+      await context.plugin.join(owner())
+      context.service.waitForRotation.returns(new Promise<void>(() => {}))
+      sinon.stub(AbortSignal, 'timeout').returns(AbortSignal.abort())
+      await (lifecycle.observe as sinon.SinonStub).lastCall.args[0]()
+    })
+
+    it('does not start a session when the worker stops during the wait', async function() {
+      const context = setup(true, {rotation: autoOn})
+      context.service.waitForRotation.onFirstCall().returns(new Promise<void>(() => {}))
+      const prepare = sinon.stub().resolves()
+      context.plugin.beforeJoin(prepare)
+      const joined = context.plugin.join(owner()).then(() => 'joined', () => 'failed')
+      await new Promise(resolve => setImmediate(resolve))
+      await (lifecycle.observe as sinon.SinonStub).lastCall.args[0]()
+      expect(await joined).to.equal('failed')
+      expect(prepare.callCount).to.equal(0)
+    })
 
     it('reads the saved settings of the next session afresh', async function() {
       const context = setup(true, {rotation: autoOff})

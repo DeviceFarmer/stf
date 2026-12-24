@@ -26,7 +26,7 @@ interface ForkPromise extends Promise<number | null> {
 // Export
 
 // Export
-var fork = function(filename: string, args: string[]) {
+var fork = function(filename: string, args: string[], options: cp.ForkOptions = {}) {
   log.info('Forking "%s %s"', filename, args.join(' '))
 
   var resolve_: (value: number | null) => void, reject_: (reason: unknown) => void
@@ -34,7 +34,7 @@ var fork = function(filename: string, args: string[]) {
     resolve_ = resolve
     reject_ = reject
   })
-  var proc = cp.fork.apply(cp, arguments as unknown as [string, string[]])
+  var proc = cp.fork(filename, args, options)
 
   function sigintListener() {
     proc.kill('SIGINT')

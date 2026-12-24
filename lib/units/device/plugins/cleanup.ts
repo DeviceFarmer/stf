@@ -6,7 +6,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import _ from 'lodash'
 
 import logger from '../../../util/logger.js'
-import {delay} from '../../../util/timeout.js'
+import {delay, withTimeout} from '../../../util/timeout.js'
 import util from 'util'
 import type {
   Adb
@@ -14,6 +14,8 @@ import type {
 , ConnectPlugin
 , DevicePluginOptions
 , GroupPlugin
+, InstallPlugin
+, RunningInstall
 , ServicePlugin
 , StfServiceResource
 } from '../../../types/device-plugins.js'
@@ -22,6 +24,7 @@ import serviceResourceSyrup from '../resources/service.js'
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
 import connectSyrup from './connect.js'
+import installSyrup from './install.js'
 import {rotationBaselinePath} from './util/rotation-state.js'
 import {SCRCPY_SERVER_DEST} from '../resources/scrcpy.js'
 import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
@@ -48,6 +51,9 @@ export const cleanupTimings = {
   // How long adbd gets to end the shells of a closed Remote ADB connection, so
   // that what they started in the background is reparented to init before ps.
   orphanSettleMs: 1000
+  // An install under way at release cannot be stopped, so cleanup waits this
+  // long for it to end, and then goes on to leave time for the other steps.
+, installWaitMs: 30000
   // Release waits for cleanup. A device that does not answer must not stay
   // owned, so cleanup stops after this long and the device is released.
 , timeoutMs: deviceCleanupTimeoutMs
@@ -79,6 +85,7 @@ export default syrup.serial()
   .dependency(groupSyrup)
   .dependency(serviceSyrup)
   .dependency(connectSyrup)
+  .dependency(installSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
@@ -86,6 +93,7 @@ export default syrup.serial()
   , group: GroupPlugin
   , service: ServicePlugin
   , connect: ConnectPlugin
+  , install: InstallPlugin
   ) {
     var log = logger.createLogger('device:plugins:cleanup')
     var plugin = Object.create(null) as CleanupPlugin
@@ -277,18 +285,12 @@ export default syrup.serial()
               }))
             })
         }
-        plugin.disableBluetooth = function() {
+        plugin.disableBluetooth = function(signal) {
           if (!options.cleanupDisableBluetooth) {
             return Promise.resolve()
           }
-          return service.getBluetoothStatus()
-            .then(function(enabled) {
-              if (enabled) {
-                log.info('Disabling Bluetooth')
-                return service.setBluetoothEnabled(false)
-              }
-              return Promise.resolve()
-            })
+          log.info('Disabling Bluetooth')
+          return service.disableBluetooth(signal)
         }
         plugin.cleanBluetoothBonds = function() {
           if (!options.cleanupBluetoothBonds) {
@@ -394,6 +396,9 @@ export default syrup.serial()
             })
         }
 
+        // Installs that an earlier release already waited for
+        const waitedFor = new WeakSet<RunningInstall>()
+
         group.beforeLeave(function(_owner, signal) {
           var taken = takeOverBaseline()
           unrootAfterLeave = false
@@ -402,6 +407,20 @@ export default syrup.serial()
             stop.addEventListener('abort', function() {
               resolve()
             }, {once: true})
+          })
+
+          const installs = install.running().filter((running) => !waitedFor.has(running))
+          var packagesListed = false
+          installs.forEach(function(running) {
+            waitedFor.add(running)
+            running.settled.then(function(installed) {
+              // Too late for the list of packages, so it is removed on its own, unless the next
+              // owner asked for the same app
+              if (installed && (packagesListed || stop.aborted) && !signal.aborted &&
+                  !install.isRequested(running.pkg) && !initialPackages.includes(running.pkg)) {
+                uninstallPackage(running.pkg)
+              }
+            })
           })
 
           function killLeftovers() {
@@ -420,6 +439,16 @@ export default syrup.serial()
               })
           }
 
+          // Until its installs end, an app the session asked for can still appear.
+          function waitForInstalls() {
+            return withTimeout(
+              Promise.all(installs.map(({settled}) => settled)), cleanupTimings.installWaitMs
+            )
+              .catch(function() {
+                log.warn('Installs are still running, going on with the cleanup')
+              })
+          }
+
           function removeTmpLeftovers() {
             const entries = taken.tmpEntries
             return entries ? plugin.removeTmpLeftovers(entries, stop) : Promise.resolve()
@@ -427,12 +456,16 @@ export default syrup.serial()
 
           var steps: Array<() => PromiseLike<unknown>> = [
             killLeftovers
+          , waitForInstalls
           , removeTmpLeftovers
           , function() {
+              packagesListed = true
               return plugin.removePackages(stop)
             }
           , plugin.cleanBluetoothBonds
-          , plugin.disableBluetooth
+          , function() {
+              return plugin.disableBluetooth(stop)
+            }
           , function() {
               return plugin.cleanFolders(stop)
             }

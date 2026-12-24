@@ -2,9 +2,11 @@
 * Copyright © 2019 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import {randomBytes} from 'crypto'
 import {createRequire} from 'module'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
+import {originUrl} from '../../units/adb-gateway/types.js'
 import {prepareLocalIos} from '../../units/ios-provider/local.js'
 import {prepareMacIos} from '../../units/ios-provider/mac-local.js'
 import cookieutil from '../../util/cookieutil.js'
@@ -25,6 +27,17 @@ var builder = function(yargs: Argv) {
       describe: 'Only handle devices with these serial numbers.'
     , array: true
     , default: []
+    })
+    .option('adb-gateway', {
+      describe: 'Start the ADB gateway, so that the stc CLI on this machine can use the ' +
+        'Android devices with its own ADB. Needs a loopback --public-ip or an HTTPS --app-url.'
+    , type: 'boolean'
+    , default: false
+    })
+    .option('adb-gateway-port', {
+      describe: 'The port the adb-gateway unit should run at.'
+    , type: 'number'
+    , default: 7107
     })
     .option('adb-host', {
       describe: 'The ADB server host.'
@@ -76,7 +89,8 @@ var builder = function(yargs: Argv) {
     , default: 'kute kittykat'
     })
     .option('auth-type', {
-      describe: 'The type of auth unit to start.'
+      describe: 'The type of auth unit to start. openid (OpenID 2.0) is deprecated, ' +
+        'use oauth2 instead.'
     , type: 'string'
     , choices: ['mock', 'ldap', 'oauth2', 'saml2', 'openid']
     , default: 'mock'
@@ -366,6 +380,43 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     .concat(argv.scrcpyServer ? ['--scrcpy-server', argv.scrcpyServer] : [])
 }
 
+// Throws when the gateway cannot work with the public address or the provider, so that STF stops
+// before it starts any unit.
+var adbGatewayArgs = function(argv: Pick<CommandArgv<typeof builder>, 'adbGatewayPort' | 'apiPort'
+  | 'appUrl' | 'port' | 'provider' | 'providerMaxPort' | 'providerMinPort' | 'publicIp'>
+): CliArg[] {
+  var util = require('util')
+  var provider = argv.provider as string | false
+
+  if (provider === false) {
+    throw new Error('--adb-gateway needs the local Android provider, which is turned off')
+  }
+  if (!/^[a-zA-Z0-9._-]{1,128}$/.test(provider)) {
+    throw new Error('--adb-gateway needs a --provider name of letters, digits, dots, ' +
+      'underscores and hyphens only')
+  }
+
+  var publicUrl = new URL(argv.appUrl ||
+    util.format('http://%s:%d', argv.publicIp, argv.port)).origin + '/'
+  try {
+    originUrl(publicUrl, 'The public URL')
+  }
+  catch {
+    throw new Error(util.format('--adb-gateway cannot serve %s, because stc accepts plain HTTP ' +
+      'only on loopback. Use --public-ip localhost, or put STF behind HTTPS and set --app-url.'
+    , publicUrl))
+  }
+
+  return [
+    'adb-gateway'
+  , '--listen', util.format('127.0.0.1:%d', argv.adbGatewayPort)
+  , '--stf-url', util.format('http://127.0.0.1:%d/', argv.apiPort)
+  , '--public-url', publicUrl
+  , '--provider', util.format('%s=127.0.0.1:%d-%d'
+    , provider, argv.providerMinPort, argv.providerMaxPort)
+  ]
+}
+
 var authArgs = function(
   argv: {
     authType: string
@@ -403,12 +454,23 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   var log = logger.createLogger('cli:local')
   var procutil = require('../../util/procutil.js').default
 
+  if (argv.adbGateway && !argv.iosConfig) {
+    try {
+      adbGatewayArgs(argv)
+    }
+    catch (err) {
+      log.fatal((err as Error).message)
+      process.exit(1)
+    }
+  }
+
   // Each forked process waits for signals to stop, and so we run over the
   // default limit of 10. So, it's not a leak, but a refactor wouldn't hurt.
   process.setMaxListeners(20)
 
   const iosPorts = [argv.port, argv.appPort, argv.apiPort, argv.authPort, argv.websocketPort
     , argv.storagePort, argv.storagePluginImagePort, argv.storagePluginApkPort
+    , ...(argv.adbGateway ? [argv.adbGatewayPort] : [])
     , ...Array.from({length: Math.max(0, argv.providerMaxPort - argv.providerMinPort + 1)}
       , (_, index) => argv.providerMinPort + index)]
   let ios: Awaited<ReturnType<typeof prepareLocalIos | typeof prepareMacIos>> | undefined
@@ -439,7 +501,18 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
     }
   }
 
-  function run() {
+  function run(gatewayArgs: CliArg[] | undefined) {
+    // Shared by the app and the gateway for the ADB badge. It goes through the environment,
+    // because the arguments of every unit are logged.
+    var gatewayUrl = util.format('http://127.0.0.1:%d', argv.adbGatewayPort)
+    var gatewayEnv = gatewayArgs ? {
+      env: {
+        ...process.env
+      , STF_ADB_TUNNEL_GATEWAY_URL: gatewayUrl
+      , STF_ADB_TUNNEL_GATEWAY_TOKEN: randomBytes(32).toString('hex')
+      }
+    } : {}
+
     var cookieArgs: CliArg[] = argv.cookieSameSite ?
       ['--cookie-same-site', argv.cookieSameSite] :
       []
@@ -522,7 +595,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
             extra.push('--user-profile-url', argv.userProfileUrl)
           }
           return extra
-        })()))
+        })()), gatewayEnv)
 
       // api
     , procutil.fork(path.resolve(import.meta.dirname, '..'), [
@@ -596,8 +669,13 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
         , '--storage-plugin-apk-url'
         , util.format('http://localhost:%d/', argv.storagePluginApkPort)
         , '--ios-screen-routes', JSON.stringify(ios?.routes || {})
-        ])
+        ]
+        .concat(gatewayArgs ? ['--adb-gateway-url', gatewayUrl] : []))
     ]
+
+    if (gatewayArgs) {
+      procs.push(procutil.fork(path.resolve(import.meta.dirname, '..'), gatewayArgs, gatewayEnv))
+    }
 
     if ((argv.provider as string | false) !== false) {
       procs.push(procutil.fork(path.resolve(import.meta.dirname, '..')
@@ -640,12 +718,14 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   }
 
   try {
+    // --ios-config may have changed the public address or turned the Android provider off
+    const gatewayArgs = argv.adbGateway ? adbGatewayArgs(argv) : undefined
     await procutil.fork(path.resolve(import.meta.dirname, '..'), ['migrate'])
-    return await run()
+    return await run(gatewayArgs)
   }
   finally {
     await ios?.stop()
   }
 }
 
-export {command, describe, builder, handler, providerArgs, authArgs}
+export {command, describe, builder, handler, providerArgs, adbGatewayArgs, authArgs}

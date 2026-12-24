@@ -1,0 +1,75 @@
+import net from 'node:net'
+import type {AddressInfo} from 'node:net'
+import {PassThrough} from 'node:stream'
+
+import {expect} from 'chai'
+import logcat from '@devicefarmer/adbkit-logcat'
+import sinon from 'sinon'
+
+import adbutil from '../../lib/util/adbutil.js'
+
+describe('adbutil', function() {
+  const sandbox = sinon.createSandbox()
+  let server: net.Server, adbPort: number
+
+  // Stands in for an ADB server that accepts the transport and the local socket.
+  beforeEach(function(done) {
+    server = net.createServer(socket => {
+      socket.on('error', () => {})
+      socket.on('data', () => socket.write('OKAY'))
+    })
+    server.listen(0, '127.0.0.1', () => {
+      adbPort = (server.address() as AddressInfo).port
+      done()
+    })
+  })
+
+  afterEach(function() {
+    sandbox.restore()
+    server.close()
+  })
+
+  async function connect(adb: ReturnType<typeof adbutil>) {
+    const conn = await adb.openLocal('serial', 'localabstract:test')
+    conn.destroy()
+    const tracker = await adb.trackDevices()
+    tracker.end()
+  }
+
+  it('should probe idle connections and let them survive a short outage', async function() {
+    if (net.Socket.prototype.setKeepAlive.length < 4) {
+      this.skip()
+    }
+    const adb = adbutil({adbHost: '127.0.0.1', adbPort})
+    const setKeepAlive = sandbox.spy(net.Socket.prototype, 'setKeepAlive')
+    await connect(adb)
+    expect(setKeepAlive.args).to.eql([[true, 60000, 30000, 10], [true, 60000, 30000, 10]])
+  })
+
+  it('should not probe when Node.js cannot set the probe interval', async function() {
+    const setKeepAlive = sandbox.stub(net.Socket.prototype, 'setKeepAlive')
+    Object.defineProperty(setKeepAlive, 'length', {value: 2, configurable: true})
+    await connect(adbutil({adbHost: '127.0.0.1', adbPort}))
+    sinon.assert.notCalled(setKeepAlive)
+  })
+
+  it('should close the connection when a logcat reader ends', async function() {
+    const adb = adbutil({adbHost: '127.0.0.1', adbPort: 1})
+    // As in adbkit: the reader gets a transform that the connection is piped into
+    const connection = new PassThrough()
+    const stream = connection.pipe(new PassThrough())
+    sinon.stub(adb.client, 'getDevice').returns({
+      openLogcat: async() => logcat.readStream(stream, {fixLineFeeds: false})
+    } as any)
+    const reader = await adb.openLogcat('phone') as any
+    const failed = sinon.spy()
+    reader.on('error', failed)
+
+    reader.end()
+    // Data that is still on its way
+    connection.write('more')
+    await new Promise(resolve => connection.once('close', resolve))
+    expect(connection.destroyed).to.equal(true)
+    expect(failed.called).to.equal(false)
+  })
+})

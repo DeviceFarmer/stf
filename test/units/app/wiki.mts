@@ -7,6 +7,7 @@ import sinon from 'sinon'
 
 import pathutil from '../../../lib/util/pathutil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
+import {onLoopback} from '../../helpers/on-loopback.mts'
 
 describe('wiki rendering', function() {
   var server: http.Server, origin: string
@@ -17,7 +18,7 @@ describe('wiki rendering', function() {
     hasBuild.withArgs(pathutil.resource('build')).returns(true)
     var createServer = http.createServer
     var stub = sinon.stub(http, 'createServer').callsFake(function(app) {
-      server = createServer.call(http, app)
+      server = onLoopback(createServer.call(http, app))
       return server
     })
 

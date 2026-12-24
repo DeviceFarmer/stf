@@ -23,6 +23,7 @@ import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
 import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {onLoopback} from '../helpers/on-loopback.mts'
 import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 interface UploadFile {
@@ -55,7 +56,7 @@ var formidable: typeof Formidable = require('formidable')
 ;['temp', 's3'].forEach(function(backend) {
   describe('storage-' + backend + ' multipart uploads', function() {
     var directory: string, server: http.Server, origin: string, storage: Storage
-      , sandbox: sinon.SinonSandbox, converted: sinon.SinonStub
+      , sandbox: sinon.SinonSandbox, converted: sinon.SinonStub, send: sinon.SinonStub
     var bytes = Buffer.from([0, 255, 42, 13, 10])
     var contentType = 'application/vnd.android.package-archive'
 
@@ -73,7 +74,7 @@ var formidable: typeof Formidable = require('formidable')
 
       if (backend === 's3') {
         var objects = new Map<string, Buffer>()
-        sandbox.stub(s3sdk.S3Client.prototype, 'send').callsFake(async function(command) {
+        send = sandbox.stub(s3sdk.S3Client.prototype, 'send').callsFake(async function(command) {
           var input = command.input as unknown as S3Input
           if (command instanceof s3sdk.PutObjectCommand) {
             var chunks: Buffer[] = []
@@ -104,7 +105,7 @@ var formidable: typeof Formidable = require('formidable')
 
       var createServer = http.createServer
       var capture = sandbox.stub(http, 'createServer').callsFake(function(app) {
-        server = createServer.call(http, app)
+        server = onLoopback(createServer.call(http, app))
         return server
       })
       try {
@@ -264,14 +265,37 @@ var formidable: typeof Formidable = require('formidable')
       expect(Buffer.concat(chunks)).to.deep.equal(bytes)
     })
 
-    it('should answer an upload that is not a form with a server error', async function() {
-      var response = await fetch(origin + '/s/upload/apk', {
-        method: 'POST'
-      , headers: {'Content-Type': 'application/x-unknown'}
-      , body: 'bytes'
+    ;[
+      {type: 'application/octet-stream', status: 415}
+    , {type: 'application/json', status: 415}
+    , {type: 'application/x-www-form-urlencoded', status: 415}
+    , {type: 'application/x-unknown', status: 415}
+    , {type: '', status: 400}
+    , {type: 'multipart/form-data', status: 400}
+    ].forEach(function({type, status}) {
+      it('should refuse an upload with the content type "' + type + '"', async function() {
+        var before = await fs.readdir(directory)
+        var response = await fetch(origin + '/s/upload/apk', {
+          method: 'POST'
+        , headers: type ? {'Content-Type': type} : {}
+        , body: Buffer.from('{"longer": "than the size limit"}')
+        , signal: AbortSignal.timeout(1000)
+        })
+        expect(response.status).to.equal(status)
+        expect(await response.json()).to.deep.equal({success: false, error: 'InvalidUpload'})
+        await expectNoNewFiles(before)
       })
-      expect(response.status).to.equal(500)
-      expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
+    })
+
+    ;['application/json', 'multipart/form-data; boundary=x'].forEach(function(type) {
+      it('should refuse an empty upload with the content type "' + type + '"', async function() {
+        var response = await fetch(origin + '/s/upload/apk', {
+          method: 'POST'
+        , headers: {'Content-Type': type}
+        })
+        expect(response.status).to.equal(400)
+        expect(await response.json()).to.deep.equal({success: false, error: 'InvalidUpload'})
+      })
     })
 
     async function downloadFrom(url?: string) {
@@ -302,6 +326,69 @@ var formidable: typeof Formidable = require('formidable')
         var response = await upload([{name: 'sample.apk', bytes: bytes}])
         expect(response.status).to.equal(201)
         await expectNoNewFiles(before)
+      })
+
+      it('should remove the local copies of a field sent twice', async function() {
+        var before = await fs.readdir(directory)
+        var response = await upload([
+          {name: 'first.apk', bytes: 'first'}
+        , {name: 'second.apk', bytes: 'second'}
+        ])
+        expect(response.status).to.equal(201)
+        await expectNoNewFiles(before)
+      })
+
+      it('should remove every local copy when S3 refuses one of the files', async function() {
+        var before = await fs.readdir(directory)
+        var bodies: Readable[] = []
+        send.onCall(send.callCount).callsFake(async function(command) {
+          bodies.push(command.input.Body)
+          throw new Error('Access Denied')
+        })
+        var response = await upload([
+          {field: 'first', name: 'first.apk', bytes: 'first'}
+        , {field: 'second', name: 'second.apk', bytes: 'second'}
+        ])
+        expect(response.status).to.equal(500)
+        expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
+        await expectNoNewFiles(before)
+        expect(bodies.map(body => body.destroyed)).to.eql([true])
+      })
+
+      it('should remove a downloaded file that S3 refuses', async function() {
+        var source = http.createServer(function(req, res) {
+          res.end(bytes)
+        })
+        await new Promise<void>(function(resolve) {
+          source.listen(0, '127.0.0.1', resolve)
+        })
+        try {
+          var before = await fs.readdir(directory)
+          send.onCall(send.callCount).rejects(new Error('Access Denied'))
+          var response = await downloadFrom(
+            'http://127.0.0.1:' + (source.address() as AddressInfo).port + '/app.apk')
+          expect(response.status).to.equal(500)
+          await expectNoNewFiles(before)
+        }
+        finally {
+          await new Promise(function(resolve) {
+            source.close(resolve)
+          })
+        }
+      })
+
+      it('should close the response when S3 drops the connection midway', async function() {
+        send.onCall(send.callCount).resolves({Body: Readable.from((async function*() {
+          yield bytes
+          await new Promise(resolve => setTimeout(resolve, 20))
+          throw new Error('aborted')
+        })())})
+        var response = await fetch(origin + '/s/blob/some-id/app.apk', {
+          signal: AbortSignal.timeout(1000)
+        })
+        expect(response.status).to.equal(200)
+        var error = await response.arrayBuffer().then(() => null, err => err)
+        expect(error).to.be.an.instanceOf(TypeError)
       })
     }
 
@@ -385,6 +472,7 @@ describe('storage image transform', function() {
         callback(null, Readable.from([]))
       }
     }
+    chain.options = () => chain
     ;['out', 'gravity', 'geometry', 'crop'].forEach(function(name) {
       chain[name] = function(...args: unknown[]) {
         calls.push([name, ...args])
@@ -410,29 +498,29 @@ describe('storage image transform', function() {
 })
 
 describe('storage image plugin', function() {
-  var blobServer: http.Server, server: http.Server, origin: string
+  var blobServer: http.Server, server: http.Server, origin: string, directory: string
+    , blobHandler: http.RequestListener, originalPath: string | undefined
   var bytes = Buffer.from([255, 216, 255, 217])
 
   before(async function() {
+    // Takes the place of GraphicsMagick, and like it answers only after reading the whole image
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-image-'))
+    await fs.writeFile(path.join(directory, 'gm'), '#!/bin/sh\necho $$ > "' + directory +
+      '/pid"\nexec "' + process.execPath + '" -e "process.stdout.write(fs.readFileSync(0))"\n'
+    , {mode: 0o755})
+    originalPath = process.env.PATH
+    process.env.PATH = directory + path.delimiter + originalPath
+
     blobServer = http.createServer(function(req, res) {
-      res.end(bytes)
+      blobHandler(req, res)
     })
     await new Promise<void>(function(resolve) {
       blobServer.listen(0, '127.0.0.1', resolve)
     })
 
-    var restoreTransform = mockModule(
-      new URL('../../lib/units/storage/plugins/image/task/transform.js', import.meta.url)
-    , {
-        default: function(stream: Readable) {
-          return Promise.resolve(stream)
-        }
-      }
-    )
-
     var createServer = http.createServer
     var capture = sinon.stub(http, 'createServer').callsFake(function(app) {
-      server = createServer.call(http, app)
+      server = onLoopback(createServer.call(http, app))
       return server
     })
     try {
@@ -447,7 +535,6 @@ describe('storage image plugin', function() {
     }
     finally {
       capture.restore()
-      restoreTransform()
     }
     await new Promise<void>(function(resolve) {
       server.once('listening', resolve)
@@ -455,12 +542,68 @@ describe('storage image plugin', function() {
     origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
   })
 
+  beforeEach(function() {
+    blobHandler = function(req, res) {
+      res.end(bytes)
+    }
+  })
+
   after(async function() {
+    process.env.PATH = originalPath
     await Promise.all([server, blobServer].map(function(instance) {
       return new Promise(function(resolve) {
         instance.close(resolve)
       })
     }))
+    await fs.rm(directory, {recursive: true, force: true})
+  })
+
+  it('should fail when the image stops arriving midway, and stop the conversion'
+  , async function() {
+    this.timeout(5000)
+    var cut!: () => void
+    blobHandler = function(req, res) {
+      res.writeHead(200, {'Content-Length': 1024})
+      res.write(bytes)
+      cut = () => res.destroy()
+    }
+    var answer = fetch(origin + '/s/image/some-id/emulator-5554.jpg?download', {
+      signal: AbortSignal.timeout(4000)
+    })
+    var pid = 0
+    for (var tries = 0; tries < 300 && !pid; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+      pid = Number(await fs.readFile(path.join(directory, 'pid'), 'utf8').catch(() => 0))
+    }
+    expect(pid, 'the conversion started').to.be.above(0)
+    cut()
+    var response = await answer
+    expect(response.status).to.equal(500)
+    expect(response.headers.has('content-disposition')).to.equal(false)
+    expect(await response.json()).to.deep.equal({success: false})
+
+    for (var i = 0; i < 50 && isRunning(pid); i++) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    expect(isRunning(pid)).to.equal(false)
+  })
+
+  function isRunning(pid: number) {
+    try {
+      return process.kill(pid, 0)
+    }
+    catch {
+      return false
+    }
+  }
+
+  it('should fail when the image is missing', async function() {
+    blobHandler = function(req, res) {
+      res.writeHead(404).end()
+    }
+    var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg')
+    expect(response.status).to.equal(500)
+    expect(await response.json()).to.deep.equal({success: false})
   })
 
   it('should name downloads after the requested resource', async function() {
@@ -518,7 +661,7 @@ describe('storage apk plugin', function() {
 
     var createServer = http.createServer
     var capture = sinon.stub(http, 'createServer').callsFake(function(app) {
-      server = createServer.call(http, app)
+      server = onLoopback(createServer.call(http, app))
       return server
     })
     try {

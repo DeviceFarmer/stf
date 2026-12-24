@@ -748,6 +748,26 @@ describe('dbapi writes to several documents', function() {
       , 'admin@example.com'])
   })
 
+  ;([
+    ['the device', 'devices'], ['its origin group', 'groups']
+  ] as const).forEach(function([missing, table]) {
+    it(`leaves the current group of a device alone when ${missing} is gone`, async function() {
+      runResult = query => target(query).table === table ? null : {group: {origin: 'root'}}
+      expect(await dbapi.updateDeviceCurrentGroupFromOrigin('one')).to.equal(null)
+      expect(queries.filter(query => query[0] === UPDATE)).to.eql([])
+    })
+  })
+
+  it('gives a device back to its origin group', async function() {
+    runResult = function(query) {
+      if (query[0] === UPDATE) {
+        return {replaced: 1}
+      }
+      return target(query).table === 'devices' ? {group: {origin: 'root'}} : root
+    }
+    expect(await dbapi.updateDeviceCurrentGroupFromOrigin('one')).to.eql({replaced: 1})
+  })
+
   // Fails every update of one document. Returns why the call was rejected and all that was updated,
   // and checks that no failure got lost.
   async function failing(table: string, failingKey: string, call: () => PromiseLike<unknown>) {

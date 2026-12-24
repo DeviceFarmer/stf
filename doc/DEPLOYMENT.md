@@ -309,6 +309,8 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
+**NOTE:** The older OpenID 2.0 login (`stf auth-openid`, or `--auth-type openid` in `stf local`) is deprecated. Use `stf auth-oauth2` as above instead; it also works with OpenID Connect providers.
+
 #### Option C: LDAP
 
 **Requires** the `rethinkdb-proxy-28015.service` unit on the same host, like the other auth options.
@@ -519,6 +521,29 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
 Optional: to stream Android screens as H.264, add the scrcpy-server jar and the `--screen-codec`, `--screen-h264-*` and `--scrcpy-server` options. See [Android H.264 screen](android-h264-screen.md).
+
+#### Devices connected over the network
+
+STF can also use devices that `adb` reaches over TCP/IP instead of USB. STF does not connect to them itself: the ADB server must be connected to a device before the provider can see it. This is slower than USB, so prefer a cable where you can.
+
+1. Make the device listen for ADB connections on a fixed port. For example, connect it by USB, run `docker exec adbd adb -s <serial> tcpip 5555` on the provider host, and unplug it.
+2. Tell the ADB container which devices to connect to. In `adbd.service`, add this line above `devicefarmer/adb:latest`:
+
+   ```
+     -e "ADB_CONNECT=192.168.1.123:5555,192.168.1.124:5555" \
+   ```
+
+   It takes a list of `host[:port]` entries separated by commas or spaces; the port defaults to 5555. The container connects to them when it starts and tries again every 30 seconds, so a device that dropped off comes back by itself once it can be reached. Set `ADB_CONNECT_INTERVAL` to change the number of seconds. This needs a `devicefarmer/adb` image from 2026-12-06 or later.
+3. Add `--allow-remote` to the `stf provider` command. Without it the provider ignores every device whose serial contains a colon and logs `Filtered out remote device`.
+4. Run `systemctl daemon-reload` and restart both units.
+
+The first time, accept the ADB key of the container on the device, unless the device already trusts it. In STF the serial of such a device is its address, such as `192.168.1.123:5555`, so give each device a fixed IP address. Do not keep the same device connected by USB, or STF lists it twice.
+
+Reconnecting can't help when the device itself stops listening. The mode set by `adb tcpip` normally ends when the device reboots, and a device whose Wi-Fi is turned off can't be reached. STF users can do both from the control page, and someone then has to set the device up again.
+
+Anyone who can reach the device's port and has a key it trusts can control the device. The default key of the image is public, so [use your own keys](https://github.com/DeviceFarmer/docker-adb#security) and keep these devices on a network that only the provider host can reach.
+
+These steps are not meant for *Wireless debugging* in the developer options of Android 11 and later, which needs pairing and uses a port that changes. On Android 17, [ADB Wi-Fi 2.0](https://android-developers.googleblog.com/2026/09/wireless-debugging-adb-wifi-2.html) also turns it off by itself on a network the device does not trust, and on again on a network the user allowed. The announcement does not say whether `adb tcpip` connections are affected.
 
 #### Screen access
 

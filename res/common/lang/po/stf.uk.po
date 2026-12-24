@@ -141,6 +141,14 @@ msgstr "Активація сповіщення"
 msgid "Alert message level"
 msgstr "Рівень сповіщення"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr ""
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
 msgstr ""
@@ -189,6 +197,10 @@ msgstr ""
 msgid ""
 "Appium is not installed on the provider. Run \"npm install -g appium\" and "
 "\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
@@ -512,6 +524,10 @@ msgstr "Критичний"
 msgid "Current rotation:"
 msgstr "Поточна орієнтація:"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr ""
+
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
 msgstr "Налаштувати"
@@ -568,6 +584,14 @@ msgstr "Задайте власний роздільник адрес елект
 msgid "Define your own alert message"
 msgstr "Задайте власне сповіщення"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "Щільність"
@@ -583,6 +607,8 @@ msgstr "Розробник"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "Пристрій"
@@ -637,8 +663,13 @@ msgstr "Стан присутності пристрою"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "Вибір пристроїв"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
@@ -652,6 +683,7 @@ msgstr "Пристрій було відключено через закінче
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "Пристрої"
@@ -676,6 +708,10 @@ msgstr "Відключено"
 msgid "Display"
 msgstr "Дисплей"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "Завантаження..."
@@ -694,6 +730,7 @@ msgstr "Макет"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "Тривалість"
@@ -708,6 +745,7 @@ msgstr ""
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -748,8 +786,16 @@ msgstr "Увімкнути/вимкнути підтвердження вида�
 msgid "Encrypted"
 msgstr "Зашифровано"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr ""
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
 msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
@@ -856,6 +902,10 @@ msgstr "Вільне місце"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "Частота"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1150,6 +1200,22 @@ msgstr "Альбомний"
 msgid "Language"
 msgstr "Мова"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "Запустити додаток"
@@ -1298,12 +1364,17 @@ msgstr "Більше про токени доступу"
 msgid "Mute"
 msgstr "Вимкнути звук"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr ""
+
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1336,6 +1407,7 @@ msgid "No ADB keys"
 msgstr "Відсутні ADB ключі"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "Немає пристроїв"
 
@@ -1348,6 +1420,7 @@ msgstr "Немає груп"
 msgid "No Ports Forwarded"
 msgstr "Відсутні перенаправлені порти"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "Немає користувачів"
@@ -1416,6 +1489,10 @@ msgstr "Немає результатів"
 msgid "No screenshots taken"
 msgstr "Відсутні знімки екрану"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr ""
+
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
@@ -1439,6 +1516,10 @@ msgstr "Не знайдено"
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "Записки"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1540,6 +1621,10 @@ msgstr "У підготовці"
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "Pending groups"
 msgstr "Групи в підготовці"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1724,7 +1809,24 @@ msgstr "Недавні"
 msgid "Reconnecting…"
 msgstr "Повторне підключення..."
 
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr ""
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr ""
+
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
 msgstr ""
 
@@ -1985,12 +2087,22 @@ msgstr ""
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "Серійний номер"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "Помилка сервера. Перевірте лог."
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2029,6 +2141,17 @@ msgstr ""
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "Струснути телефон"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr ""
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2088,6 +2211,7 @@ msgid "Standard"
 msgstr "Стандартний"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "Запустити"
 
@@ -2116,6 +2240,10 @@ msgstr "Дата початку >= дата завершення"
 msgid "Status"
 msgstr "Статус"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2133,6 +2261,14 @@ msgstr "Зупинити автоматизацію"
 #: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "Звільнити"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr ""
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2177,6 +2313,12 @@ msgstr "Температура"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "Текст"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
@@ -2249,6 +2391,12 @@ msgstr ""
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
 "Пристрою не вдалося завантажити надісланий файл. Надішліть його знову."
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
@@ -2512,9 +2660,17 @@ msgstr ""
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "Синтаксичний аналізатор не зміг отримати файл AndroidManifest.xml"
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "Термін дії профілю забезпечення минув. Підпишіть IPA знову."
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2524,8 +2680,22 @@ msgstr "Запитаного спільного користувача не іс
 msgid "The schedule can only be changed while the group is pending"
 msgstr "Розклад можна змінити, лише поки група в підготовці"
 
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr ""
+
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
 msgstr ""
 
 #: res/app/src/core/install.ts
@@ -2594,6 +2764,11 @@ msgstr "Цей iPhone не включено до профілю забезпеч
 msgid "Time"
 msgstr "Час"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "Підказка:"
@@ -2601,6 +2776,10 @@ msgstr "Підказка:"
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "Заголовок"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2722,12 +2901,17 @@ msgstr "Завантаження..."
 msgid "Usable Devices"
 msgstr "Доступні пристрої"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "Використовувати"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "Користувач"
@@ -2737,6 +2921,7 @@ msgid "User list"
 msgstr "Список користувачів"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "Вибір користувачів"
@@ -2748,6 +2933,7 @@ msgstr "Ім'я користувача"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "Користувачі"
 
@@ -2850,6 +3036,10 @@ msgstr ""
 #: res/app/src/core/common.ts
 msgid "Weekly"
 msgstr "Щотижня"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx

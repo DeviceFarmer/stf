@@ -173,12 +173,10 @@ export default syrup.serial()
         )), 15000)
       let line = await findError(out)
       if (line !== null && line.indexOf('--user') !== -1) {
-        await withTimeout(adb.shell(options.serial, util.format(
+        line = await findError(await withTimeout(adb.shell(options.serial, util.format(
           'am %s %s'
           , startServiceCmd, intent
-          )), 15000)
-        // What is left of the first output: the output of the second command is not read
-        line = await findError(out)
+          )), 15000))
       }
       if (line !== null) {
         throw new Error(util.format('Service had an error: "%s"', line))
@@ -333,6 +331,7 @@ export default syrup.serial()
     // the worst case. The overall limit sits just above that sum so a slow
     // but working relaunch is not cut short, while a stuck one still fails.
     var agentRelaunchTimeout = 50000
+    let agentRelaunch: Promise<void> | null = null
 
     function prepareForAgentDeath(conn: LocalSocket) {
       var writer = agent.writer
@@ -354,7 +353,7 @@ export default syrup.serial()
 
         var startTime = Date.now()
         log.important('Agent connection ended, attempting to relaunch')
-        withTimeout(openAgent(), agentRelaunchTimeout)
+        agentRelaunch = withTimeout(openAgent(), agentRelaunchTimeout)
           .then(function() {
             log.important('Agent relaunched in %dms', Date.now() - startTime)
           })
@@ -426,9 +425,10 @@ export default syrup.serial()
       )
     }
 
-    plugin.paste = async function(text) {
-      await plugin.setClipboard(text)
+    plugin.paste = async function(text, signal) {
+      await plugin.setClipboard(text, signal)
       await delay(500) // Give it a little bit of time to settle.
+      signal?.throwIfAborted()
       keyEvent({
         event: apk.wire.KeyEvent.PRESS
       , keyCode: adb.Keycode.KEYCODE_V
@@ -462,11 +462,17 @@ export default syrup.serial()
       })
     }
 
-    function runServiceCommand(type: number, cmd: ServiceRequest, timeout: number) {
+    function runServiceCommand(
+      type: number
+    , cmd: ServiceRequest
+    , timeout: number
+    , signal?: AbortSignal
+    ) {
       async function run() {
         if (serviceRelaunch) {
           await serviceRelaunch
         }
+        signal?.throwIfAborted()
         return runRequest(service.writer!, type, cmd)
       }
       return withTimeout(run(), timeout)
@@ -523,26 +529,59 @@ export default syrup.serial()
       )
     }
 
+    // Unlocking makes Android write back the rotation it has in memory, which it only refreshes
+    // some time after a lock. Unlocked at once, the screen often returns to the old rotation.
+    const unlockDelayMs = 200
+    let rotationSettled = Promise.resolve()
+    let rotationRequests = 0
+
+    // A newer rotation replaces what is left of an older one. One that comes while the agent is
+    // relaunched is sent afterwards, or the device could stay locked or keep a wrong rotation.
+    function setRotation(rotation: number, lock: boolean) {
+      const id = ++rotationRequests
+
+      async function send(locked: boolean) {
+        if (!agent.writer) {
+          await agentRelaunch
+        }
+        if (id === rotationRequests) {
+          runAgentCommand(
+            apk.wire.MessageType.SET_ROTATION
+          , new apk.wire.SetRotationRequest(rotation, locked)
+          )
+        }
+      }
+
+      async function run() {
+        await send(true)
+        if (!lock) {
+          await delay(unlockDelayMs)
+          await send(false)
+        }
+      }
+
+      rotationSettled = run()
+    }
+
     plugin.rotate = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, options.lockRotation || false)
-      )
+      setRotation(rotation, options.lockRotation || false)
     }
 
     plugin.freezeRotation = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, true)
-      )
+      setRotation(rotation, true)
     }
 
     // STFService freezes at the rotation before thawing, so it is also what user_rotation keeps
     plugin.thawRotation = function(rotation = 0) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, false)
-      )
+      setRotation(rotation, false)
+    }
+
+    plugin.waitForRotation = async function() {
+      let settled
+      while (settled !== rotationSettled) {
+        settled = rotationSettled
+        await settled
+      }
     }
 
     async function rotationShell(command: string, signal: AbortSignal) {
@@ -659,7 +698,7 @@ export default syrup.serial()
         })
     }
 
-    plugin.setClipboard = function(text) {
+    plugin.setClipboard = function(text, signal) {
       return runServiceCommand(
           apk.wire.MessageType.SET_CLIPBOARD
         , new apk.wire.SetClipboardRequest(
@@ -667,6 +706,7 @@ export default syrup.serial()
           , text
           )
         , 10000
+        , signal
         )
         .then(function(data) {
           var response = apk.wire.SetClipboardResponse.decode(data)
@@ -849,15 +889,22 @@ export default syrup.serial()
     // wait, so that a change the user was told failed does not run later, maybe for the next owner:
     // one still waiting for the change before it is skipped, and one under way gets the deadline to
     // start no further step after it.
+    //
+    // The same goes for a change whose signal aborts, except that one under way is still waited for:
+    // the change after it must not start while the device goes on with this one.
     var CHANGE_TIMEOUT = 25000
 
     function changeQueue(late: string) {
       var last: Promise<void> = Promise.resolve()
 
-      return function(run: (inTime: () => void, deadline: number) => Promise<void>) {
+      return function(
+        run: (inTime: () => void, deadline: number) => Promise<void>
+      , signal?: AbortSignal
+      ) {
         var deadline = Date.now() + CHANGE_TIMEOUT
 
         function inTime() {
+          signal?.throwIfAborted()
           if (Date.now() >= deadline) {
             throw new Error(late)
           }
@@ -923,11 +970,12 @@ export default syrup.serial()
       }
     }
 
-    function setRingerModeFromService(mode: number) {
+    function setRingerModeFromService(mode: number, signal?: AbortSignal) {
       return runServiceCommand(
           apk.wire.MessageType.SET_RINGER_MODE
         , new apk.wire.SetRingerModeRequest(mode)
         , 10000
+        , signal
         )
         .then(function(data) {
           var response = apk.wire.SetRingerModeResponse.decode(data)
@@ -937,14 +985,14 @@ export default syrup.serial()
         })
     }
 
-    plugin.setRingerMode = function(mode) {
+    plugin.setRingerMode = function(mode, signal) {
       return changeRingerMode(async function(inTime, deadline) {
         const setter = await getRingerModeSetter()
         inTime()
         await (setter === 'shell' ?
           setRingerModeFromShell(mode, deadline) :
-          setRingerModeFromService(mode))
-      })
+          setRingerModeFromService(mode, signal))
+      }, signal)
     }
 
     plugin.getRingerMode = function() {
@@ -969,14 +1017,15 @@ export default syrup.serial()
 
     // Android 10 lets no app targeting it toggle Wi-Fi, and STFService targets it, so its
     // answer is always a failure there. The shell still may.
-    plugin.setWifiEnabled = function(enabled) {
+    plugin.setWifiEnabled = function(enabled, signal) {
       if (sdk.level >= 29) {
-        return setWifiEnabledFromShell(enabled)
+        return setWifiEnabledFromShell(enabled, signal)
       }
       return runServiceCommand(
           apk.wire.MessageType.SET_WIFI_ENABLED
         , new apk.wire.SetWifiEnabledRequest(enabled)
         , 10000
+        , signal
         )
         .then(function(data) {
           var response = apk.wire.SetWifiEnabledResponse.decode(data)
@@ -993,7 +1042,7 @@ export default syrup.serial()
     ) {
       var change = changeQueue(failure + ' in time')
 
-      return function(enabled: boolean) {
+      return function(enabled: boolean, signal?: AbortSignal) {
         return change(async function(inTime, changeDeadline) {
           await shellOutput(util.format('svc %s %s', radio, enabled ? 'enable' : 'disable'))
           // svc exits with 0 whatever happens, so the state it leaves is what tells
@@ -1004,7 +1053,7 @@ export default syrup.serial()
             }
             await delay(500)
           }
-        })
+        }, signal)
       }
     }
 
@@ -1032,21 +1081,42 @@ export default syrup.serial()
     // toggle Bluetooth, which some firmware refuses to grant over adb, and one targeting Android 13
     // cannot toggle it at all. STFService targets Android 15, so its answer is a failure on such
     // devices. The shell needs no permission.
-    plugin.setBluetoothEnabled = function(enabled) {
+    // Requests to turn Bluetooth on, and how many of them were followed by turning it off
+    let bluetoothRequests = 0
+    let bluetoothRequestsUndone = 0
+    plugin.setBluetoothEnabled = function(enabled, signal) {
       if (sdk.level >= 31) {
-        return setBluetoothEnabledFromShell(enabled)
+        return setBluetoothEnabledFromShell(enabled, signal)
       }
+      if (enabled) {
+        bluetoothRequests++
+      }
+      const requests = bluetoothRequests
       return runServiceCommand(
         apk.wire.MessageType.SET_BLUETOOTH_ENABLED
         , new apk.wire.SetBluetoothEnabledRequest(enabled)
         , 10000
+        , signal
       )
         .then(function(data) {
           var response = apk.wire.SetBluetoothEnabledResponse.decode(data)
           if (!response.success) {
             throw new Error('Unable to set Bluetooth')
           }
+          if (!enabled) {
+            bluetoothRequestsUndone = requests
+          }
         })
+    }
+
+    plugin.disableBluetooth = async function(signal) {
+      // The status is no reason to skip it after a request to turn Bluetooth on: it says off until
+      // that is done. Where the shell does it, the change waits for the ones before it.
+      if (sdk.level < 31 && bluetoothRequests === bluetoothRequestsUndone &&
+          !await plugin.getBluetoothStatus()) {
+        return
+      }
+      await plugin.setBluetoothEnabled(false, signal)
     }
 
     plugin.cleanBluetoothBonds = function() {

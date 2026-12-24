@@ -43,6 +43,11 @@ def coordinator(**overrides):
             'appiumGridUrl': 'http://grid.appium.svc:4444',
             'stfServiceAccountEmail': 'coordinator@example.test', **overrides}
 
+def adb_gateway(providers=None, **overrides):
+    return {'publicOrigin': 'https://stf.example.test',
+            'adbGateway': {'enabled': True, 'existingSecret': 'stf-adb-gateway', **overrides},
+            'android': {'providers': providers or [{'name': 'a', 'externalAdb': {'host': 'adb'}}]}}
+
 class ChartTest(unittest.TestCase):
     def test_default_image_is_the_release_the_chart_ships_in(self):
         package = json.loads((CHART.parents[1] / 'package.json').read_text())
@@ -278,6 +283,113 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(claim['spec']['resources']['requests']['storage'], '2Gi')
         self.assertEqual(claim['metadata']['annotations'], {'helm.sh/resource-policy': 'keep',
                                                           'example.test/backup': 'daily'})
+
+    def test_adb_gateway_is_off_by_default(self):
+        items = render()
+        self.assertNotIn('adb-gateway', json.dumps(items))
+        self.assertNotIn('adb-tunnel', json.dumps(items))
+        self.assertNotIn('STF_ADB_TUNNEL', json.dumps(items))
+
+    def test_adb_gateway_is_a_single_unprivileged_unit_for_the_rendered_providers(self):
+        providers = [{'name': 'a', 'nodeSelector': {'kubernetes.io/hostname': 'usb-a'}},
+                     {'name': 'b', 'externalAdb': {'host': 'adb'}, 'capacity': 2, 'minPort': 7500},
+                     {'name': 'c', 'externalAdb': {'host': 'adb-c'}, 'minPort': 12010, 'maxPort': 12040}]
+        items = render({**adb_gateway(providers, extraArgs=['--max-sessions=5'],
+                                      nodeSelector={'role': 'services'},
+                                      tolerations=[{'key': 'services', 'operator': 'Exists'}],
+                                      podAnnotations={'token-revision': '2'}),
+                        'ports': {'http': 3000},
+                        'imagePullSecrets': [{'name': 'registry-pull'}],
+                        'resourceNames': {'android-b': 'previous-provider'}})
+        deployment = obj(items, 'Deployment', 'stf-adb-gateway')['spec']
+        self.assertEqual(deployment['replicas'], 1)
+        self.assertEqual(deployment['strategy'], {'type': 'Recreate', 'rollingUpdate': None})
+        self.assertEqual(deployment['template']['metadata']['annotations'], {'token-revision': '2'})
+        pod = deployment['template']['spec']
+        # The gateway rejects unknown STF_ADB_GATEWAY_* variables, which service links would add.
+        self.assertFalse(pod['enableServiceLinks'])
+        self.assertFalse(pod['automountServiceAccountToken'])
+        self.assertTrue(pod['securityContext']['runAsNonRoot'])
+        self.assertEqual(pod['nodeSelector'], {'role': 'services'})
+        self.assertEqual(pod['tolerations'], [{'key': 'services', 'operator': 'Exists'}])
+        self.assertEqual(pod['imagePullSecrets'], [{'name': 'registry-pull'}])
+        c = pod['containers'][0]
+        self.assertEqual(c['image'], DEFAULT_IMAGE)
+        self.assertEqual(c['command'], ['stf', 'adb-gateway'])
+        self.assertEqual(c['args'], [
+            '--listen=0.0.0.0:8080', '--stf-url=http://stf-api:3000/', '--allow-http-stf-url',
+            '--public-url=https://stf.example.test/',
+            '--provider=stf-android-a=stf-android-a:7400-7431',
+            '--provider=previous-provider=previous-provider:7500-7507',
+            '--provider=stf-android-c=stf-android-c:12010-12040', '--max-sessions=5'])
+        for provider in ['stf-android-a', 'previous-provider', 'stf-android-c']:
+            args = obj(items, 'Deployment', provider)['spec']['template']['spec']['containers'][0]['args']
+            ports = [next(a.split('=')[1] for a in args if a.startswith(flag))
+                     for flag in ['--min-port=', '--max-port=']]
+            self.assertIn('--name=' + provider, args)
+            self.assertIn('--provider={0}={0}:{1}'.format(provider, '-'.join(ports)), c['args'])
+        self.assertEqual(c['securityContext'], {'allowPrivilegeEscalation': False,
+            'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}})
+        for probe in ['startupProbe', 'readinessProbe', 'livenessProbe']:
+            self.assertEqual(c[probe]['httpGet'], {'path': '/healthz', 'port': 'http'})
+        service = obj(items, 'Service', 'stf-adb-gateway')['spec']
+        self.assertEqual(service['type'], 'ClusterIP')
+        self.assertEqual(service['ports'], [{'name': 'http', 'port': 8080, 'targetPort': 'http'}])
+        self.assertTrue(service['selector'].items() <= deployment['template']['metadata']['labels'].items())
+        self.assertFalse(any(x['kind'] == 'NetworkPolicy' and 'adb' in x['metadata']['name'] for x in items))
+
+    def test_adb_gateway_shares_only_its_token_with_the_app(self):
+        items = render(adb_gateway(key='status-token'))
+        token = {'name': 'STF_ADB_TUNNEL_GATEWAY_TOKEN', 'valueFrom': {
+            'secretKeyRef': {'name': 'stf-adb-gateway', 'key': 'status-token'}}}
+        self.assertFalse(any(x['kind'] == 'Secret' for x in items))
+        for item in items:
+            if item['kind'] != 'Deployment':
+                continue
+            name = item['metadata']['name']
+            env = item['spec']['template']['spec']['containers'][0].get('env', [])
+            with self.subTest(name=name):
+                if name == 'stf-adb-gateway':
+                    self.assertEqual(env, [token])
+                elif name == 'stf-app':
+                    self.assertIn(token, env)
+                    self.assertIn({'name': 'STF_ADB_TUNNEL_GATEWAY_URL', 'value': 'http://stf-adb-gateway:8080'}, env)
+                else:
+                    self.assertFalse(any('ADB_TUNNEL' in e['name'] for e in env))
+
+    def test_adb_gateway_route_rolls_the_proxy_and_exposes_only_the_tunnel_path(self):
+        values = adb_gateway()
+        off = render({**values, 'adbGateway': {'enabled': False}})
+        on = render({**values, 'resourceNames': {'adb-gateway': 'previous-gateway'}})
+        config = obj(on, 'ConfigMap', 'stf-proxy')['data']['nginx.conf']
+        self.assertIn('upstream adb-gateway { server previous-gateway:8080; }', config)
+        self.assertEqual([line.strip() for line in config.splitlines() if line.strip().endswith(' adb-gateway;')],
+                         ['~^/adb-tunnel/ adb-gateway;'])
+        self.assertNotIn('adb-', obj(off, 'ConfigMap', 'stf-proxy')['data']['nginx.conf'])
+        checksums = [obj(items, 'Deployment', 'stf-proxy')['spec']['template']['metadata']['annotations']
+                     for items in (off, render(values))]
+        self.assertNotEqual(*checksums)
+
+    def test_adb_gateway_rejects_unusable_configuration(self):
+        render(adb_gateway(existingSecret=''), failure='existingSecret')
+        for origin in ['http://stf.example.test', 'http://localhost:7100']:
+            render({**adb_gateway(), 'publicOrigin': origin}, failure='HTTPS publicOrigin')
+        no_providers = {**adb_gateway(), 'android': {'providers': []}}
+        render(no_providers, failure='adbGateway requires android.providers')
+        no_providers['adbGateway']['extraArgs'] = ['--provider=lab=10.0.0.11:7400-7700']
+        render(no_providers)
+        for arg in ['--listen=0.0.0.0:9000', '--public-url=https://other.example.test/', '--stf-url']:
+            render(adb_gateway(extraArgs=[arg]), failure='options that the chart sets')
+        usb = {'nodeSelector': {'kubernetes.io/hostname': 'usb-a'}}
+        render(adb_gateway([{'name': 'gateway', **usb}]), failure='must not be named gateway')
+        render(adb_gateway([{'name': 'gateway', 'externalAdb': {'host': 'adb'}}]))
+        render({'android': {'providers': [{'name': 'gateway', **usb}]}})
+        for ports, usable in [({'minPort': 5000, 'capacity': 16}, False), ({'minPort': 5036, 'maxPort': 5039}, False),
+                              ({'minPort': 5001, 'capacity': 16}, True), ({'minPort': 5000, 'maxPort': 5038}, True)]:
+            render(adb_gateway([{'name': 'a', 'externalAdb': {'host': 'adb'}, **ports}]),
+                   failure=None if usable else 'port 5037')
+        for override in [{'replicas': 2}, {'key': ''}, {'token': 'inline'}, {'extraArgs': [5]}]:
+            render(adb_gateway(**override), failure='adbGateway')
 
     def test_missing_secret_and_invalid_origin_fail_without_cluster(self):
         render({'session': {'existingSecret': ''}}, failure='existingSecret')

@@ -99,6 +99,21 @@ describe('device commands', function() {
     let reader: ReturnType<typeof fakeReader>, openLogcat: sinon.SinonStub
     const startLogcat = () => start(logcatPlugin, {openLogcat}, router, push, group)
     const FILTERS = {filters: [{tag: 'App', priority: 4}]}
+    function lateReader() {
+      let resolve!: (value: typeof reader) => void
+      const promise = new Promise<typeof reader>(done => {
+        resolve = done
+      })
+      return {promise, resolve}
+    }
+    // How many messages an entry of the reader causes
+    function entries(from: typeof reader) {
+      const before = sent.length
+      from.emit('entry', {
+        date: new Date(5000), pid: 1, tid: 2, priority: 4, tag: 'App', message: 'hi'
+      })
+      return sent.length - before
+    }
 
     beforeEach(function() {
       reader = fakeReader()
@@ -163,6 +178,7 @@ describe('device commands', function() {
         await replied()
       })).to.eql([])
       expect(sent).to.eql([['tx', 'fail', 'fail']])
+      expect(reader.end.callCount).to.equal(1)
     })
 
     it('should fail when it does not open within 10 seconds', async function() {
@@ -175,6 +191,61 @@ describe('device commands', function() {
       expect(sent).to.eql([])
       await time.tickAsync(1)
       expect(sent).to.eql([['tx', 'fail', 'fail']])
+    })
+
+    it('should run one reader when it is started twice at once', async function() {
+      const plugin = await startLogcat()
+      const readers = [fakeReader(), fakeReader()] as const
+      openLogcat.onCall(0).callsFake(async() => readers[0])
+      openLogcat.onCall(1).callsFake(async function() {
+        expect(readers[0].end.callCount).to.equal(1)
+        return readers[1]
+      })
+      await Promise.all([plugin.start([]), plugin.start([])])
+      expect(openLogcat.callCount).to.equal(2)
+      expect(readers.map(({end}) => end.callCount)).to.eql([1, 0])
+      expect(readers.map(from => entries(from))).to.eql([0, 1])
+    })
+
+    ;([
+      ['stopped', plugin => plugin.stop()]
+    , ['released', () => group.emit('leave')]
+    ] as [string, (plugin: any) => unknown][]).forEach(function([how, stop]) {
+      it('should close a reader that opens after it was ' + how, async function() {
+        const plugin = await startLogcat()
+        const late = lateReader()
+        openLogcat.onCall(0).returns(late.promise)
+        const outcomes = Promise.allSettled([plugin.start([]), plugin.start([])])
+        await until(() => openLogcat.called)
+        await stop(plugin)
+
+        // The next one doesn't wait for it, and is left alone
+        const current = reader
+        await plugin.start([])
+        const stale = fakeReader()
+        late.resolve(stale)
+        expect((await outcomes).map(({status}) => status)).to.eql(['fulfilled', 'fulfilled'])
+        expect(openLogcat.callCount).to.equal(2)
+        expect(stale.end.callCount).to.equal(1)
+        expect(entries(stale)).to.equal(0)
+        expect(current.end.callCount).to.equal(0)
+        expect(entries(current)).to.equal(1)
+      })
+    })
+
+    it('should close a reader that opens after the time limit', async function() {
+      const time = fakeTime()
+      const plugin = await startLogcat()
+      const late = lateReader()
+      openLogcat.returns(late.promise)
+      command(wire.LogcatStartMessage, FILTERS)
+      await until(() => openLogcat.called)
+      await time.tickAsync(10000)
+      expect(sent).to.eql([['tx', 'fail', 'fail']])
+      late.resolve(reader)
+      await until(() => reader.end.called)
+      expect(plugin.isRunning()).to.equal(false)
+      expect(entries(reader)).to.equal(0)
     })
 
     it('should stop when the owner leaves, even if that fails', async function() {
@@ -313,7 +384,7 @@ describe('device commands', function() {
   describe('shell', function() {
     it('should give up when the command does not start within 10 seconds', async function() {
       const time = fakeTime()
-      await start(shellPlugin, {shell: never}, router, push, {})
+      await start(shellPlugin, {shell: never}, router, push, {}, group)
       command(wire.ShellCommandMessage, {command: 'id', timeout: 1000})
       await time.tickAsync(9999)
       expect(sent).to.eql([])
@@ -326,7 +397,7 @@ describe('device commands', function() {
       const stream = Object.assign(new PassThrough(), {})
       const end = sinon.spy(stream, 'end')
       const sub = {subscribe: sinon.spy(), unsubscribe: sinon.spy()}
-      await start(shellPlugin, {shell: async() => stream}, router, push, sub)
+      await start(shellPlugin, {shell: async() => stream}, router, push, sub, group)
       command(wire.ShellCommandMessage, {command: 'top', timeout: 1000})
       await until(() => sub.subscribe.called)
 
@@ -367,7 +438,7 @@ describe('device commands', function() {
           const plugin = await withStoragePush('install', async({target}) => target)
 
           const time = fakeTime()
-          await start(plugin, adb, router, push)
+          await start(plugin, adb, router, push, group)
           command(wire.InstallMessage, {href: '/a.apk', launch: true, manifest: JSON.stringify({
             package: 'app', application: {launcherActivities: [{name: '.Main'}]}
           })})
@@ -386,7 +457,7 @@ describe('device commands', function() {
 
     it('should report whether an app was uninstalled', async function() {
       const adb = {uninstall: sinon.stub().resolves(true)}
-      await start(installPlugin, adb, router, push)
+      await start(installPlugin, adb, router, push, group)
       command(wire.UninstallMessage, {packageName: 'app'})
       await replied()
       adb.uninstall.rejects(new Error('offline'))

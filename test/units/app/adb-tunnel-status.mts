@@ -10,6 +10,7 @@ import jwtutil from '../../../lib/util/jwtutil.js'
 import logger from '../../../lib/util/logger.js'
 import pathutil from '../../../lib/util/pathutil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
+import {onLoopback} from '../../helpers/on-loopback.mts'
 
 const endpoint = '/app/api/v1/adb-tunnel/active'
 const secret = 'adb-tunnel-status-test'
@@ -87,6 +88,9 @@ describe('STF browser ADB tunnel status', function() {
   }) {
     const hasBuild = sinon.stub(fs, 'existsSync').callThrough()
     hasBuild.withArgs(pathutil.resource('build')).returns(true)
+    const createServer = http.createServer
+    const capture = sinon.stub(http, 'createServer').callsFake((app: any) =>
+      onLoopback(createServer(app)))
     try {
       app = createApp({
         port: 0, ssid: 'adb-tunnel-status', secret
@@ -95,6 +99,7 @@ describe('STF browser ADB tunnel status', function() {
       })
     }
     finally {
+      capture.restore()
       hasBuild.restore()
     }
     await once(app, 'listening')

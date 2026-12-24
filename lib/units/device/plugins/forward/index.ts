@@ -8,7 +8,7 @@ import wire from '../../../../wire/index.js'
 import logger from '../../../../util/logger.js'
 import lifecycle from '../../../../util/lifecycle.js'
 import streamutil from '../../../../util/streamutil.js'
-import {withTimeout} from '../../../../util/timeout.js'
+import {openWithTimeout} from '../../../../util/timeout.js'
 import wireutil from '../../../../wire/util.js'
 
 import ForwardManager from './util/manager.js'
@@ -64,7 +64,7 @@ export default syrup.serial()
 
     async function startService() {
       log.info('Launching reverse port forwarding service')
-      const out = await withTimeout(adb.shell(options.serial, [
+      const out = await openWithTimeout(adb.shell(options.serial, [
         'exec'
       , minirev.bin
       ]), 10000)
@@ -76,7 +76,7 @@ export default syrup.serial()
       log.info('Connecting to reverse port forwarding service')
       for (let left = times, delay = 100; ; left--, delay *= 2) {
         try {
-          return await withTimeout(
+          return await openWithTimeout(
             adb.openLocal(options.serial, 'localabstract:minirev'), 10000)
         }
         catch (err) {

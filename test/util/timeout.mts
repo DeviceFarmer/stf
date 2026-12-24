@@ -1,7 +1,7 @@
 import {expect} from 'chai'
 import sinon from 'sinon'
 
-import {TimeoutError, withTimeout} from '../../lib/util/timeout.js'
+import {TimeoutError, openWithTimeout, withTimeout} from '../../lib/util/timeout.js'
 
 describe('timeout', function() {
   var clock: sinon.SinonFakeTimers
@@ -60,5 +60,28 @@ describe('timeout', function() {
       process.removeListener('unhandledRejection', unhandled)
       previous.forEach(listener => process.on('unhandledRejection', listener))
     }
+  })
+
+  describe('openWithTimeout', function() {
+    it('should leave a stream alone that opens in time', async function() {
+      const stream = {destroy: sinon.spy()}
+      expect(await openWithTimeout(Promise.resolve(stream), 1000)).to.equal(stream)
+      await clock.tickAsync(1000)
+      sinon.assert.notCalled(stream.destroy)
+    })
+
+    it('should close a stream that opens after the timeout', async function() {
+      const stream = {destroy: sinon.spy()}
+      let resolve!: (value: typeof stream) => void
+      const promise = new Promise<typeof stream>(done => {
+        resolve = done
+      })
+      const result = openWithTimeout(promise, 1000).catch((err: unknown) => err)
+      await clock.tickAsync(1000)
+      expect(await result).to.be.an.instanceof(TimeoutError)
+      resolve(stream)
+      await promise
+      sinon.assert.calledOnce(stream.destroy)
+    })
   })
 })

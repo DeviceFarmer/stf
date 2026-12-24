@@ -139,6 +139,22 @@ coordinator:
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: '1', memory: 512Mi}
+adbGateway:
+  # Lets the stc CLI connect ADB to the android.providers through publicOrigin, which
+  # must be HTTPS. Needs an STF image newer than 3.11.0.
+  enabled: false
+  # Existing Secret with a random token that the gateway and the app share for the ADB badge.
+  existingSecret: ""
+  key: STF_ADB_TUNNEL_GATEWAY_TOKEN
+  extraArgs: []
+  nodeSelector: {}
+  tolerations: []
+  # Change an annotation here and in core.podAnnotations to restart the gateway and the app
+  # after rotating the existing Secret.
+  podAnnotations: {}
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {cpu: '1', memory: 512Mi}
 android:
   adbImage: devicefarmer/adb:latest
   # Only STF users who may see a device open its screen; it closes when the owner changes.

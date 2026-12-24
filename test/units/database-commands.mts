@@ -71,6 +71,16 @@ describe('database commands', function() {
         }
       })
 
+      it('creates nothing when none are asked for', async function() {
+        fake.resetHistory()
+        // Ends a run that would go on forever
+        fake.onCall(5).rejects(new Error('does not stop'))
+        await command.handler({...argv, number: 0, n: 0})
+        expect(fake.callCount).to.equal(0)
+        expect(entries).to.eql([])
+        expect(exit.args).to.eql([[0]])
+      })
+
       it('stops at the first failure and exits with an error', async function() {
         let calls = 0
         fake.callsFake(async() => {

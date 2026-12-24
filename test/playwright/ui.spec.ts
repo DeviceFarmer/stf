@@ -83,9 +83,10 @@ test.describe('STF web UI', function() {
       await expect(tabs.nth(0)).toHaveText('General', {timeout: 30000})
       await expect(tabs.nth(1)).toHaveText('Keys')
       await expect(tabs.nth(2)).toHaveText('Groups')
+      await expect(tabs.nth(3)).toHaveText('Usage')
 
       const visits: [string, string][] =
-        [['keys', 'Keys'], ['groups', 'Groups'], ['general', 'General']]
+        [['keys', 'Keys'], ['groups', 'Groups'], ['usage', 'Usage'], ['general', 'General']]
       for (const [tab, title] of visits) {
         await page.locator('.stf-settings-tab-' + tab).click()
         await expect(page).toHaveURL(new RegExp('#/settings/' + tab + '$'))

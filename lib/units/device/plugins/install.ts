@@ -13,10 +13,20 @@ import {TimeoutError, withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import promiseutil from '../../../util/promiseutil.js'
-import type {Adb, DevicePluginOptions, Router, ZmqSocket} from '../../../types/device-plugins.js'
+import type {
+  Adb
+, DevicePluginOptions
+, GroupPlugin
+, InstallPlugin
+, Router
+, RunningInstall
+, ZmqSocket
+} from '../../../types/device-plugins.js'
 import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
+import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 import {pushFromStorage, type StoragePushError as InstallError} from './util/storage-push.js'
 
 interface Launcher {
@@ -40,6 +50,16 @@ function component(pkg: string, name: string) {
   return pkg + '/' + (shortName.includes('.') ? shortName : '.' + shortName)
 }
 
+function parseManifest(json?: string | null): ApkManifest | null {
+  try {
+    const manifest = JSON.parse(json ?? 'null')
+    return typeof manifest?.package === 'string' ? manifest : null
+  }
+  catch {
+    return null
+  }
+}
+
 // The error codes are available at https://github.com/android/
 // platform_frameworks_base/blob/master/core/java/android/content/
 // pm/PackageManager.java
@@ -51,13 +71,20 @@ export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(routerSyrup)
   .dependency(pushSyrup)
+  .dependency(groupSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
   , router: Router
   , push: ZmqSocket
-  ) {
+  , group: GroupPlugin
+  ): InstallPlugin {
     var log = logger.createLogger('device:plugins:install')
+    const session = followSession(group)
+    const running = new Set<RunningInstall>()
+    // The apps the current session asked for
+    const requested = new Set<string>()
+    group.on('leaving', () => requested.clear())
 
     async function findLauncher(pkg: string, launchers: Launcher[]) {
       // An update can keep an icon enabled on the device that is disabled in the APK.
@@ -92,12 +119,21 @@ export default syrup.serial()
     }
 
     router.on(wire.InstallMessage, function(channel, message) {
-      var manifest: ApkManifest = JSON.parse(message.manifest!)
+      const signal = session()
+      var reply = wireutil.reply(options.serial)
+      var manifest = parseManifest(message.manifest)
+      if (!manifest) {
+        log.error('Unable to install "%s" without a valid manifest', message.href)
+        push.send([
+          channel
+        , reply.fail('INSTALL_ERROR_UNKNOWN')
+        ])
+        return
+      }
       var pkg = manifest.package
+      var launchers = manifest.application?.launcherActivities
 
       log.info('Installing package "%s" from "%s"', pkg, message.href)
-
-      var reply = wireutil.reply(options.serial)
 
       // Installs can run at the same time, so each one needs its own file.
       var target = util.format('/data/local/tmp/_app-%s.apk', randomUUID())
@@ -105,9 +141,13 @@ export default syrup.serial()
       // removes it after a successful install. It usually does after a failed
       // one too, but not if it never reached the device, and rm -f is cheap.
       var onDevice = false
+      // The latest install command, which goes on after a timeout, and whether it installed the app
+      var command: Promise<boolean> = Promise.resolve(false)
 
       async function installRemote(apk: string) {
-        await withTimeout(adb.installRemote(options.serial, apk), 60000 * 5)
+        const installing = adb.installRemote(options.serial, apk)
+        command = installing.then(() => true, () => false)
+        await withTimeout(installing, 60000 * 5)
         onDevice = false
       }
 
@@ -142,6 +182,7 @@ export default syrup.serial()
         , href: message.href
         , target
         , log
+        , signal
         , downloadErrorCode: 'INSTALL_ERROR_DOWNLOAD'
         , onProgress: function(transferred, contentLength) {
             if (contentLength && reportProgress) {
@@ -156,6 +197,7 @@ export default syrup.serial()
       }
 
       async function installOrReplace(apk: string) {
+        signal.throwIfAborted()
         try {
           await installRemote(apk)
         }
@@ -170,6 +212,9 @@ export default syrup.serial()
             // when the install fails, so push it again. Push before
             // uninstalling: if the push fails, the old app stays.
             await pushApp(false)
+            signal.throwIfAborted()
+            // From here on it is finished even after a release: the old app
+            // may have been on the device before the session.
             await withTimeout(adb.uninstall(options.serial, pkg), 15000)
             await installRemote(apk)
             break
@@ -180,12 +225,12 @@ export default syrup.serial()
       }
 
       async function launch() {
-        const launchers = manifest.application?.launcherActivities
-        if (!message.launch || !launchers?.length) {
+        if (!message.launch || !launchers?.length || signal.aborted) {
           return
         }
         const activity = await findLauncher(pkg, launchers)
-        if (!activity) {
+        // The device may have been released during the install or the query
+        if (!activity || signal.aborted) {
           return
         }
         const launchComponent = component(pkg, activity.name)
@@ -223,6 +268,10 @@ export default syrup.serial()
 
       // Logs why the installation failed, and returns the code to reply with
       function failureCode(err: InstallError) {
+        if (signal.aborted) {
+          log.info('Installation of package "%s" stopped: %s', pkg, err.message)
+          return 'INSTALL_ERROR_UNKNOWN'
+        }
         if (err instanceof TimeoutError) {
           log.error('Installation of package "%s" failed', pkg, err.stack)
           return 'INSTALL_ERROR_TIMEOUT'
@@ -241,7 +290,7 @@ export default syrup.serial()
 
       // Progress 0%
       sendProgress('pushing_app', 0)
-      install()
+      const settled = install()
         .then(function() {
           push.send([
             channel
@@ -255,12 +304,28 @@ export default syrup.serial()
           ])
         })
         .finally(removeApp)
+        .then(() => command)
+
+      if (!signal.aborted) {
+        requested.add(pkg)
+      }
+      const entry: RunningInstall = {pkg, settled}
+      running.add(entry)
+      settled.finally(() => running.delete(entry))
     })
 
     router.on(wire.UninstallMessage, function(channel, message) {
       log.info('Uninstalling "%s"', message.packageName)
 
       var reply = wireutil.reply(options.serial)
+
+      if (session().aborted) {
+        push.send([
+          channel
+        , reply.fail('fail')
+        ])
+        return
+      }
 
       adb.uninstall(options.serial, message.packageName)
         .then(function() {
@@ -277,4 +342,9 @@ export default syrup.serial()
           ])
         })
     })
+
+    return {
+      running: () => [...running]
+    , isRequested: pkg => requested.has(pkg)
+    }
   })

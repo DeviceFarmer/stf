@@ -314,4 +314,77 @@ describe('device bluetooth', function() {
       .to.have.property('message', 'Unable to set Bluetooth')
     expect(device.shellCommands).to.have.length(0)
   })
+
+  describe('when the device is released', function() {
+    const releasedError = new Error('released')
+    const run = async(clock: sinon.SinonFakeTimers) => {
+      for (let i = 0; i < 300; ++i) {
+        await clock.tickAsync(100)
+      }
+    }
+
+    it('should drop a toggle still waiting, and wait for the one under way', async function() {
+      const device = await connect({sdk: 34, bluetooth: false, settleAfter: 4})
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+      const session = new AbortController()
+      const under = failure(device.plugin.setBluetoothEnabled(true, session.signal))
+      await clock.tickAsync(100)
+      const waiting = failure(device.plugin.setBluetoothEnabled(false, session.signal))
+      const again = failure(device.plugin.setBluetoothEnabled(true, session.signal))
+      session.abort(releasedError)
+      // Bluetooth still reads as off here, but is about to come on
+      const cleanup = failure(device.plugin.disableBluetooth())
+      await run(clock)
+      expect(await Promise.all([under, waiting, again, cleanup])).to.deep.equal([
+        null, releasedError, releasedError, null
+      ])
+      expect(device.shellCommands).to.deep.equal(['svc bluetooth enable', 'svc bluetooth disable'])
+      expect(device.bluetooth()).to.equal(false)
+    })
+
+    it('should refuse a toggle', async function() {
+      for (const sdk of [30, 31]) {
+        const device = await connect({sdk, bluetooth: false, serviceToggles: true})
+        expect(await failure(device.plugin.setBluetoothEnabled(
+          true, AbortSignal.abort(releasedError)))).to.equal(releasedError)
+        expect(device.shellCommands).to.deep.equal([])
+        expect(device.requests).to.deep.equal([])
+      }
+    })
+
+    it('should turn Bluetooth off before Android 12 only if it is on', async function() {
+      for (const bluetooth of [true, false]) {
+        const device = await connect({sdk: 30, bluetooth, serviceToggles: true})
+        await device.plugin.disableBluetooth()
+        expect(device.bluetooth()).to.equal(false)
+        expect(types(device.requests).includes(wire.MessageType.SET_BLUETOOTH_ENABLED!))
+          .to.equal(bluetooth)
+      }
+    })
+
+    it('should turn Bluetooth off before Android 12 while it is still being turned on'
+    , async function() {
+        const device = await connect({sdk: 30, bluetooth: false})
+        const {plugin} = device
+        await failure(plugin.setBluetoothEnabled(true))
+        // Turning it off does not count while it fails
+        await failure(plugin.disableBluetooth())
+        await failure(plugin.disableBluetooth())
+        expect(types(device.requests)).to.deep.equal(
+          Array(3).fill(wire.MessageType.SET_BLUETOOTH_ENABLED))
+      })
+
+    it('should ask for the status again before Android 12 once Bluetooth was turned off'
+    , async function() {
+        const device = await connect({sdk: 30, bluetooth: false, serviceToggles: true})
+        const {plugin} = device
+        await plugin.setBluetoothEnabled(true)
+        await plugin.disableBluetooth()
+        await plugin.disableBluetooth()
+        expect(types(device.requests)).to.deep.equal([
+          wire.MessageType.SET_BLUETOOTH_ENABLED!, wire.MessageType.SET_BLUETOOTH_ENABLED
+        , wire.MessageType.GET_BLUETOOTH_STATUS
+        ])
+      })
+  })
 })
