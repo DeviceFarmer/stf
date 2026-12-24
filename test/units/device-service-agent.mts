@@ -397,7 +397,9 @@ describe('Device service plugin agent connection', function() {
     out.end('\n--\n0\n1\n')
     deviceShell.resolves(out)
     const signal = new AbortController().signal
-    expect(await plugin.getRotationState(signal)).to.eql({auto: false, rotation: 90})
+    expect(await plugin.getRotationState(signal)).to.eql({
+      saved: null, live: {auto: false, rotation: 90}
+    })
     expect(deviceShell.calledOnceWithExactly(
       'cat /data/local/tmp/stf-rotation-baseline-v1 2>/dev/null; echo; echo --; ' +
       'settings get system accelerometer_rotation; settings get system user_rotation', {signal}

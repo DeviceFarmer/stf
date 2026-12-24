@@ -113,11 +113,11 @@ export default syrup.serial()
 
     // Saves the device's rotation settings so leaving can put them back, and with --lock-rotation
     // keeps the sensors from turning the screen until the owner rotates it. Never fails the join.
-    // With --lock-rotation the settings are also saved on the device before locking, so the next
-    // session still finds them if this one ends without putting them back.
-    // A session restored after a reboot (an autojoin without an identifier) only takes the copy a
-    // --lock-rotation session saved on the device: the live settings may already be the ones the
-    // session changed, so without a copy leaving falls back to a thaw.
+    // The settings are also saved on the device, so the next session still finds them if this one
+    // is cut off. It then puts them back before it starts.
+    // A session that is given back (an autojoin without an identifier) goes on with the rotation it
+    // had, and only takes the copy: the live settings may already be the ones the session changed,
+    // so without a copy leaving falls back to a thaw.
     async function prepareRotation(restored: boolean) {
       savedRotation = null
       rotationLocked = false
@@ -128,12 +128,26 @@ export default syrup.serial()
       await baselineCleared
       const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)])
       try {
-        savedRotation = await service.getRotationState(signal, restored)
+        const {saved, live} = await service.getRotationState(signal)
+        savedRotation = saved ?? (restored ? null : live)
+        if (saved && !restored && !signal.aborted) {
+          // The copy stays, as this session needs the same one
+          log.info('Putting back the rotation settings from before the last session')
+          if (options.lockRotation) {
+            service.freezeRotation(saved.rotation)
+            rotationLocked = true
+          }
+          else {
+            restoreRotationState(service, saved)
+          }
+          await untilAborted(service.waitForRotation(), signal)
+          return
+        }
       }
       catch (error) {
-        log.warn('Unable to read the rotation settings: %s', error)
+        log.warn('Unable to read or put back the rotation settings: %s', error)
       }
-      if (!savedRotation || !options.lockRotation || restored || shutdown.signal.aborted) {
+      if (!savedRotation || restored || rotationLocked || shutdown.signal.aborted) {
         return
       }
       try {
@@ -143,7 +157,7 @@ export default syrup.serial()
       catch (error) {
         log.warn('Unable to save the rotation settings on the device: %s', error)
       }
-      if (shutdown.signal.aborted) {
+      if (!options.lockRotation || shutdown.signal.aborted) {
         return
       }
       try {

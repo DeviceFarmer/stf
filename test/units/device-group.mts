@@ -23,12 +23,15 @@ type Handler = (channel: string, message: unknown) => Promise<void>
 
 interface SetupOptions {
   lockRotation?: boolean
+  // The settings in use
   rotation?: RotationState | null | Error
+  // The copy a session left on the device
+  savedRotation?: RotationState | null
   displayRotation?: number
 }
 
 function setup(screenReset = false, {
-  lockRotation = false, rotation = null, displayRotation = 0
+  lockRotation = false, rotation = null, savedRotation = null, displayRotation = 0
 }: SetupOptions = {}) {
   var handlers: Record<number, Handler> = {}
   var router = {
@@ -53,7 +56,7 @@ function setup(screenReset = false, {
   , waitForRotation: sinon.stub().resolves()
   , getRotationState: rotation instanceof Error ?
       sinon.stub().rejects(rotation) :
-      sinon.stub().resolves(rotation)
+      sinon.stub().resolves({saved: savedRotation, live: rotation})
   , persistRotationBaseline: sinon.stub().resolves()
   , clearRotationBaseline: sinon.stub().resolves()
   , getDisplay: sinon.stub().callsFake(() => Promise.resolve({rotation: displayRotation}))
@@ -704,7 +707,7 @@ describe('Device group plugin', function() {
       context.service.getRotationState.callsFake(() => {
         // The leave it starts waits for this join
         stop().catch(() => null)
-        return Promise.resolve(autoOff)
+        return Promise.resolve({saved: null, live: autoOff})
       })
       const joined = await context.plugin.join(owner()).then(() => true, () => false)
       expect(joined).to.equal(false)
@@ -738,17 +741,16 @@ describe('Device group plugin', function() {
 
     it('unlocks a locked session restored after a reboot without a screen reset',
       async function() {
-        // No copy saved on the device
-        const context = setup(false, {lockRotation: true, rotation: null})
+        const context = setup(false, {lockRotation: true, rotation: autoOff})
         await autoGroup(context.handlers, '')
         await context.plugin.leave('ungroup_request')
-        expect(context.service.getRotationState.args.map(args => args[1])).to.eql([true])
+        expect(context.service.freezeRotation.callCount).to.equal(0)
         expect(context.service.thawRotation.args).to.eql([[]])
       })
 
     it('restores the copy saved on the device for a session restored after a reboot',
       async function() {
-        const context = setup(false, {lockRotation: true, rotation: autoOff})
+        const context = setup(false, {savedRotation: autoOff, rotation: autoOn, lockRotation: true})
         await autoGroup(context.handlers, '')
         expect(context.service.persistRotationBaseline.callCount).to.equal(0)
         expect(context.service.freezeRotation.callCount).to.equal(0)
@@ -811,11 +813,8 @@ describe('Device group plugin', function() {
     it('falls back to a thaw for a session restored after a reboot', async function() {
       // Only the live settings, no copy saved on the device
       const context = setup(true, {lockRotation: true, rotation: autoOff})
-      context.service.getRotationState.callsFake((_signal: AbortSignal, savedOnly?: boolean) =>
-        Promise.resolve(savedOnly ? null : autoOff))
       await autoGroup(context.handlers, '')
       await context.plugin.leave('ungroup_request')
-      expect(context.service.getRotationState.args.map(args => args[1])).to.eql([true])
       expect(context.service.freezeRotation.callCount).to.equal(0)
       expect(context.service.thawRotation.callCount).to.equal(1)
     })
@@ -849,13 +848,59 @@ describe('Device group plugin', function() {
         expect(context.service.freezeRotation.args).to.eql([[0], [90]])
       })
 
-    it('does not save the settings on the device without --lock-rotation', async function() {
+    it('saves the settings on the device without --lock-rotation too', async function() {
       const context = setup(true, {rotation: autoOff})
-      await session(context)
-      expect(context.service.persistRotationBaseline.callCount).to.equal(0)
-      // A copy left by an earlier --lock-rotation session goes once the settings are back
+      await context.plugin.join(owner())
+      expect(context.service.persistRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
+      expect(context.service.freezeRotation.callCount).to.equal(0)
+      await context.plugin.leave('ungroup_request')
       expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
     })
+
+    it('puts the settings back before the session that follows one that was cut off',
+      async function() {
+        const context = setup(true, {savedRotation: autoOff, rotation: autoOn})
+        let settled!: () => void
+        context.service.waitForRotation.onSecondCall().returns(new Promise<void>(resolve => {
+          settled = resolve
+        }))
+        let owned = false
+        const joined = context.plugin.join(owner()).then(() => {
+          owned = true
+        })
+        await new Promise(resolve => setImmediate(resolve))
+        expect(context.service.freezeRotation.args).to.eql([[90]])
+        expect(owned).to.equal(false)
+        settled()
+        await joined
+        // The session relies on the copy too
+        expect(context.service.clearRotationBaseline.callCount).to.equal(0)
+        await context.plugin.leave('ungroup_request')
+        expect(context.service.freezeRotation.args).to.eql([[90], [90]])
+        expect(context.service.thawRotation.callCount).to.equal(0)
+        expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOff])
+      })
+
+    it('locks the original rotation after a session that was cut off', async function() {
+      const context = setup(false, {
+        lockRotation: true, savedRotation: autoOn, rotation: autoOff, displayRotation: 90
+      })
+      // Sent once the agent is back
+      context.service.waitForRotation.onSecondCall().rejects(new Error('no agent'))
+      await context.plugin.join(owner())
+      expect(context.service.freezeRotation.args).to.eql([[180]])
+      expect(context.service.thawRotation.callCount).to.equal(0)
+      await context.plugin.leave('ungroup_request')
+      expect(context.service.thawRotation.args).to.eql([[180]])
+    })
+
+    it('joins, and tries again at the end, if the settings cannot be put back first',
+      async function() {
+        const context = setup(true, {savedRotation: autoOff, rotation: autoOn})
+        context.service.waitForRotation.onSecondCall().rejects(new Error('no agent'))
+        await session(context)
+        expect(context.service.freezeRotation.args).to.eql([[90], [90]])
+      })
 
     it('reads the settings of the next session only after the saved copy is removed',
       async function() {
@@ -933,7 +978,7 @@ describe('Device group plugin', function() {
     it('reads the saved settings of the next session afresh', async function() {
       const context = setup(true, {rotation: autoOff})
       await session(context)
-      context.service.getRotationState.resolves(null)
+      context.service.getRotationState.resolves({saved: null, live: null})
       await session(context)
       expect(context.service.freezeRotation.args).to.eql([[90]])
       expect(context.service.thawRotation.callCount).to.equal(1)
@@ -955,25 +1000,19 @@ describe('Device group plugin', function() {
       })
     }
 
-    for (const [output, expected] of [
-      ['\n--\n1\n0\n', {auto: true, rotation: 0}]
-    , ['0 3\n\n--\n1\n0\n', {auto: false, rotation: 270}]
-    , ['0 3\r\n\r\n--\r\n1\r\n0\r\n', {auto: false, rotation: 270}]
-    , ['garbage\n\n--\n0\n2\n', {auto: false, rotation: 180}]
-    , ['0 3\n', null]
-    , ['\n--\n', null]
-    , ['0 3\n--\n\n--\n1\n0\n', {auto: true, rotation: 0}]
+    for (const [output, saved, live] of [
+      ['\n--\n1\n0\n', null, {auto: true, rotation: 0}]
+    , ['0 3\n\n--\n1\n0\n', {auto: false, rotation: 270}, {auto: true, rotation: 0}]
+    , ['0 3\r\n\r\n--\r\n1\r\n0\r\n', {auto: false, rotation: 270}, {auto: true, rotation: 0}]
+    , ['garbage\n\n--\n0\n2\n', null, {auto: false, rotation: 180}]
+    , ['0 3\n', null, null]
+    , ['\n--\n', null, null]
+    , ['0 3\n--\n\n--\n1\n0\n', null, {auto: true, rotation: 0}]
     ] as const) {
-      it(`prefers a valid saved copy in ${JSON.stringify(output)}`, function() {
-        expect(parseRotationSettingsOutput(output)).to.eql(expected)
+      it(`tells a saved copy from the live settings in ${JSON.stringify(output)}`, function() {
+        expect(parseRotationSettingsOutput(output)).to.eql({saved, live})
       })
     }
-
-    it('takes only a saved copy for a session restored after a reboot', function() {
-      expect(parseRotationSettingsOutput('\n--\n1\n0\n', true)).to.equal(null)
-      expect(parseRotationSettingsOutput('0 2\n\n--\n1\n0\n', true))
-        .to.eql({auto: false, rotation: 180})
-    })
 
     it('saves and removes the settings copy in the settings format', function() {
       expect(persistRotationBaselineCommand({auto: false, rotation: 270}))
