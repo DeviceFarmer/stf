@@ -82,6 +82,7 @@ describe('Provider automation lease fence', function() {
     })
     const plugin = group.invoke({serial, groupTimeout: 1000}, {channel: 'solo'}, {serial}, {
       wake() {}, async acquireWakeLock() {}, async releaseWakeLock() {}
+      , async waitForRotation() {}
     }, router, {send(packet: Buffer[]) {
       packets.push(packet)
     }}, {

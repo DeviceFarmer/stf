@@ -216,6 +216,8 @@ export default syrup.serial()
           if (stopping) {
             throw new Error('Device worker is stopping')
           }
+          // Still locked by the session before, which must not pass for the device's own setting
+          await untilAborted(service.waitForRotation(), shutdown.signal)
           if (beforeJoin.length) {
             const manual = !leaseId && isManualUsage(usage)
             for (const prepare of beforeJoin) {
@@ -511,6 +513,13 @@ export default syrup.serial()
             throw err
           }
         })
+        // Or the device would stay locked. Limited, as an unplugged device never takes the rotation.
+        .finally(() => untilAborted(
+          service.waitForRotation(), AbortSignal.timeout(rotationTimeoutMs)
+        )
+          .catch(error => {
+            log.warn('Stopping before the rotation is unlocked: %s', error)
+          }))
     })
 
     return plugin

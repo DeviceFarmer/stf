@@ -191,6 +191,8 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   ): void
   freezeRotation(rotation: number): void
   thawRotation(rotation?: number): void
+  // Until the last rotation is sent, with the unlock that follows unless it stays locked
+  waitForRotation(): Promise<void>
   getRotationState(signal: AbortSignal, savedOnly?: boolean): Promise<RotationState | null>
   persistRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   clearRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
