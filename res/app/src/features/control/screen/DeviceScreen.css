@@ -192,3 +192,7 @@
 .device-screen .screen-stream-status {
   pointer-events: none;
 }
+
+.device-screen .screen-stream-status button {
+  pointer-events: auto;
+}

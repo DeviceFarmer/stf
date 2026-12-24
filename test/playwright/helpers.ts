@@ -78,6 +78,7 @@ const SEL = {
 , screen: '.device-screen'
 , canvas: '.device-screen canvas.screen'
 , screenError: '.device-screen .screen-error'
+, screenStatus: '.device-screen .screen-stream-status'
 , nativeToggle: '.stf-nav-web-native-button label:has-text("Native")'
 , stopUsing: '.stf-vnc-right-buttons button.btn-danger-outline'
 , shellInput: '.stf-shell input.shell-input'
@@ -251,6 +252,28 @@ const KEY_DELAY = 100
 
 async function pressDeviceKey(page: Page, key: string) {
   await page.click('[device-control-key="' + key + '"]', {delay: KEY_DELAY})
+}
+
+// Keeps the newest screen socket of the page, for closeScreenSocket. Call it
+// before the page is opened.
+async function trackScreenSocket(page: Page) {
+  await page.addInitScript(function() {
+    const scope = window as typeof window & {stfScreenSocket?: WebSocket}
+    scope.WebSocket = class extends WebSocket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols)
+        if (!String(url).includes('/socket.io/')) {
+          scope.stfScreenSocket = this
+        }
+      }
+    }
+  })
+}
+
+async function closeScreenSocket(page: Page) {
+  await page.evaluate(function() {
+    (window as typeof window & {stfScreenSocket?: WebSocket}).stfScreenSocket!.close()
+  })
 }
 
 // minicap sends a frame only when the picture changes, so a still launcher can
@@ -623,4 +646,6 @@ export {
 , acceptH264Failure
 , openSettings
 , nudgeScreen
+, trackScreenSocket
+, closeScreenSocket
 }
