@@ -9,6 +9,6 @@
     "test:device": "playwright test device.spec.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1"
+    "@playwright/test": "^1.66.1"
   }
 }
