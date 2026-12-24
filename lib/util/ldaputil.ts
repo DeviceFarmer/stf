@@ -43,7 +43,14 @@ function InvalidCredentialsError(this: InvalidCredentialsError, user: string) {
 
 util.inherits(InvalidCredentialsError, Error)
 
-// Export
+// The answers of a server that checked the user and turned the login down. Servers use the ones
+// after the first for users without a password and for locked or disabled accounts.
+const refusals = [
+  ldapts.InvalidCredentialsError
+, ldapts.InappropriateAuthError
+, ldapts.ConstraintViolationError
+, ldapts.UnwillingToPerformError
+]
 
 // Export
 var login = async function(options: LdapOptions, username: string, password: string) {
@@ -82,8 +89,12 @@ var login = async function(options: LdapOptions, username: string, password: str
     return client.bind(user.dn, password)
       .then(function() {
         return user
-      }, function() {
-        throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
+      }, function(err) {
+        if (refusals.some(refusal => err instanceof refusal)) {
+          throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
+        }
+        // The server is unreachable, too slow or busy, which says nothing about the password
+        throw err
       })
   }
 
