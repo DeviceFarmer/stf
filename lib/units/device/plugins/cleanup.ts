@@ -45,10 +45,11 @@ import {
 , PS_FALLBACK_COMMAND
 , PS_LABEL_COMMAND
 , UNROOT_COMMAND
+, connectionStateCommand
 , isToolboxPs
-, ignoredSignalsCommand
 , killCommand
 , parseAdbRoot
+, parseDisconnected
 , parseIgnoringHangup
 , parsePs
 , selectLeftoverProcesses
@@ -406,15 +407,16 @@ export default syrup.serial()
           }))
             .then(async function({procs, labelled}) {
               const commands = selectNewCommands(procs, pids)
-              const ignored = commands.length ?
-                await readShell(ignoredSignalsCommand(commands)).catch(function(err) {
-                  log.warn('Unable to tell which commands ignore the end of their connection', err)
+              const state = commands.length ?
+                await readShell(connectionStateCommand(commands)).catch(function(err) {
+                  log.warn('Unable to tell which commands outlive their connection', err)
                   return ''
                 }) :
                 ''
-              var leftovers = selectLeftoverProcesses(
-                procs, pids, labelled, parseIgnoringHangup(ignored)
-              )
+              const outliving = new Set([
+                ...parseIgnoringHangup(state), ...parseDisconnected(state)
+              ])
+              var leftovers = selectLeftoverProcesses(procs, pids, labelled, outliving)
               if (!leftovers.length || stopped(signal)) {
                 return ''
               }
