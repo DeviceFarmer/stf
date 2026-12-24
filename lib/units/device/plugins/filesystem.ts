@@ -12,6 +12,7 @@ import type {
   Adb
 , DevicePluginOptions
 , FilesystemPlugin
+, GroupPlugin
 , Router
 , StoragePlugin
 , ZmqSocket
@@ -20,6 +21,8 @@ import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import storageSyrup from '../support/storage.js'
+import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 import {pushFromStorage} from './util/storage-push.js'
 
 function shellQuote(arg: string): string {
@@ -45,15 +48,18 @@ export default syrup.serial()
   .dependency(routerSyrup)
   .dependency(pushSyrup)
   .dependency(storageSyrup)
+  .dependency(groupSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
   , router: Router
   , push: ZmqSocket
   , storage: StoragePlugin
+  , group: GroupPlugin
   ) {
     var log = logger.createLogger('device:plugins:filesystem')
     var plugin = Object.create(null) as FilesystemPlugin
+    const session = followSession(group)
 
     plugin.retrieve = async function(file) {
       log.info('Retrieving file "%s"', file)
@@ -91,7 +97,7 @@ export default syrup.serial()
 
     // Pushes to a temporary file next to the target and renames it once complete, so a
     // failed upload neither leaves a partial file nor destroys the one it would replace.
-    plugin.store = async function(href, file, onProgress) {
+    plugin.store = async function(href, file, onProgress, signal) {
       var dir = path.posix.dirname(file)
       var temp = path.posix.join(dir, '.stf-upload-' + randomUUID())
       log.info('Storing "%s" as "%s"', href, file)
@@ -111,6 +117,7 @@ export default syrup.serial()
               onProgress(Math.max(0, Math.min(1, transferred / contentLength)))
             }
           }
+        , signal
         })
 
         const target = shellQuote(file)
@@ -163,7 +170,7 @@ export default syrup.serial()
       plugin.store(href, file, function(fraction) {
         percent = 100 * fraction
         push.send([channel, reply.progress('pushing_file', percent)])
-      })
+      }, session())
         .finally(function() {
           clearInterval(heartbeat)
         })

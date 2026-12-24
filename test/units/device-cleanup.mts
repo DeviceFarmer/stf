@@ -30,6 +30,8 @@ function fakeDevice() {
   , psOutput: null as string | null
   , readdirGate: null as Promise<void> | null
   , events: [] as string[]
+    // Processes that ignore SIGHUP, or null if that cannot be told
+  , ignoring: [] as number[] | null
     // service.adb.root and the uid of adb shells
   , adbRoot: {prop: '', uid: 2000}
   }
@@ -60,6 +62,14 @@ function fakeDevice() {
       device.events.push('unroot')
       device.adbRoot = {prop: '0', uid: 2000}
       return ''
+    }
+    const ignored = /^for p in ([\d ]+); do .*SigIgn/.exec(cmd)
+    if (ignored) {
+      if (device.ignoring === null) {
+        throw new Error('device offline')
+      }
+      return ignored[1]!.split(' ').map((pid) =>
+        `${pid} 000000200000000${Number(device.ignoring!.includes(Number(pid)))}\n`).join('')
     }
     const kill = /^kill ([\d ]+) 2>/.exec(cmd)
     if (kill) {
@@ -403,6 +413,28 @@ describe('device cleanup plugin', () => {
     , SCRCPY_SERVER_DEST
     ])
     assert.ok(!device.packages.includes('com.example.installed'))
+  })
+
+  it('kills commands that ignore the end of their connection', async() => {
+    const {device, group} = await start()
+    const left = [
+      {pid: 700, ppid: 518, user: 'shell', name: 'sh'}
+    , {pid: 701, ppid: 700, user: 'shell', name: 'sleep'}
+    , {pid: 702, ppid: 518, user: 'shell', name: 'minicap'}
+    , {pid: 703, ppid: 1, user: 'shell', name: 'sleep'}
+    ]
+    await group.join()
+    device.procs.push(...left)
+    device.ignoring = [700]
+    await group.leave()
+    assert.deepEqual(device.procs.map((p) => p.pid), [1, 518, 600, 702])
+
+    // Orphans are killed even if it is unknown what the others ignore
+    await group.join()
+    device.procs.push(...left.filter(({pid}) => pid !== 702))
+    device.ignoring = null
+    await group.leave()
+    assert.deepEqual(device.procs.map((p) => p.pid), [1, 518, 600, 702, 700, 701])
   })
 
   it('ends Remote ADB before looking for leftovers', async() => {

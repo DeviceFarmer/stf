@@ -207,9 +207,9 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   getClipboard(): Promise<string | null>
   getBrowsers(): Promise<BrowserList>
   getProperties(properties: string[]): Promise<PhoneProperties>
-  getAccounts(data: AccountQuery): Promise<string[]>
-  removeAccount(data: AccountRemoval): Promise<boolean>
-  addAccountMenu(): Promise<boolean>
+  getAccounts(data: AccountQuery, signal?: AbortSignal): Promise<string[]>
+  removeAccount(data: AccountRemoval, signal?: AbortSignal): Promise<boolean>
+  addAccountMenu(signal?: AbortSignal): Promise<boolean>
   cleanupBondedBluetoothDevices(): Promise<boolean>
   setRingerMode(mode: number, signal?: AbortSignal): Promise<void>
   getRingerMode(): Promise<string>
@@ -297,7 +297,12 @@ export interface LogcatPlugin {
 
 export interface FilesystemPlugin {
   retrieve(file: string): Promise<unknown>
-  store(href: string, file: string, onProgress: (fraction: number) => void): Promise<string>
+  store(
+    href: string
+  , file: string
+  , onProgress: (fraction: number) => void
+  , signal: AbortSignal
+  ): Promise<string>
 }
 
 export interface RunningInstall {

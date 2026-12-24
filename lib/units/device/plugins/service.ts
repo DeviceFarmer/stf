@@ -809,11 +809,12 @@ export default syrup.serial()
         })
     }
 
-    plugin.getAccounts = function(data) {
+    plugin.getAccounts = function(data, signal) {
       return runServiceCommand(
         apk.wire.MessageType.GET_ACCOUNTS
       , new apk.wire.GetAccountsRequest({type: data.type})
       , 15000
+      , signal
       )
       .then(function(data) {
         var response = apk.wire.GetAccountsResponse.decode(data)
@@ -824,7 +825,7 @@ export default syrup.serial()
       })
     }
 
-    plugin.removeAccount = function(data) {
+    plugin.removeAccount = function(data, signal) {
       return runServiceCommand(
         apk.wire.MessageType.DO_REMOVE_ACCOUNT
       , new apk.wire.DoRemoveAccountRequest({
@@ -832,6 +833,7 @@ export default syrup.serial()
         , account: data.account
         })
       , 15000
+      , signal
       )
       .then(function(data) {
         var response = apk.wire.DoRemoveAccountResponse.decode(data)
@@ -842,11 +844,12 @@ export default syrup.serial()
       })
     }
 
-    plugin.addAccountMenu = function() {
+    plugin.addAccountMenu = function(signal) {
       return runServiceCommand(
         apk.wire.MessageType.DO_ADD_ACCOUNT_MENU
       , new apk.wire.DoAddAccountMenuRequest()
       , 15000
+      , signal
       )
       .then(function(data) {
         var response = apk.wire.DoAddAccountMenuResponse.decode(data)

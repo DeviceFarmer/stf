@@ -288,7 +288,7 @@ describe('device commands', function() {
     beforeEach(async function() {
       Object.values(adb).forEach(stub => stub.reset())
       storage.store.reset()
-      await start(filesystemPlugin, adb, router, push, storage)
+      await start(filesystemPlugin, adb, router, push, storage, group)
     })
 
     it('should store a file of the device', async function() {
@@ -334,7 +334,7 @@ describe('device commands', function() {
         push.send(message)
       }}
       const adb = {shell, util: {readAll: async(output: unknown) => output}}
-      await start(plugin, adb, router, counting, {})
+      await start(plugin, adb, router, counting, {}, group)
       return time
     }
 
