@@ -41,6 +41,10 @@ var adb = adbutil()
 
 var log = logger.createLogger('api:controllers:user')
 
+// How long a release can still arrive after its device went away. The provider gives the worker 10 s
+// to end.
+const absentReleaseTimeoutMs = 15000
+
 const missingAdbReservationCapability =
   new grouputil.RequirementMismatchError(adbReservationCapability.name).message
 
@@ -479,47 +483,50 @@ function automationLeaseOperation(
       pending.abort()
       clearTimeout(timer)
       res.off('close', cleanup)
-      req.options.channelRouter.removeListener(responseChannel, listener)
+      stopListening()
       req.options.sub.unsubscribe(responseChannel)
     }
     const timer = setTimeout(() => {
       cleanup()
       apiutil.respond(res, 504, 'Device is not responding')
     }, releasing ? automationReleaseTimeoutMs : 5000)
+    const confirmRelease = (message: {success: boolean, data?: string | null}) => {
+      const confirm = async() => {
+        let retryMs = 50
+        // A different STF processor may still be committing the matching LeaveGroup.
+        while (!pending.signal.aborted) {
+          const released = await hasReceipt()
+          if (pending.signal.aborted) {
+            return
+          }
+          if (released || !message.success) {
+            cleanup()
+            if (released) {
+              res.json({success: true, leaseId})
+            }
+            else {
+              apiutil.respond(res, 409, message.data || 'Stale automation lease')
+            }
+            return
+          }
+          await delay(retryMs, null, {signal: pending.signal})
+          retryMs = Math.min(500, retryMs * 2)
+        }
+      }
+      confirm().catch(error => {
+        if (!pending.signal.aborted) {
+          cleanup()
+          apiutil.internalError(res, 'Failed to confirm automation release: ', error.stack)
+        }
+      })
+    }
     const listener = wirerouter().on(wire.TransactionDoneMessage, (_channel, message) => {
       if (message.source !== serial) {
         return
       }
       if (releasing) {
-        req.options.channelRouter.removeListener(responseChannel, listener)
-        const confirm = async() => {
-          let retryMs = 50
-          // A different STF processor may still be committing the matching LeaveGroup.
-          while (!pending.signal.aborted) {
-            const released = await hasReceipt()
-            if (pending.signal.aborted) {
-              return
-            }
-            if (released || !message.success) {
-              cleanup()
-              if (released) {
-                res.json({success: true, leaseId})
-              }
-              else {
-                apiutil.respond(res, 409, message.data || 'Stale automation lease')
-              }
-              return
-            }
-            await delay(retryMs, null, {signal: pending.signal})
-            retryMs = Math.min(500, retryMs * 2)
-          }
-        }
-        confirm().catch(error => {
-          if (!pending.signal.aborted) {
-            cleanup()
-            apiutil.internalError(res, 'Failed to confirm automation release: ', error.stack)
-          }
-        })
+        stopListening()
+        confirmRelease(message)
         return
       }
       cleanup()
@@ -530,9 +537,22 @@ function automationLeaseOperation(
       const body = message.body ? JSON.parse(message.body) : {}
       res.json({success: true, leaseId, ...body})
     }).handler()
+    // A device that goes away during its release leaves, but does not answer
+    const leaveListener = wirerouter().on(wire.LeaveGroupMessage, (_channel, message) => {
+      if (releasing && device.platform !== 'iOS' && message.serial === serial &&
+          message.leaseId === leaseId) {
+        stopListening()
+        confirmRelease({success: true})
+      }
+    }).handler()
+    const stopListening = () => {
+      req.options.channelRouter.removeListener(responseChannel, listener)
+      req.options.channelRouter.removeListener(wireutil.global, leaveListener)
+    }
     res.once('close', cleanup)
     req.options.sub.subscribe(responseChannel)
     req.options.channelRouter.on(responseChannel, listener)
+    req.options.channelRouter.on(wireutil.global, leaveListener)
     req.options.push.send([device.channel, wireutil.transaction(responseChannel,
       new wire.AutomationLeaseMessage(serial, new wire.OwnerMessage(
         req.user.email, req.user.name, req.user.group
@@ -569,14 +589,17 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     }
     var messageListener: MessageListener
 
-    // Stop waiting if the provider has not acknowledged release.
-    var responseTimer = setTimeout(function() {
+    let absent = false
+    function giveUp(description: string) {
       req.options.channelRouter.removeListener(wireutil.global, messageListener)
       return res.status(504).json({
           success: false
-        , description: 'Device is not responding'
+        , description
       })
-    }, releaseTimeout(device))
+    }
+
+    // Stop waiting if the provider has not acknowledged release.
+    var responseTimer = setTimeout(giveUp, releaseTimeout(device), 'Device is not responding')
 
     messageListener = wirerouter()
       .on(wire.LeaveGroupMessage, function(channel, message) {
@@ -590,6 +613,16 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
             success: true
           , description: 'Device successfully removed'
           })
+        }
+      })
+      .on(wire.DeviceAbsentMessage, function(channel, message) {
+        // The request can be lost with the device. If it was not, the release is on its way.
+        if (message.serial === serial && device.platform !== 'iOS' && !absent) {
+          absent = true
+          clearTimeout(responseTimer)
+          responseTimer = setTimeout(
+            giveUp, absentReleaseTimeoutMs, 'Device went away before it was released'
+          )
         }
       })
       .handler()

@@ -153,7 +153,7 @@ describe('a session that was cut off', () => {
         const record = structuredClone(context.provider.record)
         setImmediate(() => process.emit('message', {type: 'session', record}, undefined))
       }
-      else {
+      else if (message.type === 'set session') {
         context.provider.record = structuredClone(message.record)
       }
       return true

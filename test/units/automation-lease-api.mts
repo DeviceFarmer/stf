@@ -306,6 +306,26 @@ describe('Automation lease API', function() {
     }
   })
 
+  it('confirms a release that the device did not live to answer', async function() {
+    receipt = null
+    const f = fixture({leaseId: 'lease-a'})
+    releaseAutomationLease(f.req, f.res)
+    await flush()
+    const {channel} = wire.Envelope.decode(f.push.send.firstCall.args[0][1])
+    const left = (leaseId: string) => f.router.emit(wireutil.global, wireutil.global
+      , wireutil.envelope(new wire.LeaveGroupMessage(
+        'device', new wire.OwnerMessage('runner@example.test', 'Runner', 'runner-group')
+        , 'automation_release', leaseId)))
+    left('lease-b')
+    assert.equal(f.router.listenerCount(channel!), 1)
+    left('lease-a')
+    receipt = 'lease-a'
+    await delay(60)
+    assert.deepEqual([f.status(), f.result()], [200, {success: true, leaseId: 'lease-a'}])
+    assert.equal(f.router.listenerCount(channel!), 0)
+    assert.equal(f.router.listenerCount(wireutil.global), 0)
+  })
+
   it('keeps legacy release available for an unfenced automation reservation', async function() {
     device.automationLeaseId = null
     const f = fixture()

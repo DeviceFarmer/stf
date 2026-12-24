@@ -276,6 +276,7 @@ export default function(options: ProviderOptions) {
           reject_ = reject
         })
         var didExit = false
+        let farewell: string | null = null
 
         function exitListener(code: number | null, signal: NodeJS.Signals | null) {
           didExit = true
@@ -302,6 +303,9 @@ export default function(options: ProviderOptions) {
               const record = sessions.get(device.id) ?? null
               // A worker that is gone already needs no answer
               proc.send({type: 'session', record} satisfies SessionReply, () => {})
+            }
+            else if (message.type === 'set farewell') {
+              farewell = message.message
             }
             else if (message.record) {
               sessions.set(device.id, message.record)
@@ -347,6 +351,11 @@ export default function(options: ProviderOptions) {
             // Update lists
             _.pull(lists.ready, device.id)
             _.pull(lists.waiting, device.id)
+
+            // The worker ended in the middle of a release
+            if (farewell && !ending) {
+              push.send([wireutil.global, Buffer.from(farewell, 'base64')])
+            }
           }) as WorkerPromise
 
         promise.stop = function() {
