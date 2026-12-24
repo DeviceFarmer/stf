@@ -10,7 +10,8 @@
 //
 // A command that ignores the hang-up signal (`trap '' HUP`, nohup) goes on below
 // adbd when its connection ends, as does a shell that waits for it. Nothing STF
-// runs ignores that signal.
+// runs ignores that signal. One that handles the signal (`trap 'x' HUP`) goes on
+// too, but so does every shell in use look, so there the closed connection tells.
 //
 // After `adb root`, adbd and everything started from its shells run as root in
 // the su SELinux domain. Services that init starts never run in that domain,
@@ -136,10 +137,12 @@ export function selectNewCommands(procs: DeviceProcess[], baseline: ReadonlySet<
     .map(({pid}) => pid)
 }
 
-// Prints which signals each process ignores
-export function ignoredSignalsCommand(pids: number[]): string {
+// Prints which signals each process ignores and what its input and output are, and all sockets
+export function connectionStateCommand(pids: number[]): string {
   return `for p in ${pids.join(' ')}; do while read k v; do ` +
-    'case $k in SigIgn:) echo $p $v;; esac; done < /proc/$p/status; done 2>/dev/null'
+    'case $k in SigIgn:) echo $p $v;; esac; done < /proc/$p/status; echo io $p; ' +
+    'ls -l /proc/$p/fd/0 /proc/$p/fd/1 /proc/$p/fd/2; done 2>/dev/null; ' +
+    'cat /proc/net/unix 2>/dev/null'
 }
 
 // The processes that ignore SIGHUP, which is the lowest bit
@@ -148,14 +151,36 @@ export function parseIgnoringHangup(output: string): Set<number> {
   return new Set([...ignoring].map(([, pid]) => Number(pid)))
 }
 
+// The processes whose connection to adbd is gone. A terminal is deleted when adbd closes its end,
+// and a socket loses the reference that its other end held: the kernel shows 3 of them while both
+// ends of a stream are open. Any end that is open, or that cannot be told, means that the connection
+// is in use.
+export function parseDisconnected(output: string): Set<number> {
+  const closed = new Set([...output.matchAll(
+    /^[\da-f]+: 0*2 \d+ \d+ 0001 03 +(\d+)\s*$/gim)].map(([, inode]) => inode))
+  const disconnected = new Set<number>()
+  const inUse = new Set<number>()
+  let pid = 0
+  for (const line of output.split(/\r?\n/)) {
+    pid = Number(/^io (\d+)$/.exec(line)?.[1] ?? pid)
+    const [, terminal, inode] = / -> (?:(\/dev\/pts\/.+)|socket:\[(\d+)\])$/.exec(line) ?? []
+    if (terminal || inode) {
+      const gone = terminal ? terminal.endsWith(' (deleted)') : closed.has(inode!)
+      ;(gone ? disconnected : inUse).add(pid)
+    }
+  }
+  inUse.forEach((used) => disconnected.delete(used))
+  return disconnected
+}
+
 // The processes to kill: shell-uid orphans that were not running at `baseline`
-// time, those in `ignoring`, and every shell-uid process below them. With `root`, for an adbd that
+// time, those in `outliving`, and every shell-uid process below them. With `root`, for an adbd that
 // runs as root, also root orphans in the su domain and everything below them.
 export function selectLeftoverProcesses(
   procs: DeviceProcess[]
 , baseline: ReadonlySet<number>
 , root = false
-, ignoring: ReadonlySet<number> = new Set()
+, outliving: ReadonlySet<number> = new Set()
 ): DeviceProcess[] {
   var children = new Map<number, DeviceProcess[]>()
   procs.forEach(function(proc) {
@@ -180,7 +205,7 @@ export function selectLeftoverProcesses(
   procs.forEach(function(proc) {
     var fromShell = proc.user === SHELL_USER ||
       (root && proc.user === ROOT_USER && proc.label === ROOT_SHELL_LABEL)
-    if ((proc.ppid === 1 || ignoring.has(proc.pid)) &&
+    if ((proc.ppid === 1 || outliving.has(proc.pid)) &&
         fromShell &&
         !baseline.has(proc.pid) &&
         !isAdbd(proc)) {

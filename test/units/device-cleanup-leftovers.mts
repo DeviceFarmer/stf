@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import {
-  ignoredSignalsCommand
+  connectionStateCommand
 , isToolboxPs
 , killCommand
 , parseAdbRoot
+, parseDisconnected
 , parseIgnoringHangup
 , parsePs
 , selectLeftoverProcesses
@@ -147,7 +148,7 @@ describe('device cleanup leftovers', () => {
     })
   })
 
-  describe('commands that ignore the end of their connection', () => {
+  describe('commands that outlive their connection', () => {
     const procs = parsePs(toyboxPs).concat(
       // sh -c "trap '' HUP; sleep 304"
       {pid: 3680, ppid: 518, user: 'shell', name: 'sh'}
@@ -164,12 +165,52 @@ describe('device cleanup leftovers', () => {
     })
 
     it('are the ones that ignore signal 1', () => {
-      assert.match(ignoredSignalsCommand([3587, 3680]), /^for p in 3587 3680; do /)
+      assert.match(connectionStateCommand([3587, 3680]), /^for p in 3587 3680; do /)
       assert.deepEqual(parseIgnoringHangup(
         '3587 0000002000000000\n3600 0000000000001000\r\n' +
         '3680 0000002000000001\n3690 000000000000000f\r\n'
       ), new Set([3680, 3690]))
       assert.deepEqual(parseIgnoringHangup(''), new Set())
+    })
+
+    // Of toybox, toolbox prints just the last part of the path
+    const io = (pid: number, ...targets: string[]) => [`io ${pid}`, ...targets.map((target, fd) =>
+      `lrwx------ 1 shell shell 64 2026-12-24 16:25 /proc/${pid}/fd/${fd} -> ${target}`)]
+    const unix = [
+      'Num       RefCount Protocol Flags    Type St Inode Path'
+    , '0000000000000000: 00000002 00000000 00010000 0005 01 12351 /dev/socket/logdr'
+    , '0000000000000000: 00000003 00000000 00000000 0001 03 40001'
+    , '0000000000000000: 00000002 00000000 00000000 0001 03 49322'
+    // A datagram socket in use has no more references than this
+    , '0000000000000000: 00000002 00000000 00000000 0002 03 49330'
+    , '0000000000000000: 00000002 00000000 00000000 0001 03 49324'
+    ]
+
+    it('are the ones whose connection is closed', () => {
+      assert.match(connectionStateCommand([3587, 3680]), /^for p in 3587 3680; do /)
+      const closed = '/dev/pts/3 (deleted)'
+      const disconnected = (...lines: string[]) =>
+        [...parseDisconnected([...lines, ...unix].join('\r\n'))]
+      assert.deepEqual(disconnected(
+        ...io(1, closed, closed, closed), ...io(2, '/dev/pts/3', '/dev/pts/3', '/dev/pts/3')
+      , ...io(3, 'socket:[49322]', 'socket:[49322]', 'socket:[49324]')
+      , ...io(4, 'socket:[40001]', 'socket:[40001]', 'socket:[40001]')
+      , ...io(5, '/dev/null', closed, '/data/local/tmp/log')
+      , 'io 6', 'l-wx------ shell    shell   2026-12-24 16:25 1 -> /dev/pts/7 (deleted)'
+      ), [1, 3, 5, 6])
+    })
+
+    it('are not the ones that may still have a connection', () => {
+      const closed = '/dev/pts/3 (deleted)'
+      const output = [
+        ...io(1, closed, '/dev/pts/4', closed), ...io(2, closed, 'socket:[40001]')
+        // Not listed, not a connection, listening, or nothing to tell from
+      , ...io(3, 'socket:[7]'), ...io(4, 'socket:[12351]'), ...io(5, '/dev/null', '/dev/null')
+      , ...io(6), ...io(8, closed, 'socket:[49330]')
+      ]
+      assert.deepEqual(parseDisconnected([...output, ...unix].join('\n')), new Set())
+      // Without the list of sockets
+      assert.deepEqual(parseDisconnected(io(7, 'socket:[49322]').join('\n')), new Set())
     })
 
     it('are selected with what runs below them, unless they ran at baseline', () => {
