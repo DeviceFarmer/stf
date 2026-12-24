@@ -4,6 +4,7 @@
 
 import {randomBytes} from 'crypto'
 import {createRequire} from 'module'
+import net from 'net'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
 import {originUrl} from '../../units/adb-gateway/types.js'
@@ -470,6 +471,55 @@ var authArgs = function(
   return args.concat(JSON.parse(argv.authOptions))
 }
 
+// Options named like a port that no unit listens on: the ADB server's port, an alias of --port,
+// and the range for the devices. A busy port in that range only matters to the device that gets
+// it, and does not stop STF.
+var otherPorts = ['adb-port', 'poorxy-port', 'provider-min-port', 'provider-max-port']
+
+// Finds the options whose port is already in use. Goes by the names of the options, so that a new
+// unit with a --*-port or --bind-* option is checked too, and listens like the unit will, because
+// the address decides whether two programs can share a port.
+var busyPorts = async function(argv: Record<string, unknown>): Promise<string[]> {
+  const servers: net.Server[] = []
+
+  function isBusy(port: number, host?: string) {
+    return new Promise<boolean>((resolve, reject) => {
+      // A client that reconnects to its old port would keep the server from closing
+      const server = net.createServer(socket => socket.destroy())
+      server.once('error', reject)
+      server.listen({port, host}, () => {
+        servers.push(server)
+        resolve(false)
+      })
+    })
+      // The unit itself reports anything else, such as a port that needs more rights
+      .catch((err: NodeJS.ErrnoException) => err.code === 'EADDRINUSE')
+  }
+
+  const busy: string[] = []
+  // The ports stay open until all are checked, which also finds two options with the same port
+  for (const [option, value] of Object.entries(argv)) {
+    if (/(^|-)port$/.test(option) && !otherPorts.includes(option)) {
+      const gateway = option === 'adb-gateway-port'
+      if ((!gateway || argv.adbGateway) &&
+        await isBusy(value as number, gateway ? '127.0.0.1' : undefined)) {
+        // --ios-config replaces --port
+        busy.push(option === 'port' && argv.iosConfig ?
+          `the publicOrigin port ${value} in --ios-config` : `--${option} ${value}`)
+      }
+    }
+    else if (option.startsWith('bind-')) {
+      const [, host, port] = /^tcp:\/\/(.+):(\d+)$/.exec(String(value)) || []
+      if (host && await isBusy(Number(port)
+      , host === '*' ? '0.0.0.0' : host.replace(/^\[|\]$/g, ''))) {
+        busy.push(`--${option} ${value}`)
+      }
+    }
+  }
+  await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))))
+  return busy
+}
+
 var handler = async function(argv: CommandArgv<typeof builder>) {
   var util = require('util')
   var path = require('path')
@@ -744,6 +794,13 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   try {
     // --ios-config may have changed the public address or turned the Android provider off
     const gatewayArgs = argv.adbGateway ? adbGatewayArgs(argv) : undefined
+    const busy = await busyPorts(argv)
+    if (busy.length) {
+      log.fatal('Already in use: %s. Stop the other program or choose another port.'
+      , busy.join(', '))
+      await ios?.stop()
+      process.exit(1)
+    }
     await procutil.fork(path.resolve(import.meta.dirname, '..'), ['migrate'])
     return await run(gatewayArgs)
   }
@@ -752,4 +809,6 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   }
 }
 
-export {command, describe, builder, handler, providerArgs, adbGatewayArgs, authArgs}
+export {
+  command, describe, builder, handler, providerArgs, adbGatewayArgs, authArgs, busyPorts
+}

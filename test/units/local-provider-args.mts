@@ -1,3 +1,6 @@
+import {once} from 'node:events'
+import net from 'node:net'
+
 import {expect} from 'chai'
 import yargs from 'yargs'
 
@@ -121,6 +124,69 @@ describe('stf local ADB gateway args', function() {
     const before = process.listenerCount('SIGTERM')
     gatewayArgs()
     expect(process.listenerCount('SIGTERM')).to.equal(before)
+  })
+})
+
+describe('stf local port check', function() {
+  const servers: net.Server[] = []
+
+  async function listen(host?: string) {
+    const server = net.createServer()
+    servers.push(server)
+    server.listen({port: 0, host})
+    await once(server, 'listening')
+    return (server.address() as net.AddressInfo).port
+  }
+
+  // Port 0 is always free, so that the defaults do not depend on what else runs here
+  function busyPorts(...args: (string | number)[]) {
+    const defaults = parse(local, ['local'])
+    const free = Object.keys(defaults).flatMap(option => {
+      if (/^bind-/.test(option)) {
+        return ['--' + option, 'tcp://127.0.0.1:0']
+      }
+      return /-port$/.test(option) && !/^(adb|poorxy|provider-.*)-port$/.test(option) ?
+        ['--' + option, 0] : []
+    }).filter((_, index, all) => !args.includes(all[index - index % 2]!))
+    return local.busyPorts(parse(local, ['local', ...args.includes('--port') ? [] : ['--port', 0]
+    , ...free, ...args]))
+  }
+
+  afterEach(async function() {
+    await Promise.all(servers.splice(0).map(server => {
+      server.close()
+      return once(server, 'close')
+    }))
+  })
+
+  it('should name every option whose port is in use', async function() {
+    const [port, api, pub] = [await listen(), await listen(), await listen('127.0.0.1')]
+    expect(await busyPorts('--port', port, '--api-port', api, '--bind-dev-pub'
+    , 'tcp://127.0.0.1:' + pub)).to.have.members([
+      '--port ' + port, '--api-port ' + api, '--bind-dev-pub tcp://127.0.0.1:' + pub
+    ])
+  })
+
+  it('should find two options with the same port, and leave the ports free', async function() {
+    const port = await listen()
+    servers[0]!.close()
+    await once(servers.pop()!, 'close')
+    expect(await busyPorts('--app-port', port, '--auth-port', port)).to.have.length(1)
+    expect(await busyPorts('--app-port', port)).to.deep.equal([])
+  })
+
+  it('should check the ADB gateway port only when the gateway is on', async function() {
+    const port = await listen('127.0.0.1')
+    expect(await busyPorts('--adb-gateway-port', port)).to.deep.equal([])
+    expect(await busyPorts('--adb-gateway', '--adb-gateway-port', port))
+      .to.deep.equal(['--adb-gateway-port ' + port])
+  })
+
+  it('should ignore the ADB server, the device ports and what it cannot check', async function() {
+    const port = await listen()
+    expect(await busyPorts('--adb-port', port, '--provider-min-port', port
+    , '--provider-max-port', port, '--bind-dev-pub', 'ipc:///tmp/stf', '--api-port', 70000))
+      .to.deep.equal([])
   })
 })
 
