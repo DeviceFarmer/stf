@@ -2394,12 +2394,6 @@ msgstr ""
 msgid "The app was not found on the iPhone after installation."
 msgstr "No se encontró la aplicación en el iPhone tras la instalación."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr ""
-"La vista actual está marcada como segura y no puede ser vista de forma "
-"remota"
-
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
 msgstr "El dispositivo no se puede liberar en este momento."
