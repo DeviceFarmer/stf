@@ -1,9 +1,14 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Device} from './devices/types'
 
+type Handler = (event: unknown) => void
+const handlers = vi.hoisted(() => new Map<Handler, string>())
 const calls = vi.hoisted(() => ({remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
 vi.mock('./api', () => ({api: {delete: calls.remove}}))
-vi.mock('./socket', () => ({emit: calls.emit}))
+vi.mock('./socket', () => ({emit: calls.emit, getSocket: () => ({
+  on: (event: string, handler: Handler) => handlers.set(handler, event)
+  , off: (_event: string, handler: Handler) => handlers.delete(handler)
+})}))
 vi.mock('./transaction', () => ({createTransaction: calls.transaction
   , TransactionError: class extends Error {
     code: unknown
@@ -12,7 +17,7 @@ vi.mock('./transaction', () => ({createTransaction: calls.transaction
       this.code = code
     }
   }}))
-import {inviteDevice, releaseDevice} from './group'
+import {inviteDevice, kickDevice, releaseDevice} from './group'
 import {TransactionError} from './transaction'
 
 beforeEach(() => {
@@ -60,6 +65,57 @@ describe('confirmed ownership acknowledgement', () => {
     const device = {serial: 'phone', channel: 'channel', usable: true, owner: null} as Device
     calls.transaction.mockReturnValue({channel: 'tx.test', promise: Promise.resolve({device})})
     expect(await inviteDevice(device)).toBe(device)
+  })
+})
+
+describe('release of a device that goes away', () => {
+  const device = {serial: 'phone', channel: 'channel', usable: true, owner: {email: 'a@example.test'}} as Device
+  const fire = (event: string, data: unknown) => handlers.forEach((name, handler) => name === event && handler(data))
+  const release = (serial: string) => fire('device.released', {serial})
+  const change = (data: Partial<Device>) => fire('device.change', {data: {serial: 'phone', ...data}})
+  const disconnected = () => calls.transaction.mockReturnValue({channel: 'tx.test'
+    , promise: Promise.reject(new (TransactionError as any)('Device was disconnected'))})
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([0, 14000])('succeeds when the release is reported %d ms after that', async(wait) => {
+    disconnected()
+    const kick = kickDevice(device)
+    await vi.advanceTimersByTimeAsync(wait)
+    release('phone')
+    expect(await kick).toBe(device)
+    expect(handlers.size).toBe(0)
+  })
+
+  it('succeeds with an older websocket unit', async() => {
+    disconnected()
+    const kick = kickDevice(device)
+    change({owner: null, likelyLeaveReason: 'ungroup_request'})
+    expect(await kick).toBe(device)
+    expect(handlers.size).toBe(0)
+  })
+
+  it('fails when it was never released', async() => {
+    disconnected()
+    const kick = kickDevice(device).catch((error) => error)
+    release('other')
+    change({serial: 'other', owner: null, likelyLeaveReason: 'ungroup_request'})
+    // The end of the worker, and the next one
+    change({owner: null, likelyLeaveReason: 'device_absent'})
+    change({owner: null, ready: true})
+    await vi.advanceTimersByTimeAsync(15000)
+    expect((await kick).message).toBe('Device was disconnected')
+    expect(handlers.size).toBe(0)
+  })
+
+  it('fails at once when it is refused', async() => {
+    calls.transaction.mockReturnValue({channel: 'tx.test'
+      , promise: Promise.reject(new (TransactionError as any)('Device access denied'))})
+    await expect(kickDevice(device)).rejects.toThrow('Device refused')
   })
 })
 

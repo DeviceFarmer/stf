@@ -486,10 +486,13 @@ function automationLeaseOperation(
       stopListening()
       req.options.sub.unsubscribe(responseChannel)
     }
-    const timer = setTimeout(() => {
+    const giveUp = (description: string) => {
       cleanup()
-      apiutil.respond(res, 504, 'Device is not responding')
-    }, releasing ? automationReleaseTimeoutMs : 5000)
+      apiutil.respond(res, 504, description)
+    }
+    let timer = setTimeout(giveUp, releasing ? automationReleaseTimeoutMs : 5000
+    , 'Device is not responding')
+    let absent = false
     const confirmRelease = (message: {success: boolean, data?: string | null}) => {
       const confirm = async() => {
         let retryMs = 50
@@ -543,6 +546,14 @@ function automationLeaseOperation(
           message.leaseId === leaseId) {
         stopListening()
         confirmRelease({success: true})
+      }
+    }).on(wire.DeviceAbsentMessage, (_channel, message) => {
+      // As in the release of a device without a lease
+      if (releasing && device.platform !== 'iOS' && message.serial === serial && !absent) {
+        absent = true
+        clearTimeout(timer)
+        timer = setTimeout(giveUp, absentReleaseTimeoutMs
+        , 'Device went away before it was released')
       }
     }).handler()
     const stopListening = () => {
