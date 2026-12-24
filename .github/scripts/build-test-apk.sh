@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 #
-# Build the smallest APK that installs on every API level in the matrix: only a
-# manifest, no code. The newest levels refuse an old targetSdkVersion and the
-# oldest ones an APK without a v1 signature, so it targets a recent level and
-# apksigner signs it for minSdkVersion 21.
+# Build a small APK that installs and starts on every API level in the matrix.
+# The newest levels refuse an old targetSdkVersion and the oldest ones an APK
+# without a v1 signature, so it targets a recent level and apksigner signs it for
+# minSdkVersion 21.
+#
+# Its one screen has a text field in the top quarter and below it a long page in
+# one color (c02080). Once it can take input, and then on every change, it logs its
+# whole state, as tag stf-ci-app:
+#   run=<start time> back=<BACK presses> scroll=<pixels> text=[<field>]
 #
 # usage: build-test-apk.sh <package name> <output.apk>
 #
@@ -42,12 +47,84 @@ cat > "$work/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="$package" android:versionCode="1" android:versionName="1">
-  <application android:hasCode="false" android:label="STF CI"/>
+  <application android:label="STF CI" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
 </manifest>
 XML
 
+cat > "$work/MainActivity.java" <<JAVA
+package $package;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.text.*;
+import android.util.Log;
+import android.view.*;
+import android.widget.*;
+
+@SuppressWarnings("deprecation")
+public class MainActivity extends Activity
+    implements TextWatcher, ViewTreeObserver.OnScrollChangedListener {
+  private final long run = System.currentTimeMillis();
+  private int back;
+  private EditText field;
+  private ScrollView page;
+
+  @Override protected void onCreate(Bundle state) {
+    super.onCreate(state);
+    // Keys reach the field without the keyboard app, so keep that out: it can take
+    // BACK or the focus, even if it only shows its stylus toolbar or a tutorial.
+    field = new EditText(this) {
+      @Override public boolean onCheckIsTextEditor() { return false; }
+    };
+    field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    field.addTextChangedListener(this);
+    View content = new View(this);
+    content.setMinimumHeight(20000);
+    // Only the finger scrolls it: on a slow emulator a fling can run off either way.
+    page = new ScrollView(this) {
+      @Override public void fling(int velocity) {}
+    };
+    page.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    page.setBackgroundColor(0xffc02080);
+    page.addView(content);
+    page.getViewTreeObserver().addOnScrollChangedListener(this);
+    LinearLayout root = new LinearLayout(this);
+    root.setOrientation(LinearLayout.VERTICAL);
+    root.addView(field, new LinearLayout.LayoutParams(-1, 0, 1));
+    root.addView(page, new LinearLayout.LayoutParams(-1, 0, 3));
+    setContentView(root);
+  }
+
+  private void report() {
+    Log.i("stf-ci-app", "run=" + run + " back=" + back + " scroll=" + page.getScrollY()
+      + " text=[" + field.getText() + "]");
+  }
+
+  // Not onResume: that comes before the window can take input.
+  @Override public void onWindowFocusChanged(boolean focused) { if (focused) report(); }
+  @Override public void onBackPressed() { back++; report(); }
+  @Override public void onScrollChanged() { report(); }
+  @Override public void afterTextChanged(Editable text) { report(); }
+  @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+  @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+}
+JAVA
+
 "$tools/aapt2" link --manifest "$work/AndroidManifest.xml" -I "$platform/android.jar" \
   --min-sdk-version 21 --target-sdk-version 34 -o "$work/unaligned.apk"
+mkdir "$work/classes"
+javac --release 8 -Xlint:-options -nowarn -cp "$platform/android.jar" -d "$work/classes" \
+  "$work/MainActivity.java"
+"$tools/d8" --release --min-api 21 --lib "$platform/android.jar" --output "$work" \
+  "$work/classes/${package//.//}/"*.class
+(cd "$work" && zip -q unaligned.apk classes.dex)
 "$tools/zipalign" -f 4 "$work/unaligned.apk" "$output"
 keytool -genkeypair -keystore "$work/key.jks" -storepass android -alias ci \
   -keyalg RSA -keysize 2048 -validity 1000 -dname CN=stf-ci 2> "$work/keytool.log" ||

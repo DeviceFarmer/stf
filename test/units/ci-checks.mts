@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import {shell} from '../../.github/scripts/adb-shell.mts'
 import {LAYERS, merge, notApplicable, reasonOf, statusOf} from '../../.github/scripts/checks.mts'
 
 const root = path.resolve(import.meta.dirname, '../..')
@@ -83,4 +84,25 @@ describe('CI checks', () => {
     assert.deepEqual(checksOf('unexpected'), {screen_stream: 'fail'})
     assert.deepEqual(checksOf('skipped'), {screen_stream: 'skip'})
   })
+
+  it('runs an adb shell again if it ended before the marker', async() => {
+    const calls = path.join(dir, 'calls')
+    fs.writeFileSync(path.join(dir, 'adb'), `#!/bin/sh
+echo call >> '${calls}'
+echo file
+[ "$(wc -l < '${calls}')" -lt 2 ] && exit 255
+echo stf-ci-done
+`, {mode: 0o755})
+    const before = process.env.PATH
+    process.env.PATH = dir + path.delimiter + before
+    try {
+      assert.equal(await shell('serial', 'ls'), 'file')
+    }
+    finally {
+      process.env.PATH = before
+    }
+    assert.equal(fs.readFileSync(calls, 'utf8'), 'call\ncall\n')
+  })
 })
+// They start processes, which can take seconds on a busy machine.
+.timeout(10000)

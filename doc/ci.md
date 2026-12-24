@@ -68,12 +68,20 @@ so adding a layer is one edit rather than four.
 9. `h264_screen` : the browser drew the H.264 stream from scrcpy-server, and the
    stream ran without a restart while the test used it. On API 21 and 22 minicap
    may take over if the STF log names an encoder failure
-10. `file_upload` : a file uploaded from the File Explorer arrived unchanged.
-    Not gating: on API 24 to 27 its own adb calls fail now and then, probably
-    from the missing exit codes described below
-11. `playwright_ui` : the rest of the web UI suite
-12. `remote_adb` : `adb connect` to STF worked as adb on the device does
-13. `session_cleanup` : releasing the device removed what the session left
+10. `file_upload` : a file uploaded from the File Explorer arrived unchanged
+11. `app_install` : an APK dropped on the dashboard was installed, and STF started it
+12. `device_input` : typed text, Backspace, BACK and the mouse wheel reached that app
+13. `screenshot` : a screenshot had the size of the display and showed that app
+14. `device_logs` : a line logged on the device showed up in the Logs pane
+15. `playwright_ui` : the rest of the web UI suite
+16. `remote_adb` : `adb connect` to STF worked as adb on the device does
+17. `session_cleanup` : releasing the device removed what the session left
+
+The app comes from `.github/scripts/build-test-apk.sh`, which compiles one small
+activity with the JDK and the build-tools of the runner. The app logs its state
+(tag `stf-ci-app`), and the checks read it with adb, so they see what reached the
+app and not what STF says it sent. Reading the log in STF clears it on the device,
+so `device_logs` comes last and attaches the earlier log to the Playwright report.
 
 A layer that was reached but cannot work on that Android version is recorded as
 `na: <reason>` rather than as a pass. It does not fail the leg, and the report
@@ -136,7 +144,8 @@ What it expects depends on the API level:
 
 adbd on Android 7 and 8 now and then ends an `adb shell` without its exit code
 (about 1 in 150 on an API 24 emulator), and adb then exits 255. The script asks
-again in that case only, and goes by a marker in the output everywhere else.
+again in that case only, and goes by a marker in the output everywhere else
+(`adb-shell.mts`, which the Playwright suite uses too).
 
 ### Android 4.1 to 4.4 are parked, and it is not the emulator's fault
 
@@ -362,7 +371,8 @@ npx playwright test ui.spec.ts               # no device needed
 STF_DEVICE_SERIAL=emulator-5554 npx playwright test
 ```
 
-`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set. After it, with
+`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set. It builds its app,
+so it needs `ANDROID_HOME` with build-tools and a platform, a JDK and `zip`. After it, with
 the device free again, `ADB_ROOT_REQUESTED=1 node
 .github/scripts/session-checks.mts emulator-5554 http://127.0.0.1:7100 out.json`
 runs the Remote ADB and cleanup checks. `ADB_ROOT_REQUESTED` says that

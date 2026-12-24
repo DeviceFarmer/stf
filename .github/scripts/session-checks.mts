@@ -14,7 +14,6 @@
 // The access token stays in memory: it is never printed or put in an argument.
 //
 
-import {execFile} from 'child_process'
 import crypto from 'crypto'
 import fs from 'fs'
 import os from 'os'
@@ -22,6 +21,7 @@ import path from 'path'
 
 import {PS_COMMAND, PS_FALLBACK_COMMAND, isToolboxPs, parsePs} from
   '../../lib/units/device/plugins/util/leftovers.js'
+import {run, shell, sleep} from './adb-shell.mts'
 
 const PACKAGE = 'com.devicefarmer.stf.citest'
 // Large enough to need many flow controlled packets in both directions.
@@ -50,32 +50,6 @@ function expectedOn(sdk: number): Expected {
   return {shellV2: sdk >= 24, rootOnRequest: sdk >= 24}
 }
 
-interface Result {
-  code: number | null
-  stdout: string
-  stderr: string
-}
-
-function run(command: string, args: string[], timeout = 30000) {
-  return new Promise<Result>(function(resolve) {
-    execFile(command, args, {timeout, maxBuffer: 16 * 1024 * 1024}, function(err, stdout, stderr) {
-      // A string code (ENOENT) or none (killed at the timeout) is no exit code.
-      const code = err ? (typeof err.code === 'number' ? err.code : null) : 0
-      resolve({
-        code
-      , stdout: stdout.replace(/\r/g, '')
-      , stderr: stderr + (code === null ? ' [' + err!.message.split('\n')[0] + ']' : '')
-      })
-    })
-  })
-}
-
-function sleep(ms: number) {
-  return new Promise<void>(function(resolve) {
-    setTimeout(resolve, ms)
-  })
-}
-
 async function until<T>(what: string, seconds: number, attempt: () => Promise<T | null>) {
   const deadline = Date.now() + seconds * 1000
   for (;;) {
@@ -88,21 +62,6 @@ async function until<T>(what: string, seconds: number, attempt: () => Promise<T 
     }
     await sleep(500)
   }
-}
-
-// adbd on Android 7 and 8 sometimes ends a shell without its exit code, so
-// setup and probes go by a marker in the output instead.
-async function shell(serial: string, command: string) {
-  let last: Result | null = null
-  for (let attempt = 0; attempt < 5; attempt++) {
-    last = await run('adb', ['-s', serial, 'shell', command + '\necho stf-ci-done'])
-    const end = last.stdout.lastIndexOf('stf-ci-done')
-    if (end !== -1) {
-      return last.stdout.slice(0, end).trim()
-    }
-    await sleep(500)
-  }
-  throw new Error('adb shell on ' + serial + ' did not finish: ' + command + ': ' + last!.stderr)
 }
 
 class Check {
