@@ -21,6 +21,7 @@ import {
 , type SessionReply
 } from '../device/plugins/util/session-record.js'
 import timeutil from '../../util/timeutil.js'
+import trackDevices, {type DeviceTracker} from './tracker.js'
 import type {ChildProcess, Serializable} from 'child_process'
 import type {Device} from '@devicefarmer/adbkit'
 import type adbutil from '../../util/adbutil.js'
@@ -143,9 +144,7 @@ export default function(options: ProviderOptions) {
   })
 
   // Track and manage devices
-  client.trackDevices().then(function(tracker) {
-    log.info('Tracking devices')
-
+  function manageDevices(tracker: DeviceTracker) {
     // This can happen when ADB doesn't have a good connection to
     // the device
     function isWeirdUnusableDevice(device: Device) {
@@ -621,7 +620,9 @@ export default function(options: ProviderOptions) {
       .handler())
 
     lifecycle.share('Tracker', tracker)
-  })
+  }
+
+  manageDevices(trackDevices(client))
 
   lifecycle.observe(function() {
     [push, sub].forEach(function(sock) {
