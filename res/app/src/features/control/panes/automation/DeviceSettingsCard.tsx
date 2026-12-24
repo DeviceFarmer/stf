@@ -21,7 +21,9 @@ import {
   , IconWifi
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
+import {isNetworkSerial} from '@/core/devices/enhance'
 import {gettext, translate, useTranslation} from '@/core/i18n'
+import {openConfirm} from '@/ui/modals'
 import {notifyFailure} from '@/ui/notify'
 import {WidgetCard} from '@/ui/WidgetCard'
 import type {PaneProps} from '../../types'
@@ -70,7 +72,14 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
   const ringerChanges = useRef(0)
   const wifiRecheck = useTimeout(wifi.reload, 2500)
 
-  function toggleWifi(enable: boolean) {
+  async function toggleWifi(enable: boolean) {
+    if (!enable && isNetworkSerial(control.target.serial) && !await openConfirm({
+      title: t('Are you sure you want to disable Wi-Fi?')
+      , message: t('STF reaches this device over the network. Without Wi-Fi it may become unavailable until someone enables Wi-Fi on the device again.')
+      , danger: true
+    })) {
+      return
+    }
     wifi.setValue(enable)
     control.setWifiEnabled(enable).catch(notifyError)
     wifiRecheck.clear()
