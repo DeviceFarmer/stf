@@ -10,7 +10,8 @@
 #     -> subscriber_properties
 #     -> screen_stream / touch_roundtrip / device_shell / h264_screen / file_upload
 #        / app_install / device_input / screenshot / device_logs / playwright_ui
-#     -> remote_adb / session_cleanup / battery_metrics / screen_access / admin_release
+#     -> remote_adb / session_cleanup / battery_metrics / screen_access / input_access
+#        / admin_release
 #
 # With STF_SCRCPY_SERVER set to a scrcpy-server jar, STF can stream H.264.
 #
@@ -215,7 +216,7 @@ node .github/scripts/merge-checks.mts \
   "$CHECKS_FILE" "$LOG_DIR/playwright-checks.json"
 
 # After Playwright, not before: its touch checks need the permissive SELinux, which
-# this ends, so that these sessions run as on a real device.
+# this ends after the checks with other users.
 note "checking Remote ADB, what a session leaves behind and other users on $SERIAL"
 STF_WAIT="$STF_WAIT" \
   node .github/scripts/session-checks.mts \

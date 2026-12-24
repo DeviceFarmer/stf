@@ -205,13 +205,22 @@ var LAYERS: Layer[] = [
       'and a visitor without a session could not'
   }
 , {
+    key: 'input_access'
+  , label: 'Input access'
+  , seed: 'skip'
+  , gating: true
+  , failure: 'touch and shell did not work for exactly the user of the device'
+  , blurb: 'taps and a shell command of the user of the device arrived on it, and ' +
+      'those of another user did not'
+  }
+, {
     key: 'admin_release'
   , label: 'Admin release'
   , seed: 'skip'
   , gating: true
   , failure: 'an administrator could not take the device from its user, or anybody could'
-  , blurb: 'an administrator released the device of another user, whose screen ' +
-      'stream then ended, and an ordinary user could not'
+  , blurb: 'an administrator released the device of another user, in the web UI and ' +
+      'through the API, whose screen stream then ended, and an ordinary user could not'
   }
 , {
     key: 'teardown'

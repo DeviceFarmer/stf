@@ -1,7 +1,7 @@
 //
-// Take the device through the STF API, use it over Remote ADB the way a remote
-// user does, release it, and check that nothing of the session is left. Then check
-// what other users see of the device and may do with it.
+// Check what other users see of the device and may do with it. Then take it through
+// the STF API, use it over Remote ADB the way a remote user does, release it, and
+// check that nothing of the session is left.
 //
 // usage: node session-checks.mts <serial> <stf url> <output.json>
 //
@@ -9,16 +9,18 @@
 // its worker for the device.
 //
 // Writes {checks: {remote_adb, session_cleanup, battery_metrics, screen_access,
-// admin_release}} for merge-checks.mts. All parts of a check run even if an earlier
+// input_access, admin_release}} for merge-checks.mts. All parts of a check run even if an earlier
 // one failed, so the log shows every problem. The access tokens and cookies stay in
 // memory: they are never printed or put in an argument.
 //
 
+import {spawn} from 'child_process'
 import crypto from 'crypto'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
+import {io} from 'socket.io-client'
 import WebSocket from 'ws'
 
 import {PS_COMMAND, PS_FALLBACK_COMMAND, isToolboxPs, parsePs} from
@@ -264,9 +266,9 @@ async function checkRemoteAdb(check: Check, remote: string, expected: Expected, 
 // Takes the device. The first answers can be a refusal, for as long as the worker needs
 // to start and to clean up. After a timeout (504) the device can still become ours, and
 // then STF refuses every further claim.
-function claim(api: Api, serial: string, owned: () => Promise<boolean>) {
+function claim(api: Api, serial: string, owned: () => Promise<boolean>, usage?: 'manual') {
   return until('STF to hand the device over', STF_WAIT, async function() {
-    const answer = await api('POST', '/user/devices', {serial})
+    const answer = await api('POST', '/user/devices', {serial, ...(usage ? {usage} : {})})
     return answer.status === 200 || await owned() ? true : null
   })
 }
@@ -454,8 +456,145 @@ function openScreen(url: string, origin: string, session: Session | null) {
   })
 }
 
+// Sends commands to the device as the web UI does.
+async function connectSocket(baseUrl: string, session: Session, channel: string) {
+  const headers = {Cookie: session.cookies()}
+  const state = await (await fetch(baseUrl + '/app/api/v1/state.js', {
+    headers, signal: AbortSignal.timeout(30000)
+  })).text()
+  const url = (/"websocketUrl":("[^"]*")/.exec(state) || [])[1]
+  if (!url) {
+    throw new Error('the web UI got no WebSocket URL')
+  }
+  const socket = io(JSON.parse(url), {
+    transports: ['websocket'], extraHeaders: headers, forceNew: true, reconnection: false
+  })
+  await new Promise<void>(function(resolve, reject) {
+    socket.on('connect', resolve)
+    socket.on('connect_error', reject)
+  })
+  let seq = 0
+
+  return {
+    // Resolves to how STF answered, for the log.
+    shell(command: string) {
+      return new Promise<string>(function(resolve) {
+        const transaction = 'tx.' + crypto.randomUUID()
+        const timer = setTimeout(() => resolve('no answer'), 10000)
+        const answered = (id: string, answer: string) => {
+          if (id === transaction) {
+            clearTimeout(timer)
+            resolve(answer)
+          }
+        }
+        socket.on('tx.done', id => answered(id, 'done'))
+        socket.on('tx.cancel', (id, reason) => answered(id, 'refused: ' + reason?.data))
+        socket.emit('shell.command', channel, transaction, {command, timeout: 5000})
+      })
+    }
+  , async tap(x: number) {
+      const send = (event: string, data = {}) =>
+        socket.emit('input.' + event, channel, {seq: ++seq, ...data})
+      send('gestureStart')
+      send('touchDown', {contact: 0, x, y: 0.5, pressure: 0.5})
+      send('touchCommit')
+      await sleep(100)
+      send('touchUp', {contact: 0})
+      send('touchCommit')
+      send('gestureStop')
+    }
+  , close: () => socket.close()
+  }
+}
+
+// Reads what arrives at the touch screen, from the emulator's own adb connection. The
+// terminal is there because getevent otherwise holds its output back.
+async function watchTouch(serial: string) {
+  const child = spawn('adb', ['-s', serial, 'shell', '-t', '-t', 'getevent', '-l'], {
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  let output = ''
+  child.on('error', err => {
+    output += err.message
+  })
+  ;[child.stdout, child.stderr].forEach(stream => stream.on('data', chunk => {
+    output += chunk
+  }))
+  const watch = {
+    touched: () => /\b(ABS_\w+|BTN_TOUCH)\b/.test(output)
+  , positions: () => Array.from(output.matchAll(/\bABS_(?:MT_POSITION_)?X\s+([0-9a-f]{8})\b/g)
+    , match => parseInt(match[1]!, 16))
+  , stop: () => child.kill('SIGKILL')
+  }
+  try {
+    // It lists the input devices first.
+    await until('getevent to start', 15, async() => /add device/.test(output) ? true : null)
+    // The list takes a moment, and an event before its end would be lost.
+    await sleep(1000)
+  }
+  catch (err) {
+    watch.stop()
+    throw new Error((err as Error).message + ': ' + output)
+  }
+  return watch
+}
+
+// What counts is what happens on the device, not how STF answers. The other user goes
+// first, then the owner does the same, which proves that it would have been seen.
+async function checkInput(
+  check: Check
+, serial: string
+, baseUrl: string
+, channel: string
+, owner: Session
+, other: Session
+) {
+  const file = (who: string) => '/data/local/tmp/stf-ci-shell-' + who
+  const sockets: Awaited<ReturnType<typeof connectSocket>>[] = []
+  let touch: Awaited<ReturnType<typeof watchTouch>> | null = null
+  try {
+    await shell(serial, `rm -f ${file('owner')} ${file('other')}`)
+    for (const session of [owner, other]) {
+      sockets.push(await connectSocket(baseUrl, session, channel))
+    }
+    const [ownerSocket, otherSocket] = sockets as [typeof sockets[0], typeof sockets[0]]
+    touch = await watchTouch(serial)
+
+    // One after the other: a refusal also drops what is still waiting behind it.
+    const answer = await otherSocket.shell('echo other > ' + file('other'))
+    await otherSocket.tap(0.8)
+    await sleep(1000)
+    check.expect(!touch.touched(), 'a tap of another user does not arrive')
+
+    console.log('  STF answered the shell command of the owner: ' +
+      await ownerSocket.shell('echo owner > ' + file('owner')))
+    // Two, because the kernel leaves out a position that is the same as the last one.
+    await ownerSocket.tap(0.2)
+    await sleep(300)
+    await ownerSocket.tap(0.4)
+    await until('the taps of the owner', 10,
+      async() => touch!.positions().length >= 2 ? true : null).catch(() => {})
+    await sleep(500)
+    const [first, second, ...more] = touch.positions()
+    check.expect(!!first && !!second && !more.length && Math.abs(second / first - 2) < 0.1,
+      'the two taps of the owner arrive, and nothing else: x = ' +
+      (touch.positions().join(', ') || 'none'))
+
+    const files = (await shell(serial, 'ls /data/local/tmp')).split(/\s+/)
+    check.expect(files.includes(path.basename(file('owner'))),
+      'the shell command of the owner runs')
+    check.expect(!files.includes(path.basename(file('other'))),
+      'the shell command of another user does not run: ' + answer)
+  }
+  finally {
+    touch?.stop()
+    sockets.forEach(socket => socket.close())
+    await shell(serial, `rm -f ${file('owner')} ${file('other')}`)
+  }
+}
+
 async function checkOtherUsers(serial: string, baseUrl: string, checks: {
-  battery: Check, screen: Check, release: Check
+  battery: Check, screen: Check, input: Check, release: Check
 }) {
   const devicePath = '/user/devices/' + encodeURIComponent(serial)
   const [owner, other, admin] = await Promise.all([USER, OTHER_USER, ADMIN]
@@ -463,21 +602,18 @@ async function checkOtherUsers(serial: string, baseUrl: string, checks: {
   const owned = async() => (await owner.api('GET', devicePath)).status === 200
   const lookUp = async(session: Session) => {
     const found = await session.api('GET', '/devices/' + encodeURIComponent(serial))
-    return found.json.device as {owner: unknown, display: {url: string}} | undefined
+    return found.json.device as
+      {owner: unknown, channel: string, display: {url: string}} | undefined
   }
 
   await checks.battery.step('battery', () => checkBattery(checks.battery, admin, serial))
 
-  // A session that failed half way still holds the device, and as an automated one,
-  // which everybody who sees the device may also watch. So this one is manual.
-  if (await owned()) {
-    await owner.api('DELETE', devicePath)
-    await until('the session before to end', 60, async() => await owned() ? null : true)
-  }
-  await until('STF to hand the device over again', 60, async function() {
-    const claim = await owner.api('POST', '/user/devices', {serial, usage: 'manual'})
-    return claim.status === 200 || await owned() ? true : null
-  })
+  // A session of the suite that failed half way still holds the device, for either user.
+  await admin.api('DELETE', devicePath)
+  await until('the session before to end', 60,
+    async() => (await lookUp(admin))?.owner ? null : true)
+  // Manual, because everybody who sees a device in automated use may also watch it.
+  await claim(owner.api, serial, owned, 'manual')
 
   let screen: WebSocket | null = null
   let closed: number | null = null
@@ -506,6 +642,14 @@ async function checkOtherUsers(serial: string, baseUrl: string, checks: {
       }
     })
 
+    await checks.input.step('input', async function() {
+      const channel = (await lookUp(owner))?.channel
+      if (!channel) {
+        throw new Error('the device has no channel for commands')
+      }
+      await checkInput(checks.input, serial, baseUrl, channel, owner, other)
+    })
+
     await checks.release.step('release', async function() {
       const refused = await other.api('DELETE', devicePath)
       checks.release.expect(refused.status === 403,
@@ -524,6 +668,9 @@ async function checkOtherUsers(serial: string, baseUrl: string, checks: {
         await until('the screen of the owner to close', 10,
           async() => closed === null ? null : true)
         checks.release.expect(closed === 1008, 'STF closed the screen of the owner: ' + closed)
+      }
+      else if (screen) {
+        checks.release.expect(false, 'the screen of the owner closed early: ' + closed)
       }
       else {
         console.log('  the owner had no open screen to lose, see screen_access')
@@ -550,11 +697,26 @@ async function main() {
   const others = {
     battery: new Check('battery_metrics')
   , screen: new Check('screen_access')
+  , input: new Check('input_access')
   , release: new Check('admin_release')
   }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-session-'))
   const devicePath = '/user/devices/' + encodeURIComponent(serial)
   let remote: string | null = null
+
+  // First, because the session with `adb root` below makes SELinux enforcing, and
+  // minitouch cannot open /dev/input on an emulator then.
+  const othersStarted = Date.now()
+  try {
+    await checkOtherUsers(serial, baseUrl, others)
+  }
+  catch (err) {
+    const message = (err as Error).message
+    console.log('  stopped: ' + message)
+    Object.values(others).filter(check => !check.reached)
+      .forEach(check => check.expect(false, message))
+  }
+  console.log('  the checks with other users took ' + (Date.now() - othersStarted) + ' ms')
 
   try {
     const sdk = await until(serial + ' to answer', 60, async function() {
@@ -565,11 +727,8 @@ async function main() {
     console.log('API ' + sdk + ' expects ' + JSON.stringify(expected))
     const {api} = await signIn(baseUrl, USER)
 
-    // A suite that failed half way still holds the device.
-    const held = await api('DELETE', devicePath)
-    if (held.status === 200) {
-      console.log('  released the device the Playwright suite still held')
-    }
+    // The checks with other users still hold the device if they failed half way.
+    await api('DELETE', devicePath)
     const owned = async() => (await api('GET', devicePath)).status === 200
     await until('the first session to end', 60, async() => await owned() ? null : true)
 
@@ -630,18 +789,6 @@ async function main() {
     }
     fs.rmSync(work, {recursive: true, force: true})
   }
-
-  const othersStarted = Date.now()
-  try {
-    await checkOtherUsers(serial, baseUrl, others)
-  }
-  catch (err) {
-    const message = (err as Error).message
-    console.log('  stopped: ' + message)
-    Object.values(others).filter(check => !check.reached)
-      .forEach(check => check.expect(false, message))
-  }
-  console.log('  the checks with other users took ' + (Date.now() - othersStarted) + ' ms')
 
   const checks: Record<string, string> = {}
   ;[remoteAdb, cleanup, ...Object.values(others)].forEach(function(check) {

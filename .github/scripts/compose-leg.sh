@@ -97,7 +97,7 @@ LOGS_PID=$!
   # the image bundles scrcpy-server (STF_INCLUDE_SCRCPY=true): run the H.264 check
   ADB_SERVER_SOCKET=tcp:127.0.0.1:15037 STF_URL=http://127.0.0.1:7100 STF_COMPOSE=1 \
     STF_SCRCPY_SERVER=/app/scrcpy/scrcpy-server.jar STF_LOG="$STF_LOG" \
-    npx playwright test ui.spec.ts device.spec.ts compose.spec.ts --retries=0
+    npx playwright test ui.spec.ts device.spec.ts release.spec.ts compose.spec.ts --retries=0
 )
 
 check_services
@@ -110,7 +110,7 @@ node -e '
   const required = ["stf_device_present", "stf_device_usable", "screen_stream",
     "h264_screen", "touch_roundtrip", "device_shell", "file_upload", "app_install", "device_input",
     "screenshot", "device_logs", "playwright_ui", "compose_api", "compose_storage",
-    "compose_adb_gateway"]
+    "compose_adb_gateway", "compose_screen_access", "admin_release"]
   if (!report.total || report.skipped || report.suite_errors || report.failed.length ||
       required.some(key => report.checks[key] !== "pass")) {
     throw new Error("Compose coverage is incomplete: " + JSON.stringify(report))
