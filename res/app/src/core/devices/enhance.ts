@@ -137,6 +137,14 @@ export function isKeptForMaintenance(device: Pick<Device, 'maintenance'>): boole
   return isInMaintenance(device) && appState.user?.privilege !== 'admin'
 }
 
+/**
+ * Whether adb reaches the device over the network. The serial is then an address, such as
+ * 192.168.1.123:5555, or the mDNS name of a device with wireless debugging.
+ */
+export function isNetworkSerial(serial: string): boolean {
+  return serial.includes(':') || /\._adb(-tls-connect)?\._tcp\.?$/.test(serial)
+}
+
 export function computeState(device: Device): DeviceState {
   if (!device.present) {
     return 'absent'

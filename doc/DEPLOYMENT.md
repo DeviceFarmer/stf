@@ -541,7 +541,7 @@ STF can also use devices that `adb` reaches over TCP/IP instead of USB. STF does
 
 The first time, accept the ADB key of the container on the device, unless the device already trusts it. In STF the serial of such a device is its address, such as `192.168.1.123:5555`, so give each device a fixed IP address. Do not keep the same device connected by USB, or STF lists it twice.
 
-Reconnecting can't help when the device itself stops listening. The mode set by `adb tcpip` normally ends when the device reboots, and a device whose Wi-Fi is turned off can't be reached. STF users can do both from the control page, and someone then has to set the device up again.
+Reconnecting can't help when the device itself stops listening. The mode set by `adb tcpip` normally ends when the device reboots, and a device whose Wi-Fi is turned off can't be reached. STF users can do both from the control page, which warns them first, and someone then has to set the device up again.
 
 Anyone who can reach the device's port and has a key it trusts can control the device. The default key of the image is public, so [use your own keys](https://github.com/DeviceFarmer/docker-adb#security) and keep these devices on a network that only the provider host can reach.
 

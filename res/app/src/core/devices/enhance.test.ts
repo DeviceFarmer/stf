@@ -1,6 +1,8 @@
 import {afterEach, describe, expect, it} from 'vitest'
 import {appState} from '../app-state'
-import {canViewDevice, computeState, enhanceDevice, hasControlAccess, setDeviceImage, userProfileUrl} from './enhance'
+import {
+  canViewDevice, computeState, enhanceDevice, hasControlAccess, isNetworkSerial, setDeviceImage, userProfileUrl
+} from './enhance'
 import type {Device} from './types'
 
 function device(overrides: Partial<Device>): Device {
@@ -189,5 +191,18 @@ describe('enhanceDevice', () => {
 
   it('links non email owners to the user page', () => {
     expect(userProfileUrl('someone')).toBe('/#/user/someone')
+  })
+})
+
+describe('isNetworkSerial', () => {
+  it.each([
+    '192.0.2.1:5555', 'localhost:5555', '[2001:db8::1]:5555'
+  , 'adb-0A1B2C3D-x1Y2z3._adb-tls-connect._tcp', 'adb-0A1B2C3D-x1Y2z3 (2)._adb-tls-connect._tcp.'
+  ])('knows %s as a network address', (serial) => {
+    expect(isNetworkSerial(serial)).toBe(true)
+  })
+
+  it.each(['emulator-5554', '0A1B2C3D', '00008140-0001'])('does not take %s for one', (serial) => {
+    expect(isNetworkSerial(serial)).toBe(false)
   })
 })

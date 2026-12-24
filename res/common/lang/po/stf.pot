@@ -190,6 +190,10 @@ msgstr ""
 msgid "Apps"
 msgstr ""
 
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Are you sure you want to reboot this device and keep using it afterwards?"
 msgstr ""
@@ -1957,6 +1961,14 @@ msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "SIM"
+msgstr ""
+
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid "STF reaches this device over the network. After the restart it may stay unavailable until someone sets up its connection again."
+msgstr ""
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "STF reaches this device over the network. Without Wi-Fi it may become unavailable until someone enables Wi-Fi on the device again."
 msgstr ""
 
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
