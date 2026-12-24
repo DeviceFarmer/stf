@@ -325,15 +325,118 @@ describe('Provider', function() {
     }
   )
 
-  it('should restart a worker that crashed', async function() {
+  ;([
+    ['crashed', proc => proc.emit('exit', 1, null)]
+  , ['was killed', proc => proc.emit('exit', null, 'SIGKILL')]
+  , ['exited without an error', proc => proc.emit('exit', 0, null)]
+    // Without an exit, as there never was a process
+  , ['could not be started', proc => {
+      proc.exited = true
+      proc.emit('error', new Error('spawn node EAGAIN'))
+    }]
+  ] as [string, (proc: FakeProc) => unknown][]).forEach(function([how, end]) {
+    it('should start a worker again that ' + how, async function() {
+      await online('serial1')
+
+      end(procs[0]!)
+      await wait(300)
+      expect(fork.calledOnce).to.equal(true)
+      await wait(400)
+
+      expect(fork.calledTwice).to.equal(true)
+      expect(alive()).to.deep.equal([procs[1]])
+      expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
+    })
+  })
+
+  it('should not take a failed message to a worker for its end', async function() {
     await online('serial1')
-
-    procs[0]!.emit('exit', 1, null)
+    Object.assign(procs[0]!, {pid: 1234})
+    procs[0]!.emit('error', new Error('write EPIPE'))
     await wait(700)
+    expect(fork.calledOnce).to.equal(true)
+  })
 
-    expect(fork.calledTwice).to.equal(true)
-    expect(alive()).to.deep.equal([procs[1]])
-    expect(sent(wire.DeviceAbsentMessage)).to.have.length(0)
+  describe('with a worker that keeps ending', function() {
+    let clock: sinon.SinonFakeTimers
+
+    beforeEach(async function() {
+      await online('serial1')
+      clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    })
+
+    afterEach(function() {
+      clock.restore()
+    })
+
+    // How long it takes until the next worker starts, to 100 ms
+    async function untilRestart() {
+      const count = procs.length
+      let waited = 0
+      while (procs.length === count && waited < 200000) {
+        await clock.tickAsync(100)
+        waited += 100
+      }
+      return waited
+    }
+
+    async function endAndRestart() {
+      procs.at(-1)!.emit('exit', 1, null)
+      return untilRestart()
+    }
+
+    it('should wait longer each time, until one was ready for a while', async function() {
+      const waits: number[] = []
+      for (let i = 0; i < 9; i++) {
+        // Ready is not enough, and neither is a start that takes long
+        if (i % 2) {
+          procs.at(-1)!.emit('message', 'ready')
+        }
+        else {
+          await clock.tickAsync(70000)
+        }
+        waits.push(await endAndRestart())
+      }
+      expect(waits).to.eql([500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000])
+
+      procs.at(-1)!.emit('message', 'ready')
+      await clock.tickAsync(60000)
+      expect(await endAndRestart()).to.equal(500)
+    })
+
+    it('should count anew after a ready worker that the provider stopped', async function() {
+      await endAndRestart()
+      await endAndRestart()
+      procs.at(-1)!.emit('message', 'ready')
+      await clock.tickAsync(60000)
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await clock.tickAsync(200)
+      procs.at(-1)!.emit('exit', 0, null)
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await untilRestart()
+      expect(await endAndRestart()).to.equal(500)
+    })
+
+    it('should start one at once when the device comes back', async function() {
+      for (let i = 0; i < 8; i++) {
+        await endAndRestart()
+      }
+      procs.at(-1)!.emit('exit', 1, null)
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await clock.tickAsync(100000)
+      expect(alive()).to.have.length(0)
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      expect(await untilRestart()).to.equal(100)
+
+      procs.at(-1)!.emit('exit', 1, null)
+      await clock.tickAsync(1000)
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      expect(await untilRestart()).to.equal(100)
+      await clock.tickAsync(100000)
+      expect(alive()).to.have.length(1)
+    })
   })
 
   it('should run one worker when the device flaps while a crashed worker restarts',
@@ -500,11 +603,14 @@ describe('Provider', function() {
     it('should start a new worker when the end of the old one cannot be sent', async function() {
       await online('serial1')
       expect(await unhandledRejections(async function() {
+        slowKill = true
+        tracker.emit('change', {id: 'serial1', type: 'offline'})
+        await settle()
         failingSend(1)
         procs[0]!.emit('exit', 0, null)
         await wait(700)
       })).to.eql([])
-      // It stopped cleanly, so it is not restarted like one that crashed
+      // It was stopped on purpose
       expect(fork.calledOnce).to.equal(true)
       tracker.emit('change', {id: 'serial1', type: 'device'})
       await settle()
@@ -518,10 +624,8 @@ describe('Provider', function() {
       await settle()
       expect(fork.calledOnce).to.equal(true)
 
-      // It gets another chance when it comes back
       failFork = false
-      tracker.emit('change', {id: 'serial1', type: 'device'})
-      await settle()
+      await wait(500)
       expect(alive()).to.have.length(1)
       expect(fork.secondCall.args[1]).to.eql([7400, 7401, 7402, 7403])
     })
