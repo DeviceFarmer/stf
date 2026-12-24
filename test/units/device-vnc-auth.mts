@@ -189,7 +189,7 @@ describe('Device VNC authentication', function() {
     const ended = new Promise(resolve => sockets[0]!.on('close', resolve))
     client.resume()
     client.write(Buffer.concat([release, press]))
-    listeners.leave!()
+    listeners.leaving!()
     await ended
     await new Promise(resolve => setTimeout(resolve, 50))
     sinon.assert.calledOnce(touch.touchDown!)

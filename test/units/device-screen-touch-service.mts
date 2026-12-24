@@ -11,6 +11,8 @@ import touchPlugin from '../../lib/units/device/plugins/touch/index.js'
 import screenPlugin from '../../lib/units/device/plugins/screen/stream.js'
 import capturePlugin from '../../lib/units/device/plugins/screen/capture.js'
 import wire from '../../lib/wire/index.js'
+import createRouter from '../../lib/wire/router.js'
+import wireutil from '../../lib/wire/util.js'
 
 const pid = 4242
 const target = {id: 0, width: 100, height: 200, rotation: 0, revision: 'only'}
@@ -113,11 +115,14 @@ describe('Screen and touch services on the device', function() {
     }
   }
 
-  function startTouch({state, adb}: ReturnType<typeof service>) {
+  function startTouch(
+    {state, adb}: ReturnType<typeof service>, router: unknown = new EventEmitter()
+  , group = new EventEmitter()
+  ) {
     const display = Object.assign(new EventEmitter(), {properties: target, target})
-    return (touchPlugin as any).invoke({serial: 'test'}, adb, new EventEmitter()
+    return (touchPlugin as any).invoke({serial: 'test'}, adb, router
     , {run: () => state.run()}, {get: (_flag: string, value: string) => value}
-    , new EventEmitter(), display)
+    , group, display)
   }
 
   async function startScreen({state, adb}: ReturnType<typeof service>, grabber = 'minicap-apk') {
@@ -154,6 +159,32 @@ describe('Screen and touch services on the device', function() {
       expect(device.state.sockets[1]!.written).to.contain('d 1 10 20 255\nc\n')
       expect(device.state.sockets[0]!.written).not.to.contain('d 1 ')
       sinon.assert.notCalled(fatal)
+    })
+
+    it('takes no gestures of the owner once the release begins', async function() {
+      const device = service('minitouch')
+      const router = createRouter()
+      const group = new EventEmitter()
+      await startTouch(device, router, group)
+      let gestures = 0
+      const gesture = () => {
+        const source = '01234567-89ab-cdef-0123-456789abcdef'
+        const identity = {gestureId: `${source}:${++gestures}:${Date.now()}`, reservationId: 'r'}
+        const messages = [new wire.GestureStartMessage({seq: 0, ...identity})
+        , new wire.TouchDownMessage({seq: 1, contact: 0, x: 0.5, y: 0.5, ...identity})
+        , new wire.TouchCommitMessage({seq: 2, ...identity})
+        , new wire.TouchUpMessage({seq: 3, contact: 0, ...identity})
+        , new wire.TouchCommitMessage({seq: 4, ...identity})
+        , new wire.GestureStopMessage({seq: 5, ...identity})]
+        messages.forEach(message => router.handler()('', wireutil.envelope(message)))
+        return device.state.sockets[0]!.written.split('d 0 50 100').length - 1
+      }
+      group.emit('join', {reservationId: 'r'})
+      expect(gesture()).to.equal(1)
+      group.emit('leaving')
+      expect(gesture()).to.equal(1)
+      group.emit('join', {reservationId: 'r'})
+      expect(gesture()).to.equal(2)
     })
 
     it('waits longer each time while the service is not listening yet', async function() {

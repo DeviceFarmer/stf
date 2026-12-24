@@ -28,6 +28,7 @@ async function settle() {
 
 describe('order of commands on the device', function() {
   let sub: EventEmitter, router: Router, group: GroupPlugin, shell: sinon.SinonSpy
+   , input: sinon.SinonSpy
    , replies: [string, boolean, string | null][]
 
   beforeEach(function() {
@@ -45,14 +46,15 @@ describe('order of commands on the device', function() {
     const channels = Object.assign(new EventEmitter(), {
       register() {}, unregister() {}, keepalive() {}
     })
-    const input = (orderSupport as any).invoke(options, push)
-    router = (routerSupport as any).invoke(options, sub, channels, input)
+    const support = (orderSupport as any).invoke(options, push)
+    router = (routerSupport as any).invoke(options, sub, channels, support)
     group = (groupPlugin as any).invoke(options, {channel: 'solo'}, {serial
       , adbReservationFencing: '1'}
     , {wake() {}, acquireWakeLock: async() => {}, releaseWakeLock: async() => {}
       , waitForRotation: async() => {}}
     , router, push, sub, channels, {admit: () => true, settle() {}})
-    ;(orderPlugin as any).invoke(options, input, group)
+    input = sinon.spy()
+    ;(orderPlugin as any).invoke(options, support, group, {setInputEnabled: input})
     shell = sinon.spy()
     router.on(wire.ShellCommandMessage, (channel, message) => shell(message.command))
   })
@@ -73,6 +75,10 @@ describe('order of commands on the device', function() {
 
   const run = (command: string) =>
     wireutil.transaction('tx.' + command, new wire.ShellCommandMessage({command, timeout: 1000}))
+  const claimed = async(email: string) => {
+    sender()(claim(email))()
+    await settle()
+  }
   const owner = () => group.get().then(({email}) => email, () => null)
 
   it('is the one they were sent in', async function() {
@@ -100,6 +106,23 @@ describe('order of commands on the device', function() {
       ['tx.lost', false, 'The device was released']
     , ['tx.waiting', false, 'The device was released']
     ])
+  })
+
+  it('takes keys only from the start of a session to the start of its release', async function() {
+    await claimed('a@example.test')
+    expect(input.args).to.eql([[true]])
+    let cleaned!: () => void
+    group.beforeLeave(() => new Promise(resolve => {
+      cleaned = resolve
+    }))
+    const released = group.leave('test')
+    await settle()
+    expect(input.args).to.eql([[true], [false]])
+    cleaned()
+    await released
+    expect(input.args).to.eql([[true], [false]])
+    await claimed('b@example.test')
+    expect(input.args).to.eql([[true], [false], [true]])
   })
 
   it('does not run a waiting command once the device was released', async function() {

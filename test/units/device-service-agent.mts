@@ -9,6 +9,7 @@ import devutil from '../../lib/util/devutil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import {delay} from '../../lib/util/timeout.js'
 import wire from '../../lib/wire/index.js'
+import messageStream from '../../lib/wire/messagestream.js'
 import service from '../../lib/units/device/plugins/service.js'
 import type {ServicePlugin} from '../../lib/types/device-plugins.js'
 
@@ -118,6 +119,50 @@ describe('Device service plugin agent connection', function() {
     await settle()
     plugin.type('after relaunch')
     await until(() => agents[1]!.written.length > 0)
+  })
+
+  it('takes no keys, text or rotation of an owner once the release begins', async function() {
+    const {plugin, sockets, handlers} = await setup()
+    const [agent] = sockets['localabstract:stfagent']!
+    const send = (type: {$code: number}, message: object) => handlers.get(type.$code)!('', message)
+    const all = () => {
+      send(wire.KeyPressMessage, {key: 'back'})
+      send(wire.KeyDownMessage, {key: 'home'})
+      send(wire.KeyUpMessage, {key: 'home'})
+      send(wire.TypeMessage, {text: 'late'})
+      send(wire.RotateMessage, {rotation: 90})
+    }
+    const {DOWN, UP, PRESS} = proto.KeyEvent
+    const {DO_KEYEVENT, DO_TYPE, SET_ROTATION} = proto.MessageType
+    const requests = new messageStream.DelimitedStream()
+    const seen: number[][] = []
+    agent!.pipe(requests).on('data', data => {
+      const {type, message} = proto.Envelope.decode(data)
+      seen.push(type === DO_KEYEVENT ? [type, proto.KeyEventRequest.decode(message).event] : [type])
+    })
+    const written = () => seen.splice(0)
+    all()
+    await settle()
+    expect(written()).to.eql(
+      [[DO_KEYEVENT, PRESS], [DO_KEYEVENT, DOWN], [DO_KEYEVENT, UP], [DO_TYPE], [SET_ROTATION]])
+    await delay(250)
+    written()
+
+    // The owner still holds a key, and would let go of it too late
+    send(wire.KeyDownMessage, {key: 'volume_up'})
+    plugin.setInputEnabled(false)
+    all()
+    await settle()
+    expect(written()).to.eql([[DO_KEYEVENT, DOWN], [DO_KEYEVENT, UP]])
+    // STF itself still can, to reset the screen
+    plugin.pressKey('home')
+    await settle()
+    expect(written()).to.eql([[DO_KEYEVENT, PRESS]])
+
+    plugin.setInputEnabled(true)
+    send(wire.KeyPressMessage, {key: 'back'})
+    await settle()
+    expect(written()).to.eql([[DO_KEYEVENT, PRESS]])
   })
 
   it('drops commands while the agent is being relaunched', async function() {

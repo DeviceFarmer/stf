@@ -121,8 +121,8 @@ function setup() {
       }
     })
     await cleanupPlugin.invoke(options, adb, {pkg: 'stf'}, group
-    , {pressKey: (key: string) => device.events.push(key)}, {stop: async() => {}}
-    , {running: () => []}, gate, router, {
+    , {pressKey: (key: string) => device.events.push(key), setClipboard: async() => {}}
+    , {stop: async() => {}}, {running: () => []}, gate, router, {
         send: ([, message]: [unknown, Buffer]) => {
           const envelope = wire.Envelope.decode(message)
           assert.equal(envelope.type, wire.DeviceStatusMessage.$code)

@@ -615,7 +615,7 @@ export default syrup.serial()
           }, error => log.warn(error.message))
         input.setOwner(null)
         group.on('join', owner => input.setOwner(owner.reservationId || null))
-        group.on('leave', () => input.setOwner(null))
+        group.on('leaving', () => input.setOwner(null))
         display.on('change', () => input.displayChanged())
         display.on('transition', () => input.displayChanged())
 
