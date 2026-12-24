@@ -12,18 +12,19 @@ import {openWithTimeout} from '../../../../util/timeout.js'
 import wireutil from '../../../../wire/util.js'
 
 import ForwardManager from './util/manager.js'
-import type {EventEmitter} from 'events'
 import type {Duplex} from 'stream'
 import type {
   ForwardCreateMessageFields
 , ForwardTestMessageFields
 , ReverseForward
 } from '../../../../types/wire.js'
+import type {GroupPlugin} from '../../../../types/device-plugins.js'
 import adbSyrup from '../../support/adb.js'
 import routerSyrup from '../../support/router.js'
 import pushSyrup from '../../support/push.js'
 import minirevSyrup from '../../resources/minirev.js'
 import groupSyrup from '../group.js'
+import {followSession} from '../util/session.js'
 
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
 type Router = ReturnType<typeof import('../../../../wire/router.js').default>
@@ -56,11 +57,12 @@ export default syrup.serial()
   , router: Router
   , push: Push
   , minirev: Minirev
-  , group: EventEmitter
+  , group: GroupPlugin
   ) {
     var log = logger.createLogger('device:plugins:forward')
     var plugin: ForwardPlugin = Object.create(null)
     var manager = new ForwardManager()
+    const session = followSession(group)
 
     async function startService() {
       log.info('Launching reverse port forwarding service')
@@ -94,6 +96,8 @@ export default syrup.serial()
     }
 
     plugin.createForward = async function(id, forward) {
+      const signal = session()
+      signal.throwIfAborted()
       log.info(
         'Creating reverse port forward "%s" from ":%d" to "%s:%d"'
       , id
@@ -102,6 +106,10 @@ export default syrup.serial()
       , forward.targetPort
       )
       const out = await connectService(1)
+      if (signal.aborted) {
+        out.destroy()
+        throw signal.reason
+      }
       const header = Buffer.alloc(4)
       header.writeUInt16LE(0, 0)
       header.writeUInt16LE(forward.devicePort, 2)
@@ -115,6 +123,7 @@ export default syrup.serial()
     }
 
     plugin.connect = async function(options) {
+      session().throwIfAborted()
       const conn = net.connect({
         host: options.targetHost
       , port: options.targetPort

@@ -32,7 +32,7 @@ export default syrup.serial()
     const session = followSession(group)
 
     router.on(wire.PasteMessage, function(channel, message) {
-      log.info('Pasting "%s" to clipboard', message.text)
+      log.info('Pasting text to clipboard')
       var reply = wireutil.reply(options.serial)
       service.paste(message.text, session())
         .then(function() {
