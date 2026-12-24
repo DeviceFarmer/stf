@@ -183,6 +183,79 @@ try {
   await b.reserveDeviceOwner('offline-restore')
   assert.deepEqual((await read('offline-restore')).restoreOwner, claimed.restoreOwner)
 
+  // A worker that ends without a goodbye leaves its owner on the row, and the next one claims it.
+  await r.table('devices').indexCreate('channel').run(connections[0]!)
+  await r.table('devices').indexWait('channel').run(connections[0]!)
+  const crash = async(serial: string, extra = {}, restore = true, holder: object = A) => {
+    await seed(serial, {channel: serial + '-channel', owner: holder, usage: 'automation'
+      , ownerTimeout: 180000, ...extra})
+    const ready = () => a.setDeviceReady(serial, serial + '-channel', restore)
+    return {ready, claim: async() => {
+      const stats = await ready()
+      assert.equal(stats.errors, 0, stats.first_error)
+      const row = stats.changes![0]!.new_val!
+      assert.equal(row.owner, null)
+      assert.equal(row.usage, null)
+      return row.restoreOwner ?? null
+    }}
+  }
+  const restored = await (await crash('crash')).claim()
+  assert.deepEqual({...restored, expiresAt: 0}
+    , {email: A.email, usage: 'automation', timeout: 180000, expiresAt: 0})
+  assert.ok(restored!.expiresAt > Date.now() + 60000)
+  assert.equal(await (await crash('crash-off', {}, false)).claim(), null)
+  assert.equal(await (await crash('crash-free', {owner: null})).claim(), null)
+  assert.equal(await (await crash('crash-lease', {automationLeaseId: 'lease-a'})).claim(), null)
+  assert.equal(await (await crash('crash-flagged', {maintenance: {reason: 'x'}})).claim(), null)
+  // It was gone for a moment earlier in the session
+  const expired = {email: A.email, usage: null, timeout: null, expiresAt: 1}
+  assert.ok((await (await crash('crash-again', {restoreOwner: expired})).claim())!.expiresAt > 1)
+
+  // Nobody else answers a release meanwhile
+  for (const [serial, holder, reservationId, kept] of [
+    ['release', A, null, false], ['release-same', A, A.reservationId, false]
+  , ['release-other', A, B.reservationId, true], ['release-old-provider', owner(), null, false]
+  ] as const) {
+    const device = await crash(serial, {restoreOwner: expired}, true, holder)
+    const {errors} = await b.requestDeviceRelease(serial + '-channel', reservationId)
+    assert.equal(errors, 0)
+    assert.equal((await read(serial)).releaseRequested === undefined, kept)
+    await b.reserveDeviceOwner(serial)
+    assert.equal(!!await device.claim(), kept, serial)
+    assert.equal((await read(serial)).releaseRequested, null)
+  }
+  await crash('release-absent')
+  await b.requestDeviceRelease('release-absent-channel')
+  applied(await a.releaseDeviceOwner('release-absent', A, null, 'device_absent', true), true)
+  assert.equal((await read('release-absent')).restoreOwner, null)
+  // A device without an owner has no release to wait for, also after an owner without a reservation
+  await seed('release-done', {releaseRequested: '', restoreOwner: expired})
+  await b.reserveDeviceOwner('release-done')
+  assert.deepEqual((await read('release-done')).restoreOwner, expired)
+  // It says nothing about the next reservation
+  applied(await a.setDeviceOwner('release-absent', B), true)
+  await a.setDeviceReady('release-absent', 'release-absent-channel', true)
+  assert.equal((await read('release-absent')).restoreOwner.email, B.email)
+  // A coordinator lease ends in its own way
+  await crash('release-lease', {automationLeaseId: 'lease-a'})
+  await b.requestDeviceRelease('release-lease-channel')
+  assert.equal((await read('release-lease')).releaseRequested, undefined)
+
+  // Something in the session may end the worker each time, whoever claims the device
+  const looping = await crash('crash-loop')
+  for (const [reservation, claimed] of [['1', true], ['2', true], ['3', true], ['4', false]]) {
+    applied(await a.setDeviceOwner('crash-loop', owner('loop-' + reservation)), true)
+    await b.reserveDeviceOwner('crash-loop')
+    assert.equal(!!await looping.claim(), claimed, 'restore ' + reservation)
+  }
+  applied(await a.setDeviceOwner('crash-loop', {...B, email: 'other@example.test'}), true)
+  assert.equal((await looping.claim())!.email, 'other@example.test')
+  await r.table('devices').get('crash-loop').update({crashRestores: {
+    email: A.email, since: Date.now() - 11 * 60000, count: 3}}).run(connections[0]!)
+  applied(await a.setDeviceOwner('crash-loop', owner('loop-5')), true)
+  assert.ok(await looping.claim())
+  assert.equal((await read('crash-loop')).crashRestores.count, 1)
+
   // Exercise the actual atomic updates through independent pooled connections and
   // through one connection, rather than a JavaScript approximation of ReQL terms.
   for (const peer of [a, b]) {

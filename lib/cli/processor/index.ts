@@ -32,10 +32,10 @@ var builder = function(yargs: Argv) {
     , default: os.hostname()
     })
     .option('auto-restore-owner', {
-      describe: 'Keep a device for the same user whenever it disappears or goes offline while ' +
-        'in use, not only when a reboot asked for it. Off by default: a device that disappears ' +
-        'is released. Set it the same way on every processor: departures are load balanced ' +
-        'across them, so a fleet that disagrees restores an arbitrary subset of them.'
+      describe: 'Keep a device for the same user whenever it disappears, goes offline or loses ' +
+        'its device worker while in use, not only when a reboot asked for it. Off by default: ' +
+        'such a device is released. Set it the same way on every processor: departures are ' +
+        'load balanced across them, so a fleet that disagrees restores an arbitrary subset of them.'
     , type: 'boolean'
     , default: false
     })

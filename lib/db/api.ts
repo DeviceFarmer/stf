@@ -216,6 +216,7 @@ interface DbApi {
   ): Promise<DeviceOwnershipWriteResult>
   hasDeviceAutomationRelease(serial: string, email: string, leaseId: string): Promise<boolean>
   reserveDeviceOwner(serial: string): Promise<r.WriteResult>
+  requestDeviceRelease(channel: string, reservationId?: string | null): Promise<r.WriteResult>
   clearDeviceRestoreOwner(serial: string): Promise<r.WriteResult>
   setDevicePresent(serial: string): Promise<r.WriteResult>
   setDeviceAbsent(serial: string): Promise<r.WriteResult>
@@ -229,7 +230,9 @@ interface DbApi {
   setDeviceMaintenance(serial: string, maintenance: DeviceMaintenance | null):
     Promise<r.WriteResultWithChanges>
   setDeviceReverseForwards(serial: string, forwards: ReverseForwardFields[]): Promise<r.WriteResult>
-  setDeviceReady(serial: string, channel: string): Promise<r.WriteResultWithChanges>
+  setDeviceReady(
+    serial: string, channel: string, autoRestoreOwner?: boolean
+  ): Promise<r.WriteResultWithChanges>
   saveDeviceIdentity(serial: string, identity: DeviceIdentity): Promise<r.WriteResult>
   getDevices(): Promise<DeviceDocument[]>
   loadDevices(groups: string[]): Promise<DeviceDocument[]>
@@ -1962,6 +1965,12 @@ function restoreOwnerSnapshot(device: r.Expression<DeviceDocument>, expiresAt: n
   }
 }
 
+// Whether somebody asked to end the reservation that is still on the row
+function isReleaseRequested(device: r.Expression<DeviceDocument>) {
+  return device('owner').default(null).ne(null)
+    .and(device('releaseRequested').default(null).eq(device('owner')('reservationId').default('')))
+}
+
 function releaseRestoreOwner(
   device: r.Expression<DeviceDocument>
 , leaseId: r.Expression<string | null>
@@ -1979,6 +1988,7 @@ function releaseRestoreOwner(
   if (reserveOnAbsent && reason === 'device_absent') {
     return r.branch(
       leaseId.ne(null).or(device('maintenance').default(null).ne(null))
+        .or(isReleaseRequested(device))
     , null
     , restoreOwnerSnapshot(device, expiresAt)
     )
@@ -2004,6 +2014,7 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason, re
     , usageChangedAt: r.now(), logs_enabled: false, ownerSession: null
       // The device stops Remote Debug by itself when its owner leaves
     , remoteConnect: false, remoteConnectUrl: null
+    , releaseRequested: null
     , restoreOwner: releaseRestoreOwner(device, leaseId, expiresAt, reason, reserveOnAbsent)
     , automationRelease: r.branch(leaseId.ne(null)
       , {email: owner.email, leaseId}, device('automationRelease').default(null))
@@ -2069,12 +2080,30 @@ dbapi.reserveDeviceOwner = function(serial) {
     return r.branch(
       device('automationLeaseId').default(null).ne(null)
         .or(device('maintenance').default(null).ne(null))
+        .or(isReleaseRequested(device))
     , {restoreOwner: null}
     , r.branch(
         device('owner').default(null).eq(null)
       , {}
       , {restoreOwner: restoreOwnerSnapshot(device, expiresAt)}
       )
+    )
+  }))
+}
+
+// Remembers that a reservation is to end. A worker that is there ends it by itself, and refuses the
+// same requests as this. Without one the owner stays on the row, and must not get the device back.
+dbapi.requestDeviceRelease = function(channel, reservationId) {
+  return db.run(r.table('devices').getAll(channel, {index: 'channel'}).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    const current = device('owner').default({})('reservationId').default('')
+    return r.branch(
+      device('owner').default(null).eq(null)
+        .or(device('automationLeaseId').default(null).ne(null))
+        .or(reservationId ? current.ne(reservationId) : false)
+    , {}
+    , {releaseRequested: current, restoreOwner: null}
     )
   }))
 }
@@ -2187,10 +2216,30 @@ dbapi.setDeviceReverseForwards = function(serial, forwards) {
   }))
 }
 
+// An owner who is still there when a new worker is ready had one that ended without a goodbye. An
+// earlier claim says nothing about how long ago that was, as the device can have been back since.
+// The new worker knows, and does not take the owner after too long.
+function claimAfterCrash(device: r.Expression<DeviceDocument>, at: number) {
+  const email = device('owner')('email')
+  const last = device('crashRestores').default({email: null, since: 0, count: 0})
+  const recent = last('email').eq(email)
+    .and(last('since').gt(at - deviceutil.CRASH_RESTORE_WINDOW))
+  const refused = device('automationLeaseId').default(null).ne(null)
+    .or(device('maintenance').default(null).ne(null))
+    .or(isReleaseRequested(device))
+    .or(recent.and(last('count').ge(deviceutil.MAX_CRASH_RESTORES)))
+  return r.branch(refused, {restoreOwner: null}, {
+    restoreOwner: restoreOwnerSnapshot(device, at + deviceutil.OWNER_CLAIM_TIMEOUT)
+  , crashRestores: r.branch(recent
+    , {count: last('count').add(1)}
+    , {email, since: at, count: 1})
+  })
+}
+
 // Returns the row it wrote, so the caller can settle a pending owner claim without reading it back
-dbapi.setDeviceReady = function(serial, channel) {
+dbapi.setDeviceReady = function(serial, channel, autoRestoreOwner) {
   const at = new Date()
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
+  const ready = {
     channel: channel
   , ready: true
   , owner: null
@@ -2200,9 +2249,19 @@ dbapi.setDeviceReady = function(serial, channel) {
   , ownerTimeout: null
   , usageChangedAt: r.now()
   , logs_enabled: false
-  , restoreOwner: keepManualRestoreClaim()
   , reverseForwards: []
-  }, {returnChanges: 'always'})).then(async function(result) {
+  }
+  const kept = {...ready, restoreOwner: keepManualRestoreClaim()}
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(
+    autoRestoreOwner ? function(device: r.Expression<DeviceDocument>) {
+      return r.branch(
+        device('owner').default(null).eq(null)
+      , ready
+      , r.expr({...ready, releaseRequested: null}).merge(claimAfterCrash(device, at.getTime()))
+      )
+    } : kept
+  , {returnChanges: 'always'}
+  )).then(async function(result) {
     await deviceUsage.recordTransitions(result?.changes, 'device_ready', at)
     return result
   })

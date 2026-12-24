@@ -74,6 +74,8 @@ function androidDevice(): DeviceDocument {
   , pendingOwnerReleases: []
   , lastOwnerRelease: null
   , restoreOwner: {email: viewer.email, usage: null, expiresAt: date.getTime()}
+  , releaseRequested: 'r0'
+  , crashRestores: {email: viewer.email, since: date.getTime(), count: 1}
   , maintenance: {email: 'admin@example.com', name: 'Admin', reason: 'Stuck dialog'
     , since: date.getTime()}
   , group: {

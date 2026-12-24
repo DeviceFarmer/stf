@@ -32,6 +32,7 @@ const dealers: Dealer[] = []
 const setDeviceOwner = sinon.stub()
 const releaseDeviceOwner = sinon.stub()
 const reserveDeviceOwner = sinon.stub()
+const requestDeviceRelease = sinon.stub()
 const setDeviceAbsent = sinon.stub()
 const setDeviceReady = sinon.stub()
 const loadUser = sinon.stub()
@@ -45,7 +46,8 @@ const mocks = [
     ensureConnectivity: (start: unknown) => start
   }})
 , mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
-    setDeviceOwner, releaseDeviceOwner, reserveDeviceOwner, setDeviceAbsent, setDeviceReady
+    setDeviceOwner, releaseDeviceOwner, reserveDeviceOwner, requestDeviceRelease, setDeviceAbsent
+  , setDeviceReady
   , loadUser, clearDeviceRestoreOwner, loadDeviceBySerial, lookupUserByAdbFingerprint
   , lookupUserByVncAuthResponse, MultipleAdbKeyOwnersError
   }})
@@ -85,6 +87,7 @@ describe('processor ownership', function() {
     setDeviceOwner.reset()
     releaseDeviceOwner.reset()
     reserveDeviceOwner.reset()
+    requestDeviceRelease.reset()
     setDeviceAbsent.reset()
     setDeviceReady.reset()
     loadUser.reset()
@@ -252,6 +255,25 @@ describe('processor ownership', function() {
 
     withoutRestore.device.emit('message', wireutil.global, absent)
     assert.equal(reserveDeviceOwner.callCount, 1)
+  })
+
+  it('remembers a requested release for a device whose worker is gone', async() => {
+    requestDeviceRelease.resolves({errors: 0, replaced: 1})
+    const requests = [
+      wireutil.envelope(new wire.UngroupMessage([], 'reservation-a'))
+    , wireutil.transaction('reply-channel', new wire.UngroupMessage([]))
+    , wireutil.envelope(new wire.RebootMessage(null))
+    , Buffer.from('junk')
+    ]
+    for (const autoRestoreOwner of [false, true]) {
+      const processor = fixture(autoRestoreOwner)
+      for (const data of requests) {
+        processor.app.emit('message', Buffer.from('phone-channel'), data)
+      }
+      assert.deepEqual(processor.device.packets.map(([, data]) => data), requests)
+      assert.deepEqual(requestDeviceRelease.args, autoRestoreOwner ?
+        [['phone-channel', 'reservation-a'], ['phone-channel', null]] : [])
+    }
   })
 
   describe('restoring an owner after a reboot', function() {

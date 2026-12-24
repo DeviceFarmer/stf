@@ -161,9 +161,9 @@ var builder = function(yargs: Argv) {
     , default: 900
     })
     .option('auto-restore-owner', {
-      describe: 'Keep a device for the same user whenever it disappears or goes offline while ' +
-        'in use, not only when a reboot asked for it. Off by default: a device that disappears ' +
-        'is released.'
+      describe: 'Keep a device for the same user whenever it disappears, goes offline or loses ' +
+        'its device worker while in use, not only when a reboot asked for it. Off by default: ' +
+        'such a device is released.'
     , type: 'boolean'
     , default: false
     })

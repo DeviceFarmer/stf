@@ -33,6 +33,8 @@ interface MaintenanceTaker {
 
 interface DeviceUtil {
   OWNER_CLAIM_TIMEOUT: number
+  CRASH_RESTORE_WINDOW: number
+  MAX_CRASH_RESTORES: number
   isOwnedByUser(device: HoldableDevice, user: DeviceViewer): boolean | null | undefined
   isAddable(device: HoldableDevice, user?: MaintenanceTaker, usage?: string | null): boolean
   maintenanceAllows(
@@ -53,6 +55,11 @@ var deviceutil: DeviceUtil = Object.create(null)
 
 // How long a device is held for its owner once it disappears, long enough for a reboot to finish
 deviceutil.OWNER_CLAIM_TIMEOUT = 120000
+
+// How often a device is given back to the same user in this time after its worker ended without a
+// goodbye. Something in the session may be what ends it, so then the session is cleaned up instead.
+deviceutil.CRASH_RESTORE_WINDOW = 10 * 60 * 1000
+deviceutil.MAX_CRASH_RESTORES = 3
 
 deviceutil.isOwnedByUser = function(device: HoldableDevice, user: DeviceViewer) {
   return device.present &&

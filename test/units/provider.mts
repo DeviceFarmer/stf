@@ -219,7 +219,7 @@ describe('Provider', function() {
         const proc = Object.assign(procs[index]!, {send: (reply: unknown) => answers.push(reply)})
         proc.emit('message', {type: 'get session'})
       }
-      const record = {owner: 'user@example.test'}
+      const record = {owner: 'user@example.test', restorableUntil: 0}
       await online('serial1')
       ask(0)
       procs[0]!.emit('message', {type: 'set session', record})
@@ -236,6 +236,40 @@ describe('Provider', function() {
       expect(answers).to.deep.equal([null, record, null].map(function(saved) {
         return {type: 'session', record: saved}
       }))
+    }
+  )
+
+  it('should limit how long a session can be given back from the end of the first worker',
+    async function() {
+      this.timeout(5000)
+      const session = async(index: number) => {
+        let answer: {record: {restorableUntil: number | null}} | undefined
+        Object.assign(procs[index]!, {send: (reply: typeof answer) => {
+          answer = structuredClone(reply)
+        }})
+        procs[index]!.emit('message', {type: 'get session'})
+        return answer!.record.restorableUntil
+      }
+      await online('serial1')
+      procs[0]!.emit('message', {type: 'set session', record: {restorableUntil: null}})
+      expect(await session(0)).to.equal(null)
+
+      procs[0]!.emit('exit', null, 'SIGKILL')
+      await wait(600)
+      const until = await session(1)
+      expect(until).to.be.within(Date.now() + 110000, Date.now() + 120000)
+
+      procs[1]!.emit('exit', 1, null)
+      await wait(1100)
+      expect(await session(2)).to.equal(until)
+
+      // Also when the provider stops the worker
+      procs[2]!.emit('message', {type: 'set session', record: {restorableUntil: null}})
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      expect(await session(3)).to.be.above(until!)
     }
   )
 

@@ -461,6 +461,7 @@ export default syrup.serial()
           , cleaned: false
           , unroots: 0
           , unavailable: !reported
+          , restorableUntil: null
           }
         }
 
@@ -489,6 +490,10 @@ export default syrup.serial()
         function recordOwner(owner: {email: string}) {
           if (!gate.record) {
             gate.save(makeRecord(owner.email))
+          }
+          else if (gate.record.restorableUntil !== null) {
+            // The session goes on
+            gate.save({...gate.record, restorableUntil: null})
           }
         }
         group.on('join', recordOwner)
@@ -710,6 +715,10 @@ export default syrup.serial()
 
         group.beforeLeave(async function(_owner, signal) {
           released = false
+          if (gate.record) {
+            // It has ended, also if this worker does not get to tell
+            gate.save({...gate.record, restorableUntil: 0})
+          }
           await cleanUp(signal)
           released = !signal.aborted
         })
