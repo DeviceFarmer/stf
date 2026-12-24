@@ -49,7 +49,8 @@ describe('order of commands on the device', function() {
     router = (routerSupport as any).invoke(options, sub, channels, input)
     group = (groupPlugin as any).invoke(options, {channel: 'solo'}, {serial
       , adbReservationFencing: '1'}
-    , {wake() {}, acquireWakeLock: async() => {}, releaseWakeLock: async() => {}}
+    , {wake() {}, acquireWakeLock: async() => {}, releaseWakeLock: async() => {}
+      , waitForRotation: async() => {}}
     , router, push, sub, channels)
     ;(orderPlugin as any).invoke(options, input, group)
     shell = sinon.spy()
