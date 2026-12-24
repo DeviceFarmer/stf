@@ -5,6 +5,8 @@ import {PassThrough} from 'node:stream'
 import {expect} from 'chai'
 import sinon from 'sinon'
 
+import browserPlugin from '../../lib/units/device/plugins/browser.js'
+import clipboardPlugin from '../../lib/units/device/plugins/clipboard.js'
 import connectPlugin from '../../lib/units/device/plugins/connect.js'
 import filesystemPlugin from '../../lib/units/device/plugins/filesystem.js'
 import forwardPlugin from '../../lib/units/device/plugins/forward/index.js'
@@ -12,8 +14,10 @@ import installPlugin from '../../lib/units/device/plugins/install.js'
 import logcatPlugin from '../../lib/units/device/plugins/logcat.js'
 import mutePlugin from '../../lib/units/device/plugins/mute.js'
 import shellPlugin from '../../lib/units/device/plugins/shell.js'
+import storePlugin from '../../lib/units/device/plugins/store.js'
 import grouputil from '../../lib/util/grouputil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
+import logger from '../../lib/util/logger.js'
 import wire from '../../lib/wire/index.js'
 import createRouter from '../../lib/wire/router.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
@@ -170,6 +174,15 @@ describe('device commands', function() {
       expect(sent).to.eql([['tx', 'fail', 'fail'], ['tx', 'fail', 'fail']])
     })
 
+    it('should not start once the release has begun', async function() {
+      await startLogcat()
+      group.emit('leaving')
+      command(wire.LogcatStartMessage, FILTERS)
+      await replied()
+      expect(sent).to.eql([['tx', 'fail', 'fail']])
+      expect(openLogcat.called).to.equal(false)
+    })
+
     it('should fail when the filters cannot be applied', async function() {
       await startLogcat()
       reader.include = sinon.stub().throws(new Error('bad filter'))
@@ -284,6 +297,81 @@ describe('device commands', function() {
       await plugin.start([])
       reader.end = sinon.stub().throws(new Error('broken'))
       expect(await unhandledRejections(() => group.emit('leave'))).to.eql([])
+    })
+  })
+
+  describe('browser and store', function() {
+    const startActivity = sinon.stub()
+    const clear = sinon.stub()
+    const service = Object.assign(new EventEmitter(), {
+      getBrowsers: async() => ({selected: false, apps: []})
+    , paste: sinon.stub().resolves()
+    })
+
+    beforeEach(async function() {
+      startActivity.reset()
+      startActivity.resolves()
+      clear.reset()
+      clear.resolves()
+      const adb = {startActivity, clear}
+      await start(browserPlugin, router, push, adb, service, group)
+      await start(storePlugin, router, push, adb, group)
+      await start(clipboardPlugin, router, push, service, group)
+      sent = []
+    })
+
+    const requests = () => {
+      command(wire.BrowserOpenMessage, {url: 'example.com', browser: 'com.app/.Main'})
+      command(wire.BrowserClearMessage, {browser: 'com.app/.Main'})
+      command(wire.StoreOpenMessage)
+    }
+
+    it('should only do something until the release begins, and for the next owner'
+    , async function() {
+      requests()
+      await until(() => sent.length === 3)
+      expect(sent.map(([, kind]) => kind)).to.eql(['okay', 'okay', 'okay'])
+      expect(startActivity.firstCall.args).to.eql([SERIAL, {
+        action: 'android.intent.action.VIEW', component: 'com.app/.Main'
+      , data: 'http://example.com'
+      }])
+      expect(clear.args).to.eql([[SERIAL, 'com.app']])
+
+      group.emit('leaving')
+      requests()
+      await until(() => sent.length === 6)
+      expect(sent.slice(3).map(([, kind]) => kind)).to.eql(['fail', 'fail', 'fail'])
+      expect(startActivity.callCount).to.equal(2)
+      expect(clear.callCount).to.equal(1)
+
+      group.emit('leave')
+      group.emit('join')
+      requests()
+      await until(() => sent.length === 9)
+      expect(sent.slice(6).map(([, kind]) => kind)).to.eql(['okay', 'okay', 'okay'])
+    })
+
+    it('should not log what was pasted or the address of a page', async function() {
+      const lines: string[] = []
+      const listener = ({message}: {message: string}) => lines.push(message)
+      logger.on('entry', listener)
+      try {
+        command(wire.PasteMessage, {text: 'hunter2'})
+        const url = 'https://alice:hunter2@example.com/?key=hunter2'
+        command(wire.BrowserOpenMessage, {url, browser: null})
+        startActivity.rejects(new Error(
+          `Activity not started: ${url} { act=VIEW dat=https://alice:hunter2@example.com/... }`))
+        command(wire.BrowserOpenMessage, {url, browser: 'com.app/.Main'})
+        await until(() => sent.length === 3)
+      }
+      finally {
+        logger.removeListener('entry', listener)
+      }
+      const log = lines.join('\n')
+      expect(log).to.include('Pasting text')
+      expect(log).to.include('Failed to open a page in "com.app/.Main"')
+      expect(log).to.include('Activity not started')
+      expect(log).to.not.include('hunter2')
     })
   })
 
@@ -751,6 +839,40 @@ describe('device commands', function() {
       await replied()
       expect(sent).to.eql([['tx', 'fail', 'fail_forward']])
       expect(openLocal.callCount).to.equal(2)
+    })
+
+    it('should not create or test a forward once the release has begun', async function() {
+      await startForward()
+      const connect = sinon.spy(net, 'connect')
+      group.emit('leaving')
+      const forward = {id: 'a', devicePort: 8080, targetHost: '127.0.0.1', targetPort: 80}
+      command(wire.ForwardCreateMessage, forward)
+      command(wire.ForwardTestMessage, forward)
+      await until(() => sent.length === 2)
+      expect(sent.map(([, , data]) => data)).to.have.members(['fail_forward', 'fail_connect'])
+      expect(openLocal.callCount).to.equal(1)
+      expect(connect.called).to.equal(false)
+    })
+
+    it('should close a forward that opens after the release has begun', async function() {
+      await startForward()
+      const late = new PassThrough()
+      sinon.spy(late, 'write')
+      let open!: (conn: PassThrough) => void
+      openLocal.returns(new Promise(resolve => {
+        open = resolve
+      }))
+      command(wire.ForwardCreateMessage
+      , {id: 'a', devicePort: 8080, targetHost: '127.0.0.1', targetPort: 80})
+      await until(() => openLocal.callCount === 2)
+      group.emit('leaving')
+      group.emit('leave')
+      group.emit('join')
+      open(late)
+      await replied()
+      expect(sent).to.eql([['tx', 'fail', 'fail_forward']])
+      expect(late.destroyed).to.equal(true)
+      expect((late.write as sinon.SinonSpy).called).to.equal(false)
     })
 
     it('should survive a target that resets the connection', async function() {

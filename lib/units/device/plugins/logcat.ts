@@ -20,6 +20,7 @@ import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -35,6 +36,7 @@ export default syrup.serial()
   ) {
     var log = logger.createLogger('device:plugins:logcat')
     var plugin = Object.create(null) as LogcatPlugin
+    const session = followSession(group)
     var activeLogcat: LogcatReader | null = null
 
     // Starts run one after another. Stopping replaces the queue, and a start that finds its queue
@@ -140,7 +142,8 @@ export default syrup.serial()
       activeLogcat = logcat
     }
 
-    plugin.start = function(filters) {
+    plugin.start = async function(filters) {
+      session().throwIfAborted()
       const queue = starts
       const started = queue.last.then(() => start(queue, filters))
       queue.last = started.catch(() => {})
