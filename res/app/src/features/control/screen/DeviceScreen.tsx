@@ -46,8 +46,7 @@ export function DeviceScreen({
     , disconnected: t('Screen disconnected')
   }
   const displayErrorMessages = {
-    secure: t('The current view is marked secure and cannot be viewed remotely.')
-    , 'hevc-unsupported': t('This browser cannot decode the iPhone screen.')
+    'hevc-unsupported': t('This browser cannot decode the iPhone screen.')
     , 'hevc-insecure': t('The iPhone screen requires HTTPS or localhost.')
     , 'coredevice-unsupported': t('The iPhone screen requires iOS 27 or later and a compatible connection.')
     , 'hevc-unavailable': t('The iPhone screen could not be opened.')
@@ -206,12 +205,7 @@ export function DeviceScreen({
   useGuestOrientation(control, control.readOnly)
 
   function retryLoadingScreen() {
-    if (displayError === 'secure') {
-      control.home()
-    }
-    else {
-      streamRef.current?.retry()
-    }
+    streamRef.current?.retry()
   }
 
   return (
@@ -260,9 +254,8 @@ export function DeviceScreen({
           <div className='screen-error-message'>
             <NothingToShow message={t('No device screen')} icon={<IconEyeOff size={30} />} />
             <div className='screen-error-alert'>{displayErrorMessages[displayError]}</div>
-            {(displayError === 'secure' || displayError === 'hevc-unavailable') && (
-              <Button disabled={displayError === 'secure' && readOnly} fullWidth leftSection={<IconRefresh size={16} />}
-                onClick={retryLoadingScreen}>
+            {displayError === 'hevc-unavailable' && (
+              <Button fullWidth leftSection={<IconRefresh size={16} />} onClick={retryLoadingScreen}>
                 {t('Retry')}
               </Button>
             )}
