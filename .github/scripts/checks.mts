@@ -95,8 +95,8 @@ var LAYERS: Layer[] = [
   , blurb: 'a browser tap and swipe showed up in `getevent` on the device, at ' +
       'the coordinates they were aimed at: the tap within 5% of the centre of ' +
       'the touch axes, the swipe descending monotonically from 0.75 to 0.25 ' +
-      '(the emulator runs with `adb root`, which minitouch needs to open ' +
-      '`/dev/input`)'
+      '(on the emulator SELinux is permissive, or adbd is root from boot below ' +
+      'API 24, which minitouch needs to open `/dev/input`)'
   }
 , {
     key: 'device_shell'
@@ -182,8 +182,9 @@ var LAYERS: Layer[] = [
   , gating: true
   , failure: 'a released session left something behind'
   , blurb: 'a release removed the app, the file and the background process of ' +
-      'the session, kept STF running, and undid `adb root` (API 24 up, older ' +
-      'images run adbd as root from boot)'
+      'the session and kept STF running, and a session that ended with `adb root` ' +
+      'left neither root nor its file to the next one (API 24 up, older images ' +
+      'run adbd as root from boot)'
   }
 , {
     key: 'battery_metrics'

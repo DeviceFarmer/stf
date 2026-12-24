@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
 import type {RunningInstall} from '../../lib/types/device-plugins.js'
+import type {SessionRecord} from '../../lib/units/device/plugins/util/session-record.js'
 import plugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
 import {SCRCPY_SERVER_DEST} from '../../lib/units/device/resources/scrcpy.js'
 import {
@@ -57,6 +58,7 @@ function fakeDevice() {
     }
     if (cmd === UNROOT_COMMAND) {
       device.events.push('unroot')
+      device.adbRoot = {prop: '0', uid: 2000}
       return ''
     }
     const kill = /^kill ([\d ]+) 2>/.exec(cmd)
@@ -109,16 +111,18 @@ type Device = ReturnType<typeof fakeDevice>['device']
 
 // The group plugin's hooks, run the way it runs them: in order, and awaited.
 function fakeGroup() {
-  const beforeJoin: Array<() => PromiseLike<void>> = []
+  type Join = {owner: {email: string}, restored: boolean}
+  const beforeJoin: Array<(signal: unknown, manual: boolean, join: Join) => PromiseLike<void>> = []
   const beforeLeave: Array<(owner: unknown, signal: AbortSignal) => PromiseLike<void>> = []
   // The group plugin emits leave once the release went out.
   return Object.assign(new EventEmitter(), {
-    beforeJoin: (handler: () => PromiseLike<void>) => beforeJoin.push(handler)
+    beforeJoin: (handler: typeof beforeJoin[number]) => beforeJoin.push(handler)
+  , get: () => Promise.reject(new Error('No group'))
   , beforeLeave: (handler: (owner: unknown, signal: AbortSignal) => PromiseLike<void>) =>
       beforeLeave.push(handler)
   , join: async() => {
       for (const handler of beforeJoin) {
-        await handler()
+        await handler(null, true, {owner: {email: 'user@example.test'}, restored: false})
       }
     }
   , leave: async function(this: EventEmitter) {
@@ -130,9 +134,22 @@ function fakeGroup() {
   })
 }
 
+function fakeGate() {
+  return {
+    state: 'open', record: null as SessionRecord | null, device: 'fixture', bootId: '1'
+  , rootByDefault: false, announced: Promise.resolve()
+  , save(record: SessionRecord | null) {
+      this.record = record
+    }
+  }
+}
+
+const router = {on: () => {}}
+
 async function start(onStop: (device: Device) => unknown = () => {}) {
   const {device, adb} = fakeDevice()
   const group = fakeGroup()
+  const gate = fakeGate()
   const connect = {
     stop: () => Promise.resolve().then(() => {
       device.events.push('bridge stopped')
@@ -145,14 +162,16 @@ async function start(onStop: (device: Device) => unknown = () => {}) {
   , cleanupFolder: []
   , cleanupDisableBluetooth: false
   , cleanupBluetoothBonds: false
-  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect, {running: () => []})
-  return {device, group}
+  }, adb, {pkg: 'jp.co.cyberagent.stf'}, group, {}, connect, {running: () => []}
+  , gate, router, {send: () => {}})
+  return {device, group, gate}
 }
 
 describe('device cleanup steps', () => {
   const defaults = {...cleanupTimings}
   beforeEach(() => {
     cleanupTimings.orphanSettleMs = 0
+    cleanupTimings.unrootWaitMs = 20
   })
   afterEach(() => {
     Object.assign(cleanupTimings, defaults)
@@ -203,7 +222,8 @@ describe('device cleanup steps', () => {
         }
         return adb.uninstall(serial, pkg)
       }
-    }, {pkg: 'jp.co.cyberagent.stf'}, group, service, {stop: async() => {}}, install)
+    }, {pkg: 'jp.co.cyberagent.stf'}, group, service, {stop: async() => {}}, install
+    , fakeGate(), router, {send: () => {}})
     return {device, group, removed, folders, loaded, install}
   }
 
@@ -354,6 +374,7 @@ describe('device cleanup plugin', () => {
   const defaults = {...cleanupTimings}
   beforeEach(() => {
     cleanupTimings.orphanSettleMs = 0
+    cleanupTimings.unrootWaitMs = 20
   })
   afterEach(() => {
     Object.assign(cleanupTimings, defaults)
@@ -452,7 +473,7 @@ describe('device cleanup plugin', () => {
   })
 
   it('kills root leftovers and switches adbd back after a session that ran adb root', async() => {
-    const {device, group} = await start()
+    const {device, group, gate} = await start()
     device.adbRoot = {prop: '1', uid: 0}
     device.procs = [
       {pid: 1, ppid: 0, user: 'root', name: 'init', label: 'u:r:init:s0'}
@@ -474,8 +495,10 @@ describe('device cleanup plugin', () => {
 
     assert.deepEqual(device.procs.map((p) => p.pid), [1, 191, 518, 600, 702])
     // adbd restarts, ending this device worker, only once the device is released
+    await new Promise((resolve) => setTimeout(resolve, 5))
     assert.deepEqual(device.events.slice(-3), ['kill 700 701', 'released', 'unroot'])
-    await assert.rejects(group.join(), /switching back from root/)
+    assert.equal(gate.state, 'closed')
+    assert.equal(gate.record?.cleaned, true)
   })
 
   it('waits for the shells of Remote ADB to end before looking for leftovers', async() => {
@@ -495,18 +518,17 @@ describe('device cleanup plugin', () => {
     assert.ok(!device.procs.some((p) => p.pid === 801))
   })
 
-  it('leaves adbd alone when it learns about root only after the release', async() => {
+  it('checks again when it ran out of time before it knew about root', async() => {
     // The time runs out while the bridge is being closed
-    const {device, group} = await start(() => new Promise((resolve) => setTimeout(resolve, 30)))
+    const {device, group, gate} =
+      await start(() => new Promise((resolve) => setTimeout(resolve, 30)))
     device.adbRoot = {prop: '1', uid: 0}
     await group.join()
     cleanupTimings.timeoutMs = 10
     await group.leave()
+    assert.equal(gate.state, 'closed')
     await new Promise((resolve) => setTimeout(resolve, 60))
-    // Set by the late step, the mark would end the session of the next owner
-    group.emit('leave', {email: 'user@example.test'})
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    assert.ok(!device.events.includes('unroot'))
+    assert.equal(device.events.filter((event) => event === 'unroot').length, 1)
   })
 
   it('leaves adbd alone when it runs as root by default', async() => {

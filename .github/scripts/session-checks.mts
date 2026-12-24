@@ -5,10 +5,8 @@
 //
 // usage: node session-checks.mts <serial> <stf url> <output.json>
 //
-// Runs after the Playwright suite, whose release ends a session on a device that
-// android-leg.sh switched to root. ADB_ROOT_REQUESTED carries what
-// service.adb.root was before that session, and STF_WAIT how many seconds STF may
-// take to start its worker for the device.
+// Runs after the Playwright suite. STF_WAIT is how many seconds STF may take to start
+// its worker for the device.
 //
 // Writes {checks: {remote_adb, session_cleanup, battery_metrics, screen_access,
 // admin_release}} for merge-checks.mts. All parts of a check run even if an earlier
@@ -54,9 +52,9 @@ interface Expected {
   // adbd speaks the shell_v2 protocol, which is what carries exit codes. Older
   // ones announce no features at all, and the client always reports 0.
   shellV2: boolean
-  // `adb root` restarts adbd as root and STF switches it back on release. Older
-  // emulator images run adbd as root from boot, which nobody asked for and STF
-  // leaves alone.
+  // `adb root` restarts adbd as root, which ends the session, and STF switches it back
+  // before the next one. Older emulator images run adbd as root from boot, which
+  // nobody asked for and STF leaves alone.
   rootOnRequest: boolean
 }
 
@@ -261,6 +259,55 @@ async function checkRemoteAdb(check: Check, remote: string, expected: Expected, 
     check.expect(installed,
       'adb install: ' + (installed ? 'done' : install.stdout + install.stderr))
   })
+}
+
+// Takes the device. The first answers can be a refusal, for as long as the worker needs
+// to start and to clean up. After a timeout (504) the device can still become ours, and
+// then STF refuses every further claim.
+function claim(api: Api, serial: string, owned: () => Promise<boolean>) {
+  return until('STF to hand the device over', STF_WAIT, async function() {
+    const answer = await api('POST', '/user/devices', {serial})
+    return answer.status === 200 || await owned() ? true : null
+  })
+}
+
+// `adb root` over Remote ADB restarts adbd, so the session ends without a release.
+// Leaves the device to the next session, and SELinux as on a real device.
+async function checkRootedSession(
+  check: Check
+, api: Api
+, serial: string
+, owned: () => Promise<boolean>
+) {
+  await claim(api, serial, owned)
+  const remote = await connectRemoteAdb(api, serial)
+  try {
+    const left = await shell(remote, `echo left > ${FILE_PATH}; cat ${FILE_PATH}`)
+    check.expect(left === 'left', 'the session left a file in /data/local/tmp: ' + left)
+    await run('adb', ['-s', remote, 'root'])
+    const uid = () => run('adb', ['-s', serial, 'shell', 'id'], 10000)
+    await until('adbd to run as root', 60, async function() {
+      return /^uid=0\b/.test((await uid()).stdout) ? true : null
+    })
+    check.expect(true, 'the session switched adbd to root')
+    // android-leg.sh made it permissive for minitouch, and only root can undo that. STF
+    // waits longer than this before it switches adbd back.
+    const selinux = await shell(serial, 'setenforce 1 2>&1; getenforce')
+    check.expect(selinux === 'Enforcing', 'SELinux is enforcing again: ' + selinux)
+    await until('the session to end', 60, async() => await owned() ? null : true)
+  }
+  finally {
+    await run('adb', ['disconnect', remote])
+  }
+
+  const cutAt = Date.now()
+  await claim(api, serial, owned)
+  const id = await shell(serial, 'id')
+  check.expect(/^uid=2000\b/.test(id), 'the next session, after ' +
+    Math.round((Date.now() - cutAt) / 1000) + ' s, has no root: ' + id.split(' ')[0])
+  const file = await shell(serial, `ls ${FILE_PATH} 2>&1`)
+  check.expect(file.includes('No such file or directory'),
+    'the file in /data/local/tmp of the cut off session is gone: ' + file)
 }
 
 type Presence = 'present' | 'gone' | `unclear: ${string}`
@@ -510,7 +557,6 @@ async function main() {
   let remote: string | null = null
 
   try {
-    // The release at the end of the Playwright suite restarts adbd.
     const sdk = await until(serial + ' to answer', 60, async function() {
       const prop = await run('adb', ['-s', serial, 'shell', 'getprop ro.build.version.sdk'], 10000)
       return Number(prop.stdout) || null
@@ -530,27 +576,14 @@ async function main() {
     let root = false
     await cleanup.step('adb root', async function() {
       if (expected.rootOnRequest) {
-        cleanup.expect(process.env.ADB_ROOT_REQUESTED === '1',
-          'the first session ran on an adbd switched to root')
-        const uid = await until('adbd to leave root after the first release', 60, async function() {
-          const id = await run('adb', ['-s', serial, 'shell', 'id'])
-          return /^uid=2000\b/.test(id.stdout) ? id.stdout : null
-        })
-        cleanup.expect(true, 'the release switched adbd back from root: ' + uid.split(' ')[0])
+        await checkRootedSession(cleanup, api, serial, owned)
       }
       const requested = await shell(serial, 'getprop service.adb.root')
       cleanup.expect(requested !== '1', 'service.adb.root is not set: "' + requested + '"')
       root = /^uid=0\b/.test(await shell(serial, 'id'))
     })
 
-    // The worker restarts with adbd and sets the device up from scratch, so the first
-    // answers can be a refusal, for as long as the first start may take. After a
-    // timeout (504) the device can still become ours, and then STF refuses every
-    // further claim.
-    await until('STF to hand the device over', STF_WAIT, async function() {
-      const claim = await api('POST', '/user/devices', {serial})
-      return claim.status === 200 || await owned() ? true : null
-    })
+    await claim(api, serial, owned)
 
     await remoteAdb.step('Remote ADB', async function() {
       remote = await connectRemoteAdb(api, serial)

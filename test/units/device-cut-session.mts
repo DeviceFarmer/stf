@@ -1,0 +1,387 @@
+import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
+import {Readable} from 'node:stream'
+import type {SessionGate} from '../../lib/types/device-plugins.js'
+import cleanupPlugin, {cleanupTimings} from '../../lib/units/device/plugins/cleanup.js'
+import gatePlugin from '../../lib/units/device/plugins/session-gate.js'
+import {
+  ADB_ROOT_COMMAND, PS_COMMAND, PS_LABEL_COMMAND, UNROOT_COMMAND
+} from '../../lib/units/device/plugins/util/leftovers.js'
+import {
+  DEVICE_STATE_COMMAND
+, type SessionMessage
+, type SessionRecord
+} from '../../lib/units/device/plugins/util/session-record.js'
+import wire from '../../lib/wire/index.js'
+
+const TMP = '/data/local/tmp'
+const BOOT = '9bf2f774-2b10-4c3c-8410-97fddcba9ef4'
+const NEXT_BOOT = 'ebb4cf75-8abf-4cef-9d96-d5345fe4514d'
+const wait = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function until(condition: () => boolean) {
+  for (let i = 0; i < 200 && !condition(); i++) {
+    await wait(5)
+  }
+  assert.ok(condition())
+}
+
+// A session that was cut off, on a device it left an app, a file and a process on
+function setup() {
+  const device = {
+    boot: BOOT, name: 'fixture', prop: '', uid: 2000, unrootWorks: true, readable: true
+  , silent: false
+  , packages: ['com.android.settings', 'com.left']
+  , files: [`${TMP}/minitouch`, `${TMP}/left`]
+  , pids: [518, 700]
+  , events: [] as string[]
+  }
+  const provider = {
+    record: {
+      device: 'fixture\nserial', bootId: BOOT, owner: 'a@example.test'
+    , packages: ['com.android.settings'], pids: [518], tmpEntries: [`${TMP}/minitouch`]
+    , rootByDefault: false, cleaned: false, unroots: 0, unavailable: false
+    } as SessionRecord | null
+  }
+  const run = (cmd: string) => {
+    if (cmd === DEVICE_STATE_COMMAND) {
+      return `${device.name}\nserial\nboot:${device.boot}\n`
+    }
+    if (cmd === ADB_ROOT_COMMAND) {
+      if (!device.readable) {
+        throw new Error('no answer')
+      }
+      return device.silent ? '' : `${device.prop}\n${device.uid}\n`
+    }
+    if (cmd === UNROOT_COMMAND) {
+      device.events.push('unroot')
+      if (device.unrootWorks) {
+        Object.assign(device, {prop: '0', uid: 2000})
+      }
+      return ''
+    }
+    if (cmd === PS_COMMAND || cmd === PS_LABEL_COMMAND) {
+      const label = cmd === PS_LABEL_COMMAND
+      return [label ? 'PID PPID USER LABEL NAME' : 'PID PPID USER NAME', ...device.pids.map((pid) =>
+        `${pid} 1 shell ${label ? 'u:r:shell:s0 ' : ''}${pid === 518 ? 'adbd' : 'sh'}`)].join('\n')
+    }
+    if (cmd.startsWith('kill ')) {
+      device.pids = device.pids.filter((pid) => !cmd.includes(String(pid)))
+    }
+    if (cmd.startsWith('rm -rf')) {
+      device.files = device.files.filter((file) => !cmd.includes(file))
+    }
+    return ''
+  }
+  const adb = {
+    shell: async(_serial: string, cmd: string) => Readable.from([Buffer.from(run(cmd))])
+  , util: {readAll: async(stream: Readable) => Buffer.concat(await stream.toArray())}
+  , readdir: async() => device.files.map((file) => ({name: file.slice(TMP.length + 1)}))
+  , getPackages: async() => device.packages.slice()
+  , uninstall: async(_serial: string, pkg: string) => {
+      await context.beforeUninstall()
+      device.packages = device.packages.filter((other) => other !== pkg)
+      return true
+    }
+  }
+
+  // Loads the plugins the way a new worker does
+  async function connect(beforeCleanup: (gate: SessionGate) => void = () => {}) {
+    const options = {
+      serial: 'fixture', cleanup: true, cleanupFolder: [], screenReset: true
+    , cleanupDisableBluetooth: false, cleanupBluetoothBonds: false
+    }
+    const gate = await gatePlugin.invoke(options, adb) as SessionGate
+    beforeCleanup(gate)
+    const beforeJoin: Array<(...args: unknown[]) => Promise<void>> = []
+    const beforeLeave: Array<(owner: unknown, signal: AbortSignal) => Promise<void>> = []
+    const statuses: number[] = []
+    const router = new EventEmitter()
+    const group = Object.assign(new EventEmitter(), {
+      beforeJoin: (handler: typeof beforeJoin[number]) => beforeJoin.push(handler)
+    , beforeLeave: (handler: typeof beforeLeave[number]) => beforeLeave.push(handler)
+    , get: () => Promise.reject(new Error('No group'))
+    , join: async(email: string, restored = false) => {
+        if (!gate.admit(email, restored)) {
+          return false
+        }
+        for (const handler of beforeJoin) {
+          await handler(null, true, {owner: {email}, restored})
+        }
+        gate.settle(true)
+        group.emit('join', {email})
+        return true
+      }
+    , leave: async() => {
+        for (const handler of beforeLeave) {
+          await handler({}, new AbortController().signal)
+        }
+        group.emit('leave', {})
+      }
+    })
+    await cleanupPlugin.invoke(options, adb, {pkg: 'stf'}, group
+    , {pressKey: (key: string) => device.events.push(key)}, {stop: async() => {}}
+    , {running: () => []}, gate, router, {
+        send: ([, message]: [unknown, Buffer]) => {
+          const envelope = wire.Envelope.decode(message)
+          assert.equal(envelope.type, wire.DeviceStatusMessage.$code)
+          statuses.push(wire.DeviceStatusMessage.decode(envelope.message).status)
+        }
+      })
+    gate.announce()
+    return {gate, group, statuses, router}
+  }
+  const context = {device, provider, connect, beforeUninstall: () => Promise.resolve()}
+  return context
+}
+
+describe('a session that was cut off', () => {
+  const defaults = {...cleanupTimings}
+  const send = process.send
+  let context: ReturnType<typeof setup>
+
+  beforeEach(() => {
+    Object.assign(cleanupTimings, {
+      orphanSettleMs: 0, restoreSettleMs: 5, restoreWaitMs: 40, probeWaitMs: 20
+    , unrootWaitMs: 10, holdCheckMs: 10
+    })
+    context = setup()
+    process.send = (message: SessionMessage) => {
+      if (message.type === 'get session') {
+        const record = structuredClone(context.provider.record)
+        setImmediate(() => process.emit('message', {type: 'session', record}, undefined))
+      }
+      else {
+        context.provider.record = structuredClone(message.record)
+      }
+      return true
+    }
+  })
+  afterEach(() => {
+    Object.assign(cleanupTimings, defaults)
+    if (send) {
+      process.send = send
+    }
+    else {
+      delete process.send
+    }
+  })
+
+  function assertClean() {
+    assert.deepEqual(context.device.packages, ['com.android.settings'])
+    assert.deepEqual(context.device.files, [`${TMP}/minitouch`])
+  }
+
+  it('is cleaned up before somebody else gets the device', async() => {
+    const {gate, group, statuses} = await context.connect()
+    assert.equal(await group.join('b@example.test'), false)
+    assert.equal(await group.join('b@example.test', true), false, 'not the owner')
+    await until(() => gate.state === 'open')
+    assertClean()
+    assert.deepEqual(context.device.pids, [518])
+    assert.deepEqual(context.device.events, ['home'])
+    assert.deepEqual(statuses, [wire.DeviceStatus.CONNECTING, wire.DeviceStatus.ONLINE])
+    assert.equal(context.provider.record, null)
+    assert.equal(await group.join('b@example.test'), true)
+    assert.equal(context.provider.record!.owner, 'b@example.test')
+  })
+
+  it('goes on when it is given back, and is cleaned up at its end', async() => {
+    const {group, statuses} = await context.connect()
+    assert.equal(await group.join('a@example.test', true), true)
+    await wait(80)
+    assert.ok(context.device.packages.includes('com.left'))
+    assert.deepEqual(statuses, [])
+    await group.leave()
+    assertClean()
+    assert.deepEqual(context.device.pids, [518])
+    assert.equal(context.provider.record, null)
+  })
+
+  it('goes on when it is given back before the cleanup plugin is loaded', async() => {
+    const {gate, group, statuses} = await context.connect((early) => {
+      assert.equal(early.admit('b@example.test', false), false)
+      assert.equal(early.admit('a@example.test', true), true)
+      early.settle(true)
+    })
+    await wait(80)
+    assert.equal(gate.state, 'open')
+    assert.deepEqual(statuses, [])
+    assert.ok(context.device.packages.includes('com.left'))
+    await group.leave()
+    assertClean()
+  })
+
+  it('is reported as available again when it is given back late', async() => {
+    const {group, statuses} = await context.connect()
+    await until(() => statuses.length === 1)
+    assert.equal(await group.join('a@example.test', true), true)
+    assert.deepEqual(statuses, [wire.DeviceStatus.CONNECTING, wire.DeviceStatus.ONLINE])
+  })
+
+  async function reportedByNextWorker(restored: boolean) {
+    Object.assign(context.provider.record!, {unavailable: true, cleaned: !restored})
+    const {gate, statuses} = await context.connect((early) => {
+      if (restored) {
+        early.admit('a@example.test', true)
+        early.settle(true)
+      }
+    })
+    await until(() => gate.state === 'open' && statuses.length > 0)
+    return statuses
+  }
+
+  it('is reported as available again by the next worker', async() => {
+    assert.deepEqual(await reportedByNextWorker(false), [wire.DeviceStatus.ONLINE])
+  })
+
+  it('is reported as available again when the next worker gives it back', async() => {
+    assert.deepEqual(await reportedByNextWorker(true), [wire.DeviceStatus.ONLINE])
+  })
+
+  it('takes new processes as the baseline after a reboot', async() => {
+    Object.assign(context.device, {boot: NEXT_BOOT, pids: [518, 700]})
+    const {group} = await context.connect()
+    assert.deepEqual(context.provider.record!.pids, [518, 700])
+    assert.equal(context.provider.record!.bootId, NEXT_BOOT)
+    await group.join('a@example.test', true)
+    context.device.pids.push(900)
+    await group.leave()
+    assert.deepEqual(context.device.pids, [518, 700])
+    assertClean()
+  })
+
+  it('is forgotten when another device has the serial', async() => {
+    context.device.name = 'other'
+    const {gate} = await context.connect()
+    assert.equal(gate.state, 'open')
+    assert.equal(context.provider.record, null)
+    assert.ok(context.device.packages.includes('com.left'))
+  })
+
+  it('loses root, also when service.adb.root was changed', async() => {
+    Object.assign(context.device, {prop: '0', uid: 0})
+    const {gate} = await context.connect()
+    await until(() => gate.state === 'open')
+    assertClean()
+    assert.deepEqual(context.device.events, ['home', 'unroot'])
+  })
+
+  it('is not given back or cleaned up again by the worker after that', async() => {
+    Object.assign(context.device, {prop: '1', uid: 0, unrootWorks: false})
+    const first = await context.connect()
+    await until(() => context.device.events.includes('unroot'))
+    // adbd restarted
+    Object.assign(context.device, {prop: '0', uid: 2000})
+    context.device.events.length = 0
+    const {gate, group} = await context.connect((early) => {
+      assert.equal(early.admit('a@example.test', true), false)
+    })
+    await until(() => gate.state === 'open' && first.gate.state === 'open')
+    assert.deepEqual(context.device.events, [])
+    assert.equal(await group.join('b@example.test'), true)
+  })
+
+  it('holds the device back while adbd stays root', async() => {
+    Object.assign(context.device, {prop: '1', uid: 0, unrootWorks: false})
+    const {gate, group, statuses} = await context.connect()
+    await wait(300)
+    assert.equal(context.device.events.filter((event) => event === 'unroot').length, 3)
+    assert.equal(gate.state, 'closed')
+    assert.equal(await group.join('b@example.test'), false)
+    assert.ok(statuses.every((status) => status === wire.DeviceStatus.CONNECTING))
+    assert.equal(context.provider.record!.unroots, 3)
+    assert.equal(context.provider.record!.unavailable, true)
+    Object.assign(context.device, {prop: '', uid: 2000})
+    await until(() => gate.state === 'open')
+    assert.equal(statuses.at(-1), wire.DeviceStatus.ONLINE)
+  })
+
+  it('does not take an empty answer for a device without root', async() => {
+    Object.assign(context.device, {prop: '1', uid: 0, unrootWorks: false})
+    const {gate} = await context.connect()
+    context.device.silent = true
+    await wait(150)
+    assert.equal(gate.state, 'closed')
+    context.device.silent = false
+    Object.assign(context.device, {prop: '', uid: 2000})
+    await until(() => gate.state === 'open')
+  })
+
+  it('holds the device back while it is unknown whether adbd is root', async() => {
+    const {gate} = await context.connect()
+    context.device.readable = false
+    await wait(100)
+    assert.equal(gate.state, 'closed')
+    context.device.readable = true
+    await until(() => gate.state === 'open')
+  })
+
+  it('leaves root behind, but nothing is known about it', async() => {
+    context.provider.record = null
+    Object.assign(context.device, {prop: '1', uid: 0})
+    const {gate, group} = await context.connect()
+    assert.equal(await group.join('b@example.test'), false)
+    await until(() => gate.state === 'open')
+    assert.deepEqual(context.device.events, ['unroot'])
+    assert.ok(context.device.packages.includes('com.left'))
+  })
+
+  it('is cleaned up again if that takes too long', async() => {
+    cleanupTimings.timeoutMs = 100
+    let attempts = 0
+    context.beforeUninstall = () => ++attempts === 1 ? new Promise(() => {}) : Promise.resolve()
+    const {gate} = await context.connect()
+    await until(() => gate.state === 'open')
+    assert.equal(attempts, 2)
+    assertClean()
+  })
+
+  it('leaves the rest of an incomplete release to the next worker', async() => {
+    context.provider.record = null
+    context.device.packages = ['com.android.settings']
+    context.device.files = [`${TMP}/minitouch`]
+    const {gate, group} = await context.connect()
+    await group.join('b@example.test')
+    context.device.packages.push('com.left')
+    cleanupTimings.timeoutMs = 100
+    context.beforeUninstall = () => new Promise(() => {})
+    await group.leave()
+    assert.equal(gate.state, 'open')
+    assert.equal(context.provider.record!.owner, 'b@example.test')
+
+    context.beforeUninstall = () => Promise.resolve()
+    const next = await context.connect()
+    await until(() => next.gate.state === 'open')
+    assertClean()
+  })
+
+  it('leaves the rest to the next worker when the device goes away during a release', async() => {
+    context.provider.record = null
+    context.device.packages = ['com.android.settings']
+    const {gate, group} = await context.connect()
+    await group.join('b@example.test')
+    context.device.packages.push('com.left')
+    context.beforeUninstall = () => {
+      context.device.readable = false
+      return Promise.reject(new Error('device offline'))
+    }
+    await group.leave()
+    assert.equal(context.provider.record!.cleaned, false)
+
+    // The same if it answers again before the worker ends
+    context.device.readable = true
+    await wait(30)
+    assert.equal(gate.state, 'open')
+    assert.equal(context.provider.record!.cleaned, false)
+  })
+
+  it('waits for the probe before it counts down', async() => {
+    cleanupTimings.probeWaitMs = 100
+    const {gate, router} = await context.connect()
+    await wait(60)
+    assert.equal(gate.state, 'waiting')
+    router.emit(wire.ProbeMessage as unknown as string)
+    await until(() => gate.state === 'open')
+  })
+})

@@ -75,7 +75,8 @@ so adding a layer is one edit rather than four.
 14. `device_logs` : a line logged on the device showed up in the Logs pane
 15. `playwright_ui` : the rest of the web UI suite
 16. `remote_adb` : `adb connect` to STF worked as adb on the device does
-17. `session_cleanup` : releasing the device removed what the session left
+17. `session_cleanup` : releasing the device removed what the session left, and so did STF
+   after a session that ended with `adb root`
 18. `battery_metrics` : `/api/v1/metrics` had the battery the device reports
 19. `screen_access` : the user of the device could open its screen stream, others could not
 20. `admin_release` : an administrator could take the device from its user
@@ -112,12 +113,14 @@ Notes that matter when changing the matrix:
   `sys.boot_completed` on the current emulator binaries; it sat for the full 50
   minute step budget without booting. minicap and minitouch both ship `x86`
   prebuilts, so STF works fine on it.
-- The device needs `adb root` before `stf local` starts, because minitouch has
-  to open `/dev/input/event*` and on many images the shell user cannot
-  (measured on the arm64 ones of API 31, 36 and 37; on 24 to 28 it can).
-  Without it every gesture is silently dropped and the device otherwise looks
-  healthy. Taking root before STF is watching saves a restart: `adb root`
-  restarts adbd, STF drops the device and registers it again with a new worker.
+- minitouch has to open `/dev/input/event*`. The shell user is in the `input`
+  group, but on many images SELinux refuses it (measured on the arm64 ones of API
+  31, 36 and 37; on 24 to 28 it does not). Without it every gesture is silently
+  dropped and the device otherwise looks healthy. `open-input.sh` therefore makes
+  SELinux permissive before `stf local` starts: `adb root`, `setenforce 0`,
+  `adb unroot`. Leaving adbd as root would not do: STF takes root for something a
+  session left behind, and switches adbd back before anybody gets the device. The
+  images below API 24 run adbd as root from boot, which STF leaves alone.
 - `@devicefarmer/minicap-prebuilt` only ships a native `minicap.so` up to
   `android-30`. Above that, STF's default `auto` screen grabber goes straight
   to the `app_process` apk grabber.
@@ -126,21 +129,22 @@ Notes that matter when changing the matrix:
   all the leg still runs, because a probe that fails closed would let the whole
   matrix self-skip and report green.
 
-### The second session
+### The sessions after the suite
 
-The Playwright suite needs a root adbd for its touch checks. STF undoes
-`adb root` when a session ends: it restarts adbd, and the device worker with it.
-`session-checks.mts` therefore runs after the suite. It first checks that the
-release did switch adbd back, then takes the device again through the API, as a
-remote user would, and leaves an app, a file and a background process behind. By
-then STF has dropped the device and registered it again. That session is without
-touch on the images where only root can open `/dev/input`, so it must not test it.
+`session-checks.mts` runs after the Playwright suite. From API 24 on it first takes
+the device through the API and connects to it, as a remote user would, writes a file
+and runs `adb root`. That restarts adbd, so the session ends without a release. While
+adbd is root, the script makes SELinux enforcing again, for the rest of the checks.
+Then it takes the device again: STF hands it over only after it has cleaned up and
+switched adbd back. That session leaves an app, a file and a background process
+behind, and releases the device. None of this may test touch, which needs the
+permissive SELinux.
 
 What it expects depends on the API level:
 
 | | API 21 to 23 | API 24 and up |
 |---|---|---|
-| `adb root` | does nothing, the images run adbd as root from boot | undone by the release |
+| `adb root` | does nothing, the images run adbd as root from boot | ends the session, undone before the next one |
 | `adb features` over Remote ADB | empty | lists `shell_v2` |
 | `adb shell "exit 7"` | exits 0, the old protocol has no exit code | exits 7 |
 | background process | started as the shell user with `su`, because STF does not kill root ones it cannot tell from services | started from a plain `adb shell` |
@@ -260,7 +264,7 @@ any API 37 level has a `default` image. 36.1 and 37.0 publish a plain
 `google_apis` one; from `37.1` on Google publishes only the 16 KB page size
 variant, so those legs use `google_apis_ps16k`. Plain `android-37` does not
 exist. No `playstore` variant is usable here, because they block `adb root`,
-which minitouch needs to open `/dev/input`. `37.2` is additionally published only
+without which minitouch cannot open `/dev/input`. `37.2` is additionally published only
 on the `dev` SDK channel, which is why its leg carries `channel`/`channelId`;
 `--channel` is cumulative, so the stable legs are unaffected. The 37.2 beta
 images are deliberately left out: GA supersedes them, and Google prunes beta
@@ -396,11 +400,11 @@ STF_DEVICE_SERIAL=emulator-5554 npx playwright test
 ```
 
 `device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set. It builds its app,
-so it needs `ANDROID_HOME` with build-tools and a platform, a JDK and `zip`. After it, with
-the device free again, `ADB_ROOT_REQUESTED=1 node
+so it needs `ANDROID_HOME` with build-tools and a platform, a JDK and `zip`. For its
+touch checks on an emulator, run `bash .github/scripts/open-input.sh emulator-5554`
+before you start STF. After the suite, with the device free again, `node
 .github/scripts/session-checks.mts emulator-5554 http://127.0.0.1:7100 out.json`
-runs the Remote ADB and cleanup checks and those with other users. `ADB_ROOT_REQUESTED` says that
-`adb root` switched adbd to root before the suite; leave it out below API 24.
+runs the Remote ADB and cleanup checks and those with other users.
 
 ## The report
 

@@ -87,7 +87,7 @@ describe('Provider automation lease fence', function() {
       packets.push(packet)
     }}, {
       subscribe() {}, unsubscribe() {}
-    }, channels) as GroupPlugin
+    }, channels, {admit: () => true, settle() {}}) as GroupPlugin
     return {plugin, packets, channels, async send(message: wireutil.Message) {
       handlers.get(message.$code)!('reply', message)
       await flush()

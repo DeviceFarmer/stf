@@ -51,7 +51,7 @@ describe('order of commands on the device', function() {
       , adbReservationFencing: '1'}
     , {wake() {}, acquireWakeLock: async() => {}, releaseWakeLock: async() => {}
       , waitForRotation: async() => {}}
-    , router, push, sub, channels)
+    , router, push, sub, channels, {admit: () => true, settle() {}})
     ;(orderPlugin as any).invoke(options, input, group)
     shell = sinon.spy()
     router.on(wire.ShellCommandMessage, (channel, message) => shell(message.command))

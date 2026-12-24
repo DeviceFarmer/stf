@@ -58,6 +58,7 @@ function setup(screenReset = false, {
   , clearRotationBaseline: sinon.stub().resolves()
   , getDisplay: sinon.stub().callsFake(() => Promise.resolve({rotation: displayRotation}))
   }
+  const gate = {admit: sinon.stub().returns(true), settle: sinon.spy()}
   var plugin = group.invoke(
     {serial: 'test-device', groupTimeout: 1000, screenReset, lockRotation}
   , {channel: 'solo-channel'}
@@ -67,8 +68,9 @@ function setup(screenReset = false, {
   , push
   , sub
   , channels
+  , gate
   ) as GroupPlugin
-  return {plugin, handlers, push, channels, service}
+  return {plugin, handlers, push, channels, service, gate}
 }
 
 function messages(push: ReturnType<typeof setup>['push'], code: number) {
@@ -1166,5 +1168,19 @@ describe('Device group plugin', function() {
     finally {
       clock.restore()
     }
+  })
+
+  it('asks whether the last session is cleaned up before a join', async function() {
+    const {plugin, gate, push} = setup()
+    const owner = new wire.OwnerMessage('user@example.test', 'User', 'user-group')
+    gate.admit.returns(false)
+    const refused = await plugin.join(owner).catch((error: Error) => error.message)
+    expect(refused).to.match(/still being cleaned up/)
+    expect(messages(push, wire.JoinGroupMessage.$code)).to.have.length(0)
+    sinon.assert.notCalled(gate.settle)
+    gate.admit.returns(true)
+    await plugin.join(owner, undefined, undefined, '')
+    expect(gate.admit.args).to.deep.equal([[owner.email, false], [owner.email, true]])
+    sinon.assert.calledOnceWithExactly(gate.settle, true)
   })
 })

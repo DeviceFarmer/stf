@@ -6,7 +6,10 @@ import syrup from '@devicefarmer/stf-syrup'
 import _ from 'lodash'
 
 import logger from '../../../util/logger.js'
+import timeutil from '../../../util/timeutil.js'
 import {delay, withTimeout} from '../../../util/timeout.js'
+import wire from '../../../wire/index.js'
+import wireutil from '../../../wire/util.js'
 import util from 'util'
 import type {
   Adb
@@ -15,16 +18,22 @@ import type {
 , DevicePluginOptions
 , GroupPlugin
 , InstallPlugin
+, Router
 , RunningInstall
 , ServicePlugin
+, SessionGate
 , StfServiceResource
+, ZmqSocket
 } from '../../../types/device-plugins.js'
 import adbSyrup from '../support/adb.js'
+import pushSyrup from '../support/push.js'
+import routerSyrup from '../support/router.js'
 import serviceResourceSyrup from '../resources/service.js'
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
 import connectSyrup from './connect.js'
 import installSyrup from './install.js'
+import sessionGateSyrup from './session-gate.js'
 import {rotationBaselinePath} from './util/rotation-state.js'
 import {SCRCPY_SERVER_DEST} from '../resources/scrcpy.js'
 import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
@@ -44,6 +53,7 @@ import {
 , shellQuote
 , type DeviceProcess
 } from './util/leftovers.js'
+import type {SessionRecord} from './util/session-record.js'
 
 const TMP_FOLDER = '/data/local/tmp'
 
@@ -57,6 +67,22 @@ export const cleanupTimings = {
   // Release waits for cleanup. A device that does not answer must not stay
   // owned, so cleanup stops after this long and the device is released.
 , timeoutMs: deviceCleanupTimeoutMs
+  // A session that was cut off can be given back to its owner. The processor
+  // does that right after its probe, so without a restore by then, the session
+  // is over.
+, restoreWaitMs: 10000
+  // Most restores come by then, and need no change of the reported status.
+, restoreSettleMs: 1000
+  // The same if no probe comes, as the processor may be busy or restarting.
+, probeWaitMs: 60000
+  // Switching adbd back from root ends the device worker. If the worker is
+  // still there after this long, it did not work.
+, unrootWaitMs: 10000
+, maxUnroots: 3
+  // How often to try to clean up after a session that was cut off.
+, maxAttempts: 2
+  // How often a device that is held back is checked again.
+, holdCheckMs: 30000
 }
 
 // What is left of a cleanup that ran out of time must not touch the next owner.
@@ -86,6 +112,9 @@ export default syrup.serial()
   .dependency(serviceSyrup)
   .dependency(connectSyrup)
   .dependency(installSyrup)
+  .dependency(sessionGateSyrup)
+  .dependency(routerSyrup)
+  .dependency(pushSyrup)
   .define(function(
     options: DevicePluginOptions
   , adb: Adb
@@ -94,6 +123,9 @@ export default syrup.serial()
   , service: ServicePlugin
   , connect: ConnectPlugin
   , install: InstallPlugin
+  , gate: SessionGate
+  , router: Router
+  , push: ZmqSocket
   ) {
     var log = logger.createLogger('device:plugins:cleanup')
     var plugin = Object.create(null) as CleanupPlugin
@@ -271,14 +303,40 @@ export default syrup.serial()
       return taken
     }
 
-    return takeBaseline()
-      .then(listPackages)
+    // The session the last worker did not see the end of
+    const cutOff = gate.record && !gate.record.cleaned ? gate.record : null
+
+    // What is on the device now is no baseline while that session is not
+    // cleaned up. Only processes are listed anew after a reboot.
+    async function startingBaseline() {
+      await takeBaseline()
+      if (!gate.record) {
+        return listPackages()
+      }
+      // Also after the cleanup: what could not be removed then can be later
+      const packages = gate.record.packages.slice()
+      if (!cutOff) {
+        return packages
+      }
+      if (gate.bootId && cutOff.bootId === gate.bootId) {
+        baseline.pids = cutOff.pids && new Set(cutOff.pids)
+      }
+      baseline.tmpEntries = cutOff.tmpEntries && new Set(cutOff.tmpEntries)
+      return packages
+    }
+
+    return startingBaseline()
       .then(function(initialPackages) {
-        initialPackages.push(stfservice.pkg)
+        if (!initialPackages.includes(stfservice.pkg)) {
+          initialPackages.push(stfservice.pkg)
+        }
 
         plugin.removePackages = function(signal) {
           return listPackages()
             .then(function(currentPackages) {
+              if (!currentPackages.length) {
+                throw new Error('pm listed no packages')
+              }
               var remove = _.difference(currentPackages, initialPackages)
               return Promise.all(remove.map(function(pkg) {
                 return uninstallPackage(pkg, signal)
@@ -364,44 +422,141 @@ export default syrup.serial()
         // before this cleanup is done.
         // A session that ran `adb root` hands adbd back as it found it, after
         // the release: adbd restarts, and the device worker with it.
-        var unrootAfterLeave = false
-        var unrooting = false
+        var released = false
+        var reported = !gate.record?.unavailable
+        // Whether the last cleanup got to the end, with the device still there
+        var complete = false
+        // Whether the last cleanup found adbd running as root, null if it could not tell
+        var rootLeft: boolean | null = null
 
-        group.beforeJoin(function() {
-          if (unrooting) {
-            return Promise.reject(new Error('adbd is switching back from root'))
+        function makeRecord(owner: string): SessionRecord {
+          return {
+            device: gate.device
+          , bootId: gate.bootId
+          , owner
+          , packages: initialPackages
+          , pids: baseline.pids && Array.from(baseline.pids)
+          , tmpEntries: baseline.tmpEntries && Array.from(baseline.tmpEntries)
+          , rootByDefault: gate.rootByDefault
+          , cleaned: false
+          , unroots: 0
+          , unavailable: !reported
           }
-          return takeBaseline()
-        })
+        }
 
-        group.on('leave', function() {
-          if (!unrootAfterLeave) {
+        group.beforeJoin(async function(_signal, _manual, {owner}) {
+          // A session that is given back keeps its baseline
+          if (gate.state === 'restoring' && gate.record) {
             return
           }
-          unrootAfterLeave = false
-          unrooting = true
-          log.important('Switching adbd back from root')
-          // The connection ends as adbd restarts, so the command never answers.
-          readShell(UNROOT_COMMAND).catch(function() {
-            return ''
-          })
+          await takeBaseline()
+          gate.save(makeRecord(owner.email))
         })
 
-        function readAdbRoot() {
-          return readShell(ADB_ROOT_COMMAND)
-            .then(parseAdbRoot)
-            .catch(function(err) {
-              log.warn('Unable to check whether adbd runs as root', err)
-              return {requested: false, root: false}
-            })
+        // An owner restored before this plugin loaded has no record yet
+        function recordOwner(owner: {email: string}) {
+          if (!gate.record) {
+            gate.save(makeRecord(owner.email))
+          }
         }
+        group.on('join', recordOwner)
+        group.get().then(recordOwner, function() {})
+
+        // Tells the others whether the device can be reserved. The provider only
+        // reports changes that adb sees.
+        function report(available: boolean) {
+          if (available && reported) {
+            return
+          }
+          reported = available
+          if (gate.record) {
+            gate.save({...gate.record, unavailable: !available})
+          }
+          push.send([
+            wireutil.global
+          , wireutil.envelope(new wire.DeviceStatusMessage(
+              options.serial
+            , available ? wire.DeviceStatus.ONLINE : wire.DeviceStatus.CONNECTING
+            , timeutil.now('nano')
+            ))
+          ])
+        }
+        // A session that is given back
+        group.on('join', function() {
+          report(true)
+        })
+
+        async function readAdbRoot() {
+          const adbRoot = parseAdbRoot(await readShell(ADB_ROOT_COMMAND))
+          return {
+            root: adbRoot.root
+            // The property alone does not tell, as a root shell can change it
+          , remove: adbRoot.requested || adbRoot.root && !gate.rootByDefault
+          }
+        }
+
+        // Lets others have the device once adbd does not run as root. Until then
+        // nobody gets it, also if that takes somebody to look after it.
+        async function handBack(cleaned: boolean) {
+          gate.state = 'closed'
+          for (;;) {
+            const {remove} = await withTimeout(readAdbRoot(), 10000).catch(function(err) {
+              log.warn('Unable to check whether adbd runs as root', err)
+              return {remove: null}
+            })
+            if (remove === false) {
+              report(true)
+              // What is left otherwise is up to the next release, or the next worker
+              if (cleaned) {
+                gate.save(null)
+              }
+              gate.state = 'open'
+              return
+            }
+            // Every time, as the provider also reports the device when adb sees a change
+            report(false)
+            const record = {...(gate.record ?? makeRecord('')), cleaned}
+            if (remove && record.unroots < cleanupTimings.maxUnroots) {
+              log.important('Switching adbd back from root')
+              gate.save({...record, unroots: record.unroots + 1})
+              // The connection ends as adbd restarts, so the command never answers.
+              readShell(UNROOT_COMMAND).catch(function() {})
+              await delay(cleanupTimings.unrootWaitMs)
+            }
+            else {
+              gate.save(record)
+              if (remove) {
+                log.error('adbd still runs as root, so the device is held back. ' +
+                'Reboot it, or run `adb unroot`')
+              }
+              await delay(cleanupTimings.holdCheckMs)
+            }
+          }
+        }
+
+        group.on('leave', function() {
+          if (!released) {
+            return
+          }
+          released = false
+          if (rootLeft !== false) {
+            handBack(complete).catch(log.error.bind(log))
+          }
+          // Otherwise the next worker does the rest, if this one ends before the next session
+          else if (complete) {
+            gate.save(null)
+          }
+        })
 
         // Installs that an earlier release already waited for
         const waitedFor = new WeakSet<RunningInstall>()
 
-        group.beforeLeave(function(_owner, signal) {
+        // Resolves when done, or when the time is up
+        function cleanUp(signal: AbortSignal) {
           var taken = takeOverBaseline()
-          unrootAfterLeave = false
+          rootLeft = null
+          complete = false
+          var packagesRemoved = false
           var stop = AbortSignal.any([signal, AbortSignal.timeout(cleanupTimings.timeoutMs)])
           var abandoned = new Promise<void>(function(resolve) {
             stop.addEventListener('abort', function() {
@@ -428,8 +583,15 @@ export default syrup.serial()
             // its shells run in the background is not an orphan yet.
             return connect.stop()
               .then(readAdbRoot)
+              .catch(function(err) {
+                log.warn('Unable to check whether adbd runs as root', err)
+                return {root: false, remove: null}
+              })
               .then(function(adbRoot) {
-                unrootAfterLeave = adbRoot.requested && !stop.aborted
+                // Too late for this release, and maybe for the next one already
+                if (!stop.aborted) {
+                  rootLeft = adbRoot.remove
+                }
                 const pids = taken.pids
                 return pids ?
                   delay(cleanupTimings.orphanSettleMs).then(function() {
@@ -460,7 +622,9 @@ export default syrup.serial()
           , removeTmpLeftovers
           , function() {
               packagesListed = true
-              return plugin.removePackages(stop)
+              return plugin.removePackages(stop).then(function() {
+                packagesRemoved = true
+              })
             }
           , plugin.cleanBluetoothBonds
           , function() {
@@ -468,6 +632,13 @@ export default syrup.serial()
             }
           , function() {
               return plugin.cleanFolders(stop)
+            }
+            // The steps go on when something cannot be removed, also if that is
+            // because the device went away
+          , function() {
+              return readAdbRoot().then(function() {
+                complete = packagesRemoved && !stop.aborted
+              })
             }
           ]
 
@@ -499,7 +670,77 @@ export default syrup.serial()
               }
               log.info('Cleanup done')
             })
+        }
+
+        group.beforeLeave(async function(_owner, signal) {
+          released = false
+          await cleanUp(signal)
+          released = !signal.aborted
         })
+
+        // Waits until it is clear that the last session is not given back
+        async function waitForRestore() {
+          await withTimeout(probed, cleanupTimings.probeWaitMs).catch(function() {
+            log.warn('No probe from the processor, going on without it')
+          })
+          await delay(cleanupTimings.restoreSettleMs)
+          if (gate.state === 'waiting') {
+            report(false)
+          }
+          await delay(cleanupTimings.restoreWaitMs)
+          while (gate.state === 'restoring') {
+            await delay(cleanupTimings.restoreWaitMs)
+          }
+        }
+
+        async function finishLastSession() {
+          await gate.announced
+          // One that is cleaned up already is not given back
+          if (gate.record?.cleaned) {
+            await handBack(true)
+            return
+          }
+          await waitForRestore()
+          if (gate.state !== 'waiting') {
+            if (gate.state === 'open') {
+              report(true)
+            }
+            return
+          }
+          gate.state = 'closed'
+          if (gate.record) {
+            log.important('Cleaning up after "%s", whose session was cut off', gate.record.owner)
+            if (options.screenReset) {
+              service.pressKey('home')
+            }
+            const {pids, tmpEntries} = baseline
+            for (let i = 0; i < cleanupTimings.maxAttempts && !complete; i++) {
+              baseline = {pids, tmpEntries}
+              await cleanUp(new AbortController().signal)
+            }
+            if (!complete) {
+              log.error('Unable to clean up all that the last session left')
+            }
+          }
+          await handBack(complete || !gate.record)
+        }
+
+        const probed = new Promise<void>(function(resolve) {
+          router.on(wire.ProbeMessage, function() {
+            resolve()
+          })
+        })
+        if (cutOff && baseline.pids) {
+          // From now on the processes of this boot count
+          gate.save({...cutOff, bootId: gate.bootId, pids: Array.from(baseline.pids)})
+        }
+        if (gate.state === 'waiting' || gate.state === 'restoring') {
+          finishLastSession().catch(log.error.bind(log))
+        }
+        else {
+          // Given back while this plugin was loading
+          report(true)
+        }
       })
       .then(function() {
         return plugin

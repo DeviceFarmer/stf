@@ -169,6 +169,7 @@ describe('device cleanup leftovers', () => {
     assert.deepEqual(parseAdbRoot('1\n0\n'), {requested: true, root: true})
     assert.deepEqual(parseAdbRoot('\n0\n'), {requested: false, root: true})
     assert.deepEqual(parseAdbRoot('0\r\n2000\r\n'), {requested: false, root: false})
+    assert.throws(() => parseAdbRoot(''), /No answer/)
   })
 
   it('builds a TERM then KILL command', () => {

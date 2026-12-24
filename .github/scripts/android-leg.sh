@@ -116,34 +116,11 @@ set_check emulator_boot pass
 # minitouch has to open /dev/input/event* for writing, which the shell user
 # cannot do on many of these images ("Unable to open device /dev/input/eventN for
 # inspection open: Permission denied"), so touch silently does nothing without
-# this. Do it before STF starts watching adb: `adb root` restarts adbd, and that
-# takes the device away from STF until its worker has started again.
-note "getting adb root so minitouch can open /dev/input"
-adb -s "$SERIAL" root 2>&1 | sed 's/^/  /' || true
-
-# `id -un` is coreutils only. The toolbox `id` on the old images takes no
-# arguments and prints "uid=0(root) gid=0(root)", so match on that instead or
-# every pre-24 leg reports a root failure it does not have.
-whoami_on_device=""
-rooted=no
-for attempt in $(seq 1 20); do
-  adb -s "$SERIAL" wait-for-device
-  whoami_on_device="$(adb -s "$SERIAL" shell id 2>/dev/null | tr -d '\r\n')"
-  case "$whoami_on_device" in
-    uid=0* | root)
-      rooted=yes
-      break
-      ;;
-  esac
-  sleep 2
-done
-echo "  adb shell runs as: ${whoami_on_device:-unknown}"
-if [ "$rooted" != "yes" ]; then
-  echo "::warning::adb is not root on $SERIAL, minitouch will not be able to open /dev/input and touch will fail"
+# this. Do it before STF starts watching adb, because it restarts adbd.
+note "letting minitouch open /dev/input"
+if ! bash .github/scripts/open-input.sh "$SERIAL"; then
+  echo "::warning::minitouch may not be able to open /dev/input on $SERIAL, and touch will fail then"
 fi
-# 1 only where `adb root` changed something: the images below API 24 run adbd as
-# root from boot. STF undoes it when the Playwright session ends.
-ADB_ROOT_REQUESTED="$(adb -s "$SERIAL" shell getprop service.adb.root | tr -d '\r\n')"
 
 # Without this the tap recording is a single frame of a static launcher, because
 # screenrecord only encodes what SurfaceFlinger repaints and a tap on the
@@ -237,10 +214,10 @@ node .github/scripts/playwright-checks.mts \
 node .github/scripts/merge-checks.mts \
   "$CHECKS_FILE" "$LOG_DIR/playwright-checks.json"
 
-# After Playwright, not before: its touch checks need the root adbd, and its
-# release has to switch adbd back. This session then runs as on a real device.
+# After Playwright, not before: its touch checks need the permissive SELinux, which
+# this ends, so that these sessions run as on a real device.
 note "checking Remote ADB, what a session leaves behind and other users on $SERIAL"
-ADB_ROOT_REQUESTED="$ADB_ROOT_REQUESTED" STF_WAIT="$STF_WAIT" \
+STF_WAIT="$STF_WAIT" \
   node .github/scripts/session-checks.mts \
   "$SERIAL" "$STF_URL" "$LOG_DIR/session-checks.json" || true
 
