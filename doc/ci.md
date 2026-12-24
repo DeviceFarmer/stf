@@ -76,6 +76,9 @@ so adding a layer is one edit rather than four.
 15. `playwright_ui` : the rest of the web UI suite
 16. `remote_adb` : `adb connect` to STF worked as adb on the device does
 17. `session_cleanup` : releasing the device removed what the session left
+18. `battery_metrics` : `/api/v1/metrics` had the battery the device reports
+19. `screen_access` : the user of the device could open its screen stream, others could not
+20. `admin_release` : an administrator could take the device from its user
 
 The app comes from `.github/scripts/build-test-apk.sh`, which compiles one small
 activity with the JDK and the build-tools of the runner. The app logs its state
@@ -146,6 +149,27 @@ adbd on Android 7 and 8 now and then ends an `adb shell` without its exit code
 (about 1 in 150 on an API 24 emulator), and adb then exits 255. The script asks
 again in that case only, and goes by a marker in the output everywhere else
 (`adb-shell.mts`, which the Playwright suite uses too).
+
+### Other users
+
+With the device free again, the script signs in as three users: the one from
+before, another ordinary one and the administrator that `stf migrate` creates
+(`STF_ADMIN_NAME` and `STF_ADMIN_EMAIL` if you changed it).
+
+- `battery_metrics` sets a battery level with `dumpsys battery`, waits for it in
+  the metrics and compares the other values with what the device says. It resets
+  the battery afterwards. STF leaves out the voltage and the temperature of a
+  device that reports no voltage, and the check expects that.
+- `screen_access` opens the screen WebSocket with the session cookies, as a
+  browser does. The other user sees the device in STF and still has to get a 403,
+  and so does a visitor without a session. The device is taken with `usage: manual`
+  for this, because a device in automated use is open to viewers.
+- `admin_release` has the other user try to release the device, which must fail,
+  and then the administrator. The screen that the first user had open must close at
+  once, and not only at the check that STF repeats every 30 seconds.
+
+The list of open ADB tunnels is checked in the Compose job only
+(`compose_adb_gateway`), which runs the gateway that a tunnel needs.
 
 ### Android 4.1 to 4.4 are parked, and it is not the emulator's fault
 
@@ -375,7 +399,7 @@ STF_DEVICE_SERIAL=emulator-5554 npx playwright test
 so it needs `ANDROID_HOME` with build-tools and a platform, a JDK and `zip`. After it, with
 the device free again, `ADB_ROOT_REQUESTED=1 node
 .github/scripts/session-checks.mts emulator-5554 http://127.0.0.1:7100 out.json`
-runs the Remote ADB and cleanup checks. `ADB_ROOT_REQUESTED` says that
+runs the Remote ADB and cleanup checks and those with other users. `ADB_ROOT_REQUESTED` says that
 `adb root` switched adbd to root before the suite; leave it out below API 24.
 
 ## The report
