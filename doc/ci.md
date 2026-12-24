@@ -327,12 +327,13 @@ apps and a file left in `/data/local/tmp`.
 
 The leg does not run `adb root`, because the first release would undo it and start the
 device over. Appium and its driver are pinned by
-`.github/scripts/appium-grid/package-lock.json`, the Grid jar by its checksum in
-`install-appium-grid.sh`. The `coordinator-logs` artifact has the log of each program
-and `source.xml`, the last page source.
+`.github/scripts/appium-grid/package-lock.json`, the Grid jar by the image digest in the
+`Dockerfile` next to it. Dependabot looks for new versions of both once a week, and its
+pull requests start this workflow. The `coordinator-logs` artifact has the log of each
+program and `source.xml`, the last page source.
 
 To run it against an emulator, with a built checkout, RethinkDB on its default port,
-Java and adb on the `PATH`, and `ANDROID_HOME` set:
+Docker, Java and adb on the `PATH`, and `ANDROID_HOME` set:
 
 ```bash
 export APPIUM_GRID_DIR="$HOME/.cache/appium-grid"

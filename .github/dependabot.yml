@@ -34,3 +34,19 @@ updates:
   - dependency-name: webpack
     versions:
     - 5.114.x
+# What the Coordinator workflow runs against. A pull request that touches this
+# directory starts that workflow, which is the test of the new versions.
+- package-ecosystem: npm
+  directory: "/.github/scripts/appium-grid"
+  schedule:
+    interval: weekly
+  # One pull request, because Appium and its driver share a lockfile and have to fit
+  # each other.
+  groups:
+    appium:
+      patterns:
+      - "*"
+- package-ecosystem: docker
+  directory: "/.github/scripts/appium-grid"
+  schedule:
+    interval: weekly

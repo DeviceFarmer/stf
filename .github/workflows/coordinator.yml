@@ -116,12 +116,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/appium-grid
-          key: appium-grid-${{ runner.os }}-${{ hashFiles('.github/scripts/install-appium-grid.sh', '.github/scripts/appium-grid/package-lock.json', '.nvmrc') }}
+          key: appium-grid-${{ runner.os }}-${{ hashFiles('.github/scripts/install-appium-grid.sh', '.github/scripts/appium-grid/**', '.nvmrc') }}
 
       - name: Install Appium and Selenium Grid
         timeout-minutes: 10
         run: >-
-          bash .github/scripts/retry.sh 3
+          bash .github/scripts/retry.sh 3 timeout 180
           bash .github/scripts/install-appium-grid.sh "$HOME/.cache/appium-grid"
 
       - name: Wait for RethinkDB
