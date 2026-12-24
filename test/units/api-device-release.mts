@@ -115,6 +115,42 @@ describe('conditional device release API', function() {
     })
   }
 
+  it('soon answers when the device goes away', async function() {
+    const absent = wireutil.envelope(new wire.DeviceAbsentMessage('device'))
+    const other = wireutil.envelope(new wire.DeviceAbsentMessage('other'))
+    const answer = async(platform: string, after: (f: ReturnType<typeof fixture>
+      , clock: sinon.SinonFakeTimers) => Promise<unknown>) => {
+      const f = fixture()
+      Object.assign(f.device, {platform})
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+      try {
+        f.release()
+        for (let i = 0; i < 100 && !f.push.send.called; ++i) {
+          await new Promise(resolve => setImmediate(resolve))
+        }
+        for (const message of [other, absent]) {
+          f.channelRouter.emit(wireutil.global, Buffer.from(wireutil.global), message)
+        }
+        await after(f, clock)
+        return [f.response.statusCode, f.response.body?.description]
+      }
+      finally {
+        clock.restore()
+      }
+    }
+    assert.deepEqual(await answer('Android', async(f, clock) => {
+      await clock.tickAsync(14999)
+      assert.equal(f.response.body, null)
+      await clock.tickAsync(1)
+    }), [504, 'Device went away before it was released'])
+    // The release was only on its way
+    assert.deepEqual(await answer('Android', async(f, clock) => {
+      f.left()
+      await clock.tickAsync(15000)
+    }), [200, 'Device successfully removed'])
+    assert.deepEqual(await answer('iOS', (f, clock) => clock.tickAsync(15000)), [200, undefined])
+  })
+
   it('does not grant an ordinary viewer administrative release', async function() {
     const f = fixture('user')
     f.release()

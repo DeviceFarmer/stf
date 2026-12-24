@@ -396,6 +396,47 @@ describe('Device group plugin', function() {
     expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
   })
 
+  it('lets the provider finish a release that takes the worker with it', async function() {
+    const {plugin, push} = setup()
+    const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
+    const leave = (data: Buffer) =>
+      wire.LeaveGroupMessage.decode(wire.Envelope.decode(data).message)
+    const send = process.send
+    const farewells: (string | null)[] = []
+    process.send = (message: {type: string, message: string | null}) => {
+      expect(message.type).to.equal('set farewell')
+      farewells.push(message.message)
+      return true
+    }
+    try {
+      let done!: () => void
+      plugin.beforeLeave(() => new Promise(resolve => {
+        done = resolve
+      }))
+      const {reservationId} = await plugin.join(owner)
+      const leaving = plugin.leave('ungroup_request')
+      await new Promise(resolve => setImmediate(resolve))
+      expect(farewells).to.have.length(1)
+      const farewell = leave(Buffer.from(farewells[0]!, 'base64'))
+      expect(farewell.owner.reservationId).to.equal(reservationId)
+      done()
+      await leaving
+      expect(farewells.slice(1)).to.eql([null])
+      const own = messages(push, wire.LeaveGroupMessage.$code)
+        .map(({message}) => wire.LeaveGroupMessage.decode(message))
+      expect(own).to.eql([farewell])
+      expect(farewell.reason).to.equal('ungroup_request')
+    }
+    finally {
+      if (send) {
+        process.send = send
+      }
+      else {
+        delete process.send
+      }
+    }
+  })
+
   it('replies why the device could not be taken or released', async function() {
     const context = setup()
     const {plugin} = context

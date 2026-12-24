@@ -24,7 +24,9 @@ export interface SessionRecord {
 
 export type SessionMessage =
   {type: 'get session'} |
-  {type: 'set session', record: SessionRecord | null}
+  {type: 'set session', record: SessionRecord | null} |
+  // What to tell everyone if the worker ends before it can, as encoded for the wire
+  {type: 'set farewell', message: string | null}
 
 export interface SessionReply {
   type: 'session'
@@ -33,12 +35,20 @@ export interface SessionReply {
 
 export function isSessionMessage(message: unknown): message is SessionMessage {
   const type = (message as SessionMessage | null)?.type
-  return type === 'get session' || type === 'set session'
+  return type === 'get session' || type === 'set session' || type === 'set farewell'
 }
 
 export function saveSession(record: SessionRecord | null) {
   // Only if there is a parent process
   process.send?.({type: 'set session', record} satisfies SessionMessage)
+}
+
+export function saveFarewell(message: Buffer | null) {
+  process.send?.({
+    type: 'set farewell', message: message && message.toString('base64')
+  } satisfies SessionMessage, undefined, undefined, () => {
+    // Without a provider there is nobody to tell, but the release goes on
+  })
 }
 
 export async function loadSession(): Promise<SessionRecord | null> {

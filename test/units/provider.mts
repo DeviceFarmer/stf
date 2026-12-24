@@ -212,6 +212,31 @@ describe('Provider', function() {
     }
   )
 
+  it('should tell everyone about a release that the worker did not live to finish',
+    async function() {
+      const owner = {email: 'user@example.test', name: 'User', group: 'g', reservationId: 'r'}
+      const message = wireutil.envelope(
+        new wire.LeaveGroupMessage('serial1', owner, 'ungroup_request')).toString('base64')
+      const leaves = () => sent(wire.LeaveGroupMessage)
+        .map(leave => [leave.serial, leave.owner.reservationId, leave.reason])
+      await online('serial1')
+      procs[0]!.emit('message', {type: 'set farewell', message})
+      expect(leaves()).to.eql([])
+      procs[0]!.emit('exit', 1, null)
+      await settle()
+      expect(leaves()).to.eql([['serial1', 'r', 'ungroup_request']])
+
+      // The next worker finishes its own
+      await wait(1000)
+      expect(procs).to.have.length(2)
+      procs[1]!.emit('message', {type: 'set farewell', message})
+      procs[1]!.emit('message', {type: 'set farewell', message: null})
+      procs[1]!.emit('exit', 1, null)
+      await settle()
+      expect(leaves()).to.have.length(1)
+    }
+  )
+
   it('should give the next worker the session its device was not cleaned up after',
     async function() {
       const answers: unknown[] = []

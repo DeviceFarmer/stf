@@ -26,6 +26,7 @@ import identitySyrup from './util/identity.js'
 import serviceSyrup from './service.js'
 import sessionGateSyrup from './session-gate.js'
 import {restoreRotationState, type RotationState} from './util/rotation-state.js'
+import {saveFarewell} from './util/session-record.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import subSyrup from '../support/sub.js'
@@ -316,6 +317,12 @@ export default syrup.serial()
       return Promise.race([runHandlers(), stopped]).finally(() => listener[Symbol.dispose]())
     }
 
+    function leaveMessage(group: OwnerMessage, reason: string) {
+      return wireutil.envelope(new wire.LeaveGroupMessage(
+        options.serial, group, reason, reason === 'device_absent' ? null : currentLeaseId
+      ))
+    }
+
     plugin.leave = function(reason, reservationId) {
       const managedUngroup = () => reason === 'ungroup_request' && currentLeaseId !== null
       if (managedUngroup()) {
@@ -341,6 +348,9 @@ export default syrup.serial()
             return group
           }
 
+          // The device can go away before it is clean, and take this process with it. The session
+          // is over all the same, and the next worker does the cleanup.
+          saveFarewell(leaveMessage(group, reason))
           return runBeforeLeave(group).then(() => group)
         })
         .then(function(group) {
@@ -349,9 +359,8 @@ export default syrup.serial()
           log.info('Unsubscribing from group channel "%s"', group.group)
           channels.unregister(group.group)
           sub.unsubscribe(group.group)
-          push.send([wireutil.global, wireutil.envelope(new wire.LeaveGroupMessage(
-            options.serial, group, reason, reason === 'device_absent' ? null : currentLeaseId
-          ))])
+          push.send([wireutil.global, leaveMessage(group, reason)])
+          saveFarewell(null)
           automationLease.clear()
           currentUsage = null
           currentLeaseId = null
