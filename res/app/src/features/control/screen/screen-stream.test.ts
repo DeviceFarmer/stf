@@ -460,7 +460,7 @@ describe('Foldable panel transition', () => {
     view.stream.stop()
   })
 
-  it('removes the outgoing frame on a secure display event without enabling input', async() => {
+  it('removes the outgoing frame when the socket closes without enabling input', async() => {
     const view = foldFixture()
     view.announce(view.unfolded)
     view.start(view.unfolded)
@@ -471,7 +471,7 @@ describe('Foldable panel transition', () => {
     expect(view.root.querySelector('.fold-transition-frame')).not.toBeNull()
 
     const outgoing = view.animate.mock.results[1]!.value
-    view.socket.message('secure_on')
+    view.socket.close()
     expect(outgoing.cancel).toHaveBeenCalledOnce()
     expect(outgoing.onfinish).toBeNull()
     expect(view.root.querySelector('.fold-transition-frame')).toBeNull()
@@ -709,22 +709,7 @@ describe('screen stream availability', () => {
     stream.stop()
   })
 
-  it('keeps a secure-content error distinct from connection loss until an actual frame arrives', async() => {
-    const {stream, onStatusChange, onDisplayError} = fixture('Android')
-    Socket.instances[0]!.open()
-    Socket.instances[0]!.message('secure_on')
-    expect(onDisplayError).toHaveBeenLastCalledWith('secure')
-    Socket.instances[0]!.onerror?.()
-    expect(onStatusChange).not.toHaveBeenCalled()
-    expect(onDisplayError).toHaveBeenLastCalledWith('secure')
-    Socket.instances[0]!.message(new Blob(['unsecured']))
-    await Promise.resolve()
-    expect(onDisplayError).toHaveBeenLastCalledWith(false)
-    expect(onStatusChange).not.toHaveBeenCalled()
-    stream.stop()
-  })
-
-  it.each(['disconnect', 'hide', 'secure', 'release', 'stop'])('discards a pending bitmap after %s', async(action) => {
+  it.each(['disconnect', 'hide', 'release', 'stop'])('discards a pending bitmap after %s', async(action) => {
     const {device, stream, decode, bitmap, context, shown, onStatusChange, onFirstFrame} = fixture('Android')
     let resolve!: (image: typeof bitmap) => void
     decode.mockImplementationOnce(() => new Promise((accept) => {
@@ -740,9 +725,6 @@ describe('screen stream availability', () => {
       stream.checkEnabled()
       shown.mockReturnValue(true)
       stream.checkEnabled()
-    }
-    else if (action === 'secure') {
-      Socket.instances[0]!.message('secure_on')
     }
     else if (action === 'release') {
       device.using = false

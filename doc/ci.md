@@ -389,7 +389,7 @@ the jobs compile and bundle in their own steps, and `npm pack` and
 `npm publish` still build through `prepare`. The release workflow and the
 `Dockerfile` also use `npm ci`, and fall back to `npm install` for a tree
 without the lockfile. `test/playwright` has no lockfile; its cache key hashes
-its own `package.json`.
+its own `package.json`, and Dependabot raises the version there once a week.
 
 Every job reads its Node version from `.nvmrc` (26.13.1), which is also what the
 `Dockerfile` and `.semaphore/semaphore.yml` use, so CI tests the runtime the

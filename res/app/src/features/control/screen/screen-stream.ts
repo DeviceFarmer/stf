@@ -21,7 +21,7 @@ export interface ScreenGeometry {
   inputScaler?: ScalingCoordinator
 }
 
-export type DisplayError = false | 'secure' | 'hevc-unsupported' | 'coredevice-unsupported' |
+export type DisplayError = false | 'hevc-unsupported' | 'coredevice-unsupported' |
   'hevc-unavailable' | 'hevc-locked' | 'hevc-insecure' | 'hevc-automation'
 export type ScreenStreamStatus = 'reconnecting' | 'disconnected' | 'offline' | null
 
@@ -1109,7 +1109,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       .catch(() => undefined)
   }
 
-  function failIosStream(error: Exclude<DisplayError, false | 'secure'>) {
+  function failIosStream(error: Exclude<DisplayError, false>) {
     closeIosConnection()
     if (error === 'hevc-unavailable') {
       transportLost = true
@@ -1258,10 +1258,6 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         catch {
           // Ignore malformed stream metadata.
         }
-      }
-      else if (!isIPhone() && message.data === 'secure_on') {
-        clearFrame()
-        setDisplayError('secure')
       }
     }
 
