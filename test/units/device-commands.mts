@@ -680,6 +680,64 @@ describe('device commands', function() {
       expect(reports).to.eql([['started', 'a'], ['stopped', 'b'], ['started', '']])
     })
 
+    it('should only do what is asked for the reservation that has the device', async function() {
+      const owned = (reservationId: string) => group.get.resolves(
+        {email: 'alice@example.com', group: 'alice-group', reservationId})
+      const ask = async(type: {$code: number}, reservationId?: string) => {
+        sent = []
+        command(type, {reservationId})
+        await replied()
+        await turn()
+        return sent[0]!.slice(1)
+      }
+      const refused = ['fail', 'The device was released']
+      const {ConnectStartMessage: START, ConnectStopMessage: STOP} = wire
+      owned('b')
+      expect(await ask(START, 'a')).to.eql(refused)
+      expect(server.listen.called).to.equal(false)
+      expect(await ask(START, 'b')).to.eql(['okay', 'phone:7401'])
+      expect(await ask(STOP, 'a')).to.eql(refused)
+      expect(server.close.called).to.equal(false)
+      // Older units, and administrators, do not name one
+      expect((await ask(STOP))[0]).to.equal('okay')
+      expect((await ask(START))[0]).to.equal('okay')
+
+      group.emit('leaving')
+      const {callCount} = server.listen
+      expect(await ask(START, 'b')).to.eql(refused)
+      expect(await ask(START)).to.eql(refused)
+      expect(server.listen.callCount).to.equal(callCount)
+      group.emit('leave')
+      group.get.rejects(new grouputil.NoGroupError())
+      expect(await ask(STOP, 'b')).to.eql(refused)
+      expect((await ask(START))[0]).to.equal('okay')
+    })
+
+    it('should start and stop in the order it was asked to', async function() {
+      server.listen = sinon.spy(() => setImmediate(() => server.emit('listening')))
+      const START = wire.ConnectStartMessage
+      const STOP = wire.ConnectStopMessage
+      const ask = async(...types: (typeof START | typeof STOP)[]) => {
+        sent = []
+        types.forEach(type => command(type, {}))
+        await until(() => sent.length === types.length * 2)
+        expect(sent.map(([, kind]) => kind).filter(kind => kind !== 'okay')).to.eql(
+          types.map(type => type === START ? 'ConnectStartedMessage' : 'ConnectStoppedMessage'))
+        return [server.listen.callCount, server.close.callCount]
+      }
+      expect(await ask(START, STOP)).to.eql([1, 1])
+      expect(await ask(STOP, START)).to.eql([2, 1])
+      expect(await ask(STOP, START, STOP)).to.eql([3, 3])
+      // What waits when the owner leaves is not for the next one
+      sent = []
+      command(START, {})
+      command(START, {})
+      group.emit('leave')
+      await until(() => sent.length === 2)
+      expect(sent.map(([, kind]) => kind)).to.eql(['fail', 'fail'])
+      expect(server.listen.callCount).to.equal(3)
+    })
+
     it('should close the bridge and forget the keys when it stops', async function() {
       await connected({email: 'alice@example.com', adbPublicKeys: ['good']})
       const joined = auth(KEY)
@@ -713,6 +771,7 @@ describe('device commands', function() {
 
     it('should give up on a key nobody accepts after two minutes', async function() {
       await connected()
+      const joinListeners = group.listenerCount('join')
       const time = fakeTime()
       let err: Error | null = null
       const waiting = auth(KEY).catch(reason => {
@@ -725,7 +784,7 @@ describe('device commands', function() {
       await waiting
       expect(err!.name).to.equal('TimeoutError')
       expect(group.listenerCount('autojoin')).to.equal(0)
-      expect(group.listenerCount('join')).to.equal(0)
+      expect(group.listenerCount('join')).to.equal(joinListeners)
     })
 
     it('should ask for the owner of a key, whether or not somebody has the device'

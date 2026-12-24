@@ -37,6 +37,7 @@ import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import groupSyrup from './group.js'
 import soloSyrup from './solo.js'
+import {followSession} from './util/session.js'
 import urlformatSyrup from './util/urlformat.js'
 
 interface RemoteAdbConnection extends EventEmitter {
@@ -61,6 +62,7 @@ export default syrup.serial()
   ) {
     var log = logger.createLogger('device:plugins:connect')
     var plugin = Object.create(null) as ConnectPlugin
+    const session = followSession(group)
     var activeServer: TcpUsbServer | null = null
     // The owner's full adb public keys. A signature made with one of them is accepted at once, the
     // way a device accepts a key in its adb_keys, so the adb client reports "connected" instead of
@@ -77,6 +79,8 @@ export default syrup.serial()
 
     // How often it was stopped, so that a start can tell whether that happened in between
     var stops = 0
+    let leaves = 0
+    let lastRequest: Promise<unknown> = Promise.resolve()
 
     plugin.port = options.connectPort
     plugin.url = urlformat(options.connectUrlPattern, plugin.port)
@@ -120,8 +124,35 @@ export default syrup.serial()
       }
     }
 
-    // Keys only count when they come for the current owner, so a stale or foreign request can not
-    // let anybody else in without going through the auth handler.
+    // A request can arrive when its session is over. Without a reservation it is for whoever has the
+    // device, or for nobody.
+    async function requestedOwner(reservationId?: string | null) {
+      const owner = await currentOwner()
+      if (reservationId && owner?.reservationId !== reservationId) {
+        throw new Error('The device was released')
+      }
+      return owner
+    }
+
+    // Requests to start and stop run one after another, unless the owner leaves meanwhile. Whose
+    // they are is decided when they arrive.
+    function inTurn<T>(
+      reservationId: string | null | undefined
+    , run: (owner: Awaited<ReturnType<typeof currentOwner>>) => Promise<T>
+    ) {
+      const leavesBefore = leaves
+      const requested = requestedOwner(reservationId)
+      const result = Promise.allSettled([requested, lastRequest]).then(async function() {
+        const owner = await requested
+        if (leaves !== leavesBefore) {
+          throw new Error('The device was released')
+        }
+        return {owner, value: await run(owner)}
+      })
+      lastRequest = result.catch(() => {})
+      return result
+    }
+
     async function readKeys(message: ConnectStartMessageFields | null) {
       const owner = await currentOwner()
       const publicKeys = message && owner && message.email === owner.email ?
@@ -250,6 +281,10 @@ export default syrup.serial()
 
         server.on('error', reject)
 
+        server.on('close', function() {
+          reject(new Error('Remote connect was stopped while it was starting'))
+        })
+
         log.info(util.format('Listening on port %d', plugin.port))
         server.listen(plugin.port)
 
@@ -297,6 +332,7 @@ export default syrup.serial()
 
     lifecycle.observe(plugin.stop)
     group.on('leave', function() {
+      leaves++
       plugin.stop().catch(function(err) {
         log.error('Failed to stop connect service', err.stack)
       })
@@ -310,9 +346,15 @@ export default syrup.serial()
       })
       .on(wire.ConnectStartMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        // The owner is taken now, as they may have left when it has started
-        Promise.all([plugin.start(message), currentOwner()])
-          .then(function([url, owner]) {
+        const signal = session()
+        inTurn(message.reservationId, async function(owner) {
+          // The cleanup has stopped it, or is about to
+          if (owner && signal.aborted) {
+            throw new Error('The device was released')
+          }
+          return plugin.start(message)
+        })
+          .then(function({owner, value: url}) {
             push.send([
               channel
             , reply.okay(url)
@@ -337,10 +379,10 @@ export default syrup.serial()
             ])
           })
       })
-      .on(wire.ConnectStopMessage, function(channel) {
+      .on(wire.ConnectStopMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        Promise.all([currentOwner(), plugin.stop()])
-          .then(function([owner]) {
+        inTurn(message.reservationId, plugin.stop)
+          .then(function({owner}) {
             push.send([
               channel
             , reply.okay()

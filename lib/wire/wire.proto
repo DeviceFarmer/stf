@@ -833,9 +833,13 @@ message FoldablePostureMessage {
 message ConnectStartMessage {
   optional string email = 1;
   repeated string adbPublicKeys = 2;
+  // Only while this reservation has the device
+  optional string reservationId = 3;
 }
 
 message ConnectStopMessage {
+  // Only while this reservation has the device
+  optional string reservationId = 1;
 }
 
 message AccountAddMenuMessage {

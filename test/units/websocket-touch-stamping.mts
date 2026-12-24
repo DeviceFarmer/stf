@@ -9,6 +9,7 @@ import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 let connect: (socket: unknown) => void, websocket: (options: WebsocketOptions) => void
  , device: any; let failLoad = false
+let loadKeys: (email: string) => Promise<string[]> = async() => []
 const transports: Array<EventEmitter & {send: ReturnType<typeof sinon.spy>}> = []
 class FakeSocketServer {
   use() {}
@@ -38,6 +39,7 @@ const restoreDb = mockModule(new URL('../../lib/db/api.js', import.meta.url), {d
     }
     return structuredClone(device)
   }
+  , loadUserAdbPublicKeys: (email: string) => loadKeys(email)
 }})
 const restoreAdb = mockModule(new URL('../../lib/util/adbutil.js', import.meta.url), {
   default: () => ({})
@@ -93,7 +95,8 @@ function fixture() {
   }
   connect(socket)
   return {
-    dispatch(event: string, data: object, defer = false): Promise<() => void> {
+    user: socket.request.user
+    , dispatch(event: string, data: object, defer = false): Promise<() => void> {
       return new Promise((resolve, reject) => guard([event, device.channel, data], error => {
         if (error) {
           reject(error)
@@ -486,6 +489,63 @@ describe('server generated touch identity', function() {
 })
 
 describe('two-way device commands', function() {
+  // Client events carry a response channel in the place of the data
+  const send = (f: ReturnType<typeof fixture>, event: string) =>
+    f.dispatch(event, 'tx.request' as unknown as object)
+  const kick = (f: ReturnType<typeof fixture>) => f.transaction('group.kick', {requirements: {}})
+  const sent = (f: ReturnType<typeof fixture>) => f.envelopes().map(({type, message}) =>
+    [wire.ReverseMessageType[type], (wire as any)[wire.ReverseMessageType[type]!].decode(message)
+      .reservationId])
+
+  it('name the reservation of the user', async function() {
+    for (const [email, reservationId] of [['owner@example.test', 'first'], ['bob@test', null]]) {
+      const f = fixture()
+      f.user.privilege = 'admin'
+      device.owner.email = email
+      try {
+        await send(f, 'device.reboot')
+        await send(f, 'connect.start')
+        await new Promise(resolve => setImmediate(resolve))
+        await send(f, 'connect.stop')
+        await kick(f)
+        assert.deepEqual(sent(f), [
+          ['RebootMessage', reservationId], ['ConnectStartMessage', reservationId]
+        , ['ConnectStopMessage', reservationId], ['UngroupMessage', reservationId]
+        ])
+      }
+      finally {
+        await f.close()
+      }
+    }
+  })
+
+  it('keep the order of connect.start and connect.stop', async function() {
+    const f = fixture()
+    const pending: ((keys: string[]) => void)[] = []
+    loadKeys = () => new Promise(resolve => pending.push(resolve))
+    try {
+      await send(f, 'connect.start')
+      await send(f, 'connect.stop')
+      await send(f, 'connect.start')
+      f.owner('second')
+      // Read out of order
+      pending[1]!([])
+      await new Promise(resolve => setImmediate(resolve))
+      assert.deepEqual(sent(f), [])
+      pending[0]!([])
+      await new Promise(resolve => setImmediate(resolve))
+      // Each for the session it was sent in
+      assert.deepEqual(sent(f), [['ConnectStartMessage', 'first'], ['ConnectStopMessage', 'first']
+      , ['ConnectStartMessage', 'first']])
+      await send(f, 'connect.stop')
+      assert.deepEqual(sent(f).at(-1), ['ConnectStopMessage', 'second'])
+    }
+    finally {
+      loadKeys = async() => []
+      await f.close()
+    }
+  })
+
   it('delivers the device reply to device.identify', async function() {
     const f = fixture()
     try {
