@@ -20,6 +20,7 @@ import {
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
+import {numbered} from '../../../wire/ordered.js'
 
 import apiutil from '../../../util/apiutil.js'
 import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
@@ -175,9 +176,14 @@ function authorizeAutomationLease(
   return false
 }
 
-function ungroupDevice(req: ApiRequest, serial: string, channel: string, reservationId?: string) {
+function ungroupDevice(
+  push: ReturnType<typeof numbered>
+, serial: string
+, channel: string
+, reservationId?: string
+) {
   const requirements = wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
-  req.options.push.send([
+  push.send([
     channel, wireutil.envelope(new wire.UngroupMessage(requirements, reservationId))
   ])
 }
@@ -360,19 +366,20 @@ async function captureUserDevice(
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null
         )
+        const push = numbered(req.options.push)
         if (adbReservationId) {
-          // A disconnect can arrive before the worker publishes the owner. The push
-          // channel preserves order and the worker waits for its pending join.
+          // A disconnect can arrive before the worker publishes the owner. The numbers
+          // preserve the order and the worker waits for its pending join.
           cancelAdbReservation = () => {
             try {
-              ungroupDevice(req, serial, device.channel, adbReservationId)
+              ungroupDevice(push, serial, device.channel, adbReservationId)
             }
             catch (error) {
               log.warn('Could not cancel an unconfirmed ADB reservation: %s', error)
             }
           }
         }
-        req.options.push.send([device.channel, responseChannel ?
+        push.send([device.channel, responseChannel ?
           wireutil.transaction(responseChannel, group) : wireutil.envelope(group)])
       }
     })
@@ -583,7 +590,7 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
 
     req.options.channelRouter.on(wireutil.global, messageListener)
 
-    ungroupDevice(req, serial, device.channel, reservationId)
+    ungroupDevice(req.options.push, serial, device.channel, reservationId)
   })
 }
 

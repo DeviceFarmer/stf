@@ -14,6 +14,7 @@ import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
 import wireutil from '../../wire/util.js'
 import wirerouter from '../../wire/router.js'
+import {numbered} from '../../wire/ordered.js'
 import dbapi from '../../db/api.js'
 import datautil from '../../util/datautil.js'
 import srv from '../../util/srv.js'
@@ -186,12 +187,12 @@ export default function(options: WebsocketOptions) {
   channelRouter.setMaxListeners(0)
 
   // Output
-  var push = zmqutil.socket('push')
+  var pushSocket = zmqutil.socket('push')
   Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
-        push.connect(record.url)
+        pushSocket.connect(record.url)
         return Promise.resolve(true)
       })
     })
@@ -267,6 +268,8 @@ export default function(options: WebsocketOptions) {
     var req = socket.request as WebsocketRequest
     var user = req.user
     const channels = new Set<string>()
+    // For the commands to a device. What goes to a group or to everyone uses the socket itself.
+    const push = numbered(pushSocket)
     var messageListener: MessageListener
 
     const cleanupFences = new Map<string, {channel: string, identity: AuthorizedInput}>()
@@ -906,7 +909,7 @@ export default function(options: WebsocketOptions) {
                 })
             })
             .then(function() {
-              push.send([
+              pushSocket.send([
                 wireutil.global
               , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
               ])
@@ -950,7 +953,7 @@ export default function(options: WebsocketOptions) {
                 })
                 // Another account registered the key after the dialog opened. Fail the pending
                 // connection now instead of leaving it to the 120 s wait for the key.
-                push.send([
+                pushSocket.send([
                   user.group
                 , wireutil.envelope(new wire.AdbKeyRejectedMessage(
                     serial
@@ -972,7 +975,7 @@ export default function(options: WebsocketOptions) {
                     title: title
                   , fingerprint: data.fingerprint
                   })
-                  push.send([
+                  pushSocket.send([
                     user.group
                   , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
                   ])
@@ -989,7 +992,7 @@ export default function(options: WebsocketOptions) {
               socket.emit('user.keys.adb.removed', data)
               if (stats.replaced) {
                 // So the user's devices stop accepting the key for new connections
-                push.send([
+                pushSocket.send([
                   user.group
                 , wireutil.envelope(new wire.AdbKeysUpdatedMessage({
                     removedFingerprint: data.fingerprint
@@ -1621,7 +1624,7 @@ export default function(options: WebsocketOptions) {
   })
 
   lifecycle.observe(function() {
-    [push, sub].forEach(function(sock) {
+    [pushSocket, sub].forEach(function(sock) {
       try {
         sock.close()
       }

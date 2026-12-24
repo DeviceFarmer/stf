@@ -8,6 +8,7 @@ import {
 } from '../../util/automation-lease.js'
 import {randomUUID} from 'node:crypto'
 import {TouchGesture} from '../../wire/touch-gesture.js'
+import {OrderedReceiver} from '../../wire/ordered.js'
 import type {IosDeviceState, PrototypeClient} from './client.js'
 import type {IosOwner} from './access.js'
 import {findCatalogDevice} from '../../util/device-catalog.js'
@@ -87,6 +88,7 @@ export class IosBridge {
   private lastHealth = ''
   private ownerAbort = new AbortController()
   private readonly route: ReturnType<ReturnType<typeof wirerouter>['handler']>
+  private readonly receiver: OrderedReceiver
 
   constructor(
     readonly options: BridgeOptions
@@ -435,6 +437,17 @@ export class IosBridge {
         this.transaction(String(channel), async() => this.stopLogs())
       })
     this.route = router.handler()
+    this.receiver = new OrderedReceiver((channel, data) => {
+      try {
+        this.run(String(channel), data)
+      }
+      catch (error) {
+        this.report(error)
+      }
+    }, {
+      refuse: replyChannel => this.send(replyChannel,
+        wireutil.reply(options.serial).fail('Device session changed'))
+    })
   }
 
   private stopLogs() {
@@ -793,6 +806,7 @@ export class IosBridge {
       this.gestures.setOwner(this.owner.reservationId!)
       this.lease = randomUUID()
       this.epoch++
+      this.receiver.endSession()
       // GroupMessage/API timeouts are milliseconds; the CLI fallback is seconds.
       this.timeout = Math.min(3600, Math.max(10,
         timeout ? timeout / 1000 : this.options.groupTimeout))
@@ -840,6 +854,7 @@ export class IosBridge {
     }
     this.sleepOnRelease = false
     this.epoch++
+    this.receiver.endSession()
     this.gestures.setOwner(null)
     this.disconnect()
     if (owner?.reservationId && this.appiumHandoff === owner.reservationId &&
@@ -868,9 +883,12 @@ export class IosBridge {
 
   handle(channel: string, data: Buffer) {
     // ZeroMQ subscriptions are prefixes. Never accept an extended or user-group topic.
-    if (channel !== this.channel && channel !== this.solo) {
-      return
+    if (channel === this.channel || channel === this.solo) {
+      this.receiver.receive(channel, data)
     }
+  }
+
+  private run(channel: string, data: Buffer) {
     const envelope = wire.Envelope.decode(data)
     // The provider channel is public metadata; it only accepts registration acknowledgements.
     if (channel === this.solo && envelope.type !== wire.DeviceRegisteredMessage.$code) {
