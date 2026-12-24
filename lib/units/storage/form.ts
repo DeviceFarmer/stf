@@ -1,6 +1,9 @@
 import fs from 'fs'
+import {unlink} from 'fs/promises'
 import type http from 'http'
+import {finished} from 'stream/promises'
 
+import type express from 'express'
 import type * as Formidable from 'formidable'
 
 type Form = InstanceType<typeof Formidable.IncomingForm>
@@ -46,13 +49,57 @@ function removeFilesOnError(form: Form) {
   })
 }
 
+// Once Formidable has parsed the whole form, it ignores write errors and reports a success
+async function checkFilesWritten(form: Form) {
+  const {openedFiles} = form as unknown as FormInternals
+  const results = await Promise.allSettled(openedFiles.map(file => finished(file._writeStream)))
+  const failed = results.find(result => result.status === 'rejected')
+  if (failed) {
+    await Promise.allSettled(openedFiles.map(file => unlink(file.filepath)))
+    throw failed.reason
+  }
+}
+
 export async function parseForm(form: Form, req: http.IncomingMessage) {
   reportPartErrors(form)
   removeFilesOnError(form)
   const result = await form.parse(req)
+  await checkFilesWritten(form)
   // Formidable does not look at the content type of an empty body. Missing from its types.
   if ((form as unknown as {bytesExpected: number | null}).bytesExpected === 0) {
     throw Object.assign(new Error('The body is empty'), {httpCode: 400})
   }
   return result
+}
+
+// How long to go on reading a refused upload
+const DISCARD_TIMEOUT = 30000
+
+export function sendUploadError(
+  req: express.Request
+, res: express.Response
+, status: number
+, error: string
+) {
+  // Formidable pauses the request while it writes, and does not resume it after an error
+  req.resume()
+  res.status(status)
+  if (req.complete || res.destroyed) {
+    res.json({success: false, error: error})
+    return
+  }
+
+  // Closing the connection with unread data resets it, and the client may lose the answer.
+  // So send all of it now, but end it, which closes the connection, only after the upload.
+  const body = JSON.stringify({success: false, error: error})
+  res.set('Connection', 'close')
+  res.type('json')
+  res.set('Content-Length', String(Buffer.byteLength(body)))
+  res.write(body)
+
+  const timer = setTimeout(() => res.end(), DISCARD_TIMEOUT)
+  req.once('end', () => res.end())
+  res.once('close', function() {
+    clearTimeout(timer)
+  })
 }

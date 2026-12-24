@@ -380,6 +380,143 @@ var formidable: typeof Formidable = require('formidable')
       await expectNoNewFiles(before)
     })
 
+    type Callback = (err: Error | null, ...results: unknown[]) => void
+
+    // Files still get closed when that fails
+    function failing(operation: 'open' | 'write' | 'writev' | 'close') {
+      var original = fsCallbacks[operation] as (...args: unknown[]) => void
+      return sinon.stub(fsCallbacks, operation).callsFake(function(...args: unknown[]) {
+        var callback = args.pop() as Callback
+        var err = Object.assign(new Error('ENOSPC: no space left on device'), {code: 'ENOSPC'})
+        if (operation === 'close') {
+          original(...args, () => callback(err))
+          return
+        }
+        setTimeout(callback, 20, err)
+      } as never)
+    }
+
+    ([['open'], ['write', 'writev'], ['close']] as const).forEach(function(operations) {
+      it('should fail when the disk refuses to ' + operations[0] + ' a file', async function() {
+        var before = await fs.readdir(directory)
+        var stored = send?.callCount
+        var stubs = operations.map(failing)
+        try {
+          // As text it arrives in one piece, so the form is parsed before the disk answers
+          var response = await fetch(origin + '/s/upload/apk', {
+            method: 'POST'
+          , headers: {'Content-Type': 'multipart/form-data; boundary=x'}
+          , body: parts([5]) + '--x--\r\n'
+          })
+          expect(response.status).to.equal(500)
+          expect(await response.json()).to.deep.equal({success: false, error: 'ServerError'})
+        }
+        finally {
+          stubs.forEach(stub => stub.restore())
+        }
+        expect(send?.callCount).to.equal(stored)
+        await expectNoNewFiles(before)
+      })
+    })
+
+    it('should store nothing when one of several files cannot be written', async function() {
+      var before = await fs.readdir(directory)
+      var stored = send?.callCount
+      var original = fsCallbacks.write as (...args: unknown[]) => void
+      var stub = sinon.stub(fsCallbacks, 'write').callsFake(function(...args: unknown[]) {
+        if (String(args[1]) !== 'second') {
+          original(...args)
+          return
+        }
+        setTimeout(args.pop() as Callback, 20, new Error('ENOSPC: no space left on device'))
+      } as never)
+      try {
+        var response = await upload([
+          {field: 'first', name: 'first.apk', bytes: 'first'}
+        , {field: 'second', name: 'second.apk', bytes: 'second'}
+        ])
+        expect(response.status).to.equal(500)
+      }
+      finally {
+        stub.restore()
+      }
+      expect(send?.callCount).to.equal(stored)
+      await expectNoNewFiles(before)
+    })
+
+    // Sends a form over the size limit, and then more of it than fits in the socket buffers
+    function oversized(rest: number) {
+      var client = net.connect((server.address() as AddressInfo).port, '127.0.0.1')
+      var result = {answer: '', error: null as Error | null, ended: false}
+      client.on('data', chunk => {
+        result.answer += chunk
+      })
+      client.on('end', () => {
+        result.ended = true
+      })
+      client.on('error', err => {
+        result.error = err
+      })
+      var head = parts([10]).slice(0, -2)
+      // What looks like a boundary splits the data, so that a piece within the limit is still
+      // being written when the next one exceeds it
+      var first = head + '\r\n--x' + 'z'.repeat(20)
+      var length = first.length + rest
+      client.write('POST /s/upload/apk HTTP/1.1\r\nHost: localhost\r\nContent-Length: ' + length +
+        '\r\nContent-Type: multipart/form-data; boundary=x\r\n\r\n' + first)
+      var closed = new Promise<void>(function(resolve, reject) {
+        client.on('close', () => resolve())
+        setTimeout(reject, 4000, new Error('The connection stays open')).unref()
+      })
+      return {client, result, closed}
+    }
+
+    it('should go on reading an upload over the size limit while it writes', async function() {
+      this.timeout(5000)
+      var stubs = (['write', 'writev'] as const).map(function(operation) {
+        var original = fsCallbacks[operation] as (...args: unknown[]) => void
+        return sinon.stub(fsCallbacks, operation).callsFake(function(...args: unknown[]) {
+          setTimeout(() => original(...args), 50)
+        } as never)
+      })
+      var rest = 20 * 1024 * 1024
+      var {client, result, closed} = oversized(rest)
+      try {
+        client.write(Buffer.alloc(rest))
+        await closed
+      }
+      finally {
+        client.destroy()
+        stubs.forEach(stub => stub.restore())
+      }
+      expect(result.answer).to.match(/^HTTP\/1\.1 413 /)
+      expect(result.answer).to.match(/\{"success":false,"error":"FileTooLarge"\}$/)
+      expect(result.error).to.equal(null)
+      expect(result.ended).to.equal(true)
+    })
+
+    it('should not read an endless upload over the size limit forever', async function() {
+      this.timeout(5000)
+      var original = globalThis.setTimeout
+      var stub = sinon.stub(globalThis, 'setTimeout').callsFake(function(
+        callback: () => void, delay?: number
+      ) {
+        return original(callback, delay === 30000 ? 100 : delay)
+      } as never)
+      var {client, result, closed} = oversized(1e12)
+      var more = setInterval(() => client.write(Buffer.alloc(1024)), 5)
+      try {
+        await closed
+      }
+      finally {
+        clearInterval(more)
+        client.destroy()
+        stub.restore()
+      }
+      expect(result.answer).to.match(/^HTTP\/1\.1 413 /)
+      expect(result.answer).to.match(/\{"success":false,"error":"FileTooLarge"\}$/)
+    })
+
     if (backend === 's3') {
       it('should remove the local copy of an uploaded file', async function() {
         var before = await fs.readdir(directory)
