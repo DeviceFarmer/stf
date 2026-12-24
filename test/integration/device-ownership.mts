@@ -131,6 +131,34 @@ try {
   await a.setDeviceAbsent('remote-connect')
   assert.deepEqual(await remote(), running, 'a worker that missed heartbeats still serves it')
 
+  // Neither may a late report of an earlier owner
+  await a.unsetDeviceConnectUrl('remote-connect', A.reservationId)
+  await a.setDeviceConnectUrl('remote-connect', 'host:1', A.reservationId)
+  assert.deepEqual(await remote(), running)
+  await a.unsetDeviceConnectUrl('remote-connect', B.reservationId)
+  assert.deepEqual(await remote(), stopped)
+  await a.setDeviceConnectUrl('remote-connect', 'host:7401', B.reservationId)
+  assert.deepEqual(await remote(), running)
+  await seed('remote-connect-free', {owner: null, ...stopped})
+  await a.setDeviceConnectUrl('remote-connect-free', 'host:7401', A.reservationId)
+  assert.equal((await read('remote-connect-free')).remoteConnect, false)
+  await a.setDeviceConnectUrl('remote-connect-free', 'host:7401', '')
+  assert.equal((await read('remote-connect-free')).remoteConnect, true)
+  await a.unsetDeviceConnectUrl('remote-connect-free', '')
+  assert.equal((await read('remote-connect-free')).remoteConnect, false)
+  // What was reported when nobody had the device says nothing about B
+  await a.unsetDeviceConnectUrl('remote-connect', '')
+  assert.deepEqual(await remote(), running)
+  // An owner that an older processor stored
+  await seed('remote-connect-old', {owner: owner(), ...stopped})
+  await a.setDeviceConnectUrl('remote-connect-old', 'host:7401', '')
+  assert.equal((await read('remote-connect-old')).remoteConnect, false)
+  await a.setDeviceConnectUrl('remote-connect-old', 'host:7401', A.reservationId)
+  assert.equal((await read('remote-connect-old')).remoteConnect, true)
+  // Older devices do not say whose it is
+  await a.setDeviceConnectUrl('remote-connect-free', 'host:7401', null)
+  assert.equal((await read('remote-connect-free')).remoteConnect, true)
+
   // The next join can be stored before the leave, also when the same user takes the device again.
   applied(await a.setDeviceOwner('remote-connect', owner('reservation-c')), true)
   assert.deepEqual(await remote(), stopped)

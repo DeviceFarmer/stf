@@ -515,12 +515,12 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     })
     .on(wire.ConnectStartedMessage, function(channel, message, data) {
       logFailure('save the connect URL', message.serial
-      , dbapi.setDeviceConnectUrl(message.serial, message.url))
+      , dbapi.setDeviceConnectUrl(message.serial, message.url, message.reservationId))
       appDealer.send([channel, data])
     })
     .on(wire.ConnectStoppedMessage, function(channel, message, data) {
       logFailure('clear the connect URL', message.serial
-      , dbapi.unsetDeviceConnectUrl(message.serial))
+      , dbapi.unsetDeviceConnectUrl(message.serial, message.reservationId))
       appDealer.send([channel, data])
     })
     .on(wire.JoinGroupMessage, function(channel, message, data) {

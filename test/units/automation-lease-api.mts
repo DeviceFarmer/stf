@@ -335,6 +335,27 @@ describe('Automation lease API', function() {
     }
   })
 
+  it('asks for a reboot only in the reservation of the owner who wants it', async function() {
+    async function requested(owner: object, privilege = 'user') {
+      Object.assign(device, {usage: null, automationLeaseId: null, owner})
+      const f = fixture()
+      f.req.user.privilege = privilege
+      rebootUserDeviceBySerial(f.req, f.res)
+      await flush()
+      assert.equal(f.status(), 200)
+      const [channel, data] = f.push.send.firstCall.args[0]
+      assert.equal(channel, 'device-channel')
+      return wire.RebootMessage.decode(wire.Envelope.decode(data).message).reservationId
+    }
+    const own = {email: 'runner@example.test', reservationId: 'r'}
+    assert.equal(await requested(own), 'r')
+    assert.equal(await requested(own, 'admin'), 'r')
+    // From a device unit that does not send any
+    assert.equal(await requested({email: own.email}), null)
+    // An administrator wants it whoever has the device by then
+    assert.equal(await requested({email: 'other@example.test', reservationId: 'o'}, 'admin'), null)
+  })
+
   it('allows the owner to read a coordinator device without changing its lease', async function() {
     const f = fixture()
     getUserDeviceBySerial(f.req, f.res)

@@ -562,6 +562,36 @@ describe('device commands', function() {
         })
     })
 
+    it('should say whose connection started and stopped', async function() {
+      const reports: unknown[] = []
+      const send = push.send
+      sinon.stub(push, 'send').callsFake((packet: [string, Buffer]) => {
+        const {type, message} = wire.Envelope.decode(packet[1])
+        if (type === wire.ConnectStartedMessage.$code) {
+          reports.push(['started', wire.ConnectStartedMessage.decode(message).reservationId])
+        }
+        if (type === wire.ConnectStoppedMessage.$code) {
+          reports.push(['stopped', wire.ConnectStoppedMessage.decode(message).reservationId])
+        }
+        return send(packet)
+      })
+      const owned = (reservationId: string | null) => group.get.resolves(
+        {email: 'alice@example.com', group: 'alice-group', reservationId})
+      owned('a')
+      command(wire.ConnectStartMessage)
+      // The next owner has it by the time it runs
+      owned('b')
+      await until(() => reports.length === 1)
+      owned('b')
+      command(wire.ConnectStopMessage)
+      owned('c')
+      await until(() => reports.length === 2)
+      group.get.rejects(new grouputil.NoGroupError())
+      command(wire.ConnectStartMessage)
+      await until(() => reports.length === 3)
+      expect(reports).to.eql([['started', 'a'], ['stopped', 'b'], ['started', '']])
+    })
+
     it('should close the bridge and forget the keys when it stops', async function() {
       await connected({email: 'alice@example.com', adbPublicKeys: ['good']})
       const joined = auth(KEY)

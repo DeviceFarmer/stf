@@ -600,6 +600,9 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
 
   withOwnedDevice(req, res, serial, 'Device is not owned by you or is not available'
   , function(device) {
+    // The request can reach the device after a release and the next reservation. Administrators
+    // may reboot the device of somebody else, whoever has it by then.
+    const reservationId = device.owner?.email === req.user.email ? device.owner.reservationId : null
     // Claimed before the reboot is asked for, since the device can be gone before the next
     // write would land. Reboot itself is dispatched and not waited on: it takes the adb
     // connection with it, so the worker that would acknowledge dies first.
@@ -612,7 +615,7 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
       .then(function() {
         req.options.push.send([
           device.channel
-        , wireutil.envelope(new wire.RebootMessage())
+        , wireutil.envelope(new wire.RebootMessage(reservationId))
         ])
 
         let message = 'Device reboot requested'

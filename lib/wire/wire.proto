@@ -281,10 +281,13 @@ message GroupUserChangeMessage {
 message ConnectStartedMessage {
   required string serial = 1;
   required string url = 2;
+  // Whose Remote Debug it is. Older units do not say it.
+  optional string reservationId = 3;
 }
 
 message ConnectStoppedMessage {
   required string serial = 1;
+  optional string reservationId = 2;
 }
 
 message FileSystemListMessage {
@@ -682,6 +685,8 @@ message KeyPressMessage {
 }
 
 message RebootMessage {
+  // Only reboot while this reservation has the device
+  optional string reservationId = 1;
 }
 
 // Output
