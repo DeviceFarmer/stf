@@ -15,7 +15,7 @@ import type * as Formidable from 'formidable'
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
-import {parseForm} from './form.js'
+import {parseForm, sendUploadError} from './form.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 
@@ -194,28 +194,16 @@ export default function(options: TempStorageOptions) {
       .catch(function(err) {
         if (err.httpCode === 413) {
           log.warn('Refused an upload larger than %d bytes', options.maxFileSize)
-          res.status(413)
-            .json({
-              success: false
-            , error: 'FileTooLarge'
-            })
+          sendUploadError(req, res, 413, 'FileTooLarge')
           return
         }
         if (err.httpCode === 400 || err.httpCode === 415) {
           log.warn('Refused an upload: %s', err.message)
-          res.status(err.httpCode)
-            .json({
-              success: false
-            , error: 'InvalidUpload'
-            })
+          sendUploadError(req, res, err.httpCode, 'InvalidUpload')
           return
         }
         log.error('Error storing resource', err.stack)
-        res.status(500)
-          .json({
-            success: false
-          , error: 'ServerError'
-          })
+        sendUploadError(req, res, 500, 'ServerError')
       })
   })
 
