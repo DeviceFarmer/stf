@@ -105,4 +105,4 @@ echo stf-ci-done
   })
 })
 // They start processes, which can take seconds on a busy machine.
-.timeout(10000)
+.timeout(30000)

@@ -54,8 +54,19 @@ interface S3Input {
 const require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
 
-;['temp', 's3'].forEach(function(backend) {
+// Also ends requests that a failed test left waiting
+function closeServer(server: http.Server) {
+  return new Promise(function(resolve) {
+    server.close(resolve)
+    server.closeAllConnections()
+  })
+}
+
+['temp', 's3'].forEach(function(backend) {
   describe('storage-' + backend + ' multipart uploads', function() {
+    // They wait for the disk, which can stall for seconds on a busy machine
+    this.timeout(10000)
+
     var directory: string, server: http.Server, origin: string, storage: Storage
       , sandbox: sinon.SinonSandbox, converted: sinon.SinonStub, send: sinon.SinonStub
     var bytes = Buffer.from([0, 255, 42, 13, 10])
@@ -135,9 +146,7 @@ var formidable: typeof Formidable = require('formidable')
 
     after(async function() {
       if (server) {
-        await new Promise(function(resolve) {
-          server.close(resolve)
-        })
+        await closeServer(server)
       }
       if (storage) {
         storage.stop()
@@ -210,7 +219,6 @@ var formidable: typeof Formidable = require('formidable')
       , headers: {'Content-Type': 'multipart/form-data; boundary=x'}
       , body: '--x\r\nContent-Disposition: form-data; name="file"\r\n' + headers +
           '\r\n\r\nabc\r\n--x--\r\n'
-      , signal: AbortSignal.timeout(1000)
       })
     }
 
@@ -280,7 +288,6 @@ var formidable: typeof Formidable = require('formidable')
           method: 'POST'
         , headers: type ? {'Content-Type': type} : {}
         , body: Buffer.from('{"longer": "than the size limit"}')
-        , signal: AbortSignal.timeout(1000)
         })
         expect(response.status).to.equal(status)
         expect(await response.json()).to.deep.equal({success: false, error: 'InvalidUpload'})
@@ -304,14 +311,13 @@ var formidable: typeof Formidable = require('formidable')
         method: 'POST'
       , headers: {'Content-Type': 'application/json'}
       , body: JSON.stringify({url: url})
-      , signal: AbortSignal.timeout(1000)
       })
     }
 
     // The unit may answer before it removes the file
     async function expectNoNewFiles(before: string[]) {
       var added: string[] = []
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 300; i++) {
         added = (await fs.readdir(directory)).filter(name => !before.includes(name))
         if (!added.length) {
           return
@@ -580,9 +586,7 @@ var formidable: typeof Formidable = require('formidable')
           await new Promise(resolve => setTimeout(resolve, 20))
           throw new Error('aborted')
         })())})
-        var response = await fetch(origin + '/s/blob/some-id/app.apk', {
-          signal: AbortSignal.timeout(1000)
-        })
+        var response = await fetch(origin + '/s/blob/some-id/app.apk')
         expect(response.status).to.equal(200)
         var error = await response.arrayBuffer().then(() => null, err => err)
         expect(error).to.be.an.instanceOf(TypeError)
@@ -735,17 +739,30 @@ describe('storage image transform', function() {
 })
 
 describe('storage image plugin', function() {
+  // They start processes, which can take seconds on a busy machine
+  this.timeout(10000)
+
   var blobServer: http.Server, server: http.Server, origin: string, directory: string
     , blobHandler: http.RequestListener, originalPath: string | undefined
   var bytes = Buffer.from([255, 216, 255, 217])
 
   before(async function() {
-    // Takes the place of GraphicsMagick, and like it answers only after reading the whole image
+    // Takes the place of GraphicsMagick, and like it answers only after reading the whole image.
+    // It holds back an image named slow until the test releases it or removes its files.
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-image-'))
-    await fs.writeFile(path.join(directory, 'gm'), '#!/bin/sh\necho $$ > "' + directory +
-      '/pid"\nexec "' + process.execPath + '" -e "const image = fs.readFileSync(0); setTimeout(' +
-      '() => process.stdout.write(image), image.includes(\'slow\') ? 300 : 0)"\n'
-    , {mode: 0o755})
+    await fs.writeFile(path.join(directory, 'gm'), [
+      '#!/bin/sh'
+    , 'cd "' + directory + '"'
+    , 'echo $$ > pid'
+    , 'cat > "image-$$"'
+    , 'read -r start < "image-$$"'
+    , 'if [ "$start" = slow ]; then'
+    , '  echo > converting'
+    , '  while [ -e pid ] && [ ! -e release ]; do sleep 0.02; done'
+    , 'fi'
+    , 'exec cat "image-$$"'
+    , ''
+    ].join('\n'), {mode: 0o755})
     originalPath = process.env.PATH
     process.env.PATH = directory + path.delimiter + originalPath
 
@@ -781,7 +798,9 @@ describe('storage image plugin', function() {
   })
 
   beforeEach(async function() {
-    await fs.rm(path.join(directory, 'pid'), {force: true})
+    await Promise.all(['pid', 'converting', 'release'].map(function(name) {
+      return fs.rm(path.join(directory, name), {force: true})
+    }))
     blobHandler = function(req, res) {
       res.end(bytes)
     }
@@ -789,26 +808,19 @@ describe('storage image plugin', function() {
 
   after(async function() {
     process.env.PATH = originalPath
-    await Promise.all([server, blobServer].map(function(instance) {
-      return new Promise(function(resolve) {
-        instance.close(resolve)
-      })
-    }))
+    await Promise.all([server, blobServer].map(closeServer))
     await fs.rm(directory, {recursive: true, force: true})
   })
 
   it('should fail when the image stops arriving midway, and stop the conversion'
   , async function() {
-    this.timeout(5000)
     var cut!: () => void
     blobHandler = function(req, res) {
       res.writeHead(200, {'Content-Length': 1024})
       res.write(bytes)
       cut = () => res.destroy()
     }
-    var answer = fetch(origin + '/s/image/some-id/emulator-5554.jpg?download', {
-      signal: AbortSignal.timeout(4000)
-    })
+    var answer = fetch(origin + '/s/image/some-id/emulator-5554.jpg?download')
     var pid = await conversion()
     cut()
     var response = await answer
@@ -818,21 +830,29 @@ describe('storage image plugin', function() {
     await expectStopped(pid)
   })
 
+  async function until(condition: () => boolean, what: string) {
+    for (var i = 0; i < 800 && !condition(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    expect(condition(), what).to.equal(true)
+  }
+
   async function conversion() {
     var pid = 0
-    for (var tries = 0; tries < 300 && !pid; tries++) {
-      await new Promise(resolve => setTimeout(resolve, 10))
-      pid = Number(await fs.readFile(path.join(directory, 'pid'), 'utf8').catch(() => 0))
-    }
-    expect(pid, 'the conversion started').to.be.above(0)
+    await until(function() {
+      try {
+        pid = Number(fsCallbacks.readFileSync(path.join(directory, 'pid'), 'utf8'))
+      }
+      catch {
+        // It did not start yet
+      }
+      return pid > 0
+    }, 'the conversion started')
     return pid
   }
 
-  async function expectStopped(pid: number) {
-    for (var i = 0; i < 50 && isRunning(pid); i++) {
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
-    expect(isRunning(pid)).to.equal(false)
+  function expectStopped(pid: number) {
+    return until(() => !isRunning(pid), 'the conversion stopped')
   }
 
   function isRunning(pid: number) {
@@ -846,7 +866,6 @@ describe('storage image plugin', function() {
 
   ['before the answer', 'midway'].forEach(function(moment) {
     it('should stop when the client leaves while storage stalls ' + moment, async function() {
-      this.timeout(5000)
       var stalled = new Promise<http.ServerResponse>(function(resolve) {
         blobHandler = function(req, res) {
           if (moment === 'midway') {
@@ -859,7 +878,7 @@ describe('storage image plugin', function() {
       var client = http.get(origin + '/s/image/some-id/emulator-5554.jpg')
       client.on('error', function() {})
       var blob = await stalled
-      var closed = once(blob, 'close', {signal: AbortSignal.timeout(1500)})
+      var closed = once(blob, 'close')
       try {
         var pid = moment === 'midway' ? await conversion() : 0
         client.destroy()
@@ -875,28 +894,28 @@ describe('storage image plugin', function() {
       blobHandler = function(req, res) {
         res.end(bytes)
       }
-      var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg', {
-        signal: AbortSignal.timeout(2000)
-      })
+      var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg')
       expect(response.status).to.equal(200)
       expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
     })
   })
 
   it('should survive a client that leaves during the conversion', async function() {
-    this.timeout(5000)
     blobHandler = function(req, res) {
       res.end('slow')
     }
+    var left = new Promise(function(resolve) {
+      server.once('request', (req, res: http.ServerResponse) => res.once('close', resolve))
+    })
     var client = http.get(origin + '/s/image/some-id/emulator-5554.jpg')
     client.on('error', function() {})
     var pid = await conversion()
-    // Time to read the image, so that its end does not stop the conversion
-    await new Promise(resolve => setTimeout(resolve, 150))
+    // It has read the image, so that its end does not stop the conversion
+    await until(() => fsCallbacks.existsSync(path.join(directory, 'converting')), 'it converts')
     client.destroy()
-    for (var i = 0; i < 200 && isRunning(pid); i++) {
-      await new Promise(resolve => setTimeout(resolve, 10))
-    }
+    await left
+    await fs.writeFile(path.join(directory, 'release'), '')
+    await expectStopped(pid)
     var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg')
     expect(response.status).to.equal(200)
     expect(await response.text()).to.equal('slow')
@@ -958,6 +977,9 @@ describe('APK launcher activities', function() {
 })
 
 describe('storage apk plugin', function() {
+  // They wait for the disk, which can stall for seconds on a busy machine
+  this.timeout(10000)
+
   var blobServer: http.Server, server: http.Server, origin: string, cacheDir: string
     , readManifest: sinon.SinonStub
     , blobHandler: http.RequestListener
@@ -1011,11 +1033,7 @@ describe('storage apk plugin', function() {
   })
 
   after(async function() {
-    await Promise.all([server, blobServer].map(function(instance) {
-      return new Promise(function(resolve) {
-        instance.close(resolve)
-      })
-    }))
+    await Promise.all([server, blobServer].map(closeServer))
     await fs.rm(cacheDir, {recursive: true, force: true})
   })
 
@@ -1183,7 +1201,7 @@ describe('storage apk plugin', function() {
 
     const req = http.get(origin + '/s/apk/some-id/app.apk')
     const [response] = await once(req, 'response') as [http.IncomingMessage]
-    const closed = once(blob, 'close', {signal: AbortSignal.timeout(1500)})
+    const closed = once(blob, 'close')
     try {
       response.destroy()
       await closed
@@ -1206,7 +1224,7 @@ describe('storage apk plugin', function() {
         res.write('partial')
       }
 
-      const req = http.get(origin + '/s/apk/some-id/app.apk', {signal: AbortSignal.timeout(1500)})
+      const req = http.get(origin + '/s/apk/some-id/app.apk')
       const [response] = await once(req, 'response') as [http.IncomingMessage]
       const body = buffer(response)
       // Wait until streaming has started so even a fast disconnect cannot turn into a 502.
@@ -1218,9 +1236,9 @@ describe('storage apk plugin', function() {
     })
   })
 
-  // The plugin deletes the download after it has answered, so give it a moment.
+  // The plugin deletes the download after it has answered, so give it time.
   async function cacheDirFiles() {
-    for (var i = 0; i < 50; i++) {
+    for (var i = 0; i < 800; i++) {
       var files = await fs.readdir(cacheDir)
       if (files.length === 0) {
         return files

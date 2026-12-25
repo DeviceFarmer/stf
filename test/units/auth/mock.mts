@@ -7,6 +7,8 @@ var expect = chai.expect
 import type AuthMock from '../../../lib/units/auth/mock.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 import {onLoopback} from '../../helpers/on-loopback.mts'
+// Express would load it for the first page, within the time limit of a test
+import 'pug'
 
 type StatusCallback = (err: Error | null, code?: number) => void
 type ChallengeCallback = (

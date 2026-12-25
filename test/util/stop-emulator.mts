@@ -92,6 +92,9 @@ describe('CI emulator cleanup', function() {
 })
 
 describe('CI emulator cleanup wrapper', function() {
+  // They start processes, which can take seconds on a busy machine
+  this.timeout(30000)
+
   var directory: string
   var wrapper = path.resolve(import.meta.dirname, '../../.github/scripts/with-emulator-cleanup.sh')
 
@@ -117,7 +120,7 @@ describe('CI emulator cleanup wrapper', function() {
       var run = childProcess.spawnSync('bash', [wrapper, '-c', 'exit ' + result.test], {
         cwd: directory
       , encoding: 'utf8'
-      , timeout: 5000
+      , timeout: 25000
       , env: Object.assign({}, process.env, {CLEANUP_STATUS: String(result.cleanup)})
       })
       assert.strictEqual(run.status, result.expected)

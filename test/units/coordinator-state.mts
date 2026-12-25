@@ -7,7 +7,10 @@ import type {CoordinatorState} from '../../lib/units/coordinator/types.js'
 
 const empty = (): CoordinatorState => ({version: 2, maintenance: [], requests: [], leases: []})
 
-describe('coordinator persistent state', () => {
+describe('coordinator persistent state', function() {
+  // They wait until the disk has the data, which can take seconds on a busy machine
+  this.timeout(10000)
+
   let directory: string, filename: string
 
   beforeEach(async() => {

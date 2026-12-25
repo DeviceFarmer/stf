@@ -189,6 +189,8 @@ describe('device phone info', function() {
         , iccid: 'd'
         })
       })
+      // It starts processes, which can take seconds on a busy machine
+      .timeout(30000)
   })
 
   it('should take the identifiers the agent prints and ignore everything else',

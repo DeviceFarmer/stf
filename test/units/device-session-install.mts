@@ -14,6 +14,8 @@ import createRouter from '../../lib/wire/router.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 const plugins = '../../lib/units/device/plugins/'
+// Loads what the plugin needs outside the time limit of a test
+await import(plugins + 'install.js')
 const turn = () => new Promise(resolve => setImmediate(resolve))
 
 async function until(condition: () => boolean) {

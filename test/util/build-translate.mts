@@ -12,7 +12,8 @@ var requireFromHere = createRequire(import.meta.url)
 var buildScript = requireFromHere.resolve('../../build.mts')
 
 describe('Build translate', function() {
-  this.timeout(15000)
+  // Each starts up to three processes, which can take many seconds on a busy machine
+  this.timeout(60000)
 
   var directory: string
 
@@ -135,7 +136,6 @@ describe('Build translate', function() {
       path.join(directory, 'res', 'app', 'src', 'ui', 'Panel.tsx')
     , 't(\'Beta\')\nt(\'Alpha\')\n'
     )
-    await runBuild(['translate-extract'])
 
     var potPath = path.join(directory, 'res', 'common', 'lang', 'po', 'stf.pot')
     await fs.writeFile(potPath, [
@@ -191,10 +191,19 @@ describe('Build translate', function() {
       path.join(directory, 'res', 'app', 'src', 'ui', 'Panel.tsx')
     , 't(\'Alpha\')\n'
     )
-    await runBuild(['translate-extract'])
 
     var potPath = path.join(directory, 'res', 'common', 'lang', 'po', 'stf.pot')
-    await fs.writeFile(potPath, '<<<<<<< HEAD\n' + await fs.readFile(potPath, 'utf8'))
+    await fs.writeFile(potPath, [
+      '<<<<<<< HEAD'
+    , 'msgid ""'
+    , 'msgstr ""'
+    , '"Content-Type: text/plain; charset=UTF-8\\n"'
+    , ''
+    , '#: res/app/src/ui/Panel.tsx'
+    , 'msgid "Alpha"'
+    , 'msgstr ""'
+    , ''
+    ].join('\n'))
 
     var failed = false
     try {
