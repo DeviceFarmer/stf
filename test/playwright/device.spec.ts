@@ -347,36 +347,55 @@ test.describe('STF against a real device', function() {
         }, {timeout: 60000, message: 'no frame was drawn after the reload'})
           .toMatch(/^(h264|jpeg)$/)
       }
+      const goHome = () => h.pressDeviceKey(page, 'home')
+
+      // The swipe of an earlier test leaves the app list open on some versions, and that
+      // looks much like Settings. Again after the reload, which can show the recent apps.
+      await goHome()
+      await h.waitForStillScreen(page)
       await reloadUntilFrame()
       const codec = await screen.getAttribute('data-screen-codec')
       const shownAt = Date.now()
+      await goHome()
+      await h.waitForStillScreen(page)
+      const launcher = await h.takePicture(page)
 
       // stf restarts a crashed encoder and the page goes on showing H.264, or a frozen
       // picture, so ask the log. Once it names a failure, the picture says no more.
       const streamFailed = () => codec === 'h264' && h264Failure(newLog()) !== null
 
-      const canvas = page.locator(h.SEL.canvas)
-      async function expectChange(what: string, action: () => Promise<unknown>) {
-        const before = await canvas.evaluate(function(el: HTMLCanvasElement) {
-          return el.toDataURL()
-        })
-        await action()
+      // Not just any change: Settings draws in steps, and a late one must not pass for
+      // the launcher, or the next step would open Settings on top of itself.
+      async function expectLauncher(shown: boolean, message: string) {
         await expect.poll(async function() {
-          const now = await canvas.evaluate(function(el: HTMLCanvasElement) {
-            return el.toDataURL()
-          })
-          return now !== before || streamFailed()
-        }, {timeout: 30000, message: 'canvas pixels never changed after ' + what})
-          .toBeTruthy()
+          return streamFailed() || (await h.changedSince(page, launcher) < 0.5) === shown
+        }, {timeout: 30000, message}).toBe(true)
       }
-      const goHome = () => h.pressDeviceKey(page, 'home')
 
       // Use the stream for a while: an encoder can draw one frame and crash.
       do {
-        await expectChange('opening the settings', () => h.openSettings(SERIAL!))
-        await expectChange('going home', goHome)
+        await h.openSettings(SERIAL!)
+        await expectLauncher(false, 'the canvas never showed the settings')
+        await goHome()
+        await expectLauncher(true, 'the canvas never went back to the launcher')
       } while (codec === 'h264' && !streamFailed() && Date.now() - shownAt < 8000)
-      await expectChange('a swipe', () => h.swipeDeviceScreen(page, [0.5, 0.75], [0.5, 0.25]))
+
+      // In Settings, because the launcher of some versions does not react to a swipe
+      await h.openSettings(SERIAL!)
+      await expectLauncher(false, 'the canvas never showed the settings for the swipe')
+      await h.waitForStillScreen(page)
+      const beforeSwipe = await h.takePicture(page)
+      // Up, and down if that shows nothing: an earlier run can have left the list at its end.
+      let from = 0.75
+      let swipedAt = 0
+      await expect.poll(async function() {
+        if (Date.now() - swipedAt > 8000) {
+          await h.swipeDeviceScreen(page, [0.5, from], [0.5, 1 - from])
+          from = 1 - from
+          swipedAt = Date.now()
+        }
+        return streamFailed() || await h.changedSince(page, beforeSwipe) > 0.01
+      }, {timeout: 30000, message: 'the canvas never showed the swipe'}).toBe(true)
       await goHome()
 
       if (process.env.STF_LOG) {
