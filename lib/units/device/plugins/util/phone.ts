@@ -25,6 +25,30 @@ var AGENT_RETRIES = 5
 var AGENT_RETRY_DELAY = 1000
 // How long after a boot a SIM card can still be loading its records
 var SIM_LOADING_SECONDS = 5 * 60
+// Android names some network types differently in its properties than STFService does. The other
+// names are the same.
+const NETWORK_TYPES: Record<string, string> = {
+  'CDMA-IS95A': 'CDMA'
+, 'CDMA-IS95B': 'CDMA'
+, 'EvDo-rev.0': 'EVDO_0'
+, 'EvDo-rev.A': 'EVDO_A'
+, 'EvDo-rev.B': 'EVDO_B'
+, eHRPD: 'EHRPD'
+, LTE_CA: 'LTE'
+, NR_SA: 'NR'
+, 'TD-SCDMA': 'TD_SCDMA'
+, Unexpected: 'UNKNOWN'
+, Unknown: 'UNKNOWN'
+}
+
+// The property has a value for every SIM slot. The first slot with a network counts.
+function readNetworkType(deviceProperties: Properties): string | undefined {
+  const types = (deviceProperties['gsm.network.type'] || '').split(',')
+    .map(slot => slot.trim())
+    .filter(Boolean)
+    .map(type => NETWORK_TYPES[type] || type)
+  return types.find(type => type !== 'UNKNOWN') || types[0]
+}
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -40,7 +64,7 @@ export default syrup.serial()
   ) {
     var log = logger.createLogger('device:plugins:phone')
 
-    function fetch() {
+    function fetch(currentProperties: Properties) {
       log.info('Fetching phone info')
       return service.getProperties([
         'imei'
@@ -48,7 +72,17 @@ export default syrup.serial()
       , 'phoneNumber'
       , 'iccid'
       , 'network'
-      ])
+      ]).then(function(properties: PhoneProperties) {
+        // Newer Android wants a permission that the service doesn't have to read the network type,
+        // and answers with an error or UNKNOWN. Everyone can read the property.
+        if (!properties.network || properties.network === 'UNKNOWN') {
+          const network = readNetworkType(currentProperties)
+          if (network) {
+            properties.network = network
+          }
+        }
+        return properties
+      })
     }
 
     function fetchFromAgent() {
@@ -123,14 +157,11 @@ export default syrup.serial()
     // The startup snapshot of gsm.sim.state goes stale the moment a SIM card
     // is inserted or removed, so refreshes must read it again to know which
     // properties to expect.
-    function readSimState(): Promise<string> {
+    function readDeviceProperties(): Promise<Properties> {
       return withTimeout(adb.getProperties(options.serial), 10000)
-        .then(function(properties: Properties) {
-          return properties['gsm.sim.state'] || ''
-        })
         .catch(function(err: Error) {
           log.warn('Unable to read the SIM state: %s', err.message)
-          return ''
+          return {}
         })
     }
 
@@ -243,8 +274,9 @@ export default syrup.serial()
     // absence in every slot is a removal; anything else is a read the next
     // tick can retry, not an event.
     function refresh(): Promise<PhoneProperties | null> {
-      return readSimState().then(function(simState: string) {
-        return fetch()
+      return readDeviceProperties().then(function(currentProperties) {
+        const simState = currentProperties['gsm.sim.state'] || ''
+        return fetch(currentProperties)
           .then(function(properties: PhoneProperties) {
             // The interval does the retrying on refreshes, so a card whose
             // records are still loading is caught by the next tick instead
@@ -260,7 +292,7 @@ export default syrup.serial()
       })
     }
 
-    return fetch().then(function(properties) {
+    return fetch(deviceProperties).then(function(properties) {
       return complete(properties, deviceProperties['gsm.sim.state'] || '')
     }).then(function(properties) {
       return attachRefresh(properties, refresh)
