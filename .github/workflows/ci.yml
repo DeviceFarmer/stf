@@ -546,7 +546,6 @@ jobs:
     # healthy leg spends under three minutes in the emulator step and never
     # retries, so this ceiling is only ever paid by a leg that already failed.
     timeout-minutes: 115
-    continue-on-error: true
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -882,6 +881,14 @@ jobs:
           path: verdict.json
           retention-days: 3
           if-no-files-found: warn
+
+      # "Re-run failed jobs" repeats only jobs that failed, and the emulator steps never
+      # fail this one. Last, so that the report has the verdict and the logs.
+      - name: Fail if the verdict is a failure
+        if: (steps.leg2.outputs.status || steps.leg.outputs.status) == 'fail'
+        run: |
+          echo "::error::This Android leg failed, see the steps above and the CI report"
+          exit 1
 
   compose:
     name: Compose

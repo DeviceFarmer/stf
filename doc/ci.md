@@ -484,6 +484,12 @@ started, which it knows by `STF_CI_ATTEMPT` in the environment. The second attem
 of a matrix leg also gets a database of its own, because the old one still says that
 the device is there and ready.
 
+A leg whose final verdict is a failure ends as a failed job, so **Re-run failed
+jobs** repeats that leg and the report. The report takes the newest verdict of each
+leg, and those of the legs that passed come from the earlier run attempt. They are
+kept for 3 days, and so is the front-end bundle that a leg needs. After that, use
+**Re-run all jobs**.
+
 The retry deliberately does not fire when a step before the emulator failed.
 There is nothing to retry in that case, and the in-step retries above are the
 fix. That case is also worth recognising in the report: an emulator step that
