@@ -18,6 +18,7 @@ interface FetchOptions {
   phoneRetries?: number
   phoneRetryDelay?: number
   shell?: (command: string) => PromiseLike<Readable>
+  uptime?: string
 }
 
 function agentOutput(text: string | null) {
@@ -32,6 +33,9 @@ function agentOutput(text: string | null) {
 function fetch(options: FetchOptions) {
   var adb = {
     shell: sinon.stub().callsFake(function(serial: string, command: string) {
+      if (command === 'cat /proc/uptime') {
+        return Promise.resolve(agentOutput(options.uptime ?? '20.51 60.12\n'))
+      }
       return options.shell ? options.shell(command) :
         Promise.resolve(agentOutput(''))
     })
@@ -60,7 +64,8 @@ function fetch(options: FetchOptions) {
   , options.deviceProperties || {'gsm.sim.state': 'LOADED'}
   )
   return result.then(function(properties) {
-    return {properties: properties, adb: adb, service: service}
+    const agentCalls = adb.shell.args.filter(([, command]) => command !== 'cat /proc/uptime').length
+    return {properties: properties, adb: adb, service: service, agentCalls}
   })
 }
 
@@ -254,7 +259,7 @@ describe('device phone info', function() {
           }
         })
 
-        expect(run.adb.shell.callCount).to.equal(2)
+        expect(run.agentCalls).to.equal(2)
         expect(run.properties).to.deep.equal({
           imei: '867400022047199'
         , imsi: '310260000000000'
@@ -278,13 +283,52 @@ describe('device phone info', function() {
         }
       })
 
-      expect(run.adb.shell.callCount).to.equal(3)
+      expect(run.agentCalls).to.equal(3)
       expect(run.properties).to.deep.equal({
         imei: '867400022047199'
       , imsi: '310260000000000'
       , iccid: '89860318640220133897'
       })
     })
+
+  const withoutNumber = 'imei=867400022047199\nimsi=310260000000000\niccid=89860318640220133897\n'
+
+  it('should not wait for a phoneNumber long after the boot', async function() {
+    var run = await fetch({
+      fromService: {}
+    , uptime: '2220.23 14935.07\n'
+    , shell: () => Promise.resolve(agentOutput(withoutNumber))
+    })
+
+    expect(run.agentCalls).to.equal(1)
+    expect(run.properties.iccid).to.equal('89860318640220133897')
+    expect(run.properties).to.not.have.property('phoneNumber')
+  })
+
+  it('should still retry other missing fields long after the boot', async function() {
+    var call = 0
+    var run = await fetch({
+      fromService: {}
+    , uptime: '2220.23 14935.07\n'
+    , phoneRetryDelay: 1
+    , shell: () => Promise.resolve(agentOutput(call++ ? withoutNumber : 'imei=867400022047199\n'))
+    })
+
+    expect(run.agentCalls).to.equal(2)
+    expect(run.properties.imsi).to.equal('310260000000000')
+  })
+
+  it('should retry for a phoneNumber when the uptime cannot be read', async function() {
+    var run = await fetch({
+      fromService: {}
+    , uptime: 'cat: /proc/uptime: Permission denied\n'
+    , phoneRetries: 2
+    , phoneRetryDelay: 1
+    , shell: () => Promise.resolve(agentOutput(withoutNumber))
+    })
+
+    expect(run.agentCalls).to.equal(3)
+  })
 
   it('should never overwrite what the service already answered',
     async function() {
