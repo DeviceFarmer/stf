@@ -10,6 +10,21 @@ export interface AdbGuardOptions {
   maxPayload?: number
 }
 
+/** Refuses a service. The message and `service` never contain more of its name than the prefix. */
+export class AdbServiceError extends Error {
+  readonly service: string
+
+  constructor(message: string, payload: Buffer) {
+    super(message)
+    this.service = servicePrefix(payload)
+  }
+}
+
+// What follows the prefix may be a command, a path or an address, and a client can send anything.
+function servicePrefix(payload: Buffer): string {
+  return /^[a-z][a-z_-]{0,31}[:,]/.exec(payload.toString('latin1', 0, 33))?.[0] ?? 'unnamed'
+}
+
 function checkHeader(header: Buffer, maxPayload: number): {command: string, length: number} {
   const commandNumber = header.readUInt32LE(0)
   const command = header.toString('latin1', 0, 4)
@@ -68,7 +83,7 @@ function checkService(payload: Buffer): void {
   // adbkit strips the last byte unconditionally. Validate the complete name before
   // letting its smart-socket client see any part of this packet.
   if (payload[payload.length - 1] !== 0 || payload.indexOf(0) !== payload.length - 1) {
-    throw new Error('ADB service names must have one terminating NUL')
+    throw new AdbServiceError('ADB service names must have one terminating NUL', payload)
   }
 
   let service: string
@@ -76,15 +91,16 @@ function checkService(payload: Buffer): void {
     service = utf8.decode(payload.subarray(0, -1))
   }
   catch {
-    throw new Error('ADB service name is not valid UTF-8')
+    throw new AdbServiceError('ADB service name is not valid UTF-8', payload)
   }
 
   if (service.startsWith('host:') || service.startsWith('host-') || service === 'host') {
-    throw new Error('ADB server commands are forbidden in a device tunnel')
+    throw new AdbServiceError('ADB server commands are forbidden in a device tunnel', payload)
   }
   if (service.startsWith('reverse:')) {
-    throw new Error(
-      'ADB reverse is unsupported: this bridge connects to the farm, not the developer computer')
+    throw new AdbServiceError(
+      'ADB reverse is unsupported: this bridge connects to the farm, not the developer computer',
+      payload)
   }
 
   if (/^shell(?:,[A-Za-z0-9_=./-]+(?:,[A-Za-z0-9_=./-]+)*)?:/.test(service) ||
@@ -110,7 +126,7 @@ function checkService(payload: Buffer): void {
     }
   }
 
-  throw new Error('ADB service is not permitted in a device tunnel')
+  throw new AdbServiceError('ADB service is not permitted in a device tunnel', payload)
 }
 
 class AdbGuard extends Transform {
