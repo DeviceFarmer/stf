@@ -42,6 +42,13 @@ describe('enhanceDevice', () => {
         , {owner: {email: 'other@example.com', reservationId: 'r'}}]) {
         expect(can(other), JSON.stringify(other)).toBe(false)
       }
+      // Kept for its owner after an orderly end of the worker or during a reboot
+      const kept = {owner: null, claimedByYou: true, claimExpiresAt: Date.now() + 60000}
+      expect(can(kept)).toBe(true)
+      expect(can({...kept, present: false, ready: false})).toBe(true)
+      expect(can({...kept, claimedByYou: false})).toBe(false)
+      expect(can({...kept, claimExpiresAt: Date.now() - 1})).toBe(false)
+      expect(can({...kept, owner: {email: 'other@example.com', reservationId: 'r'}})).toBe(false)
     }
     finally {
       appState.user = user

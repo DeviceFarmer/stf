@@ -284,4 +284,16 @@ describe('devices kept for someone else', () => {
     expect(freed.usable).toBe(true)
     view.unmount()
   })
+
+  it('reports the end of a claim for this user', async() => {
+    const view = renderHook(() => useDevices())
+    await advance(50)
+    act(() => fire('device.change', {important: true, data: {serial: 'a', present: true, ready: false
+      , status: 4, owner: null, claimed: true, claimExpiresAt: Date.now() + 2000, claimedByYou: true}}))
+    await advance(20)
+    const kept = view.result.current.devices
+    await advance(2100)
+    expect(view.result.current.devices).not.toBe(kept)
+    view.unmount()
+  })
 })

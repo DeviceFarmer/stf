@@ -121,12 +121,18 @@ export function hasControlAccess(device: Pick<Device, 'using' | 'adminAccess'>):
   return Boolean(device.using || device.adminAccess)
 }
 
+/** Kept for the current user while the device or its worker restarts: nobody has it meanwhile. */
+export function isClaimedByYou(device: Device, now = Date.now()): boolean {
+  return Boolean(device.claimedByYou && !device.owner &&
+    typeof device.claimExpiresAt === 'number' && device.claimExpiresAt > now)
+}
+
 /**
- * Held by the current user while its next worker starts. It cannot be controlled then, but the API
- * still releases it.
+ * Held by or kept for the current user while its next worker starts. It cannot be controlled then,
+ * but the API still releases it.
  */
 export function canReleaseWithoutWorker(device: Device): boolean {
-  return Boolean(device.present && device.ready && device.status === 4 &&
+  return isClaimedByYou(device) || Boolean(device.present && device.ready && device.status === 4 &&
     device.platform !== 'iOS' && !isAutomated(device) && device.channel &&
     device.owner?.reservationId && device.owner.email === appState.user?.email)
 }

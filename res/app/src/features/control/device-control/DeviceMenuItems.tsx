@@ -9,7 +9,7 @@ import {
   , IconSquare
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
-import {canReleaseWithoutWorker} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, isClaimedByYou} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {useStandalone} from '@/ui/modes'
@@ -67,7 +67,8 @@ export function DeviceMenuItems({device, control, onStopUsing, rotationActions}:
         disabled={control.readOnly && !canReleaseWithoutWorker(device)}
         color='red'
         leftSection={<IconLogout size={16} />}
-        onClick={() => (standalone ? window.close() : onStopUsing())}
+        // The window that opened this one releases a reservation, but not a device that is only kept
+        onClick={() => (standalone && !isClaimedByYou(device) ? window.close() : onStopUsing())}
       >
         {t('Stop Using')}
       </Menu.Item>

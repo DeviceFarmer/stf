@@ -3,7 +3,7 @@ import {api} from '../api'
 import {appState} from '../app-state'
 import {mergeObject} from '../collection'
 import {emit, onSocket} from '../socket'
-import {enhanceDevice, isClaimedForOther} from './enhance'
+import {enhanceDevice, isClaimedByYou, isClaimedForOther} from './enhance'
 import type {Device} from './types'
 
 type Filter = (device: Device) => boolean
@@ -62,7 +62,8 @@ export class DeviceTracker {
   private listeners = new Set<() => void>()
   private unsubscribers: Array<() => void> = []
   private timer: ReturnType<typeof setTimeout> | null = null
-  // Devices kept for someone else turn available on their own when the claim expires
+  // A claim ends on its own: a device kept for someone else turns available, and one kept for this
+  // user can no longer be released
   private claimTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private frame: number | null = null
   private lastFlush = 0
@@ -170,7 +171,7 @@ export class DeviceTracker {
       clearTimeout(pending)
       this.claimTimers.delete(device.serial)
     }
-    if (!isClaimedForOther(device)) {
+    if (!isClaimedForOther(device) && !isClaimedByYou(device)) {
       return
     }
     this.claimTimers.set(device.serial, setTimeout(() => {
