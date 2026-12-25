@@ -71,17 +71,23 @@ describe('device support', function() {
       expect(waiting()).to.equal(2)
     })
 
-    it('should stop waiting for the boot after the time limit', async function() {
+    const unanswered = () => entries.filter(entry =>
+      entry.includes('Device "phone" did not answer'))
+
+    it('should stop waiting for the boot after the time limit, and say so', async function() {
       device.waitBootComplete.callsFake(({signal}) => new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason))
       }))
       const err = await failure(load('adb', {bootCompleteTimeout: 20}))
       expect(err!.name).to.equal('TimeoutError')
+      expect(unanswered()).to.have.length(1)
+      expect(unanswered()[0]).to.include('within 0.02 s').and.to.include('reboot the device')
     })
 
     it('should fail when the device does not boot', async function() {
       device.waitBootComplete.rejects(new Error('not booted'))
       expect((await failure(load('adb', {})))!.message).to.equal('not booted')
+      expect(unanswered()).to.eql([])
     })
   })
 
