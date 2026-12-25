@@ -28,16 +28,19 @@ export type SessionMessage =
   {type: 'get session'} |
   {type: 'set session', record: SessionRecord | null} |
   // What to tell everyone if the worker ends before it can, as encoded for the wire
-  {type: 'set farewell', message: string | null}
+  {type: 'set farewell', message: string | null} |
+  // The worker is about to end
+  {type: 'stopping'}
 
-export interface SessionReply {
-  type: 'session'
-  record: SessionRecord | null
-}
+export type SessionReply =
+  {type: 'session', record: SessionRecord | null} |
+  // Others were told if the device waits for the next worker, and is not to be used until then
+  {type: 'stopping', restarts: boolean}
 
 export function isSessionMessage(message: unknown): message is SessionMessage {
   const type = (message as SessionMessage | null)?.type
-  return type === 'get session' || type === 'set session' || type === 'set farewell'
+  return type === 'get session' || type === 'set session' || type === 'set farewell' ||
+    type === 'stopping'
 }
 
 export function saveSession(record: SessionRecord | null) {
@@ -53,27 +56,48 @@ export function saveFarewell(message: Buffer | null) {
   })
 }
 
-export async function loadSession(): Promise<SessionRecord | null> {
-  if (!process.send) {
-    return null
-  }
+async function ask<T extends SessionReply['type']>(
+  message: SessionMessage, type: T, timeoutMs: number
+) {
+  type Reply = Extract<SessionReply, {type: T}>
   let listener!: (message: SessionReply | null) => void
-  const reply = new Promise<SessionRecord | null>(resolve => {
+  const reply = new Promise<Reply>((resolve, reject) => {
     listener = message => {
-      if (message?.type === 'session') {
-        resolve(message.record)
+      if (message?.type === type) {
+        resolve(message as Reply)
       }
     }
     process.on('message', listener)
+    process.send!(message, undefined, undefined, error => {
+      if (error) {
+        reject(error)
+      }
+    })
   })
-  process.send({type: 'get session'} satisfies SessionMessage)
   try {
-    // Without an answer it is unknown whether the device is clean, so the worker does not go on
-    return await withTimeout(reply, 10000, 'The provider did not answer')
+    return await withTimeout(reply, timeoutMs, 'The provider did not answer')
   }
   finally {
     process.removeListener('message', listener)
   }
+}
+
+export async function loadSession(): Promise<SessionRecord | null> {
+  if (!process.send) {
+    return null
+  }
+  // Without an answer it is unknown whether the device is clean, so the worker does not go on
+  return (await ask({type: 'get session'}, 'session', 10000)).record
+}
+
+// Has the provider tell the others that the device has no worker for a while, and resolves to
+// whether there will be a next one.
+export async function announceStop(): Promise<boolean> {
+  if (!process.send) {
+    return false
+  }
+  // The provider can be gone, or busy. The worker ends all the same.
+  return ask({type: 'stopping'}, 'stopping', 1000).then(({restarts}) => restarts, () => false)
 }
 
 // None of these can be changed from an adb shell, and all stay the same over a reboot

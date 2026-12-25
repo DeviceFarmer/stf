@@ -352,6 +352,31 @@ describe('Provider', function() {
       expect(statuses().at(-1)).to.equal(ONLINE)
     })
 
+    it('should not report it as online while somebody else stops its worker', async function() {
+      await served()
+      const send = sinon.spy()
+      Object.assign(procs[0]!, {send})
+      procs[0]!.emit('message', {type: 'stopping'})
+      expect(statuses()).to.deep.equal([CONNECTING])
+      expect(send.args.map(([reply]) => reply)).to.deep.equal([{type: 'stopping', restarts: true}])
+      procs[0]!.emit('exit', 0, null)
+      await wait(600)
+      procs[1]!.emit('message', 'ready')
+      expect(statuses()).to.deep.equal([CONNECTING, CONNECTING, ONLINE])
+    })
+
+    it('should not say that a worker which it stops itself starts again', async function() {
+      await served()
+      slowKill = true
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      const send = sinon.spy()
+      Object.assign(procs[0]!, {send})
+      procs[0]!.emit('message', {type: 'stopping'})
+      expect(send.args.map(([reply]) => reply)).to.deep.equal([{type: 'stopping', restarts: false}])
+      expect(statuses()).to.deep.equal([OFFLINE])
+    })
+
     it('should not introduce it as online after a cut off session', async function() {
       await served()
       const record = {restorableUntil: null, unavailable: false}

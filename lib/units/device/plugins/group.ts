@@ -26,7 +26,7 @@ import identitySyrup from './util/identity.js'
 import serviceSyrup from './service.js'
 import sessionGateSyrup from './session-gate.js'
 import {restoreRotationState, type RotationState} from './util/rotation-state.js'
-import {saveFarewell} from './util/session-record.js'
+import {announceStop, saveFarewell} from './util/session-record.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import subSyrup from '../support/sub.js'
@@ -530,8 +530,10 @@ export default syrup.serial()
       }
     })
 
-    lifecycle.observe(function() {
+    lifecycle.observe(async function() {
       stopping = true
+      // Before the owner leaves, or the device looks free until this process has ended
+      await announceStop()
       shutdown.abort(new Error('Device worker is stopping'))
       return plugin.leave('device_absent')
         .catch(function(err) {

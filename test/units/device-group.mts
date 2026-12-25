@@ -111,13 +111,33 @@ function lastJoin(push: ReturnType<typeof setup>['push']) {
 }
 
 describe('Device group plugin', function() {
+  const {send} = process
+
   beforeEach(function() {
     sinon.stub(lifecycle, 'observe')
   })
 
   afterEach(function() {
     sinon.restore()
+    if (send) {
+      process.send = send
+    }
+    else {
+      delete process.send
+    }
   })
+
+  // Stops the worker the way a SIGTERM does, with a provider that answers whether it starts again
+  function stopWorker(restarts: boolean, asked = () => {}) {
+    process.send = (message: {type: string}) => {
+      if (message.type === 'stopping') {
+        asked()
+        setImmediate(() => process.emit('message', {type: 'stopping', restarts}, undefined))
+      }
+      return true
+    }
+    return (lifecycle.observe as sinon.SinonStub).lastCall.args[0]() as Promise<unknown>
+  }
 
   it('should pass the autojoin identifier to join listeners', function() {
     var context = setup()
@@ -543,6 +563,31 @@ describe('Device group plugin', function() {
     expect(release.reason).to.equal('device_absent')
     expect(release.leaseId).to.equal(null)
     expect(await plugin.get().then(() => true, () => false)).to.equal(false)
+  })
+
+  it('has the provider report the device before its owner leaves', async function() {
+    const {plugin, push} = setup()
+    await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    const left = () => messages(push, wire.LeaveGroupMessage.$code).length
+    let before = -1
+    await stopWorker(true, () => {
+      setImmediate(() => {
+        before = left()
+      })
+    })
+    expect([before, left()]).to.eql([0, 1])
+  })
+
+  it('stops without a provider that answers', async function() {
+    const {plugin, push} = setup()
+    await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    process.send = ((_message: unknown, _handle: unknown, _options: unknown
+    , callback: (error: Error) => void) => {
+      callback(new Error('Channel closed'))
+      return false
+    }) as NonNullable<typeof process.send>
+    await (lifecycle.observe as sinon.SinonStub).lastCall.args[0]()
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
   })
 
   it('still releases an absent device when a concurrent leave targets a stale reservation',
