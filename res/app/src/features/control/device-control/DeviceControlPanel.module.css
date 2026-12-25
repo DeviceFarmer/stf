@@ -121,6 +121,14 @@
   padding: 10px;
 }
 
+.recording {
+  position: absolute;
+  z-index: 11;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .iosStage {
   display: flex;
   align-items: center;

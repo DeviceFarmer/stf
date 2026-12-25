@@ -7,6 +7,7 @@ import {afterEach, expect, it, vi} from 'vitest'
 
 type SocketHandler = (payload: any) => void
 const socketHandlers = vi.hoisted(() => new Map<string, SocketHandler>())
+const unsubscribe = vi.hoisted(() => vi.fn())
 
 vi.mock('@/core/app-state', () => ({
   appState: {
@@ -20,7 +21,7 @@ vi.mock('@/core/users-api', () => ({
   usersApi: {getUsersAlertMessage: () => Promise.resolve({alertMessage: null})}
 }))
 vi.mock('@/core/socket', () => ({
-  onSocket: () => () => undefined
+  onSocket: () => unsubscribe
   , getSocket: () => ({connect: vi.fn(), disconnect: vi.fn()})
   , useSocketEvent: (event: string, handler: (payload: any) => void) => {
     socketHandlers.set(event, handler)
@@ -33,6 +34,7 @@ afterEach(() => {
   notifications.clean()
   cleanup()
   socketHandlers.clear()
+  unsubscribe.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -87,4 +89,16 @@ it('formats the conflict notification cleanly when the ADB key has no comment', 
   expect(await screen.findByText(
     'ADB key aa:bb:cc is already registered to another account.'
   )).toBeTruthy()
+})
+
+it('keeps reporting a lost connection when the user is asked before leaving, as they may stay', () => {
+  renderLayout()
+  const ask = (event: Event) => event.preventDefault()
+  window.addEventListener('beforeunload', ask, true)
+  window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
+  window.removeEventListener('beforeunload', ask, true)
+  expect(unsubscribe).not.toHaveBeenCalled()
+
+  window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
+  expect(unsubscribe).toHaveBeenCalled()
 })

@@ -1778,6 +1778,7 @@ msgstr ""
 msgid "Reconnecting…"
 msgstr ""
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
 msgstr ""
@@ -2223,6 +2224,7 @@ msgstr ""
 msgid "Stop Using"
 msgstr ""
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
 msgstr ""

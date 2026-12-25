@@ -17,7 +17,11 @@ export function rotateBy(control: Control, rotation: number, delta: number, stan
 export function saveScreenshot(control: Control) {
   control.screenshot()
     .then((result) => {
-      window.location.href = `${result.body.href}?download`
+      // Not a navigation, which would ask whether to leave a window that is recording.
+      const link = document.createElement('a')
+      link.href = `${result.body.href}?download`
+      link.download = ''
+      link.click()
     })
     .catch((error) => {
       notifyFailure(error, translate('Save ScreenShot'))

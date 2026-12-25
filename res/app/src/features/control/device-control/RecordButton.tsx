@@ -7,16 +7,31 @@ function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export function RecordButton({recording}: {recording: ScreenRecording}) {
+/** Why the screen cannot be recorded now, or null if it can. */
+export function useRecordingUnavailable({codec}: ScreenRecording): string | null {
   const {t} = useTranslation()
-  const {codec, state, seconds, start, stop} = recording
+  if (codec === 'h264') {
+    return null
+  }
+  return codec === 'jpeg' ?
+    t('Recording needs the H.264 screen. This screen is streamed as JPEG.') :
+    t('Recording is available once the screen is shown.')
+}
+
+export function RecordButton({recording, size = 'compact-md'}: {
+  recording: ScreenRecording
+  size?: 'compact-xs' | 'compact-md'
+}) {
+  const {t} = useTranslation()
+  const {state, seconds, start, stop} = recording
+  const unavailable = useRecordingUnavailable(recording)
 
   if (state !== 'idle') {
     const time = state === 'recording' ? formatTime(seconds) : '…'
     return (
       <Tooltip label={t('Stop recording and save the video')} position='bottom'>
         <Button
-          size='compact-md'
+          size={size}
           fz='xs'
           px={6}
           color='red'
@@ -32,12 +47,9 @@ export function RecordButton({recording}: {recording: ScreenRecording}) {
     )
   }
 
-  const available = codec === 'h264'
-  const unavailable = codec === 'jpeg' ?
-    t('Recording needs the H.264 screen. This screen is streamed as JPEG.') :
-    t('Recording is available once the screen is shown.')
+  const available = unavailable === null
   return (
-    <Tooltip label={available ? t('Record screen') : unavailable} position='bottom' multiline maw={260}
+    <Tooltip label={unavailable ?? t('Record screen')} position='bottom' multiline maw={260}
       events={{hover: true, focus: true, touch: true}}>
       {/* Not `disabled`: a disabled button would not show why it is off. */}
       <ActionIcon

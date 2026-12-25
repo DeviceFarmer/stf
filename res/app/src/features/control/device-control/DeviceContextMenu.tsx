@@ -4,6 +4,7 @@ import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
 import {DeviceMenuItems} from './DeviceMenuItems'
 import type {DeviceActions} from './use-device-actions'
+import type {ScreenRecording} from './use-screen-recording'
 import classes from './DeviceControlPanel.module.css'
 
 interface MenuPosition {
@@ -11,12 +12,13 @@ interface MenuPosition {
   y: number
 }
 
-export function DeviceContextMenu({device, control, onStopUsing, children, rotationActions}: {
+export function DeviceContextMenu({device, control, onStopUsing, children, rotationActions, recording}: {
   device: Device
   control: Control
   onStopUsing: () => void
   children: ReactNode
   rotationActions: Pick<DeviceActions, 'rotateBy' | 'rotationDisabled'>
+  recording?: ScreenRecording | undefined
 }) {
   const [position, setPosition] = useState<MenuPosition | null>(null)
 
@@ -37,6 +39,8 @@ export function DeviceContextMenu({device, control, onStopUsing, children, rotat
         onChange={(opened) => !opened && close()}
         position='bottom-start'
         offset={2}
+        // A standalone window can have less room below and above the pointer than the menu needs.
+        middlewares={{flip: true, shift: {crossAxis: true, padding: 5}}}
         shadow='md'
         width={210}
         withinPortal
@@ -49,7 +53,7 @@ export function DeviceContextMenu({device, control, onStopUsing, children, rotat
         </Menu.Target>
         <Menu.Dropdown className='context-menu'>
           <DeviceMenuItems device={device} control={control} onStopUsing={onStopUsing}
-            rotationActions={rotationActions} />
+            rotationActions={rotationActions} recording={recording} />
         </Menu.Dropdown>
       </Menu>
     </div>
