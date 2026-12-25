@@ -6,8 +6,10 @@
 /* eslint-disable no-sync */
 
 import cp from 'child_process'
+import {randomUUID} from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import {pipeline} from 'stream/promises'
 
 import yauzl from 'yauzl'
 
@@ -41,7 +43,6 @@ export default function<F extends BundleFile>(options: BundletoolOptions<F>) {
     var bundletoolFilePath = options.bundletoolPath
     var bundle = options.file
     var bundlePath = bundle.path
-    var outputPath = bundlePath + '.apks'
     var keystore = options.keystore
 
     function checkIfJava() {
@@ -68,74 +69,110 @@ export default function<F extends BundleFile>(options: BundletoolOptions<F>) {
       })
     }
 
-    function convert() {
-      var proc = cp.spawn('java', [
-        '-jar'
-      , bundletoolFilePath
-      , 'build-apks'
-      , `--bundle=${bundlePath}`
-      , `--output=${outputPath}`
-      , `--ks=${keystore.ksPath}`
-      , `--ks-pass=pass:${keystore.ksPass}`
-      , `--ks-key-alias=${keystore.ksKeyAlias}`
-      , `--key-pass=pass:${keystore.ksKeyPass}`
-      , '--overwrite'
-      , '--mode=universal'
-      ])
+    function buildApks(outputPath: string) {
+      return new Promise<void>(function(resolve, reject) {
+        var proc = cp.spawn('java', [
+          '-jar'
+        , bundletoolFilePath
+        , 'build-apks'
+        , `--bundle=${bundlePath}`
+        , `--output=${outputPath}`
+        , `--ks=${keystore.ksPath}`
+        , `--ks-pass=pass:${keystore.ksPass}`
+        , `--ks-key-alias=${keystore.ksKeyAlias}`
+        , `--key-pass=pass:${keystore.ksKeyPass}`
+        , '--overwrite'
+        , '--mode=universal'
+        ])
 
-      proc.on('error', function(err) {
-        reject(err)
+        proc.on('error', reject)
+        proc.on('exit', function(code, signal) {
+          if (signal) {
+            reject(new Error('Exited with signal ' + signal))
+          }
+          else if (code === 0) {
+            resolve()
+          }
+          else {
+            reject(new Error('Exited with status ' + code))
+          }
+        })
       })
+    }
 
-      proc.on('exit', function(code, signal) {
-        if (signal) {
-          reject(new Error('Exited with signal ' + signal))
-        }
-        else if (code === 0) {
-          yauzl.open(outputPath, {lazyEntries: true}, function(err, zipfile) {
-            if (err) {
-              reject(err)
+    function extractApk(apksPath: string, apkPath: string) {
+      return new Promise<void>(function(resolve, reject) {
+        yauzl.open(apksPath, {lazyEntries: true}, function(err, zipfile) {
+          if (err) {
+            reject(err)
+            return
+          }
+          zipfile.on('entry', function(entry) {
+            if (entry.fileName !== 'universal.apk') {
+              zipfile.readEntry()
               return
             }
-            zipfile.readEntry()
-            zipfile.on('entry', function(entry) {
-              if (/\/$/.test(entry.fileName)) {
-                zipfile.readEntry()
+            zipfile.openReadStream(entry, function(err, readStream) {
+              if (err) {
+                zipfile.close()
+                reject(err)
+                return
               }
-              else {
-                zipfile.openReadStream(entry, function(err, readStream) {
-                  if (err) {
-                    reject(err)
-                    return
-                  }
-                  readStream.on('end', function() {
-                    zipfile.readEntry()
-                  })
-                  var writeStream = fs.createWriteStream(path.join('/tmp/', entry.fileName))
-                  writeStream.on('error', function(err) {
-                    reject(err)
-                  })
-                  readStream.pipe(writeStream)
-                })
-              }
-            })
-            zipfile.on('error', function(err) {
-              reject(err)
-            })
-            zipfile.once('end', function() {
-              fs.copyFileSync('/tmp/universal.apk', bundlePath)
-              fs.unlinkSync('/tmp/universal.apk')
-              fs.unlinkSync('/tmp/toc.pb')
-              fs.unlinkSync(outputPath)
-              log.info('AAB -> APK')
-              resolve(bundle)
+              pipeline(readStream, fs.createWriteStream(apkPath))
+                .finally(() => zipfile.close())
+                .then(resolve, reject)
             })
           })
-        }
-        else {
-          reject(new Error('Exited with status ' + code))
-        }
+          zipfile.on('error', reject)
+          zipfile.on('end', function() {
+            reject(new Error('bundletool made no universal.apk'))
+          })
+          zipfile.readEntry()
+        })
       })
+    }
+
+    // Conversions can run at the same time, so each one has its own folder. It is next to
+    // the bundle, so that the APK can replace the bundle in one step.
+    async function convert() {
+      var directory = await fs.promises.mkdtemp(bundlePath + '-')
+      try {
+        var apksPath = path.join(directory, 'bundle.apks')
+        var apkPath = path.join(directory, 'universal.apk')
+        await buildApks(apksPath)
+        await extractApk(apksPath, apkPath)
+        await fs.promises.rename(apkPath, bundlePath)
+        log.info('AAB -> APK')
+      }
+      finally {
+        await fs.promises.rm(directory, {recursive: true, force: true})
+      }
+    }
+
+    // A failed keytool can leave an empty file, and another unit may use the same keystore.
+    // So the file only gets its name once it is complete.
+    function createKeystore() {
+      var newPath = `${keystore.ksPath}.${randomUUID()}`
+      try {
+        var result = cp.spawnSync('keytool', [
+          '-genkey'
+        , '-noprompt'
+        , '-keystore', newPath
+        , '-alias', keystore.ksKeyAlias
+        , '-keyalg', keystore.ksKeyalg
+        , '-keysize', keystore.ksKeysize
+        , '-storepass', keystore.ksPass
+        , '-keypass', keystore.ksKeyPass
+        , '-dname', keystore.ksDname
+        , '-validity', keystore.ksValidity
+        ] as string[])
+        if (result.status === 0) {
+          fs.renameSync(newPath, keystore.ksPath)
+        }
+      }
+      finally {
+        fs.rmSync(newPath, {force: true})
+      }
     }
 
     if (bundle.isAab === true) {
@@ -143,30 +180,20 @@ export default function<F extends BundleFile>(options: BundletoolOptions<F>) {
       checkIfJava()
       .then(function() {
         if (!fs.existsSync(keystore.ksPath)) {
-          cp.spawnSync('keytool', [
-            '-genkey'
-          , '-noprompt'
-          , '-keystore', keystore.ksPath
-          , '-alias', keystore.ksKeyAlias
-          , '-keyalg', keystore.ksKeyalg
-          , '-keysize', keystore.ksKeysize
-          , '-storepass', keystore.ksPass
-          , '-keypass', keystore.ksKeyPass
-          , '-dname', keystore.ksDname
-          , '-validity', keystore.ksValidity
-          ] as string[])
+          createKeystore()
         }
       })
       .then(function() {
         if(!fs.existsSync(keystore.ksPath)) {
-          reject('Keystore not found')
+          throw new Error('Keystore not found')
         }
-        else if(!fs.existsSync(bundletoolFilePath)) {
-          reject('bundletool not found')
+        if(!fs.existsSync(bundletoolFilePath)) {
+          throw new Error('bundletool not found')
         }
-        else {
-          convert()
-        }
+        return convert()
+      })
+      .then(function() {
+        resolve(bundle)
       })
       .catch(function(err) {
         reject(err)
