@@ -288,6 +288,175 @@ describe('Screen and touch services on the device', function() {
       sinon.assert.calledOnce(fatal)
     })
 
+    describe('when minitouch dies', function() {
+      type Device = ReturnType<typeof service>
+      const down = {contact: 0, x: 0.5, y: 0.5, pressure: 1}
+
+      // The next connections are to the minitouch that is going away: they end without a banner
+      function dying({state}: Device, times: number) {
+        const {connect} = state
+        const from = state.connects
+        state.connect = async() => {
+          const {banner} = state
+          const early = state.connects <= from + times
+          state.banner = early ? null : banner
+          const socket = await connect()
+          state.banner = banner
+          if (early) {
+            socket.push(null)
+          }
+          return socket
+        }
+      }
+
+      it('connects again when the first connection ends without a banner', async function() {
+        const device = service('minitouch')
+        await startTouch(device)
+        dying(device, 1)
+        device.state.outputs[0]!.end()
+        await pass(99)
+        expect(device.state.connects).to.equal(2)
+        await pass(1)
+        expect(device.state.connects).to.equal(3)
+        await pass(20000)
+        // One new minitouch, and no other restart because of the connection that ended
+        expect(device.state.outputs).to.have.length(2)
+        expect(device.state.connects).to.equal(3)
+        expect(device.state.sockets[1]!.destroyed).to.equal(true)
+        expect(device.state.kills).to.have.length(0)
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('sends what was queued meanwhile once, after several failures', async function() {
+        const device = service('minitouch')
+        const touch = await startTouch(device)
+        dying(device, 4)
+        device.state.outputs[0]!.end()
+        await pass(0)
+        touch.tap(down)
+        await pass(1499)
+        expect(device.state.sockets).to.have.length(5)
+        await pass(1)
+        expect(device.state.sockets).to.have.length(6)
+        expect(device.state.sockets.slice(0, 5).map(socket => socket.written).join('')).to.equal('')
+        expect(device.state.sockets[5]!.written).to.equal('d 0 50 100 255\nc\nu 0\nc\n')
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('launches minitouch again when the new one could not listen yet', async function() {
+        const device = service('minitouch')
+        const touch = await startTouch(device)
+        dying(device, 1)
+        device.state.outputs[0]!.end()
+        await pass(0)
+        expect(device.state.outputs).to.have.length(2)
+        device.state.outputs[1]!.end('binding socket: Address already in use\n')
+        await pass(100)
+        expect(device.state.outputs).to.have.length(3)
+        touch.tap(down)
+        expect(device.state.sockets.at(-1)!.written).to.contain('d 0 ')
+        await pass(20000)
+        expect(device.state.outputs).to.have.length(3)
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('launches minitouch again when it exits while another one answers', async function() {
+        const device = service('minitouch')
+        const {run} = device.state
+        device.state.run = async() => {
+          const output = await run()
+          if (device.state.outputs.length === 1) {
+            output.end()
+            output.resume()
+          }
+          return output
+        }
+        const started = startTouch(device)
+        await pass(100)
+        await started
+        expect(device.state.outputs).to.have.length(2)
+        expect(device.state.sockets).to.have.length(2)
+        expect(device.state.sockets[0]!.destroyed).to.equal(true)
+      })
+
+      it('counts one failure for each death', async function() {
+        const device = service('minitouch')
+        await startTouch(device)
+        for (let i = 1; i <= 3; ++i) {
+          dying(device, 2)
+          device.state.outputs.at(-1)!.end()
+          await pass(300)
+          expect(device.state.outputs).to.have.length(i + 1)
+        }
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('is fatal when no new minitouch ever answers', async function() {
+        const device = service('minitouch')
+        await startTouch(device)
+        dying(device, Infinity)
+        device.state.outputs[0]!.end()
+        await pass(6299)
+        sinon.assert.notCalled(fatal)
+        await pass(1)
+        sinon.assert.calledOnce(fatal)
+        expect(device.state.connects).to.equal(8)
+        await pass(20000)
+        expect(device.state.connects).to.equal(8)
+        expect(device.state.outputs).to.have.length(2)
+        sinon.assert.calledOnce(fatal)
+      })
+
+      it('starts every later touch with a down after a finger was down', async function() {
+        const device = service('minitouch')
+        const touch = await startTouch(device)
+        touch.touchDown(down)
+        touch.touchCommit()
+        dying(device, 1)
+        device.state.outputs[0]!.end()
+        await pass(0)
+        touch.touchMove({...down, y: 0.6})
+        touch.touchCommit()
+        touch.touchUp(down)
+        touch.touchCommit()
+        touch.tap(down)
+        await pass(100)
+        expect(device.state.sockets.at(-1)!.written).to.match(/(^|\n)d 0 50 100 255\nc\nu 0\nc\n$/)
+      })
+
+      it('drops the touches of a user who leaves before it is back', async function() {
+        const device = service('minitouch')
+        const group = new EventEmitter()
+        const touch = await startTouch(device, new EventEmitter(), group)
+        group.emit('join', {reservationId: 'first'})
+        dying(device, 2)
+        device.state.outputs[0]!.end()
+        await pass(0)
+        touch.tap(down)
+        group.emit('leaving')
+        group.emit('join', {reservationId: 'second'})
+        touch.tap({...down, x: 0.1})
+        await pass(300)
+        const {written} = device.state.sockets.at(-1)!
+        expect(written).not.to.contain('d 0 50 ')
+        expect(written).to.contain('d 0 10 100 255\nc\nu 0\nc\n')
+      })
+
+      it('stops trying when the worker shuts down', async function() {
+        const device = service('minitouch')
+        await startTouch(device)
+        dying(device, Infinity)
+        device.state.outputs[0]!.end()
+        await pass(100)
+        expect(device.state.connects).to.equal(3)
+        sinon.stub(lifecycle, 'ending').value(true)
+        await pass(20000)
+        expect(device.state.connects).to.equal(4)
+        expect(device.state.outputs).to.have.length(2)
+        sinon.assert.notCalled(fatal)
+      })
+    })
+
     it('is fatal when the service keeps ending', async function() {
       const device = service('minitouch')
       await startTouch(device)
