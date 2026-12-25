@@ -298,6 +298,88 @@ describe('Provider', function() {
     }
   )
 
+  describe('while a device has no worker that is ready', function() {
+    const {ONLINE, OFFLINE, CONNECTING} = wire.DeviceStatus
+    const statuses = () => sent(wire.DeviceStatusMessage).map(({status}) => status)
+
+    async function served() {
+      await online('serial1')
+      procs[0]!.emit('message', 'ready')
+      expect(statuses()).to.deep.equal([])
+    }
+
+    it('should not report it as online after the worker ended by itself', async function() {
+      this.timeout(5000)
+      await served()
+      procs[0]!.emit('exit', null, 'SIGKILL')
+      await wait(600)
+      expect(statuses()).to.deep.equal([CONNECTING])
+      procs[1]!.emit('exit', 1, null)
+      await wait(1100)
+      expect(statuses()).to.deep.equal([CONNECTING, CONNECTING])
+      procs[2]!.emit('message', 'ready')
+      expect(statuses()).to.deep.equal([CONNECTING, CONNECTING, ONLINE])
+      expect(sent(wire.DeviceAbsentMessage)).to.have.lengthOf(0)
+    })
+
+    it('should leave it to the next worker to report it after a cut off session', async function() {
+      await served()
+      const record = {restorableUntil: null, unavailable: false}
+      procs[0]!.emit('message', {type: 'set session', record})
+      procs[0]!.emit('exit', null, 'SIGKILL')
+      await wait(600)
+      const send = sinon.spy()
+      Object.assign(procs[1]!, {send})
+      procs[1]!.emit('message', {type: 'get session'})
+      expect(send.firstCall.args[0].record.unavailable).to.equal(true)
+      procs[1]!.emit('message', 'ready')
+      expect(statuses()).to.deep.equal([CONNECTING])
+    })
+
+    it('should not report it as online when it comes back to adb', async function() {
+      await served()
+      slowKill = true
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      tracker.emit('change', {id: 'serial1', type: 'device'})
+      await settle()
+      // The old worker still shuts down
+      expect(statuses()).to.deep.equal([OFFLINE, CONNECTING])
+      procs[0]!.emit('exit', 0, null)
+      await settle()
+      expect(statuses()).to.deep.equal([OFFLINE, CONNECTING, CONNECTING])
+      procs[1]!.emit('message', 'ready')
+      expect(statuses().at(-1)).to.equal(ONLINE)
+    })
+
+    it('should not introduce it as online after a cut off session', async function() {
+      await served()
+      const record = {restorableUntil: null, unavailable: false}
+      procs[0]!.emit('message', {type: 'set session', record})
+      tracker.emit('remove', {id: 'serial1', type: 'device'})
+      await settle()
+      tracker.emit('add', {id: 'serial1', type: 'device'})
+      register('serial1')
+      await settle()
+      const introduced = sent(wire.DeviceIntroductionMessage).map(({status}) => status)
+      expect(introduced).to.deep.equal([ONLINE, CONNECTING])
+      expect(record.unavailable).to.equal(true)
+      // Another device has the serial now
+      procs[1]!.emit('message', {type: 'set session', record: null})
+      procs[1]!.emit('message', 'ready')
+      expect(statuses()).to.deep.equal([ONLINE])
+    })
+
+    it('should not hide that adb lost it', async function() {
+      await served()
+      procs[0]!.emit('exit', 1, null)
+      await wait(10)
+      tracker.emit('change', {id: 'serial1', type: 'offline'})
+      await settle()
+      expect(statuses()).to.deep.equal([CONNECTING, OFFLINE])
+    })
+  })
+
   it('should keep the worker when a device flaps back online within the debounce window',
     async function() {
       await online('serial1')

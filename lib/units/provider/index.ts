@@ -214,6 +214,36 @@ export default function(options: ProviderOptions) {
       let restarts = 0
       // When the current worker said that it is ready, if it did
       let readyAt: number | null = null
+      // Whether there is a worker that is ready, and whether there ever was one. Others keep a
+      // device for ready from then on.
+      let serving = false
+      let served = false
+      // Whether others were told that the device cannot be used, although adb can
+      let hidden = false
+
+      // The state of the device in adb, unless it only waits for a worker: for the next one, or for
+      // one to give back or clean up a session that was cut off
+      function currentStatus() {
+        const status = deviceStatus(device)
+        const session = sessions.get(device.id)
+        hidden = status === wire.DeviceStatus.ONLINE && !serving && (served || !!session)
+        if (hidden && session) {
+          // The worker reports the device once it is done with the session
+          session.unavailable = true
+        }
+        return hidden ? wire.DeviceStatus.CONNECTING : status
+      }
+
+      function reportStatus() {
+        push.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceStatusMessage(
+            device.id
+          , currentStatus()
+          , timeutil.now('nano')
+          ))
+        ])
+      }
 
       // Wait for others to acknowledge the device
       var register = new Promise<void>(function(resolve) {
@@ -239,7 +269,7 @@ export default function(options: ProviderOptions) {
           wireutil.global
         , wireutil.envelope(new wire.DeviceIntroductionMessage(
             device.id
-          , deviceStatus(device)
+          , currentStatus()
           , new wire.ProviderMessage(
               solo
             , options.name
@@ -320,6 +350,12 @@ export default function(options: ProviderOptions) {
               _.pull(lists.waiting, device.id)
               lists.ready.push(device.id)
               readyAt = Date.now()
+              served = true
+              serving = !stopping
+              if (serving && hidden && !sessions.get(device.id)?.unavailable) {
+                reportStatus()
+              }
+              hidden = false
               break
             default:
               log.warn(
@@ -456,6 +492,7 @@ export default function(options: ProviderOptions) {
             delete workers[device.id]
           }
           worker = null
+          serving = false
           // The same limit as for a device that went away, however many workers it takes
           const session = sessions.get(device.id)
           if (session) {
@@ -494,6 +531,9 @@ export default function(options: ProviderOptions) {
                   device.id
                 ))
               ])
+              if (wanted()) {
+                reportStatus()
+              }
             }
 
             respawnIfWanted()
@@ -501,6 +541,9 @@ export default function(options: ProviderOptions) {
             log.error('Device worker "%s" ended by itself: %s', device.id, err.message)
             release()
             restart()
+            if (!ending && wanted()) {
+              reportStatus()
+            }
           })
           .catch(logFailure)
       }
@@ -511,6 +554,7 @@ export default function(options: ProviderOptions) {
         if (worker && !stopping) {
           log.info('Shutting down device worker "%s"', device.id)
           stopping = true
+          serving = false
           worker.stop()
         }
       }
@@ -576,14 +620,7 @@ export default function(options: ProviderOptions) {
           })
 
           // Tell others the device changed
-          push.send([
-            wireutil.global
-          , wireutil.envelope(new wire.DeviceStatusMessage(
-              device.id
-            , deviceStatus(device)
-            , timeutil.now('nano')
-            ))
-          ])
+          reportStatus()
 
           check()
         })

@@ -28,7 +28,7 @@ import {
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
 import {onTrackersReloaded, useDevice} from '@/core/devices/store'
-import {hasControlAccess, isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
+import {hasControlAccess, isAutomated, leftByItself, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
@@ -270,7 +270,7 @@ function isMine(device: Device): boolean {
  * online by the time it is seen, from a background tab.
  */
 function wentAway(device: Device | undefined, joined: Device | null): boolean {
-  return !isOnline(device) || device.likelyLeaveReason === 'device_absent' ||
+  return !isOnline(device) || leftByItself(device.likelyLeaveReason) ||
     Boolean(device.claimedByYou) || Boolean(joined && device.channel !== joined.channel)
 }
 
@@ -420,7 +420,8 @@ function ControlSession() {
       return
     }
     const accepted = acceptedManual && !watching && acceptedManual.channel === device.channel
-    if (accepted && device.using && !isAutomated(device) &&
+    // The reservation stays while the device waits for a worker, so closing still has to end it
+    if (accepted && (device.using || !isOnline(device)) && !isAutomated(device) &&
         acceptedManual.reservationId === device.owner?.reservationId) {
       observedManual.current = acceptedManual.reservationId
       reportStandaloneSession(device, true)

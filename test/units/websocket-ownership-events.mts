@@ -95,6 +95,7 @@ function fixture(email = 'admin@example.test', privilege = 'admin') {
       transports[1]!.emit('message', Buffer.from(wireutil.global), wireutil.envelope(message))
       return emitted.filter(item => item.event === 'device.change').at(-1)!.data.data
     }
+    , released: () => emitted.filter(({event}) => event === 'device.released').map(({data}) => data)
     , changes: () => emitted.filter(item => item.event === 'device.change').length
     , lastChange: () => emitted.filter(item => item.event === 'device.change').at(-1)!.data.data
     , close: async() => {
@@ -134,6 +135,23 @@ describe('websocket ownership events', function() {
         , reservationId: 'reservation-two'}, 'automation', 'lease-two'))
       assert.equal(replacement.automationLeaseId, 'lease-two')
       assert.equal(replacement.owner.reservationId, 'reservation-two')
+    }
+    finally {
+      await f.close()
+    }
+  })
+
+  it('tells about a release that is reported after the device went away', async function() {
+    const f = fixture()
+    try {
+      f.send(new wire.JoinGroupMessage('device', owner))
+      f.send(new wire.DeviceAbsentMessage('device'))
+      const before = f.changes()
+      f.send(new wire.LeaveGroupMessage('device', owner, 'device_absent'))
+      assert.deepEqual(f.released(), [])
+      f.send(new wire.LeaveGroupMessage('device', owner, 'ungroup_request'))
+      assert.deepEqual(f.released(), [{serial: 'device'}])
+      assert.equal(f.changes(), before)
     }
     finally {
       await f.close()

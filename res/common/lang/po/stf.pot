@@ -649,6 +649,8 @@ msgstr ""
 msgid "Device usage"
 msgstr ""
 
+#: res/app/src/core/group.ts
+#: res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr ""

@@ -326,6 +326,32 @@ describe('Automation lease API', function() {
     assert.equal(f.router.listenerCount(wireutil.global), 0)
   })
 
+  it('soon answers when the device goes away before the release reached it', async function() {
+    receipt = null
+    const f = fixture({leaseId: 'lease-a'})
+    releaseAutomationLease(f.req, f.res)
+    await flush()
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      // The timer from before the fake clock is cleared as well
+      f.router.emit(wireutil.global, wireutil.global
+      , wireutil.envelope(new wire.DeviceAbsentMessage('other')))
+      await clock.tickAsync(15000)
+      assert.equal(f.result(), null)
+      f.router.emit(wireutil.global, wireutil.global
+      , wireutil.envelope(new wire.DeviceAbsentMessage('device')))
+      await clock.tickAsync(14999)
+      assert.equal(f.result(), null)
+      await clock.tickAsync(1)
+    }
+    finally {
+      clock.restore()
+    }
+    assert.equal(f.status(), 504)
+    assert.equal(f.result().description, 'Device went away before it was released')
+    assert.equal(f.router.listenerCount(wireutil.global), 0)
+  })
+
   it('keeps legacy release available for an unfenced automation reservation', async function() {
     device.automationLeaseId = null
     const f = fixture()
