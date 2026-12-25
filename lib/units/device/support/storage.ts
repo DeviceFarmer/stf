@@ -9,6 +9,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import request from '@cypress/request'
 
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {Readable} from 'stream'
 import type FormData from 'form-data'
 import type {DeviceOptions, Storage, StoredFile} from '../../../types/device.js'
@@ -18,13 +19,15 @@ export default syrup.serial()
     var log = logger.createLogger('device:support:storage')
     var plugin: Storage = Object.create(null)
 
-    plugin.store = function(type: string, stream: Readable, meta: FormData.AppendOptions) {
-      return new Promise<StoredFile>(function(resolve, reject) {
+    plugin.store = function(type: string, stream: Readable, meta: FormData.AppendOptions
+    , timeoutMs?: number) {
+      var req: request.Request
+      const uploaded = new Promise<StoredFile>(function(resolve, reject) {
         var args = {
           url: url.resolve(options.storageUrl, util.format('s/upload/%s', type))
         }
 
-        var req = request.post(args, function(err, res, body) {
+        req = request.post(args, function(err, res, body) {
           if (err) {
             log.error('Upload to "%s" failed', args.url, err.stack)
             reject(err)
@@ -53,6 +56,12 @@ export default syrup.serial()
         req.form()
           .append('file', stream, meta)
       })
+      return timeoutMs === undefined ? uploaded :
+        withTimeout(uploaded, timeoutMs, 'The storage did not take the file in time')
+          .catch(function(err) {
+            req.abort()
+            throw err
+          })
     }
 
     return plugin

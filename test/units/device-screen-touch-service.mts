@@ -509,14 +509,14 @@ describe('Screen and touch services on the device', function() {
       const sent = new Promise<any>(resolve => {
         const adb = {
           util: {readAll: async() => Buffer.alloc(0)}
-        , stat: async() => ({size})
-        , pull: async() => new PassThrough()
+        , pull: async() => new PassThrough().end(Buffer.alloc(size))
         , shell: async(_serial: string, args: string[]) => {
             commands.push(args.slice(0, 2).join(' '))
-            return remove()
+            await remove()
+            return new PassThrough()
           }
         }
-        ;(capturePlugin as any).invoke({serial: 'test'}, adb, {level: 33}, router
+        ;(capturePlugin as any).invoke({serial: 'test'}, adb, router
         , {send: ([, data]: [string, Buffer]) => resolve(data)}, {store}
         , {run: async() => new PassThrough()}, {properties: target})
         router.emit(wire.ScreenCaptureMessage as any, 'channel')
