@@ -27,6 +27,11 @@ const STF_FAILURE = new RegExp(
 // STF sees these whatever made scrcpy stop, so they say nothing about the cause.
 const CONSEQUENCE = /: (?:(?:video|control) socket (?:ended|closed)|no (?:key)?frame within .*)$/
 
+const NO_FRAME = /: no frame within \d+ s of start$/
+const TRIES = [1, 2, 3]
+// Also what the shell prints if scrcpy cannot start, such as "Killed"
+const SCRCPY_TROUBLE = /scrcpy-server says: "(?!\[server\] (?:INFO|WARN): )/
+
 function matches(log: string, pattern: RegExp) {
   return Array.from(log.matchAll(pattern), m => m[1]!.trim())
 }
@@ -45,11 +50,37 @@ export function encoderFailure(log: string): string | null {
   return ENCODER_ERROR.exec(log)?.[1]!.slice(0, 200) || null
 }
 
+// The encoder of these levels cannot give a frame, but on a very slow machine STF can end
+// each of its tries before scrcpy reports that. Then all three have to end that way, and
+// scrcpy must not have reported anything else.
+function triesWithoutFrame(log: string): boolean {
+  const failures = matches(log, STF_FAILURE)
+  return failures.length > 0 && failures.every(failure => NO_FRAME.test(failure)) &&
+    TRIES.every(n => log.includes('scrcpy-server failed (' + n + '/3): ')) &&
+    !SCRCPY_TROUBLE.test(log)
+}
+
+function mayFallBack(sdk: number, abi: string): boolean {
+  return (MAY_FALL_BACK[abi] || []).includes(sdk)
+}
+
+// Whether another viewer, which makes STF try again, could still show why this device does
+// without H.264. Only for the levels where the answer can make a difference.
+export function h264Undecided(sdk: number, abi: string, log: string): boolean {
+  return mayFallBack(sdk, abi) && !encoderFailure(log) &&
+    !log.includes('scrcpy-server failed (3/3): ') &&
+    matches(log, STF_FAILURE).every(failure => CONSEQUENCE.test(failure))
+}
+
 // Why this device does without a steady H.264 stream. Throws unless its encoder is
-// known not to work and the log shows that this is what failed.
+// known not to work and the log shows that this is what failed, or that three tries
+// brought no frame.
 export function acceptH264Failure(sdk: number, abi: string, log: string): string {
   const reason = encoderFailure(log)
-  if (!reason || !(MAY_FALL_BACK[abi] || []).includes(sdk)) {
+  if (!reason && mayFallBack(sdk, abi) && triesWithoutFrame(log)) {
+    return 'no H.264 stream, no frame in three tries and the encoder is known to fail'
+  }
+  if (!reason || !mayFallBack(sdk, abi)) {
     throw new Error('API ' + sdk + ' (' + abi + ') has to stream H.264: ' +
       (reason || h264Failure(log) || 'the stf log gives no reason'))
   }

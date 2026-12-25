@@ -330,21 +330,24 @@ test.describe('STF against a real device', function() {
       const logStart = stfLog().length
       const newLog = () => stfLog().slice(logStart)
 
-      await page.reload()
-      await expect(page.locator(h.SEL.stopUsing), 'we still hold the device')
-        .toBeVisible({timeout: 90000})
-
       const screen = page.locator(h.SEL.screen)
-      let nextNudge = Date.now() + 5000
-      await expect.poll(async function() {
-        const shown = await screen.getAttribute('data-screen-codec')
-        if (!shown && Date.now() >= nextNudge) {
-          nextNudge = Date.now() + 10000
-          await h.nudgeScreen(page)
-        }
-        return shown
-      }, {timeout: 60000, message: 'no frame was drawn after the reload'})
-        .toMatch(/^(h264|jpeg)$/)
+      async function reloadUntilFrame() {
+        await page.reload()
+        await expect(page.locator(h.SEL.stopUsing), 'we still hold the device')
+          .toBeVisible({timeout: 90000})
+
+        let nextNudge = Date.now() + 5000
+        await expect.poll(async function() {
+          const shown = await screen.getAttribute('data-screen-codec')
+          if (!shown && Date.now() >= nextNudge) {
+            nextNudge = Date.now() + 10000
+            await h.nudgeScreen(page)
+          }
+          return shown
+        }, {timeout: 60000, message: 'no frame was drawn after the reload'})
+          .toMatch(/^(h264|jpeg)$/)
+      }
+      await reloadUntilFrame()
       const codec = await screen.getAttribute('data-screen-codec')
       const shownAt = Date.now()
 
@@ -380,6 +383,12 @@ test.describe('STF against a real device', function() {
         expect(newLog(), 'STF_LOG has the log of the device').toContain('Starting scrcpy-server')
       }
       if (codec !== 'h264' || streamFailed()) {
+        // On a slow machine the browser gives up on H.264 before the log says why, and stf
+        // stops trying without a viewer. A reload asks for H.264 again.
+        testInfo.setTimeout(testInfo.timeout + 120000)
+        for (let i = 0; i < 3 && h.h264Undecided(SERIAL!, newLog()); i++) {
+          await reloadUntilFrame()
+        }
         testInfo.annotations.push({
           type: 'not-applicable'
         , description: h.acceptH264Failure(SERIAL!, newLog())

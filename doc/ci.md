@@ -67,7 +67,8 @@ so adding a layer is one edit rather than four.
 8. `device_shell` : the dashboard shell widget ran a command on it
 9. `h264_screen` : the browser drew the H.264 stream from scrcpy-server, and the
    stream ran without a restart while the test used it. On API 21 and 22 minicap
-   may take over if the STF log names an encoder failure
+   may take over if the STF log names an encoder failure, or if three tries ended
+   without a frame
 10. `file_upload` : a file uploaded from the File Explorer arrived unchanged
 11. `app_install` : an APK dropped on the dashboard was installed, and STF started it
 12. `device_input` : typed text, Backspace, BACK and the mouse wheel reached that app
