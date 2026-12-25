@@ -58,6 +58,10 @@ export default function(options: DeviceOptions) {
         , solo: SoloPlugin
         , gate: {announce(): void}
         ) {
+          if (lifecycle.ending) {
+            // Stopped during the setup, so nobody should take the device for ready
+            return
+          }
           if (process.send) {
             // Only if we have a parent process
             process.send('ready')

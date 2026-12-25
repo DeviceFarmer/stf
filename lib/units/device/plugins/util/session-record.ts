@@ -43,17 +43,19 @@ export function isSessionMessage(message: unknown): message is SessionMessage {
     type === 'stopping'
 }
 
+// Without a provider there is nobody to tell, but the release goes on
+function ignoreFailure() {}
+
 export function saveSession(record: SessionRecord | null) {
   // Only if there is a parent process
-  process.send?.({type: 'set session', record} satisfies SessionMessage)
+  process.send?.({type: 'set session', record} satisfies SessionMessage, undefined, undefined
+  , ignoreFailure)
 }
 
 export function saveFarewell(message: Buffer | null) {
   process.send?.({
     type: 'set farewell', message: message && message.toString('base64')
-  } satisfies SessionMessage, undefined, undefined, () => {
-    // Without a provider there is nobody to tell, but the release goes on
-  })
+  } satisfies SessionMessage, undefined, undefined, ignoreFailure)
 }
 
 async function ask<T extends SessionReply['type']>(
