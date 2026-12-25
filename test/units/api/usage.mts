@@ -62,6 +62,15 @@ const db = {
     db.calls.push(filter)
     return Promise.resolve(db.rows)
   }
+, eachDeviceUsage(filter: Filter, _fields: string[]
+  , callback: (row: DeviceUsageDocument) => void) {
+    db.calls.push(filter)
+    db.rows.forEach(callback)
+    return Promise.resolve()
+  }
+, loadDeviceUsage(ids: string[]) {
+    return Promise.resolve(ids.flatMap(id => db.rows.filter(row => row.id === id)))
+  }
 , loadUser(email: string) {
     return Promise.resolve(db.users[email])
   }
@@ -70,6 +79,8 @@ const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url),
 let usage: {
   getUsage: (req: ApiRequest, res: Response) => void
   getUserUsage: (req: ApiRequest, res: Response) => void
+  getUsageTotals: (req: ApiRequest, res: Response) => void
+  getUserUsageTotals: (req: ApiRequest, res: Response) => void
 }
  , securityHandlers: unknown
 try {
@@ -143,20 +154,27 @@ describe('API usage', function() {
   })
 
   it('gates /usage behind the admin tag but not /user/usage', function() {
-    const all = spec.paths['/usage']!.get!
-    const own = spec.paths['/user/usage']!.get!
-    assert.equal(all.operationId, 'getUsage')
-    assert.ok(all.tags!.includes('admin'))
-    assert.equal(own.operationId, 'getUserUsage')
-    assert.ok(!own.tags!.includes('admin'))
-    assert.ok(!own.parameters!.some(parameter => parameter.name === 'email'))
+    for (const [path, name] of [['/usage', 'Usage'], ['/usage/totals', 'UsageTotals']]) {
+      const all = spec.paths[path!]!.get!
+      const own = spec.paths['/user' + path]!.get!
+      assert.equal(all.operationId, 'get' + name)
+      assert.ok(all.tags!.includes('admin'))
+      assert.equal(own.operationId, 'getUser' + name)
+      assert.ok(!own.tags!.includes('admin'))
+      assert.ok(!own.parameters!.some(parameter => parameter.name === 'email'))
+    }
   })
 
-  it('restricts /user/usage to the caller whatever the query says', async function() {
-    await call(usage.getUserUsage, {email: 'bob@example.test', serial: 'x'}, alice)
-    assert.equal(db.calls.length, 1)
-    assert.equal(db.calls[0]!.email, alice.email)
-    assert.equal(db.calls[0]!.serial, 'x')
+  it('restricts /user/usage and its totals to the caller whatever is asked', async function() {
+    const query = {email: 'bob@example.test', serial: 'x'}
+    await call(usage.getUserUsage, query, alice)
+    await call(usage.getUserUsage, {...query, limit: 1}, alice)
+    await call(usage.getUserUsageTotals, query, alice)
+    assert.equal(db.calls.length, 3)
+    for (const {email, serial} of db.calls) {
+      assert.equal(email, alice.email)
+      assert.equal(serial, 'x')
+    }
   })
 
   it('passes the email and serial filters of /usage', async function() {
@@ -219,6 +237,81 @@ describe('API usage', function() {
     assert.equal(open.open, true)
     assert.ok(open.durationSeconds >= 90 && open.durationSeconds < 120, open.durationSeconds)
     assert.equal(response.body.sessions.length, 4)
+  })
+
+  it('sums the part of each session inside the window', async function() {
+    const at = (hour: number) => new Date(Date.UTC(2026, 11, 1) + hour * 3600 * 1000)
+    const row = (id: string, from: number, to: number, extra = {}) =>
+      closedRow({id, start: at(from), end: at(to), ...extra})
+    const {end: _end, ...open} = closedRow({id: 'open', serial: 'other', start: at(20)})
+    db.rows = [
+      // Any order: the names are those of the latest session that has one
+      row('late', 22, 30, {name: 'Alice B', model: 'Pixel 2', manufacturer: undefined})
+    , row('early', -3, 1.5)
+    , row('latest', 23, 24, {email: null, name: null, model: undefined})
+    , row('all', -30, 60, {serial: 'other', email: 'bob@example.test', name: 'Bob'
+      , model: undefined})
+    , open
+    ]
+    const query = {from: at(0), to: at(24)}
+    const response = await call(usage.getUsageTotals, query)
+    assert.equal(response.status, 200)
+    validate(response.body, 'DeviceUsageTotalsResponse')
+    const hours = (count: number) => count * 3600
+    assert.deepEqual(response.body.totals, {
+      sessions: 5
+    , seconds: hours(2 + 1.5 + 1 + 24 + 4)
+    , devices: [
+        {serial: 'emulator-5554', model: 'Pixel 2', sessions: 3, users: 2, seconds: hours(4.5)}
+      , {serial: 'other', model: 'Pixel', manufacturer: 'Google', sessions: 2, users: 2
+        , seconds: hours(28)}
+      ]
+    , users: [
+        {email: alice.email, name: 'Alice B', sessions: 3, devices: 2, seconds: hours(7.5)}
+      , {email: 'bob@example.test', name: 'Bob', sessions: 1, devices: 1, seconds: hours(24)}
+      , {email: null, name: null, sessions: 1, devices: 1, seconds: hours(1)}
+      ]
+    })
+    db.rows = []
+    const empty = await call(usage.getUsageTotals, query)
+    assert.deepEqual(empty.body.totals, {sessions: 0, seconds: 0, devices: [], users: []})
+    assert.equal((await call(usage.getUsageTotals, {from: at(1), to: at(1)})).status, 400)
+  })
+
+  it('counts an open session up to now', async function() {
+    const {end: _end, ...open} = closedRow({start: new Date(Date.now() - 90 * 1000)})
+    db.rows = [open]
+    const {body} = await call(usage.getUsageTotals, {to: new Date(Date.now() + 3600 * 1000)})
+    assert.ok(body.totals.seconds >= 90 && body.totals.seconds < 120, body.totals.seconds)
+  })
+
+  it('searches, sorts and pages the sessions', async function() {
+    const row = (id: string, minutes: number, extra = {}) =>
+      closedRow({id, start: new Date(start.getTime() + minutes * 60000), ...extra})
+    const {end: _end, ...open} = row('open', 0, {serial: 'n10', name: 'bob', model: 'pixel 10'})
+    db.rows = [row('c', 3, {serial: 'n2', model: 'Pixel 9'}), row('b', 3), open
+      , row('gone', 9, {email: null, name: null, model: undefined, manufacturer: undefined})]
+    async function list(params: Record<string, unknown>) {
+      const {body} = await call(usage.getUsage, params)
+      validate(body, 'DeviceUsageListResponse')
+      return [body.sessions.map((session: {id: string}) => session.id).join(' '), body.total]
+    }
+    assert.deepEqual(await list({order: 'desc'}), ['gone c b open', 4])
+    assert.deepEqual(await list({offset: 1, limit: 2}), ['b c', 4])
+    assert.deepEqual(await list({offset: 9}), ['', 4])
+    assert.deepEqual(await list({sort: 'end'}), ['b c gone open', 4])
+    assert.deepEqual(await list({sort: 'duration', limit: 1}), ['gone', 4])
+    // Like the tables of the UI: numbers in texts by value, letter case ignored
+    assert.deepEqual(await list({sort: 'serial'}), ['b gone c open', 4])
+    assert.deepEqual(await list({sort: 'device'}), ['gone b c open', 4])
+    assert.deepEqual(await list({sort: 'name'}), ['b c open gone', 4])
+    assert.deepEqual(await list({sort: 'email', order: 'desc'}), ['c b open gone', 4])
+    assert.deepEqual(await list({search: 'GOOGLE PIXEL 1'}), ['open', 1])
+    assert.deepEqual(await list({search: '!google'}), ['gone', 1])
+    assert.deepEqual(await list({search: 'deleted'}), ['gone', 1])
+    assert.deepEqual(await list({search: 'alice', limit: 1}), ['open', 3])
+    const csv = await call(usage.getUsage, {format: 'csv', sort: 'end', limit: 1})
+    assert.match(csv.text!, /^id,[^\n]*\n.*b,emulator-5554,[^\n]*\n?$/)
   })
 
   it('exports CSV as an attachment with a header row first', async function() {
@@ -355,8 +448,24 @@ describe('API usage', function() {
       assert.equal(db.calls.length, 0)
     })
 
-    it('refuses /usage to a non-admin', async function() {
+    it('serves the totals and hands over the paging as numbers', async function() {
+      db.rows = [closedRow(), closedRow({id: 's2'})]
+      const sums = await fetch(`${base}/usage/totals?email=${alice.email}`)
+      assert.equal(sums.status, 200)
+      const {totals} = await sums.json() as {totals: {sessions: number}}
+      assert.equal(totals.sessions, 2)
+      assert.equal(db.calls[0]!.email, alice.email)
+      const page = await fetch(`${base}/usage?offset=1&limit=1`)
+      const body = await page.json() as {sessions: {id: string}[], total: number}
+      assert.deepEqual([body.sessions.map(({id}) => id), body.total], [['s2'], 2])
+      for (const query of ['limit=0', 'offset=-1', 'sort=id', 'order=up']) {
+        assert.equal((await fetch(`${base}/usage?${query}`)).status, 400, query)
+      }
+    })
+
+    it('refuses /usage and its totals to a non-admin', async function() {
       session = {jwt: {email: alice.email}}
+      assert.equal((await fetch(`${base}/usage/totals`)).status, 403)
       const response = await fetch(`${base}/usage`)
       assert.equal(response.status, 403)
       assert.equal(db.calls.length, 0)

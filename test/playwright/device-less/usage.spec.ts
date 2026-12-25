@@ -85,6 +85,24 @@ test('usage history lists the sessions as JSON and CSV', async function({playwri
       .toEqual(ids([own, elsewhere]))
     expect((await user.get('/api/v1/usage')).status(), 'usage of others for a user').toBe(403)
 
+    const page = await admin.get('/api/v1/usage', {params: {serial, order: 'desc', limit: '1'}})
+    const {sessions: latest, total} = await page.json() as {sessions: Session[], total: number}
+    expect([ids(latest), total], 'the latest of all sessions').toEqual([[other.id], 3])
+
+    // The oldest session is half inside this window
+    const middle = new Date(old.start.getTime() + HOUR / 4).toISOString()
+    const sums = await admin.get('/api/v1/usage/totals', {params: {serial, from: middle}})
+    expect((await sums.json() as {totals: object}).totals).toMatchObject({
+      sessions: 3
+    , seconds: 4500
+    , devices: [{serial, sessions: 3, users: 2, seconds: 4500}]
+    })
+    const ownSums = await user.get('/api/v1/user/usage/totals', {params: {serial, from}})
+    expect((await ownSums.json() as {totals: object}).totals).toMatchObject({
+      sessions: 1, seconds: 1800, users: [{email: h.USER.email, sessions: 1}]
+    })
+    expect((await user.get('/api/v1/usage/totals')).status(), 'totals of others').toBe(403)
+
     const csv = await admin.get('/api/v1/usage', {params: {serial, from, format: 'csv'}})
     expect(csv.status()).toBe(200)
     expect(csv.headers()['content-type']).toMatch(/^text\/csv/)

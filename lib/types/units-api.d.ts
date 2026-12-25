@@ -46,6 +46,11 @@ export type ApiParams = {
   from?: SwaggerParam<string | Date | undefined>
   to?: SwaggerParam<string | Date | undefined>
   format?: SwaggerParam<string | undefined>
+  search?: SwaggerParam<string | undefined>
+  sort?: SwaggerParam<string | undefined>
+  order?: SwaggerParam<string | undefined>
+  offset?: SwaggerParam<number | undefined>
+  limit?: SwaggerParam<number | undefined>
 }
 
 export interface SwaggerContext {

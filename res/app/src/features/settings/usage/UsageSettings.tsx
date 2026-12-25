@@ -17,22 +17,31 @@ import {isAdmin} from '@/core/app-state'
 import {getDuration} from '@/core/common'
 import {formatDate, fromDatetimeLocal, toDatetimeLocal, useDateFormat} from '@/core/date-format'
 import {gettext, useTranslation} from '@/core/i18n'
-import {usageApi, type UsageFilters, type UsageQuery, type UsageSession} from '@/core/usage-api'
+import {
+  usageApi
+  , type UsageQuery
+  , type UsageTotals
+  , type UserUsageTotal
+} from '@/core/usage-api'
 import {errorMessage} from '@/ui/modals'
 import {WidgetCard} from '@/ui/WidgetCard'
 import {
   deviceName
-  , filterSessions
   , lastDays
   , maxRangeDays
-  , msInWindow
   , untilNow
   , validateRange
   , type KnownDevice
   , type UsageWindow
 } from './usage-stats'
 import {UsageTables} from './UsageTables'
-import {useUsage, type UsageResult} from './use-usage'
+import {
+  loadFiltered
+  , loadOverview
+  , noFilters
+  , useLatest
+  , type FilteredQuery
+} from './use-usage'
 
 const customPeriod = 'custom'
 const defaultPeriod = '7'
@@ -45,7 +54,6 @@ const periods = [
 ]
 
 const noDevices: KnownDevice[] = []
-const noFilters: UsageFilters = {email: null, serial: null}
 
 interface Option {
   value: string
@@ -66,9 +74,9 @@ function labelled(name: string | null, id: string): string {
   return name && name !== id ? `${name} (${id})` : id
 }
 
-function userOptions(sessions: UsageSession[], selected: string | null): Option[] {
+function userOptions(users: UserUsageTotal[], selected: string | null): Option[] {
   const labels = new Map<string, string>()
-  for (const {email, name} of sessions) {
+  for (const {email, name} of users) {
     if (email) {
       labels.set(email, labelled(name, email))
     }
@@ -117,41 +125,33 @@ function CustomRange({range, onChange, reason}: {
   )
 }
 
-function UsageReport({result, filters}: {result: UsageResult, filters: UsageFilters}) {
+function UsageReport({query, filters, totals, devices}: FilteredQuery & {
+  totals: UsageTotals
+  // Null when the list could not be loaded
+  devices: KnownDevice[] | null
+}) {
   const {t} = useTranslation()
   const dateFormat = useDateFormat()
-  const {query, devices} = result
   const {email, serial} = filters
-  const sessions = useMemo(
-    () => filterSessions(result.sessions, {email, serial})
-    , [result.sessions, email, serial]
-  )
   // Devices that one user did not use are not idle, so they are left out
   const known = useMemo(
     () => email || !devices ? noDevices : devices.filter((device) => !serial || device.serial === serial)
     , [devices, email, serial]
   )
-  const total = useMemo(
-    () => sessions.reduce((sum, session) => sum + msInWindow(session, query), 0)
-    , [sessions, query]
-  )
 
-  if (result.error) {
-    return <Alert variant='light' color='red'>{errorMessage(result.error)}</Alert>
-  }
   return (
     <Stack gap='md'>
       <Group gap='lg' className='usage-summary'>
         <Text size='sm'>{formatDate(query.from, dateFormat)} – {formatDate(query.to, dateFormat)}</Text>
-        <Text size='sm'>{t('Sessions')}: <b>{sessions.length}</b></Text>
-        <Text size='sm'>{t('Time in period')}: <b>{getDuration(total)}</b></Text>
+        <Text size='sm'>{t('Sessions')}: <b>{totals.sessions}</b></Text>
+        <Text size='sm'>{t('Time in period')}: <b>{getDuration(totals.seconds * 1000)}</b></Text>
       </Group>
       {!devices && (
         <Alert variant='light' color='yellow'>
           {t('The device list could not be loaded, so devices without sessions are missing here')}
         </Alert>
       )}
-      <UsageTables everyone={query.everyone} sessions={sessions} window={query} known={known} />
+      <UsageTables query={query} filters={filters} totals={totals} known={known} />
     </Stack>
   )
 }
@@ -165,18 +165,30 @@ export default function UsageSettings() {
   )
   const [range, setRange] = useState<UsageWindow>(query)
   const [filters, setFilters] = useState(noFilters)
-  const latest = useUsage(query)
+  const filtered = useMemo(
+    (): FilteredQuery | null => filters.email || filters.serial ? {query, filters} : null
+    , [query, filters]
+  )
+  // Without filters, for the choices of the filters too
+  const overview = useLatest(query, loadOverview)
+  const selection = useLatest(filtered, loadFiltered)
   // Kept on screen while it reloads, so the open table keeps its search and page
-  const result = latest?.query.everyone === query.everyone ? latest : null
-  const loading = latest?.query !== query
+  const result = overview?.request.everyone === query.everyone ? overview : null
+  const loading = overview?.request !== query || (filtered !== null && selection?.request !== filtered)
+  const current = filtered && selection?.request === filtered ? selection : null
+  const failed = [result, current].find((loaded) => loaded?.error)
+  let report = result?.value && {query: result.request, filters: noFilters, ...result.value}
+  if (report && filtered && selection?.value && selection.request.query.everyone === query.everyone) {
+    report = {...report, ...selection.request, totals: selection.value}
+  }
   const custom = period === customPeriod
   const reason = custom ? validateRange(range, new Date()) : ''
   const users = useMemo(
-    () => userOptions(result?.sessions || [], filters.email)
+    () => userOptions(result?.value?.totals.users || [], filters.email)
     , [result, filters.email]
   )
   const devices = useMemo(
-    () => deviceOptions([...result?.devices || [], ...result?.sessions || []], filters.serial)
+    () => deviceOptions([...result?.value?.devices || [], ...result?.value?.totals.devices || []], filters.serial)
     , [result, filters.serial]
   )
 
@@ -280,11 +292,13 @@ export default function UsageSettings() {
             {t('The CSV file has the full duration of each session, including any part outside the period.')}
           </Text>
         </Group>
-        {result ? (
+        {failed && <Alert variant='light' color='red'>{errorMessage(failed.error)}</Alert>}
+        {!failed && !report && <Center p='xl'><Loader size='sm' /></Center>}
+        {!failed && report && (
           <div aria-busy={loading} style={{opacity: loading ? 0.5 : 1}}>
-            <UsageReport result={result} filters={filters} />
+            <UsageReport {...report} />
           </div>
-        ) : <Center p='xl'><Loader size='sm' /></Center>}
+        )}
       </Stack>
     </WidgetCard>
   )
