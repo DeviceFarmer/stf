@@ -497,6 +497,37 @@ describe('device commands', function() {
   })
 
   describe('shell', function() {
+    it('should log only the program name of a command', async function() {
+      const commands = [
+        ['input text secret', 'input']
+      , ['  /system/bin/pm\tlist secret', '/system/bin/pm']
+      , ['ls;echo secret', 'ls']
+      , ['id', 'id']
+      , ['TOKEN=secret curl', '...']
+      , ['"secret" x', '...']
+      , ['(echo secret)', '...']
+      ]
+      const lines: string[] = []
+      const listener = ({message}: {message: string}) => lines.push(message)
+      const shell = sinon.stub().rejects(new Error('no shell'))
+      await start(shellPlugin, {shell}, router, push, {}, group)
+      logger.on('entry', listener)
+      try {
+        for (const [text] of commands) {
+          command(wire.ShellCommandMessage, {command: text, timeout: 1000})
+        }
+        await until(() => sent.length === commands.length)
+      }
+      finally {
+        logger.removeListener('entry', listener)
+      }
+      expect(shell.args.map(([, text]) => text)).to.eql(commands.map(([text]) => text))
+      expect(lines.filter(line => line.startsWith('Running')))
+        .to.eql(commands.map(([, name]) => `Running shell command "${name}"`))
+      expect(lines.filter(line => line.startsWith('Shell command'))).to.have.length(commands.length)
+      expect(lines.join('\n')).to.not.include('secret')
+    })
+
     it('should give up when the command does not start within 10 seconds', async function() {
       const time = fakeTime()
       await start(shellPlugin, {shell: never}, router, push, {}, group)
