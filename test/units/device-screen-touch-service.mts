@@ -1,4 +1,5 @@
 import EventEmitter from 'node:events'
+import net, {type AddressInfo} from 'node:net'
 import {Duplex, PassThrough} from 'node:stream'
 
 import adbkit from '@devicefarmer/adbkit'
@@ -6,6 +7,7 @@ import {expect} from 'chai'
 import sinon from 'sinon'
 
 import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
+import adbutil from '../../lib/util/adbutil.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 import touchPlugin from '../../lib/units/device/plugins/touch/index.js'
 import screenPlugin from '../../lib/units/device/plugins/screen/stream.js'
@@ -453,6 +455,151 @@ describe('Screen and touch services on the device', function() {
         await pass(20000)
         expect(device.state.connects).to.equal(4)
         expect(device.state.outputs).to.have.length(2)
+        sinon.assert.notCalled(fatal)
+      })
+    })
+
+    describe('when a connection to the adb server is reset', function() {
+      let server: net.Server
+        , log: string[]
+        , sockets: Record<string, net.Socket[]>
+        , resetEarly: number
+        , silentResets: number
+        , shellResets: number
+        , touch: any
+
+      // Speaks enough of the adb protocol for the real client. minitouch stays alive on the phone
+      // when its shell is reset, until it is killed.
+      beforeEach(async function() {
+        log = []
+        sockets = {touch: [], shell: []}
+        resetEarly = silentResets = shellResets = 0
+        touch = null
+        server = net.createServer(socket => {
+          let received = ''
+          socket.on('error', () => {})
+          socket.on('data', data => {
+            received += data
+            let size
+            while (/^[0-9a-f]{4}/i.test(received) &&
+                received.length >= 4 + (size = parseInt(received.slice(0, 4), 16))) {
+              const command = received.slice(4, 4 + size)
+              received = received.slice(4 + size)
+              if (!command.startsWith('host:')) {
+                log.push(command)
+              }
+              if (command === 'localabstract:minitouch') {
+                if (silentResets-- > 0) {
+                  socket.resetAndDestroy()
+                  return
+                }
+                if (sockets.shell!.at(-1)!.destroyed) {
+                  socket.end('FAIL0006closed')
+                  return
+                }
+              }
+              socket.write('OKAY')
+              if (command === 'localabstract:minitouch') {
+                sockets.touch!.push(socket)
+                if (resetEarly-- > 0) {
+                  setImmediate(() => socket.resetAndDestroy())
+                  return
+                }
+                socket.write(`v 1\n^ 10 100 200 255\n$ ${pid}\n`)
+              }
+              else if (command === 'shell:minitouch') {
+                sockets.shell!.push(socket)
+                if (shellResets-- > 0) {
+                  setImmediate(() => socket.resetAndDestroy())
+                }
+              }
+              else if (command.startsWith('shell:')) {
+                sockets.shell!.at(-1)!.end()
+                socket.end()
+              }
+            }
+            if (/d 0 50 100/.test(received)) {
+              log.push('touch')
+              received = ''
+            }
+          })
+        })
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+      })
+
+      afterEach(async function() {
+        if (touch) {
+          touch.stop()
+          await until(() => sockets.shell!.at(-1)!.writableEnded)
+        }
+        await new Promise(resolve => {
+          server.close(resolve)
+          Object.values(sockets).flat().forEach(socket => socket.destroy())
+        })
+      })
+
+      async function start() {
+        const adb = adbutil({
+          adbHost: '127.0.0.1', adbPort: (server.address() as AddressInfo).port
+        })
+        // Without a server to connect to, the client would start one
+        Object.assign((adb.client as any).options, {bin: 'false'})
+        const state = {run: () => adb.shell('test', 'minitouch')}
+        touch = await startTouch({state, adb} as any)
+      }
+
+      // The connections are real, so give them real time
+      async function until(done: () => boolean) {
+        for (let i = 0; i < 500 && !done(); ++i) {
+          await new Promise(resolve => setImmediate(resolve))
+          await clock.tickAsync(1)
+          await new Promise(resolve => setImmediate(resolve))
+        }
+        expect(done()).to.equal(true)
+      }
+
+      async function startWhile(done: () => boolean) {
+        const started = start()
+        await until(done)
+        await started
+      }
+
+      async function resetWhileRunning(name: string) {
+        await start()
+        log = []
+        sockets[name]![0]!.resetAndDestroy()
+        await until(() => sockets.touch!.length === 2)
+        touch.tap({contact: 0, x: 0.5, y: 0.5, pressure: 1})
+        await until(() => log.includes('touch'))
+        expect(log).to.deep.equal([
+          `shell:'kill' -15 ${pid}`, 'shell:minitouch', 'localabstract:minitouch', 'touch'
+        ])
+        sinon.assert.notCalled(fatal)
+      }
+
+      it('connects again after a reset of the touch connection', () => resetWhileRunning('touch'))
+
+      it('replaces minitouch after a reset of its shell', () => resetWhileRunning('shell'))
+
+      it('launches minitouch again when an early reset of its shell ends it', async function() {
+        shellResets = 1
+        await startWhile(() => sockets.touch!.length === 1)
+        expect(log).to.deep.equal(['shell:minitouch', 'localabstract:minitouch'
+        , 'shell:minitouch', 'localabstract:minitouch'])
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('tries again after a reset before the answer of the adb server', async function() {
+        silentResets = 2
+        await startWhile(() => sockets.touch!.length === 1)
+        expect(sockets.shell).to.have.length(1)
+        sinon.assert.notCalled(fatal)
+      })
+
+      it('tries again after a reset before the banner', async function() {
+        resetEarly = 2
+        await startWhile(() => sockets.touch!.length === 3)
+        expect(sockets.shell).to.have.length(1)
         sinon.assert.notCalled(fatal)
       })
     })
