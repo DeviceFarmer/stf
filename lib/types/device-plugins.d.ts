@@ -196,7 +196,10 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
   thawRotation(rotation?: number): void
   // Until the last rotation is sent, with the unlock that follows unless it stays locked
   waitForRotation(): Promise<void>
-  getRotationState(signal: AbortSignal, savedOnly?: boolean): Promise<RotationState | null>
+  // The settings a session saved on the device and did not put back yet, and those in use
+  getRotationState(
+    signal: AbortSignal
+  ): Promise<{saved: RotationState | null, live: RotationState | null}>
   persistRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   clearRotationBaseline(state: RotationState, signal: AbortSignal): Promise<void>
   version(): Promise<string | null>

@@ -8,9 +8,9 @@ export interface RotationState {
   rotation: 0 | 90 | 180 | 270
 }
 
-// A --lock-rotation session keeps the device's own settings here until it puts them back, so a
-// session that ends without that (worker crash, device gone) does not make its lock look like the
-// device's own setting to the next session. The content is in the rotation settings format.
+// A session keeps the device's own settings here until it puts them back, so one that ends without
+// that (worker crash, device gone) does not make its rotation look like the device's own setting to
+// the next session. The content is in the rotation settings format.
 export const rotationBaselinePath = '/data/local/tmp/stf-rotation-baseline-v1'
 
 const liveSettingsCommand =
@@ -33,20 +33,16 @@ export function parseRotationSettings(output: string): RotationState | null {
   return {auto: auto === '1', rotation: user === 'null' ? 0 : degrees[Number(user)]!}
 }
 
-// Parses the output of rotationSettingsCommand. A valid saved baseline wins over the live
-// settings; an invalid one is ignored. With savedOnly, only the baseline counts. The live
+// Parses the output of rotationSettingsCommand. An invalid baseline counts as none. The live
 // settings never print a separator, so the last one is the command's own.
-export function parseRotationSettingsOutput(
-  output: string, savedOnly = false
-): RotationState | null {
+export function parseRotationSettingsOutput(output: string) {
   const separators = [...output.matchAll(/^--\r?$/mg)]
   const separator = separators.at(-1)
-  if (!separator) {
-    return null
+  return {
+    saved: separator ? parseRotationSettings(output.slice(0, separator.index)) : null
+  , live: separator ?
+      parseRotationSettings(output.slice(separator.index + separator[0].length)) : null
   }
-  const saved = parseRotationSettings(output.slice(0, separator.index))
-  return saved || savedOnly ? saved :
-    parseRotationSettings(output.slice(separator.index + separator[0].length))
 }
 
 export function formatRotationSettings(state: RotationState) {

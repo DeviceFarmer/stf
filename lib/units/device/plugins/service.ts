@@ -628,9 +628,8 @@ export default syrup.serial()
       }
     }
 
-    plugin.getRotationState = async function(signal, savedOnly = false) {
-      return parseRotationSettingsOutput(
-        await rotationShell(rotationSettingsCommand, signal), savedOnly)
+    plugin.getRotationState = async function(signal) {
+      return parseRotationSettingsOutput(await rotationShell(rotationSettingsCommand, signal))
     }
 
     plugin.persistRotationBaseline = async function(state, signal) {
