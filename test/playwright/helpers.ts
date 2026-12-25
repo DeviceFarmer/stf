@@ -266,6 +266,14 @@ function acceptH264Failure(serial: string, log: string) {
   )
 }
 
+function h264Undecided(serial: string, log: string) {
+  return h264Log.h264Undecided(
+    Number(deviceProp(serial, 'ro.build.version.sdk'))
+  , deviceProp(serial, 'ro.product.cpu.abi')
+  , log
+  )
+}
+
 // Unlike a gesture on the launcher, this changes the picture on every Android
 // version. The exit code does not matter, the canvas shows whether it worked.
 function openSettings(serial: string) {
@@ -676,6 +684,7 @@ export {
 , tapDeviceScreen
 , swipeDeviceScreen
 , acceptH264Failure
+, h264Undecided
 , openSettings
 , nudgeScreen
 , trackScreenSocket
