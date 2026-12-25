@@ -3,6 +3,7 @@ import type {ReactNode} from 'react'
 import {MemoryRouter, useLocation} from 'react-router'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {ApiError} from '@/core/api'
+import {appState} from '@/core/app-state'
 import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
 
@@ -26,10 +27,12 @@ function phone(overrides: Partial<Device> = {}): Device {
 
 const control = {readOnly: false} as unknown as Control
 
-function setup(device: Device) {
+function setup(device: Device, readOnly = false) {
   const wrapper = ({children}: {children: ReactNode}) =>
     <MemoryRouter initialEntries={['/control/phone']}>{children}</MemoryRouter>
-  return renderHook(() => ({actions: useDeviceActions(device, control), location: useLocation()}), {wrapper})
+  return renderHook(() => ({
+    actions: useDeviceActions(device, {...control, readOnly}), location: useLocation()
+  }), {wrapper})
 }
 
 beforeEach(() => {
@@ -54,6 +57,24 @@ describe('Stop Using on the control page', () => {
     }))
     expect(mocks.kick).not.toHaveBeenCalled()
     await waitFor(() => expect(result.current.location.pathname).toBe('/devices'))
+  })
+
+  it('releases the user\'s own device through the API while its worker restarts', async() => {
+    const {user} = appState
+    appState.user = mocks.user as typeof appState.user
+    const device = phone({status: 4, adminAccess: false, owner: {email: mocks.user.email, name: 'Me', reservationId: 'r'}})
+    const waiting = setup(device, true)
+    act(() => waiting.result.current.actions.stopUsing(device))
+    expect(mocks.release).toHaveBeenCalledExactlyOnceWith(device)
+    expect(mocks.kick).not.toHaveBeenCalled()
+    expect(waiting.result.current.location.pathname).toBe('/devices')
+
+    const online = phone({...device, status: 3, using: true})
+    const {result} = setup(online)
+    act(() => result.current.actions.stopUsing(online))
+    expect(mocks.release).toHaveBeenCalledTimes(1)
+    expect(mocks.kick).toHaveBeenCalledExactlyOnceWith(online)
+    appState.user = user
   })
 
   it('moves on to another device the administrator holds after releasing the owner', async() => {

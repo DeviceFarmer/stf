@@ -2,7 +2,7 @@ import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import type {Control} from '@/core/control'
 import {canStopAdbTunnel, matchesAdbReservation, useActiveAdbTunnels} from '@/core/devices/adb-tunnels'
-import {isAutomated} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
 import {useUserDevices} from '@/core/devices/store'
 import type {Device} from '@/core/devices/types'
 import {kickDevice, releaseDevice} from '@/core/group'
@@ -148,7 +148,8 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   }
 
   function kick(target: Device) {
-    const release = canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations)) ?
+    const release = canReleaseWithoutWorker(target) ||
+      canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations)) ?
       releaseDevice(target) : kickDevice(target)
     release.catch((error) => {
       notifyFailure(error, translate('Stop Using'))
@@ -187,7 +188,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
   }
 
   function stopUsing(target: Device) {
-    if (control.readOnly && target.serial === device.serial &&
+    if (control.readOnly && target.serial === device.serial && !canReleaseWithoutWorker(target) &&
         !canStopAdbTunnel(target, matchesAdbReservation(target, activeAdbReservations))) {
       return
     }

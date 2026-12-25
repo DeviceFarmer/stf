@@ -121,6 +121,16 @@ export function hasControlAccess(device: Pick<Device, 'using' | 'adminAccess'>):
   return Boolean(device.using || device.adminAccess)
 }
 
+/**
+ * Held by the current user while its next worker starts. It cannot be controlled then, but the API
+ * still releases it.
+ */
+export function canReleaseWithoutWorker(device: Device): boolean {
+  return Boolean(device.present && device.ready && device.status === 4 &&
+    device.platform !== 'iOS' && !isAutomated(device) && device.channel &&
+    device.owner?.reservationId && device.owner.email === appState.user?.email)
+}
+
 export function canViewDevice(device: Device): boolean {
   return Boolean(device.present && device.status === 3 && device.ready &&
     (hasControlAccess(device) || isAutomated(device)))

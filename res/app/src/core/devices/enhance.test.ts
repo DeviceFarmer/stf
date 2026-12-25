@@ -1,7 +1,8 @@
 import {afterEach, describe, expect, it} from 'vitest'
 import {appState} from '../app-state'
 import {
-  canViewDevice, computeState, enhanceDevice, hasControlAccess, isNetworkSerial, setDeviceImage, userProfileUrl
+  canReleaseWithoutWorker, canViewDevice, computeState, enhanceDevice, hasControlAccess, isNetworkSerial
+  , setDeviceImage, userProfileUrl
 } from './enhance'
 import type {Device} from './types'
 
@@ -27,6 +28,24 @@ describe('enhanceDevice', () => {
     expect(computeState(device({owner: {email: 'x'}}))).toBe('busy')
     expect(computeState(device({owner: {email: 'x'}, using: true}))).toBe('using')
     expect(computeState(device({owner: {email: 'x'}, using: true, usage: 'automation'}))).toBe('automation')
+  })
+
+  it('lets only its owner release a device that waits for its next worker', () => {
+    const {user} = appState
+    appState.user = {email: 'me@example.com', privilege: 'admin'} as typeof appState.user
+    const waiting = {status: 4, owner: {email: 'me@example.com', reservationId: 'r'}}
+    const can = (overrides: object) => canReleaseWithoutWorker(enhanceDevice(device({...waiting, ...overrides})))
+    try {
+      expect(can({})).toBe(true)
+      for (const other of [{status: 3}, {status: 1}, {present: false}, {ready: false}, {platform: 'iOS'}
+        , {usage: 'automation'}, {owner: null}, {owner: {email: 'me@example.com'}}, {channel: undefined}
+        , {owner: {email: 'other@example.com', reservationId: 'r'}}]) {
+        expect(can(other), JSON.stringify(other)).toBe(false)
+      }
+    }
+    finally {
+      appState.user = user
+    }
   })
 
   // A device back from a reboot is ready and unowned before its previous user gets it back
