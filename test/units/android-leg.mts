@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-function runLeg(states: string[]) {
+function runLeg(states: string[], env: Record<string, string> = {}) {
   var directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-sim-readiness-'))
   var bin = path.join(directory, 'bin')
   fs.mkdirSync(bin)
@@ -14,6 +14,7 @@ function runLeg(states: string[]) {
   var scripts: Record<string, string> = {
     adb: [
       'case "$*" in'
+    , '  "$SIM_TEST_HANGS"*) echo hang >> "$SIM_TEST_DIR/events"; exec /bin/sleep 60 ;;'
     , '  *"shell getprop gsm.sim.state")'
     , '    count=$(cat "$SIM_TEST_DIR/count")'
     , '    count=$((count + 1))'
@@ -77,7 +78,8 @@ function runLeg(states: string[]) {
       , STF_DEVICE_SERIAL: 'sim-test'
       , STF_LOG_DIR: path.join(directory, 'logs')
       , CHECKS_FILE: checks
-      })
+      , SIM_TEST_HANGS: 'nothing'
+      }, env)
     , encoding: 'utf8'
     , timeout: 8000
     })
@@ -128,5 +130,73 @@ describe('Android leg SIM readiness', function() {
   it('should not reuse an earlier SIM read after ADB stops responding', function() {
     var run = runLeg(['ABSENT', 'FAIL'])
     assert.equal(run.checks.subscriber_properties, 'fail')
+  })
+})
+
+describe('Android leg with an adbd that stopped answering', function() {
+  this.timeout(10000)
+
+  it('should give up on diagnostics it cannot get', function() {
+    var run = runLeg(['READY'], {
+      ADB_TIMEOUT: '1'
+    , SIM_TEST_HANGS: '-s sim-test logcat'
+    })
+    assert.equal(run.checks.subscriber_properties, 'pass')
+    assert.equal(run.events.pop(), 'hang')
+  })
+})
+
+describe('stop-attempt.sh', function() {
+  this.timeout(20000)
+
+  // `sleep` stands in for all of them. `detached` gives a process its own session, as
+  // Playwright does with the browser.
+  function start(env: Record<string, string>) {
+    return childProcess.spawn('bash', ['-c', 'trap "" TERM; sleep 60 & sleep 60'], {
+      env: Object.assign({}, process.env, env)
+    , detached: true
+    , stdio: 'ignore'
+    })
+  }
+
+  function alive(session: number) {
+    return childProcess.execFileSync('ps', ['-eo', 'pgid=,stat='], {encoding: 'utf8'})
+      .split('\n').filter(function(line) {
+        var fields = line.trim().split(/\s+/)
+        return fields[0] === String(session) && fields[1]!.charAt(0) !== 'Z'
+      }).length
+  }
+
+  it('should stop what an attempt started and nothing else', async function() {
+    if (process.platform !== 'linux') {
+      this.skip()
+    }
+    var attempt = start({STF_CI_ATTEMPT: '1'})
+    var other = start({STF_CI_ATTEMPTS: '1', OTHER: 'STF_CI_ATTEMPT=1'})
+    try {
+      while (alive(attempt.pid!) < 3 || alive(other.pid!) < 3) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      // Async, so that node can reap the bash that is its own child
+      var status = await new Promise(function(resolve) {
+        childProcess.spawn('bash', ['.github/scripts/stop-attempt.sh'], {
+          cwd: path.resolve(import.meta.dirname, '../..')
+        , stdio: 'ignore'
+        }).on('close', resolve)
+      })
+      assert.equal(status, 0)
+      assert.equal(alive(attempt.pid!), 0)
+      assert.equal(alive(other.pid!), 3)
+    }
+    finally {
+      [attempt, other].forEach(function(child) {
+        try {
+          process.kill(-child.pid!, 'SIGKILL')
+        }
+        catch (error) {
+          assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH')
+        }
+      })
+    }
   })
 })

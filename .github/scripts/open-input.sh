@@ -15,6 +15,11 @@ set -uo pipefail
 
 SERIAL="$1"
 
+# adbd can stop answering when it restarts, and adb then waits for ever.
+adb() {
+  timeout -k 5 15 adb "$@"
+}
+
 on_device() {
   adb -s "$SERIAL" shell "$@" 2>/dev/null | tr -d '\r\n'
 }

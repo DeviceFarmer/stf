@@ -41,6 +41,9 @@ within another 5 seconds and preserves the test script's exit status. This
 prevents an emulator that acknowledges shutdown but stays alive from holding
 the action open until its 50 minute step timeout.
 
+The adb calls of these scripts have a time limit, because adbd can stop answering
+when it restarts, and adb would then wait for ever.
+
 Legs come from `.github/android-matrix.json`. To add or change one, edit that
 file only: the matrix is generated from it and the report uses the same file to
 decide which legs were required to report, so the two cannot drift apart. API
@@ -473,6 +476,13 @@ naming the leg and how it ended, so a leg that is quietly degrading still shows
 up instead of hiding behind a tick. The first attempt's logs are kept alongside
 the second's in the same artifact, as `stf-logs-attempt-1` and
 `checks-attempt-1.json`.
+
+GitHub ends only the action when an attempt runs into its step timeout. The leg
+script, `stf local` and the emulator go on, and the second attempt would then talk
+to the old STF. So `stop-attempt.sh` first kills everything the first attempt
+started, which it knows by `STF_CI_ATTEMPT` in the environment. The second attempt
+of a matrix leg also gets a database of its own, because the old one still says that
+the device is there and ready.
 
 The retry deliberately does not fire when a step before the emulator failed.
 There is nothing to retry in that case, and the in-step retries above are the
