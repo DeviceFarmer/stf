@@ -417,6 +417,8 @@ describe('Linux iOS integration', function() {
     f.logStreams[0]!.write(line('SpringBoard', 4, 'quiet') + line('SpringBoard', 7, 'loud'))
     await until(() => entries().length === 3)
     assert.equal(entries()[2]!.message, 'loud')
+    const [start, ...rest] = entries().map(entry => entry.seq!)
+    assert.deepEqual(rest, [start! + 1, start! + 2])
 
     assert.equal((await f.transact(new wire.LogcatStopMessage())).success, true)
     await until(() => f.logStreams[0]!.destroyed)

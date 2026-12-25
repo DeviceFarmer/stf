@@ -147,6 +147,24 @@ describe('device commands', function() {
       expect(plugin.isRunning()).to.equal(false)
     })
 
+    it('should number entries, also across a restart', async function() {
+      await startLogcat()
+      const seqs: number[] = []
+      for (const count of [2, 1]) {
+        sent = []
+        command(wire.LogcatStartMessage, FILTERS)
+        await replied()
+        sent = []
+        for (let i = 0; i < count; i++) {
+          entries(reader)
+        }
+        seqs.push(...sent.map(([, , message]) =>
+          wire.DeviceLogcatEntryMessage.decode(message as Buffer).seq!))
+        reader = fakeReader()
+      }
+      expect(seqs.map(seq => seq - seqs[0]!)).to.eql([0, 1, 2])
+    })
+
     it('should stop the previous one before starting again', async function() {
       await startLogcat()
       command(wire.LogcatStartMessage, FILTERS)
