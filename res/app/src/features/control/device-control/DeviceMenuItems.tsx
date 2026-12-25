@@ -9,6 +9,7 @@ import {
   , IconSquare
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
+import {canReleaseWithoutWorker} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {useStandalone} from '@/ui/modes'
@@ -63,7 +64,7 @@ export function DeviceMenuItems({device, control, onStopUsing, rotationActions}:
       </Menu.Item>
       <Menu.Divider />
       <Menu.Item
-        disabled={control.readOnly}
+        disabled={control.readOnly && !canReleaseWithoutWorker(device)}
         color='red'
         leftSection={<IconLogout size={16} />}
         onClick={() => (standalone ? window.close() : onStopUsing())}
