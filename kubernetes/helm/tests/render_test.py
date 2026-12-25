@@ -506,6 +506,11 @@ class ChartTest(unittest.TestCase):
         render({'android': {'providers': providers}}, failure='explicit kubernetes.io/hostname')
         render({'android': {'providers': [{'name': 'a', 'capacity': 2, 'minPort': 65532, 'nodeSelector': {'n': 'a'}}]}}, failure='port pool')
 
+    def test_api_reads_screenshots_from_the_storage(self):
+        api = obj(render({}), 'Deployment', 'stf-api')['spec']['template']['spec']['containers'][0]
+        command = api['command']
+        self.assertEqual(command[command.index('--storage-url') + 1], 'http://stf-storage:7100/')
+
     def test_android_install_fetches_via_complete_gateway_not_raw_storage(self):
         provider = {'name': 'a', 'externalAdb': {'host': 'adb'}}
         def storage(values):

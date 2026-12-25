@@ -676,6 +676,8 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
           'api'
         , '--port', argv.apiPort
         , '--secret', argv.authSecret
+        , '--storage-url'
+        , util.format('http://localhost:%d/', argv.port)
         , '--connect-push', argv.bindAppPull
         , '--connect-sub', argv.bindAppPub
         , '--connect-push-dev', argv.bindDevPull

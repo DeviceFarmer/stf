@@ -1122,7 +1122,8 @@ function deleteAccessToken(req: ApiRequest, res: Response) {
 }
 
 export {
-  getUser
+  withOwnedDevice
+, getUser
 , getUserDevices
 , addUserDevice
 , reserveAdbDevice

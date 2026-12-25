@@ -1776,6 +1776,52 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: []
+  /user/devices/{serial}/screenshot:
+    x-swagger-router-controller: device-actions
+    get:
+      summary: Screenshot
+      description: >
+        Takes a screenshot of a device you are using and returns the picture itself, in full size
+        and in the current orientation. It is a JPEG, or a PNG from an iPhone. An iPhone has to be
+        reserved with usage "manual".
+      operationId: getScreenshot
+      tags:
+        - user
+      produces:
+        - image/jpeg
+        - image/png
+        - application/json
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        "200":
+          description: The picture
+          schema:
+            type: file
+        default:
+          description: >
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error => also when the device or the storage reports an error
+              * 501: Not Implemented => the API unit has no --storage-url
+              * 504: Gateway Time-out => device or storage is not responding, or the device went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /user/devices/{serial}/reboot:
     x-swagger-router-controller: user
     post:
