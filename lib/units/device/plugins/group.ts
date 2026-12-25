@@ -74,6 +74,10 @@ export default syrup.serial()
     // The device's own rotation settings from before the current owner took it, if read.
     let savedRotation: RotationState | null = null
     let rotationLocked = false
+    // Whether the next worker finds the saved settings on the device, and puts them back unless the
+    // owner gets the device back.
+    let rotationKept = false
+    let restarting = false
     // Removal of the saved baseline after a restore, which polls the device for a while.
     let baselineCleared: Promise<void> | null = null
     const shutdown = new AbortController()
@@ -121,6 +125,7 @@ export default syrup.serial()
     async function prepareRotation(restored: boolean) {
       savedRotation = null
       rotationLocked = false
+      rotationKept = false
       if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
         return
       }
@@ -130,6 +135,7 @@ export default syrup.serial()
       try {
         const {saved, live} = await service.getRotationState(signal)
         savedRotation = saved ?? (restored ? null : live)
+        rotationKept = Boolean(saved)
         if (saved && !restored && !signal.aborted) {
           // The copy stays, as this session needs the same one
           log.info('Putting back the rotation settings from before the last session')
@@ -153,6 +159,7 @@ export default syrup.serial()
       try {
         await service.persistRotationBaseline(savedRotation,
           AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+        rotationKept = true
       }
       catch (error) {
         log.warn('Unable to save the rotation settings on the device: %s', error)
@@ -202,6 +209,22 @@ export default syrup.serial()
       // it). Foldables rotate on their own and never take the lock.
       else if ((options.screenReset || options.lockRotation && !manualRotationManaged) && thaw) {
         service.thawRotation()
+      }
+    }
+
+    plugin.restoreRotation = async function() {
+      if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
+        return
+      }
+      try {
+        const {saved} = await service.getRotationState(
+          AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+        if (saved) {
+          restoreSavedRotation(saved)
+        }
+      }
+      catch (error) {
+        log.warn('Unable to put back the rotation settings: %s', error)
       }
     }
 
@@ -382,7 +405,11 @@ export default syrup.serial()
           if (options.screenReset) {
             service.pressKey('home')
           }
-          resetRotation(thawRotation)
+          // An owner who gets the device back goes on with the rotation as it is. Only the cleanup of
+          // the next worker puts it back otherwise.
+          if (reason !== 'device_absent' || !restarting || !rotationKept || !options.cleanup) {
+            resetRotation(thawRotation)
+          }
           service.releaseWakeLock().catch(function(err) {
             log.warn('Unable to release the wake lock: %s', err)
           })
@@ -533,7 +560,7 @@ export default syrup.serial()
     lifecycle.observe(async function() {
       stopping = true
       // Before the owner leaves, or the device looks free until this process has ended
-      await announceStop()
+      restarting = await announceStop()
       shutdown.abort(new Error('Device worker is stopping'))
       return plugin.leave('device_absent')
         .catch(function(err) {

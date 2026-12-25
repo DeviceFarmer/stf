@@ -765,6 +765,7 @@ export default syrup.serial()
             if (options.screenReset) {
               service.pressKey('home')
             }
+            await group.restoreRotation()
             const {pids, tmpEntries} = baseline
             for (let i = 0; i < cleanupTimings.maxAttempts && !complete; i++) {
               baseline = {pids, tmpEntries}

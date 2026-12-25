@@ -103,6 +103,9 @@ function setup() {
       beforeJoin: (handler: typeof beforeJoin[number]) => beforeJoin.push(handler)
     , beforeLeave: (handler: typeof beforeLeave[number]) => beforeLeave.push(handler)
     , get: () => Promise.reject(new Error('No group'))
+    , restoreRotation: async() => {
+        device.events.push('rotation')
+      }
     , join: async(email: string, restored = false) => {
         if (!gate.admit(email, restored)) {
           return false
@@ -187,7 +190,7 @@ describe('a session that was cut off', () => {
     await until(() => gate.state === 'open')
     assertClean()
     assert.deepEqual(context.device.pids, [518])
-    assert.deepEqual(context.device.events, ['home'])
+    assert.deepEqual(context.device.events, ['home', 'rotation'])
     assert.deepEqual(statuses, [wire.DeviceStatus.CONNECTING, wire.DeviceStatus.ONLINE])
     assert.equal(context.provider.record, null)
     assert.equal(await group.join('b@example.test'), true)
@@ -199,6 +202,7 @@ describe('a session that was cut off', () => {
     assert.equal(await group.join('a@example.test', true), true)
     await wait(80)
     assert.ok(context.device.packages.includes('com.left'))
+    assert.deepEqual(context.device.events, [])
     assert.deepEqual(statuses, [])
     await group.leave()
     assertClean()
@@ -321,7 +325,7 @@ describe('a session that was cut off', () => {
     const {gate} = await context.connect()
     await until(() => gate.state === 'open')
     assertClean()
-    assert.deepEqual(context.device.events, ['home', 'unroot'])
+    assert.deepEqual(context.device.events, ['home', 'rotation', 'unroot'])
   })
 
   it('is not given back or cleaned up again by the worker after that', async() => {
