@@ -22,6 +22,9 @@ interface PoorxyOptions {
   adbGatewayUrl?: string
 }
 
+// How long to go on reading an upload after its answer
+const DISCARD_TIMEOUT = 30000
+
 export default function(options: PoorxyOptions) {
   var log = logger.createLogger('poorxy')
   var app = express()
@@ -43,7 +46,9 @@ export default function(options: PoorxyOptions) {
     if (response && 'writeHead' in response) {
       if (response.headersSent) {
         // Ending it would make a partial response look complete
-        response.destroy()
+        if (!response.writableEnded) {
+          response.destroy()
+        }
         return
       }
       response.writeHead(502)
@@ -61,6 +66,26 @@ export default function(options: PoorxyOptions) {
       if (!proxyRes.complete) {
         res.destroy()
       }
+    })
+  })
+
+  // A service may refuse an upload early. Closing the client's connection then, as the service asks
+  // for its own one, resets it, and a browser that is still sending loses the answer. So keep it,
+  // and read and drop the rest of the upload for a while. A client that asked to close it may wait
+  // for that.
+  proxy.on('proxyRes', function(proxyRes, req) {
+    if (req.complete || /\bclose\b/i.test(req.headers.connection || '')) {
+      return
+    }
+    proxyRes.headers.connection = 'keep-alive'
+    proxyRes.once('end', function() {
+      if (req.complete || req.destroyed) {
+        return
+      }
+      req.unpipe()
+      req.resume()
+      const timer = setTimeout(() => req.destroy(), DISCARD_TIMEOUT)
+      req.once('close', () => clearTimeout(timer))
     })
   })
 
