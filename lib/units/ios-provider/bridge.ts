@@ -6,7 +6,7 @@ import {
   AutomationLease, iosAutomationCaptureTimeoutMs, iosScreenLifecycleCaptureTimeoutMs
 , isAutomationLeaseTimeout
 } from '../../util/automation-lease.js'
-import {randomUUID} from 'node:crypto'
+import {randomInt, randomUUID} from 'node:crypto'
 import {TouchGesture} from '../../wire/touch-gesture.js'
 import {OrderedReceiver} from '../../wire/ordered.js'
 import type {IosDeviceState, PrototypeClient} from './client.js'
@@ -57,6 +57,8 @@ export class IosBridge {
   readonly solo = wireutil.makePrivateChannel()
   owner: IosOwner | null = null
   private automated = false
+  // Random, like in the logcat plugin of Android devices
+  private logSeq = randomInt(2 ** 31)
   private state: IosDeviceState | null = null
   private identity: InstanceType<typeof wire.DeviceIdentityMessage> | null = null
   private registered = false
@@ -496,7 +498,7 @@ export class IosBridge {
     }
     this.send(group, wireutil.envelope(new wire.DeviceLogcatEntryMessage(
       this.options.serial, Number(entry.date) || Date.now() / 1000, uint(entry.pid), uint(entry.tid)
-    , priority, tag, String(entry.message ?? '')
+    , priority, tag, String(entry.message ?? ''), this.logSeq++
     )))
   }
 

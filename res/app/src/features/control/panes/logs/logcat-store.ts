@@ -4,6 +4,7 @@ import {onSocket} from '@/core/socket'
 import {
   defaultFilters
   , enhanceEntry
+  , placeLateEntries
   , sanitizePid
   , sanitizeTid
   , type LogcatMessage
@@ -57,6 +58,7 @@ function flushEntries(): void {
     Object.keys(batch).forEach((serial) => {
       const current = devices[serial] || {...emptyDeviceLogs, started: true}
       const merged = current.entries.concat(batch[serial]!)
+      placeLateEntries(merged, current.entries.length)
       devices[serial] = {
         ...current
         , entries: merged.length > maxEntries ? merged.slice(merged.length - maxEntries) : merged

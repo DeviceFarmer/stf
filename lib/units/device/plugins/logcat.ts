@@ -1,3 +1,5 @@
+import {randomInt} from 'node:crypto'
+
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
@@ -38,6 +40,8 @@ export default syrup.serial()
     var plugin = Object.create(null) as LogcatPlugin
     const session = followSession(group)
     var activeLogcat: LogcatReader | null = null
+    // Random, so that nobody takes the entries of a restarted worker for late ones
+    let seq = randomInt(2 ** 31)
 
     // Starts run one after another. Stopping replaces the queue, and a start that finds its queue
     // replaced gives up, as the device may already belong to someone else. That is no failure: the
@@ -111,6 +115,7 @@ export default syrup.serial()
           , entry.priority
           , entry.tag
           , entry.message
+          , seq++
           ))
         ])
       }

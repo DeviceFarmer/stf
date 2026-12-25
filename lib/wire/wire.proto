@@ -699,6 +699,8 @@ message DeviceLogcatEntryMessage {
   required uint32 priority = 5;
   required string tag = 6;
   required string message = 7;
+  // Goes up by one with each entry, from a random start. Entries can overtake each other.
+  optional uint32 seq = 8;
 }
 
 // Logcat stopped although nobody asked for it
