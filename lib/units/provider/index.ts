@@ -54,6 +54,8 @@ export default function(options: ProviderOptions) {
   // Sessions a device was not cleaned up after yet, for the next worker of the device. Kept here as
   // the worker, or the device, can go away in the middle of a session.
   var sessions = new Map<string, SessionRecord>()
+  // Devices whose introduction is over
+  const registered = new Set<string>()
   // Set when the provider shuts down; no new workers are started after that
   var ending = false
   var solo = wireutil.makePrivateChannel()
@@ -596,6 +598,7 @@ export default function(options: ProviderOptions) {
 
       whenRegistered(function() {
         log.info('Registered device "%s"', device.id)
+        registered.add(device.id)
         check()
       })
 
@@ -644,6 +647,7 @@ export default function(options: ProviderOptions) {
           clearTimeout(timer)
           flippedTracker.removeListener(device.id, deviceListener)
           _.pull(lists.all, device.id)
+          registered.delete(device.id)
           delayedTotals()
 
           // Tell others the device is gone
@@ -686,23 +690,42 @@ export default function(options: ProviderOptions) {
 
   manageDevices(trackDevices(client))
 
-  lifecycle.observe(function() {
-    [push, sub].forEach(function(sock) {
-      try {
-        sock.close()
-      }
-      catch (err) {
-        // No-op
-      }
-    })
-
-    clearTimeout(totalsTimer)
-
+  lifecycle.observe(async function() {
     // No new workers from now on
     ending = true
+    clearTimeout(totalsTimer)
 
-    return Promise.all(Object.keys(workers).map(function(serial) {
+    try {
+      sub.close()
+    }
+    catch (err) {
+      // No-op
+    }
+
+    // One that is still being introduced is left to the heartbeat timeout, as the two messages could
+    // overtake each other
+    function reportAbsent() {
+      registered.forEach(function(serial) {
+        push.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceAbsentMessage(serial))
+        ])
+      })
+    }
+
+    // Before their owners leave, or the devices look available until the heartbeat times out
+    reportAbsent()
+
+    // At once, as the time limits of the workers have to run out before the one of the shutdown
+    await Promise.all(Object.keys(workers).map(function(serial) {
       return workers[serial]!.stop()
     }))
+
+    // A last heartbeat of a worker can arrive after the first report, and makes its device present
+    reportAbsent()
+
+    // The socket is not closed, as that drops what it has not sent yet. Without a worker to wait
+    // for, the process would exit before anything is sent.
+    await new Promise(setImmediate)
   })
 }

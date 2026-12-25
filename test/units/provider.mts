@@ -733,6 +733,44 @@ describe('Provider', function() {
     expect(alive()).to.have.length(0)
   })
 
+  it('should report its devices as absent around the stop of their workers', async function() {
+    await online('serial1')
+    tracker.emit('add', {id: 'serial2', type: 'offline'})
+    tracker.emit('add', {id: 'serial3', type: 'device'})
+    register('serial2')
+    register('serial3')
+    tracker.emit('remove', {id: 'serial3', type: 'device'})
+    await settle()
+    // Not acknowledged yet
+    tracker.emit('add', {id: 'serial4', type: 'device'})
+    push.send.resetHistory()
+
+    const done = cleanup!()
+    cleanup = null
+    // The provider would exit before it kills a worker that hangs if it did this any later
+    expect(procs[0]!.kill.calledWith('SIGTERM')).to.equal(true)
+    const absences = () => sent(wire.DeviceAbsentMessage).map(({serial}) => serial)
+    expect(absences()).to.deep.equal(['serial1', 'serial2'])
+    expect(push.send.lastCall.calledBefore(procs[0]!.kill.firstCall)).to.equal(true)
+    await done
+    expect(absences()).to.deep.equal(['serial1', 'serial2', 'serial1', 'serial2'])
+    // That would drop what is not sent yet
+    expect(push.close.called).to.equal(false)
+  })
+
+  it('should send what is left before it shuts down without a worker', async function() {
+    tracker.emit('add', {id: 'serial1', type: 'offline'})
+    register('serial1')
+    await settle()
+    let flushed = false
+    push.send = sinon.spy(() => setImmediate(() => {
+      flushed = true
+    }))
+    await cleanup!()
+    cleanup = null
+    expect(flushed).to.equal(true)
+  })
+
   it('should kill a worker that does not stop in time, and then forget it', async function() {
     this.timeout(5000)
     await online('serial1')
