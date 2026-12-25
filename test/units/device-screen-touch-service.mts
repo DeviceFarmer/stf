@@ -516,7 +516,7 @@ describe('Screen and touch services on the device', function() {
             return remove()
           }
         }
-        ;(capturePlugin as any).invoke({serial: 'test'}, adb, router
+        ;(capturePlugin as any).invoke({serial: 'test'}, adb, {level: 33}, router
         , {send: ([, data]: [string, Buffer]) => resolve(data)}, {store}
         , {run: async() => new PassThrough()}, {properties: target})
         router.emit(wire.ScreenCaptureMessage as any, 'channel')
