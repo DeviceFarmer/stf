@@ -28,6 +28,20 @@ export default syrup.serial()
         )
     }
 
-    await ensureBootComplete()
+    try {
+      await ensureBootComplete()
+    }
+    catch (err) {
+      if ((err as Error).name === 'TimeoutError') {
+        // adb keeps listing a device whose adbd hangs, and no command gets through to restart it
+        log.error('Device "%s" did not answer or finish booting within %d s. If it is already ' +
+          'running and adb still lists it, its adbd has probably stopped answering: then reboot ' +
+          'the device, or switch USB debugging off and on'
+        , options.serial
+        , options.bootCompleteTimeout / 1000
+        )
+      }
+      throw err
+    }
     return adb
   })
