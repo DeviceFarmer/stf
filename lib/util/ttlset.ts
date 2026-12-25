@@ -53,6 +53,10 @@ class TtlSet extends EventEmitter.EventEmitter {
     this._drop(this.mapping[value], flags)
   }
 
+  has(value: string | number) {
+    return value in this.mapping
+  }
+
   stop() {
     clearTimeout(this.timer as ReturnType<typeof setTimeout>)
   }
