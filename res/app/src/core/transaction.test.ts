@@ -52,6 +52,15 @@ describe('createTransaction', () => {
     expect(handlers.get('tx.done')?.size).toBe(0)
   })
 
+  it('waits for output that arrives after the done message', async() => {
+    const tx = createTransaction({serial: 'a'})
+    fire('tx.done', tx.channel, {seq: 2, source: 'a', success: true, data: 'done'})
+    fire('tx.progress', tx.channel, {seq: 1, source: 'a', data: 'second'})
+    expect(tx.result.data).toEqual([])
+    fire('tx.progress', tx.channel, {seq: 0, source: 'a', data: 'first'})
+    expect((await tx.promise).data).toEqual(['first', 'second', 'done'])
+  })
+
   it('ignores messages for other channels and rejects with TransactionError on failure', async() => {
     const tx = createTransaction({serial: 'a'})
     fire('tx.done', 'tx.other', {seq: 0, source: 'a', success: true})
