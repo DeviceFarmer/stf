@@ -3,8 +3,8 @@ import type {Device} from './devices/types'
 
 type Handler = (event: unknown) => void
 const handlers = vi.hoisted(() => new Map<Handler, string>())
-const calls = vi.hoisted(() => ({remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
-vi.mock('./api', () => ({api: {delete: calls.remove}}))
+const calls = vi.hoisted(() => ({get: vi.fn(), remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
+vi.mock('./api', () => ({api: {get: calls.get, delete: calls.remove}}))
 vi.mock('./socket', () => ({emit: calls.emit, getSocket: () => ({
   on: (event: string, handler: Handler) => handlers.set(handler, event)
   , off: (_event: string, handler: Handler) => handlers.delete(handler)
@@ -42,6 +42,17 @@ describe('conditional device release', () => {
   ])('does not fall back to an unfenced release when ownership is incomplete: %j', async(fields) => {
     await expect(releaseDevice({serial: 'phone', ...fields} as Device)).rejects.toThrow('ownership is unavailable')
     expect(calls.remove).not.toHaveBeenCalled()
+  })
+  it('gives up a device that is kept for this user without naming a reservation', async() => {
+    const kept = {serial: 'phone/one', channel: 'channel', owner: null, claimedByYou: true
+      , claimExpiresAt: Date.now() + 60000} as Device
+    calls.get.mockResolvedValueOnce({device: {owner: null}})
+    await releaseDevice(kept)
+    expect(calls.remove).toHaveBeenCalledExactlyOnceWith('/api/v1/user/devices/phone%2Fone')
+    // Somebody else has it by now
+    calls.get.mockResolvedValueOnce({device: {owner: {email: 'other@example.test'}}})
+    await expect(releaseDevice(kept)).rejects.toThrow('ownership is unavailable')
+    expect(calls.remove).toHaveBeenCalledTimes(1)
   })
   it('retains a server rejection when the reservation changed after confirmation', async() => {
     const error = new Error('Reservation changed')

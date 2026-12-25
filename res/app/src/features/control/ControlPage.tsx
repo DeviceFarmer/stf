@@ -21,6 +21,7 @@ import {
   , IconGauge
   , IconInfoCircle
   , IconListDetails
+  , IconLogout
   , IconRefresh
   , IconRoute
   , IconScanEye
@@ -28,12 +29,13 @@ import {
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
 import {onTrackersReloaded, useDevice} from '@/core/devices/store'
-import {hasControlAccess, isAutomated, leftByItself, likelyLeaveReason} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, hasControlAccess, isAutomated, leftByItself, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
 import {gettext, useTranslation} from '@/core/i18n'
 import {setSetting, useSetting} from '@/core/settings'
+import {useSocketConnected} from '@/core/socket'
 import {basicMode, useStandalone} from '@/ui/modes'
 import {usePageTitle} from '@/ui/page-title'
 import {stateColor} from '@/ui/device-state'
@@ -45,6 +47,7 @@ import {reportStandaloneSession} from '../device-list/standalone-session'
 import {ControlRedirect} from './ControlRedirect'
 import {useRebootRestore} from './use-reboot-restore'
 import DeviceControlPanel from './device-control/DeviceControlPanel'
+import {useDeviceActions} from './device-control/use-device-actions'
 import type {PaneProps} from './types'
 import classes from './ControlPage.module.css'
 
@@ -118,14 +121,21 @@ export function panesFor(device: Device): PaneDefinition[] {
     (pane.id === 'inspector' && device.ios?.inspectable === true))
 }
 
-function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}: {
+function DeviceLostModal({device, control, reconnecting, onReconnect, onStop, onLeave, onDismiss}: {
   device: Device
+  control: Control
   reconnecting?: boolean
   onReconnect: () => void
+  onStop: () => void
   onLeave: () => void
   onDismiss: () => void
 }) {
   const {t} = useTranslation()
+  const {stopUsing} = useDeviceActions(device, control)
+  const connected = useSocketConnected()
+  // Still this user's own device, or kept for them until it is back
+  const canStop = connected && !isAutomated(device) &&
+    ((device.using && !control.readOnly) || canReleaseWithoutWorker(device))
   return (
     <Modal
       opened
@@ -150,6 +160,20 @@ function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}
           <Button variant='default' leftSection={<IconSitemap size={16} />} onClick={onLeave}>
             {t('Go to Device List')}
           </Button>
+          {canStop && (
+            <Button
+              variant='light'
+              color='red'
+              fullWidth
+              leftSection={<IconLogout size={16} />}
+              onClick={() => {
+                onStop()
+                stopUsing(device)
+              }}
+            >
+              {t('Stop Using')}
+            </Button>
+          )}
         </Group>
       </Stack>
     </Modal>
@@ -776,8 +800,14 @@ function ControlSession() {
       {lost && (
         <DeviceLostModal
           device={device}
+          control={control}
           reconnecting={reconnecting}
           onReconnect={() => reconnectSession(false)}
+          onStop={() => {
+            // This page can outlive the click for a moment: it must not take the device back
+            silentRecovery.current = false
+            setLost(false)
+          }}
           onLeave={() => {
             setLost(false)
             navigate('/devices')

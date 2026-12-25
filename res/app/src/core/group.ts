@@ -1,8 +1,9 @@
 import {emit, getSocket} from './socket'
 import {api} from './api'
+import {appState} from './app-state'
 import {createTransaction, TransactionError} from './transaction'
 import type {Device} from './devices/types'
-import {isAutomated, leftByItself} from './devices/enhance'
+import {isAutomated, isClaimedByYou, leftByItself} from './devices/enhance'
 import {translate} from './i18n'
 
 // The websocket's refusal of an invite for a device kept for someone else (CLAIMED_FOR_OTHER)
@@ -96,13 +97,24 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
 
 // Use the API for explicit administrative release and popup cleanup, which can
 // finish after the child window's socket has already disappeared.
-export function releaseDevice(device: Device): Promise<void> {
+export async function releaseDevice(device: Device): Promise<void> {
+  const url = `/api/v1/user/devices/${encodeURIComponent(device.serial)}`
+  if (isClaimedByYou(device)) {
+    // Nobody has it, so there is no reservation to name, and the API gives up the claim of this
+    // user. An administrator could end the session of whoever has the device by now that way.
+    const {device: current} = await api.get<{device: Device}>(
+      `/api/v1/devices/${encodeURIComponent(device.serial)}`)
+    if (current.owner && current.owner.email !== appState.user.email) {
+      throw new Error('Device ownership is unavailable')
+    }
+    return api.delete(url)
+  }
   if (!device.owner?.reservationId || !device.channel) {
-    return Promise.reject(new Error('Device ownership is unavailable'))
+    throw new Error('Device ownership is unavailable')
   }
   const query = new URLSearchParams({
     reservationId: device.owner.reservationId
     , deviceChannel: device.channel
   })
-  return api.delete(`/api/v1/user/devices/${encodeURIComponent(device.serial)}?${query}`)
+  return api.delete(`${url}?${query}`)
 }
