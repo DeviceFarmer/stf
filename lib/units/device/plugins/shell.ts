@@ -21,6 +21,11 @@ import subSyrup from '../support/sub.js'
 import groupSyrup from './group.js'
 import {followSession} from './util/session.js'
 
+// For the log, which must not show the whole command: its arguments can include a password
+function programName(command: string | null | undefined) {
+  return /^\s*([\w./-]+)(?=[\s;|&<>]|$)/.exec(command || '')?.[1] ?? '...'
+}
+
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(routerSyrup)
@@ -129,14 +134,16 @@ export default syrup.serial()
       const signal = session()
       var reply = wireutil.reply(options.serial)
 
-      log.info('Running shell command "%s"', message.command)
+      const program = programName(message.command)
+
+      log.info('Running shell command "%s"', program)
 
       try {
         const stream = await open(message.command, signal)
         await relay(stream, channel, message.timeout, signal)
       }
       catch (err) {
-        log.error('Shell command "%s" failed', message.command, (err as Error).stack)
+        log.error('Shell command "%s" failed', program, (err as Error).stack)
         push.send([
           channel
         , reply.fail((err as Error).message)
