@@ -204,20 +204,7 @@ export default syrup.serial()
         case TouchConsumer.STATE_STOPPED:
           if (this.desiredState.next() === TouchConsumer.STATE_STARTED) {
             this.runningState = TouchConsumer.STATE_STARTING
-            this.starter = this._startService()
-              .then(out => {
-                this.output = new RiskyStream(out)
-                  .on('unexpectedEnd', this._outputEnded.bind(this))
-                return this._readOutput(this.output.stream)
-              })
-              .then(() => {
-                return this._connectService()
-              })
-              .then(socket => {
-                this.socket = new RiskyStream(socket)
-                  .on('unexpectedEnd', this._socketEnded.bind(this))
-                return this._readBanner(this.socket.stream)
-              })
+            this.starter = this._openService()
               .then(banner => {
                 this.banner = banner
                 return this._readUnexpected(this.socket!.stream)
@@ -330,23 +317,43 @@ export default syrup.serial()
       }
 
       _connectService() {
-        function tryConnect(times: number, wait: number): Promise<Duplex> {
-          return openWithTimeout(
-            adb.openLocal(options.serial, 'localabstract:minitouch'), 10000)
-            .catch(function(err) {
-              if (/closed/.test(err.message) && times > 1) {
-                return delay(wait)
-                  .then(function() {
-                    return tryConnect(times - 1, wait * 2)
-                  })
-              }
-              return Promise.reject(err)
-            })
-        }
         log.info('Connecting to minitouch service')
+        return openWithTimeout(
+          adb.openLocal(options.serial, 'localabstract:minitouch'), 10000)
+      }
+
+      // A minitouch that was just killed can still accept a connection, which then ends without a
+      // banner. It also keeps its address until it is gone, and a new minitouch that starts before
+      // that exits. Try again in both cases, and launch minitouch again if it has exited.
+      async _openService() {
         // SH-03G can be very slow to start sometimes. Make sure we try long
         // enough.
-        return tryConnect(7, 100)
+        for (let times = 7, wait = 100; ; --times, wait *= 2) {
+          try {
+            if (!this.output || this.output.ended) {
+              this.output = new RiskyStream(await this._startService())
+              this._readOutput(this.output.stream)
+            }
+            this.socket = new RiskyStream(await this._connectService())
+            const banner = await this._readBanner(this.socket.stream)
+            if (this.output.ended || this.socket.ended) {
+              throw new Error('Connection to minitouch closed right after the banner')
+            }
+            this.output.on('unexpectedEnd', this._outputEnded.bind(this))
+            this.socket.on('unexpectedEnd', this._socketEnded.bind(this))
+            return banner
+          }
+          catch (err) {
+            const retry = err instanceof adb.Parser.PrematureEOFError ||
+              /closed/.test((err as Error).message)
+            if (!retry || times <= 1 || lifecycle.ending) {
+              throw err
+            }
+            this.socket?.stream.destroy()
+            this.socket = null
+          }
+          await delay(wait)
+        }
       }
 
       _stop() {
@@ -542,6 +549,11 @@ export default syrup.serial()
         this.writeQueue = []
       }
 
+      // Forgets the touches that wait for minitouch. Fingers it has already pressed stay known.
+      dropQueue() {
+        this.writeQueue = []
+      }
+
       _write(chunk: string) {
         this.socket!.stream.write(chunk)
       }
@@ -615,11 +627,20 @@ export default syrup.serial()
           }, error => log.warn(error.message))
         input.setOwner(null)
         group.on('join', owner => input.setOwner(owner.reservationId || null))
-        group.on('leaving', () => input.setOwner(null))
+        group.on('leaving', () => {
+          // They must not reach the device once it is released
+          touchConsumer.dropQueue()
+          input.setOwner(null)
+        })
         display.on('change', () => input.displayChanged())
         display.on('transition', () => input.displayChanged())
 
         touchConsumer.on('error', function(err) {
+          if (lifecycle.ending) {
+            // Let the shutdown finish
+            log.warn('Touch consumer had an error', err.message)
+            return
+          }
           log.fatal('Touch consumer had an error', err.stack)
           lifecycle.fatal()
         })
