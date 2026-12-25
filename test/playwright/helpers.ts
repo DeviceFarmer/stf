@@ -13,7 +13,7 @@ import type {ChildProcess} from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import {expect} from '@playwright/test'
-import type {Page, TestInfo} from '@playwright/test'
+import type {JSHandle, Page, TestInfo} from '@playwright/test'
 
 import {run, shell} from '../../.github/scripts/adb-shell.mts'
 import * as h264Log from './h264-log.mts'
@@ -317,6 +317,49 @@ async function nudgeScreen(page: Page, pause = 500) {
   await pressDeviceKey(page, 'app_switch')
   await page.waitForTimeout(pause)
   await pressDeviceKey(page, 'home')
+}
+
+// What the browser shows of the device now, for changedSince. Lost at a page reload.
+function takePicture(page: Page): Promise<JSHandle<ImageData>> {
+  return page.locator(SEL.canvas).evaluateHandle(function(el: HTMLCanvasElement) {
+    const copy = new OffscreenCanvas(el.width, el.height).getContext('2d')!
+    copy.drawImage(el, 0, 0)
+    return copy.getImageData(0, 0, el.width, el.height)
+  })
+}
+
+// The share of pixels, 0 to 1, that look different from an earlier picture. The launcher
+// and Settings differ in more than 3/4 on every version, while the parts in which Settings
+// draws itself, a clock or a cursor change less than 1/4.
+async function changedSince(page: Page, before: JSHandle<ImageData>) {
+  const now = await takePicture(page)
+  const share = await now.evaluate(function(now, before) {
+    if (now.width !== before.width || now.height !== before.height) {
+      return 1
+    }
+    let changed = 0
+    for (let i = 0; i < now.data.length; i += 4) {
+      if ([0, 1, 2].some(c => Math.abs(now.data[i + c]! - before.data[i + c]!) > 32)) {
+        changed++
+      }
+    }
+    return changed * 4 / now.data.length
+  }, before)
+  await now.dispose()
+  return share
+}
+
+// Until nothing moved for two seconds, apart from things like a clock or a cursor. A screen
+// that never rests is no failure.
+async function waitForStillScreen(page: Page) {
+  const deadline = Date.now() + 15000
+  let changed = 1
+  while (changed > 0.01 && Date.now() < deadline) {
+    const before = await takePicture(page)
+    await page.waitForTimeout(2000)
+    changed = await changedSince(page, before)
+    await before.dispose()
+  }
 }
 
 // pidof exits non-zero once nothing matches, and also when the image has no
@@ -687,6 +730,9 @@ export {
 , h264Undecided
 , openSettings
 , nudgeScreen
+, takePicture
+, changedSince
+, waitForStillScreen
 , trackScreenSocket
 , closeScreenSocket
 }

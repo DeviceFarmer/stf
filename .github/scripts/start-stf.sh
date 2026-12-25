@@ -16,7 +16,13 @@ mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/stf-local.log"
 
 echo "adb: $(command -v adb || echo 'NOT FOUND')"
-adb devices || true
+timeout 20 adb devices || true
+
+# Another STF would answer all the checks below in place of this one.
+if (echo > /dev/tcp/127.0.0.1/7100) 2>/dev/null; then
+  echo "::error::something else already listens on port 7100, is it another stf local?"
+  exit 1
+fi
 
 echo "starting stf local on $PUBLIC_IP (extra args: $*)"
 nohup node lib/cli/index.js local \

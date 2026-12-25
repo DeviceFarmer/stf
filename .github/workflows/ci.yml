@@ -546,7 +546,6 @@ jobs:
     # healthy leg spends under three minutes in the emulator step and never
     # retries, so this ceiling is only ever paid by a leg that already failed.
     timeout-minutes: 115
-    continue-on-error: true
     strategy:
       fail-fast: false
       max-parallel: 10
@@ -728,6 +727,8 @@ jobs:
         timeout-minutes: 50
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # What stop-attempt.sh knows the processes of this attempt by
+          STF_CI_ATTEMPT: '1'
           STF_LOG_DIR: stf-logs
           STF_PUBLIC_IP: 127.0.0.1
           CHECKS_FILE: checks.json
@@ -785,15 +786,15 @@ jobs:
         env:
           LEG_DETAILS: ${{ steps.leg.outputs.details }}
         run: |
+          # A leg that ran into the step timeout is still running. Before moving its
+          # files, or it would write new ones into those of the second attempt.
+          bash .github/scripts/stop-attempt.sh || true
+          timeout 20 adb kill-server 2>/dev/null || true
           rm -rf stf-logs-attempt-1 checks-attempt-1.json test-results/playwright-attempt-1
           mv stf-logs stf-logs-attempt-1 2>/dev/null || true
           mv checks.json checks-attempt-1.json 2>/dev/null || true
           # If Playwright dies in the second attempt, its report must not be this one.
           mv test-results/playwright test-results/playwright-attempt-1 2>/dev/null || true
-          # A leg killed by the step timeout can leave the emulator alive, and a
-          # second one cannot bind the ports it is still holding.
-          adb kill-server 2>/dev/null || true
-          pkill -f qemu-system 2>/dev/null || true
           # The retry costs no extra disk: the action creates the AVD as
           # `avdmanager create --force -n test`, so the second attempt replaces
           # the first one's 6G userdata rather than adding to it, and the system
@@ -809,6 +810,8 @@ jobs:
         timeout-minutes: 50
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
+          # Its own database: the old one still says that the device is there and ready
+          RETHINKDB_ENV_DATABASE: stf_retry
           STF_LOG_DIR: stf-logs
           STF_PUBLIC_IP: 127.0.0.1
           CHECKS_FILE: checks.json
@@ -878,6 +881,14 @@ jobs:
           path: verdict.json
           retention-days: 3
           if-no-files-found: warn
+
+      # "Re-run failed jobs" repeats only jobs that failed, and the emulator steps never
+      # fail this one. Last, so that the report has the verdict and the logs.
+      - name: Fail if the verdict is a failure
+        if: (steps.leg2.outputs.status || steps.leg.outputs.status) == 'fail'
+        run: |
+          echo "::error::This Android leg failed, see the steps above and the CI report"
+          exit 1
 
   compose:
     name: Compose
@@ -987,6 +998,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          # What stop-attempt.sh knows the processes of this attempt by
+          STF_CI_ATTEMPT: '1'
         with:
           api-level: 36
           target: default
@@ -1006,6 +1020,10 @@ jobs:
         id: keep
         if: steps.emulator.outcome == 'failure'
         run: |
+          # A leg that ran into the step timeout is still running, and would go on with
+          # the containers, the files and the emulator of the second attempt.
+          bash .github/scripts/stop-attempt.sh || true
+          timeout 20 adb kill-server 2>/dev/null || true
           export STF_ADB_KEYS="$HOME/.android"
           mkdir -p test-results/compose
           docker compose ps -a > test-results/compose/containers.txt 2>&1 || true
@@ -1016,8 +1034,6 @@ jobs:
           mv test-results/playwright test-results/playwright-attempt-1 2>/dev/null || true
           mkdir -p test-results/compose
           docker compose config > test-results/compose/config.yaml
-          adb kill-server 2>/dev/null || true
-          pkill -f qemu-system 2>/dev/null || true
           df -h /
           echo "::warning::Compose AVD attempt 1 failed, retrying once."
 

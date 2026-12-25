@@ -26,7 +26,7 @@ trap collect_logs EXIT
 boot_completed=""
 for attempt in $(seq 1 10); do
   timeout 20 adb -s "$HOST_SERIAL" wait-for-device || true
-  boot_completed="$(adb -s "$HOST_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
+  boot_completed="$(timeout 20 adb -s "$HOST_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || true)"
   if [ "$boot_completed" = 1 ]; then
     break
   fi
@@ -42,9 +42,9 @@ if ! timeout 180 bash .github/scripts/open-input.sh "$HOST_SERIAL"; then
   exit 1
 fi
 
-adb -s "$HOST_SERIAL" shell input keyevent 82
-adb -s "$HOST_SERIAL" shell wm dismiss-keyguard
-adb -s "$HOST_SERIAL" shell settings put system show_touches 1
+timeout 60 adb -s "$HOST_SERIAL" shell input keyevent 82
+timeout 60 adb -s "$HOST_SERIAL" shell wm dismiss-keyguard
+timeout 60 adb -s "$HOST_SERIAL" shell settings put system show_touches 1
 
 socat TCP-LISTEN:15555,bind=0.0.0.0,reuseaddr,fork \
   "TCP:127.0.0.1:$(( ${EMULATOR_PORT:-5554} + 1 ))" \

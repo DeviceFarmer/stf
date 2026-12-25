@@ -29,6 +29,11 @@ STF_WAIT="${STF_WAIT:-420}"
 export CHECKS_FILE LOG_DIR SERIAL
 mkdir -p "$LOG_DIR"
 
+# adbd can stop answering, mostly when it restarts, and adb then waits for ever.
+adb() {
+  timeout -k 5 "${ADB_TIMEOUT:-60}" adb "$@"
+}
+
 set_check() {
   CHECK_KEY="$1" CHECK_VALUE="$2" node -e '
     var fs = require("fs")
@@ -78,16 +83,15 @@ trap collect_logs EXIT
 node .github/scripts/checks.mts seed "$CHECKS_FILE"
 
 note "waiting for $SERIAL to finish booting"
-adb -s "$SERIAL" wait-for-device
-waited=0
+boot_deadline=$((SECONDS + BOOT_TIMEOUT))
+ADB_TIMEOUT="$BOOT_TIMEOUT" adb -s "$SERIAL" wait-for-device
 booted=no
-while [ "$waited" -lt "$BOOT_TIMEOUT" ]; do
+while [ "$SECONDS" -lt "$boot_deadline" ]; do
   if [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
     booted=yes
     break
   fi
   sleep 5
-  waited=$((waited + 5))
 done
 
 if [ "$booted" != "yes" ]; then
@@ -119,7 +123,7 @@ set_check emulator_boot pass
 # inspection open: Permission denied"), so touch silently does nothing without
 # this. Do it before STF starts watching adb, because it restarts adbd.
 note "letting minitouch open /dev/input"
-if ! bash .github/scripts/open-input.sh "$SERIAL"; then
+if ! timeout 180 bash .github/scripts/open-input.sh "$SERIAL"; then
   echo "::warning::minitouch may not be able to open /dev/input on $SERIAL, and touch will fail then"
 fi
 
@@ -137,7 +141,7 @@ sim_read=no
 sim_ready=no
 waited=0
 while [ "$waited" -lt 30 ]; do
-  if sim_state="$(adb -s "$SERIAL" shell getprop gsm.sim.state | tr -d '\r\n')"; then
+  if sim_state="$(ADB_TIMEOUT=10 adb -s "$SERIAL" shell getprop gsm.sim.state | tr -d '\r\n')"; then
     sim_read=yes
   else
     sim_state=""
