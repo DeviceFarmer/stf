@@ -28,10 +28,12 @@ interface SetupOptions {
   // The copy a session left on the device
   savedRotation?: RotationState | null
   displayRotation?: number
+  cleanup?: boolean
 }
 
 function setup(screenReset = false, {
   lockRotation = false, rotation = null, savedRotation = null, displayRotation = 0
+, cleanup = true
 }: SetupOptions = {}) {
   var handlers: Record<number, Handler> = {}
   var router = {
@@ -63,7 +65,7 @@ function setup(screenReset = false, {
   }
   const gate = {admit: sinon.stub().returns(true), settle: sinon.spy()}
   var plugin = group.invoke(
-    {serial: 'test-device', groupTimeout: 1000, screenReset, lockRotation}
+    {serial: 'test-device', groupTimeout: 1000, screenReset, lockRotation, cleanup}
   , {channel: 'solo-channel'}
   , {}
   , service
@@ -111,13 +113,33 @@ function lastJoin(push: ReturnType<typeof setup>['push']) {
 }
 
 describe('Device group plugin', function() {
+  const {send} = process
+
   beforeEach(function() {
     sinon.stub(lifecycle, 'observe')
   })
 
   afterEach(function() {
     sinon.restore()
+    if (send) {
+      process.send = send
+    }
+    else {
+      delete process.send
+    }
   })
+
+  // Stops the worker the way a SIGTERM does, with a provider that answers whether it starts again
+  function stopWorker(restarts: boolean, asked = () => {}) {
+    process.send = (message: {type: string}) => {
+      if (message.type === 'stopping') {
+        asked()
+        setImmediate(() => process.emit('message', {type: 'stopping', restarts}, undefined))
+      }
+      return true
+    }
+    return (lifecycle.observe as sinon.SinonStub).lastCall.args[0]() as Promise<unknown>
+  }
 
   it('should pass the autojoin identifier to join listeners', function() {
     var context = setup()
@@ -545,6 +567,31 @@ describe('Device group plugin', function() {
     expect(await plugin.get().then(() => true, () => false)).to.equal(false)
   })
 
+  it('has the provider report the device before its owner leaves', async function() {
+    const {plugin, push} = setup()
+    await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    const left = () => messages(push, wire.LeaveGroupMessage.$code).length
+    let before = -1
+    await stopWorker(true, () => {
+      setImmediate(() => {
+        before = left()
+      })
+    })
+    expect([before, left()]).to.eql([0, 1])
+  })
+
+  it('stops without a provider that answers', async function() {
+    const {plugin, push} = setup()
+    await plugin.join(new wire.OwnerMessage('operator@example.test', 'Operator', 'local'))
+    process.send = ((_message: unknown, _handle: unknown, _options: unknown
+    , callback: (error: Error) => void) => {
+      callback(new Error('Channel closed'))
+      return false
+    }) as NonNullable<typeof process.send>
+    await (lifecycle.observe as sinon.SinonStub).lastCall.args[0]()
+    expect(messages(push, wire.LeaveGroupMessage.$code)).to.have.length(1)
+  })
+
   it('still releases an absent device when a concurrent leave targets a stale reservation',
     async function() {
       const {plugin, push} = setup()
@@ -953,6 +1000,58 @@ describe('Device group plugin', function() {
       expect(stopped).to.equal(false)
       unlocked()
       await stopping
+    })
+
+    for (const [name, restarts, options, resets] of [
+      ['leaves the rotation to the next worker', true, {}, false]
+    , ['also after the session was given back', true, {savedRotation: autoOff}, false]
+    , ['puts it back if there is no next worker', false, {}, true]
+    , ['puts it back without a cleanup in the next worker', true, {cleanup: false}, true]
+    ] as const) {
+      it(`${name} when the worker stops`, async function() {
+        const context = setup(true, {rotation: autoOff, ...options})
+        await autoGroup(context.handlers, 'savedRotation' in options ? '' : 'fingerprint')
+        await stopWorker(restarts)
+        expect(messages(context.push, wire.LeaveGroupMessage.$code)).to.have.length(1)
+        expect(context.service.freezeRotation.args).to.eql(resets ? [[90]] : [])
+        expect(context.service.clearRotationBaseline.callCount).to.equal(resets ? 1 : 0)
+      })
+    }
+
+    it('puts the rotation back when the worker stops and could not save it', async function() {
+      const context = setup(true, {rotation: autoOff})
+      context.service.persistRotationBaseline.rejects(new Error('read-only'))
+      await context.plugin.join(owner())
+      await stopWorker(true)
+      expect(context.service.freezeRotation.args).to.eql([[90]])
+    })
+
+    it('puts the rotation back when the worker stops during a release', async function() {
+      const context = setup(true, {rotation: autoOff})
+      await context.plugin.join(owner())
+      context.plugin.beforeLeave(() => new Promise(() => {}))
+      const release = context.plugin.leave('ungroup_request')
+      await stopWorker(true)
+      await release
+      expect(context.service.freezeRotation.args).to.eql([[90]])
+    })
+
+    it('puts back the rotation of a session that is not given back', async function() {
+      const context = setup(true, {savedRotation: autoOn, rotation: autoOff})
+      await context.plugin.restoreRotation()
+      expect(context.service.thawRotation.args).to.eql([[180]])
+      expect(context.service.clearRotationBaseline.args.map(args => args[0])).to.eql([autoOn])
+
+      // Put back already, so the live settings are the device's own
+      const none = setup(true, {rotation: autoOff})
+      await none.plugin.restoreRotation()
+      expect(none.service.freezeRotation.callCount).to.equal(0)
+      expect(none.service.thawRotation.callCount).to.equal(0)
+
+      const foldable = setup(true, {savedRotation: autoOn})
+      foldable.plugin.manageManualRotation()
+      await foldable.plugin.restoreRotation()
+      expect(foldable.service.thawRotation.callCount).to.equal(0)
     })
 
     it('stops the worker in the end when the rotation is never unlocked', async function() {

@@ -337,6 +337,16 @@ export default function(options: ProviderOptions) {
             else if (message.type === 'set farewell') {
               farewell = message.message
             }
+            else if (message.type === 'stopping') {
+              // Somebody else stops the worker, and it still has to tell that its owner left. Nobody
+              // may take the device then, as it does not answer before the next worker is ready.
+              const restarts = !stopping && !ending && Boolean(wanted())
+              if (restarts) {
+                serving = false
+                reportStatus()
+              }
+              proc.send({type: 'stopping', restarts} satisfies SessionReply, () => {})
+            }
             else if (message.record) {
               sessions.set(device.id, message.record)
             }

@@ -540,6 +540,15 @@ function automationLeaseOperation(
       const body = message.body ? JSON.parse(message.body) : {}
       res.json({success: true, leaseId, ...body})
     }).handler()
+    // As in the release of a device without a lease
+    const wentAway = (_channel: unknown, message: {serial: string}) => {
+      if (releasing && device.platform !== 'iOS' && message.serial === serial && !absent) {
+        absent = true
+        clearTimeout(timer)
+        timer = setTimeout(giveUp, absentReleaseTimeoutMs
+        , 'Device went away before it was released')
+      }
+    }
     // A device that goes away during its release leaves, but does not answer
     const leaveListener = wirerouter().on(wire.LeaveGroupMessage, (_channel, message) => {
       if (releasing && device.platform !== 'iOS' && message.serial === serial &&
@@ -547,15 +556,9 @@ function automationLeaseOperation(
         stopListening()
         confirmRelease({success: true})
       }
-    }).on(wire.DeviceAbsentMessage, (_channel, message) => {
-      // As in the release of a device without a lease
-      if (releasing && device.platform !== 'iOS' && message.serial === serial && !absent) {
-        absent = true
-        clearTimeout(timer)
-        timer = setTimeout(giveUp, absentReleaseTimeoutMs
-        , 'Device went away before it was released')
-      }
-    }).handler()
+    }).on(wire.DeviceAbsentMessage, wentAway)
+      // A new worker: the one that was asked is gone
+      .on(wire.DeviceReadyMessage, wentAway).handler()
     const stopListening = () => {
       req.options.channelRouter.removeListener(responseChannel, listener)
       req.options.channelRouter.removeListener(wireutil.global, leaveListener)
