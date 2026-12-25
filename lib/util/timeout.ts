@@ -38,8 +38,9 @@ export function withTimeout<T>(
 export function openWithTimeout<T extends {destroy(): unknown}>(
   opening: PromiseLike<T>
 , ms: number
+, message?: string
 ): Promise<T> {
-  return withTimeout(opening, ms).catch(function(err) {
+  return withTimeout(opening, ms, message).catch(function(err) {
     opening.then(late => late.destroy(), () => {})
     throw err
   })

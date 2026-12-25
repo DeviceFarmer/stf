@@ -19,14 +19,13 @@ describe('screenshot', function() {
         removed.push(command[2]!)
         return Readable.from([])
       })
-    , stat: async() => ({size: image.length})
     , pull: async() => new PassThrough().end(image)
     }
     const minicap = {run: sinon.stub().callsFake(async() => Readable.from([]))}
-    const stored: {type: string, data: Buffer, meta: object}[] = []
+    const stored: {type: string, data: Buffer, meta: object, timeoutMs: number}[] = []
     const storage = {
-      store: async(type: string, stream: Readable, meta: object) => {
-        stored.push({type, data: await buffer(stream), meta})
+      store: async(type: string, stream: Readable, meta: object, timeoutMs: number) => {
+        stored.push({type, data: await buffer(stream), meta, timeoutMs})
         return {href: '/s/image/id'}
       }
     }
@@ -47,6 +46,7 @@ describe('screenshot', function() {
       type: 'image'
     , data: Buffer.from('jpeg')
     , meta: {filename: 'phone.jpg', contentType: 'image/jpeg', knownLength: 4}
+    , timeoutMs: 120000
     }])
   })
 
@@ -72,13 +72,60 @@ describe('screenshot', function() {
     expect(removed).to.have.length(1)
   })
 
+  it('should wait for a picture on a slow connection', async function() {
+    const {plugin, adb, stored} = await start(Buffer.alloc(0))
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const transfer = new PassThrough()
+    adb.pull = async() => transfer
+    const done = plugin.capture()
+    await clock.tickAsync(60000)
+    transfer.write('jp')
+    await clock.tickAsync(50000)
+    transfer.end('eg')
+    await done
+    expect(stored.map(image => String(image.data))).to.deep.equal(['jpeg'])
+  })
+
+  it('should give up on a picture that never arrives, and remove it', async function() {
+    const {plugin, adb, stored, removed} = await start(Buffer.alloc(0))
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const transfer = new PassThrough()
+    adb.pull = async() => transfer
+    const failed = plugin.capture().then(() => null, (err: Error) => err)
+    await clock.tickAsync(0)
+    transfer.write('jp')
+    await clock.tickAsync(121000)
+    expect((await failed)?.message).to.equal('The device did not send the screenshot in time')
+    expect(transfer.destroyed).to.equal(true)
+    expect(stored).to.have.length(0)
+    expect(removed).to.have.length(1)
+  })
+
+  it('should give up on a transfer that does not start, and close a late one', async function() {
+    const {plugin, adb, removed} = await start(Buffer.alloc(0))
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    let open: (transfer: PassThrough) => void
+    adb.pull = () => new Promise(resolve => {
+      open = resolve
+    })
+    const failed = plugin.capture().then(() => null, (err: Error) => err)
+    await clock.tickAsync(31000)
+    expect((await failed)?.message).to.equal('The device did not send the screenshot in time')
+    expect(removed).to.have.length(1)
+    const late = new PassThrough()
+    open!(late)
+    await clock.tickAsync(0)
+    expect(late.destroyed).to.equal(true)
+  })
+
   it('should answer even if the device does not remove the file', async function() {
     const {plugin, adb} = await start(Buffer.from('jpeg'))
     const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
-    adb.shell = sinon.spy(async(_serial: string, _command: string[]): Promise<Readable> =>
-      new PassThrough())
+    const stuck = new PassThrough()
+    adb.shell = sinon.spy(async(_serial: string, _command: string[]): Promise<Readable> => stuck)
     const failed = plugin.capture().then(() => null, (err: Error) => err)
     await clock.tickAsync(31000)
     expect((await failed)?.message).to.equal('The device did not remove the screenshot in time')
+    expect(stuck.destroyed).to.equal(true)
   })
 })

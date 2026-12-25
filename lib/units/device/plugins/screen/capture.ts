@@ -3,6 +3,8 @@
 **/
 
 import util from 'util'
+import {Readable} from 'stream'
+import {buffer} from 'stream/consumers'
 
 import syrup from '@devicefarmer/stf-syrup'
 
@@ -10,7 +12,7 @@ import logger from '../../../../util/logger.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
 import {openWithTimeout, withTimeout} from '../../../../util/timeout.js'
-import type {Duplex, Readable} from 'stream'
+import type {Duplex} from 'stream'
 import adbSyrup from '../../support/adb.js'
 import routerSyrup from '../../support/router.js'
 import pushSyrup from '../../support/push.js'
@@ -33,7 +35,7 @@ interface StorageMeta {
 }
 
 interface Storage {
-  store(type: string, stream: Readable, meta: StorageMeta): Promise<unknown>
+  store(type: string, stream: Readable, meta: StorageMeta, timeoutMs: number): Promise<unknown>
 }
 
 interface Minicap {
@@ -54,6 +56,9 @@ interface CapturePlugin {
 
 // A capture normally takes a second or two, even on a slow device.
 const captureTimeoutMs = 30000
+// For each way of the picture, from the device and to the storage: several megabytes, maybe over a
+// slow connection.
+const transferTimeoutMs = 120000
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -85,48 +90,54 @@ export default syrup.serial()
       )
     }
 
-    // Waits for the output of a command. Closing the stream ends a command that is still running.
-    async function finish(command: Promise<Duplex>): Promise<Buffer> {
-      const stream = await openWithTimeout(command, captureTimeoutMs)
+    // Reads a stream of the device to the end. Closing it ends a command that is still running.
+    async function finish<T extends Readable>(
+      opening: Promise<T>
+    , read: (stream: T) => Promise<Buffer>
+    , timeoutMs: number
+    , message: string
+    ): Promise<Buffer> {
+      const stream = await openWithTimeout(opening, captureTimeoutMs, message)
       try {
-        return await withTimeout(
-          adb.util.readAll(stream)
-        , captureTimeoutMs
-        , 'The device did not take the screenshot in time'
-        )
+        return await withTimeout(read(stream), timeoutMs, message)
       }
       finally {
         stream.destroy()
       }
     }
 
-    function removeFile(file: string) {
-      return withTimeout(
-        adb.shell(options.serial, ['rm', '-f', file]).then(adb.util.readAll)
-      , captureTimeoutMs
-      , 'The device did not remove the screenshot in time'
-      )
-    }
-
     plugin.capture = async function() {
       log.info('Capturing screenshot')
       const file = util.format('/data/local/tmp/minicap_%d.jpg', Date.now())
       try {
-        await finish(minicap.run('minicap-apk', util.format(
-          '-P %s -s >%s', projectionFormat(), file)))
-        const stats = await adb.stat(options.serial, file)
-        if (stats.size === 0) {
+        await finish(
+          minicap.run('minicap-apk', util.format('-P %s -s >%s', projectionFormat(), file))
+        , adb.util.readAll
+        , captureTimeoutMs
+        , 'The device did not take the screenshot in time'
+        )
+        const image = await finish(
+          adb.pull(options.serial, file)
+        , buffer
+        , transferTimeoutMs
+        , 'The device did not send the screenshot in time'
+        )
+        if (image.length === 0) {
           throw new Error('Empty screenshot; possibly secure screen?')
         }
-        const image = await adb.pull(options.serial, file)
-        return await storage.store('image', image, {
+        return await storage.store('image', Readable.from([image]), {
           filename: util.format('%s.jpg', options.serial)
         , contentType: 'image/jpeg'
-        , knownLength: stats.size
-        })
+        , knownLength: image.length
+        }, transferTimeoutMs)
       }
       finally {
-        await removeFile(file)
+        await finish(
+          adb.shell(options.serial, ['rm', '-f', file])
+        , adb.util.readAll
+        , captureTimeoutMs
+        , 'The device did not remove the screenshot in time'
+        )
       }
     }
 

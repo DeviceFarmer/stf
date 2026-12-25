@@ -661,6 +661,46 @@ var formidable: typeof Formidable = require('formidable')
   })
 })
 
+describe('upload from a device unit', function() {
+  async function withServer(server: http.Server, run: (origin: string) => Promise<void>) {
+    await once(onLoopback(server).listen(0), 'listening')
+    try {
+      await run('http://127.0.0.1:' + (server.address() as AddressInfo).port)
+    }
+    finally {
+      server.close()
+    }
+  }
+
+  const upload = (origin: string, timeoutMs?: number) => deviceStorageSyrup
+    .invoke({storageUrl: origin + '/'})
+    .store('image', Readable.from([Buffer.from('jpeg')]), {filename: 'a.jpg', knownLength: 4}
+    , timeoutMs)
+
+  it('should give up and close the connection if the storage does not answer', async function() {
+    const server = http.createServer(req => req.resume())
+    await withServer(server, async function(origin) {
+      const connected = once(server, 'connection')
+      const failed = upload(origin, 200).then(() => null, (err: Error) => err)
+      const [socket] = await connected
+      const closed = once(socket, 'close')
+      expect((await failed)?.message).to.equal('The storage did not take the file in time')
+      await closed
+    })
+  })
+
+  it('should report a refused upload at once', async function() {
+    const server = http.createServer((req, res) => req.resume().on('end', () => {
+      res.statusCode = 500
+      res.end()
+    }))
+    await withServer(server, async function(origin) {
+      const error = await upload(origin, 60000).then(() => null, (err: Error) => err)
+      expect(error?.message).to.match(/failed: HTTP 500$/)
+    })
+  })
+})
+
 describe('storage image transform', function() {
   it('drops the alpha channel before resizing a screenshot', async function() {
     var calls: unknown[][] = []
