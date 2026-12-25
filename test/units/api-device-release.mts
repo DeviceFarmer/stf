@@ -10,8 +10,9 @@ import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 const loadDevice = sinon.stub()
 const loadDeviceBySerial = sinon.stub()
+const dropRestoreClaim = sinon.stub()
 const restoreDb = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
-  default: {loadDevice, loadDeviceBySerial}
+  default: {loadDevice, loadDeviceBySerial, dropRestoreClaim}
 })
 const restoreAdb = mockModule(new URL('../../lib/util/adbutil.js', import.meta.url), {
   default: () => ({})
@@ -229,6 +230,106 @@ describe('conditional device release API', function() {
     assert.equal(f.response.body.description,
       'You cannot release this device. It is not in use')
     assert.equal(f.push.send.called, false)
+  })
+
+  describe('of a device that waits to go back to its owner', function() {
+    const requester = 'admin@example.test'
+
+    function waiting(expected: Record<string, string> = {}, email = requester) {
+      const f = fixture('user', expected)
+      const row = {owner: null, usage: null, status: 4, group: {id: 'group'}
+        , restoreOwner: {email, usage: null, timeout: null, expiresAt: Date.now() + 60000}}
+      Object.assign(f.device, row)
+      // Loading strips the claim from the object, so each load needs a new one
+      loadDevice.reset()
+      loadDevice.callsFake(async() => ({toArray: async() => [{...f.device}]}))
+      dropRestoreClaim.reset()
+      dropRestoreClaim.resolves(true)
+      return f
+    }
+
+    it('gives up the claim without asking a worker', async function() {
+      const f = waiting()
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 200)
+      assert.deepEqual(dropRestoreClaim.args, [['device', requester]])
+      assert.equal(f.push.send.called, false)
+    })
+
+    it('does so for a device that is away for a reboot', async function() {
+      const f = waiting()
+      Object.assign(f.device, {present: false, status: 3})
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 200)
+    })
+
+    it('does so while a new worker still starts after a reboot', async function() {
+      const f = waiting()
+      Object.assign(f.device, {ready: false, status: 3})
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 200)
+      assert.equal(loadDevice.callCount, 1)
+    })
+
+    it('tries again while an absent device still has its owner', async function() {
+      const f = waiting()
+      Object.assign(f.device, {present: false})
+      dropRestoreClaim.onFirstCall().resolves(false)
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 200)
+      assert.equal(dropRestoreClaim.callCount, 2)
+    })
+
+    it('leaves the claim of somebody else alone', async function() {
+      const f = waiting({}, 'other@example.test')
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 403)
+      assert.equal(dropRestoreClaim.called, false)
+    })
+
+    it('leaves the claim alone if one reservation is to be released', async function() {
+      const f = waiting({reservationId: 'old', deviceChannel: 'runtime-one'})
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 403)
+      assert.equal(dropRestoreClaim.called, false)
+    })
+
+    it('waits for the owner if the device is being handed over, and releases it', async function() {
+      const f = waiting()
+      Object.assign(f.device, {status: 3})
+      f.release()
+      await until(() => loadDevice.calledOnce)
+      Object.assign(f.device, {restoreOwner: null, owner: {...owner, email: requester}
+        , usage: null})
+      for (let i = 0; i < 100 && !f.push.send.called; i++) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      assert.equal(f.push.send.callCount, 1)
+      assert.equal(dropRestoreClaim.called, false)
+      f.channelRouter.emit(wireutil.global, Buffer.from(wireutil.global), wireutil.envelope(
+        new wire.LeaveGroupMessage('device', {...owner, email: requester}, 'ungroup_request')
+      ))
+      await f.responded
+      assert.equal(f.response.statusCode, 200)
+    })
+
+    it('looks again if the claim is gone when it is given up', async function() {
+      const f = waiting()
+      dropRestoreClaim.callsFake(async() => {
+        Object.assign(f.device, {restoreOwner: null})
+        return false
+      })
+      f.release()
+      await f.responded
+      assert.equal(f.response.statusCode, 403)
+      assert.equal(loadDevice.callCount, 2)
+    })
   })
 
   it('says an absent device with a stale owner is not in use', async function() {

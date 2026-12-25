@@ -45,6 +45,10 @@ var log = logger.createLogger('api:controllers:user')
 // to end.
 const absentReleaseTimeoutMs = 15000
 
+// How long the owner of a device whose worker is back can take to get it again. It is well below a
+// second, unless the processor or the database is slow.
+const handBackTimeoutMs = 5000
+
 const missingAdbReservationCapability =
   new grouputil.RequirementMismatchError(adbReservationCapability.name).message
 
@@ -134,21 +138,71 @@ function withOwnedDevice(
 , handler: (device: DeviceDocument) => void
 , access: 'manual' | 'read' = 'manual'
 ) {
-  return withVisibleDevice(req, res, serial, device => {
-    if (!deviceutil.isOwnedByUser(device, req.user)) {
-      apiutil.respond(res, 403, typeof notOwnedMessage === 'function' ?
-        notOwnedMessage(device) :
-        notOwnedMessage)
-      return
-    }
+  return withVisibleDevice(req, res, serial, device =>
+    handleOwnedDevice(req, res, device, notOwnedMessage, handler, access))
+}
 
-    if (device.automationLeaseId && access === 'manual') {
-      apiutil.respond(res, 409,
-        'Device has a coordinator lease; use its fenced automation release endpoint')
+function handleOwnedDevice(
+  req: ApiRequest
+, res: Response
+, device: DeviceDocument
+, notOwnedMessage: string | ((device: DeviceDocument) => string)
+, handler: (device: DeviceDocument) => void
+, access: 'manual' | 'read' = 'manual'
+) {
+  if (!deviceutil.isOwnedByUser(device, req.user)) {
+    apiutil.respond(res, 403, typeof notOwnedMessage === 'function' ?
+      notOwnedMessage(device) :
+      notOwnedMessage)
+    return
+  }
+
+  if (device.automationLeaseId && access === 'manual') {
+    apiutil.respond(res, 409,
+      'Device has a coordinator lease; use its fenced automation release endpoint')
+    return
+  }
+  handler(device)
+}
+
+// Like withVisibleDevice, but a device that waits to go back to the requester is released right
+// away: nobody has it, so there is no worker to ask, and it would be theirs again later. A request
+// for one reservation leaves that alone, as a claim does not tell which one it comes from.
+function withoutOwnClaim(
+  req: ApiRequest
+, res: Response
+, serial: string
+, reservationId: string | undefined
+, handler: (device: DeviceDocument) => void
+) {
+  type VisibleDevice = DeviceDocument & {claimedByYou?: boolean}
+  const deadline = Date.now() + handBackTimeoutMs
+  const attempt = (): Promise<unknown> => withVisibleDevice(req, res, serial
+  , async(device: VisibleDevice) => {
+    if (!device.claimedByYou || reservationId) {
+      handler(device)
       return
     }
-    handler(device)
+    // With its worker ready, the processor may be handing the device over already. Then there is an
+    // owner to release soon.
+    const handingBack = device.present && device.ready &&
+      device.status === wire.DeviceStatus.ONLINE
+    if (!handingBack || Date.now() >= deadline) {
+      if (await dbapi.dropRestoreClaim(serial, req.user.email)) {
+        apiutil.respond(res, 200, 'Device successfully removed')
+        return
+      }
+      // The owner has the device again, or is still on the row of an absent device until the old
+      // worker has said goodbye
+      if (Date.now() >= deadline + 1000) {
+        apiutil.respond(res, 409, 'Device reservation changed')
+        return
+      }
+    }
+    await delay(100)
+    await attempt()
   })
+  return attempt()
 }
 
 function getUserDeviceBySerial(req: ApiRequest, res: Response) {
@@ -592,10 +646,13 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     return
   }
 
-  withOwnedDevice(req, res, serial, device => device.owner ?
+  const notOwned = (device: DeviceDocument) => device.owner ?
     'You cannot release this device. Not owned by you' :
     'You cannot release this device. It is not in use'
-  , function(device) {
+  withoutOwnClaim(req, res, serial, reservationId, device =>
+    handleOwnedDevice(req, res, device, notOwned, release))
+
+  function release(device: DeviceDocument) {
     if (reservationId && (device.owner?.reservationId !== reservationId ||
         device.channel !== deviceChannel)) {
       apiutil.respond(res, 409, 'Device reservation changed')
@@ -681,7 +738,7 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
 
     ungroupDevice(req.options.push, serial, device.channel, reservationId ||
       (device.platform === 'iOS' ? null : ownReservation(req, device)))
-  })
+  }
 }
 
 function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {

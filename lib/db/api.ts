@@ -218,6 +218,7 @@ interface DbApi {
   reserveDeviceOwner(serial: string): Promise<r.WriteResult>
   requestDeviceRelease(channel: string, reservationId?: string | null): Promise<r.WriteResult>
   clearDeviceRestoreOwner(serial: string): Promise<r.WriteResult>
+  dropRestoreClaim(serial: string, email: string): Promise<boolean>
   setDevicePresent(serial: string): Promise<r.WriteResult>
   setDeviceAbsent(serial: string): Promise<r.WriteResult>
   setDeviceAirplaneMode(serial: string, enabled: boolean): Promise<r.WriteResult>
@@ -2112,6 +2113,21 @@ dbapi.clearDeviceRestoreOwner = function(serial) {
   return db.run(r.table('devices').get<DeviceDocument>(serial).update({
     restoreOwner: null
   }))
+}
+
+// Gives up the claim of a user on a device that waits to go back to them. False if there is none
+// anymore, for example because they have the device again.
+dbapi.dropRestoreClaim = function(serial, email) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return r.branch(
+      device('owner').default(null).eq(null)
+        .and(device('restoreOwner').default({})('email').default(null).eq(email))
+    , {restoreOwner: null}
+    , {}
+    )
+  })).then(result => result.replaced > 0)
 }
 
 dbapi.setDevicePresent = function(serial) {
