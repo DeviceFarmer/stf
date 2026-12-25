@@ -9,8 +9,9 @@ import {deviceCleanupTimeoutMs} from '../../lib/util/cleanup-timeout.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 const loadDevice = sinon.stub()
+const loadDeviceBySerial = sinon.stub()
 const restoreDb = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
-  default: {loadDevice}
+  default: {loadDevice, loadDeviceBySerial}
 })
 const restoreAdb = mockModule(new URL('../../lib/util/adbutil.js', import.meta.url), {
   default: () => ({})
@@ -149,6 +150,64 @@ describe('conditional device release API', function() {
       await clock.tickAsync(15000)
     }), [200, 'Device successfully removed'])
     assert.deepEqual(await answer('iOS', (f, clock) => clock.tickAsync(15000)), [200, undefined])
+  })
+
+  describe('once the device has a new worker', function() {
+    async function answer(row: object | null, platform = 'Android') {
+      const f = fixture()
+      Object.assign(f.device, {platform})
+      loadDeviceBySerial.reset()
+      loadDeviceBySerial.returns(row ? Promise.resolve(row) : Promise.reject(new Error('no db')))
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+      try {
+        f.release()
+        const flush = async() => {
+          for (let i = 0; i < 10; ++i) {
+            await new Promise(resolve => setImmediate(resolve))
+          }
+        }
+        await flush()
+        assert.equal(f.push.send.callCount, 1)
+        const ready = (serial: string) => f.channelRouter.emit(wireutil.global
+          , Buffer.from(wireutil.global), wireutil.envelope(
+            new wire.DeviceReadyMessage(serial, 'runtime-one')))
+        ready('other')
+        await flush()
+        assert.equal(loadDeviceBySerial.callCount, 0)
+        ready('device')
+        ready('device')
+        await flush()
+        const soon = f.response.body?.description
+        await clock.tickAsync(15000)
+        const done = f.response.body !== null
+        assert.equal(f.channelRouter.listenerCount(wireutil.global), done ? 0 : 1)
+        return [soon, f.response.statusCode, f.response.body?.description]
+      }
+      finally {
+        clock.restore()
+      }
+    }
+    const released = 'Device successfully removed'
+    const lost = 'Device went away before it was released'
+
+    it('confirms the release when the reservation ended with the old one', async function() {
+      assert.deepEqual(await answer({owner: null}), [released, 200, released])
+      assert.deepEqual(await answer({owner: null, restoreOwner: null}), [released, 200, released])
+      assert.deepEqual(await answer({owner: {email: 'next@example.test'}})
+        , [released, 200, released])
+    })
+
+    it('does not confirm it when the owner gets the device back', async function() {
+      assert.deepEqual(await answer({owner: null, restoreOwner: {email: owner.email}})
+        , [undefined, 504, lost])
+      assert.deepEqual(await answer({owner: {email: owner.email, reservationId: 'reservation-two'}})
+        , [undefined, 504, lost])
+      assert.deepEqual(await answer(null), [undefined, 504, lost])
+    })
+
+    it('goes on for an iPhone', async function() {
+      assert.deepEqual(await answer({owner: null}, 'iOS'), [undefined, 200, undefined])
+    })
   })
 
   it('does not grant an ordinary viewer administrative release', async function() {

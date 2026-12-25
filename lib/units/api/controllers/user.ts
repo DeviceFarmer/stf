@@ -601,12 +601,35 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     var messageListener: MessageListener
 
     let absent = false
-    function giveUp(description: string) {
+    let answered = false
+    function stopWaiting() {
+      answered = true
+      clearTimeout(responseTimer)
       req.options.channelRouter.removeListener(wireutil.global, messageListener)
+    }
+    function giveUp(description: string) {
+      stopWaiting()
       return res.status(504).json({
           success: false
         , description
       })
+    }
+
+    function succeed() {
+      stopWaiting()
+      res.json({
+        success: true
+      , description: 'Device successfully removed'
+      })
+    }
+    function wentAway() {
+      if (!absent && !answered) {
+        absent = true
+        clearTimeout(responseTimer)
+        responseTimer = setTimeout(
+          giveUp, absentReleaseTimeoutMs, 'Device went away before it was released'
+        )
+      }
     }
 
     // Stop waiting if the provider has not acknowledged release.
@@ -617,24 +640,37 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
         if (message.serial === serial &&
             (!reservationId || message.owner.reservationId === reservationId) &&
             (message.owner.email === req.user.email || req.user.privilege === 'admin')) {
-          clearTimeout(responseTimer)
-          req.options.channelRouter.removeListener(wireutil.global, messageListener)
-
-          res.json({
-            success: true
-          , description: 'Device successfully removed'
-          })
+          succeed()
         }
       })
       .on(wire.DeviceAbsentMessage, function(channel, message) {
         // The request can be lost with the device. If it was not, the release is on its way.
-        if (message.serial === serial && device.platform !== 'iOS' && !absent) {
-          absent = true
-          clearTimeout(responseTimer)
-          responseTimer = setTimeout(
-            giveUp, absentReleaseTimeoutMs, 'Device went away before it was released'
-          )
+        if (message.serial === serial && device.platform !== 'iOS') {
+          wentAway()
         }
+      })
+      .on(wire.DeviceReadyMessage, function(channel, message) {
+        if (message.serial !== serial || device.platform === 'iOS') {
+          return
+        }
+        // The worker that was asked is gone without a goodbye. That ended the reservation, unless
+        // its owner gets the device back.
+        dbapi.loadDeviceBySerial(serial)
+          .then(function(current) {
+            const holder = current && (current.owner || current.restoreOwner)
+            if (current && holder?.email !== device.owner!.email) {
+              if (!answered) {
+                succeed()
+              }
+            }
+            else {
+              wentAway()
+            }
+          })
+          .catch(function(err) {
+            log.error('Failed to load device "%s": ', serial, err.stack)
+            wentAway()
+          })
       })
       .handler()
 
