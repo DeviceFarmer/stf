@@ -3,8 +3,7 @@ import {describe, it} from 'node:test'
 import {Readable, Writable} from 'node:stream'
 import {pipeline} from 'node:stream/promises'
 
-import {createAdbGuard} from '../../lib/units/adb-gateway/adb-guard.js'
-import type {AdbGuardOptions} from '../../lib/units/adb-gateway/adb-guard.js'
+import {createAdbGuard, AdbServiceError} from '../../lib/units/adb-gateway/adb-guard.js'
 
 // Encode independently of the guard, using the documented 24-byte ADB wire header.
 function packet(command: string, arg0: number, arg1: number, payload = Buffer.alloc(0)): Buffer {
@@ -23,11 +22,11 @@ function open(service: string): Buffer {
   return packet('OPEN', 7, 0, Buffer.from(service + '\0'))
 }
 
-async function inspect(chunks: Buffer[], options?: AdbGuardOptions): Promise<Buffer> {
+async function inspect(chunks: Buffer[], guard = createAdbGuard()): Promise<Buffer> {
   const accepted: Buffer[] = []
   await pipeline(
     Readable.from(chunks),
-    createAdbGuard(options),
+    guard,
     new Writable({
       write(chunk: Buffer, _encoding, callback) {
         accepted.push(Buffer.from(chunk))
@@ -108,8 +107,6 @@ describe('ADB device tunnel guard', () => {
     , 'host-usb:transport-any'
     , 'host-local:features'
     , 'host:forward:tcp:1234;tcp:1234'
-    , 'reverse:forward:tcp:8080;tcp:8080'
-    , 'reverse:list-forward'
     , 'tcp:8080:example.com'
     , 'tcp:0'
     , 'tcp:65536'
@@ -129,12 +126,35 @@ describe('ADB device tunnel guard', () => {
     })
   }
 
-  it('gives a useful reverse error without exposing the requested service', async() => {
-    await assert.rejects(inspect([open('reverse:forward:tcp:12345;tcp:54321')]), error => {
-      assert.match((error as Error).message, /reverse is unsupported/)
-      assert.doesNotMatch((error as Error).message, /12345|54321/)
-      return true
-    })
+  it('refuses only the stream of a service that the gateway does not support', async() => {
+    for (const service of [
+      'reverse:forward:tcp:12345;tcp:54321'
+      , 'reverse:list-forward'
+      , 'tcpip:5555'
+      , 'usb:'
+      , 'disable-verity:'
+    ]) {
+      const guard = createAdbGuard()
+      const refused: AdbServiceError[] = []
+      guard.on('refused', error => refused.push(error))
+      const before = open('shell:logcat')
+      const after = packet('WRTE', 7, 9, Buffer.from('data'))
+      assert.deepEqual(await inspect([Buffer.concat([before, open(service), after])], guard),
+        Buffer.concat([before, open('stf-refused:'), after]))
+      assert.equal(refused.length, 1)
+      assert.ok(service.startsWith(refused[0]!.service))
+      assert.doesNotMatch(refused[0]!.message, /12345|54321|5555/)
+    }
+  })
+
+  it('closes the tunnel when the name of an unsupported service is ambiguous', async() => {
+    for (const service of ['reverse:list-forward\0', 'tcpip:5555\0host:devices', 'usb:\0\0']) {
+      await assert.rejects(inspect([open(service)]), /terminating NUL/)
+    }
+    await assert.rejects(inspect([packet('OPEN', 7, 0, Buffer.from('reverse:\xff\0', 'latin1'))]),
+      /UTF-8/)
+    await assert.rejects(inspect([packet('OPEN', 7, 0, Buffer.from('reverse:list-forward'))]),
+      /terminating NUL/)
   })
 
   it('does not pass any bytes of a forbidden packet to the bridge', async() => {
@@ -225,8 +245,8 @@ describe('ADB device tunnel guard', () => {
 
   it('respects a lower configured payload limit', async() => {
     const input = packet('WRTE', 1, 2, Buffer.alloc(64))
-    assert.deepEqual(await inspect([input], {maxPayload: 64}), input)
-    await assert.rejects(inspect([input], {maxPayload: 63}), /payload limit/)
+    assert.deepEqual(await inspect([input], createAdbGuard({maxPayload: 64})), input)
+    await assert.rejects(inspect([input], createAdbGuard({maxPayload: 63})), /payload limit/)
   })
 
   it('accepts the bounded maximum packet split across many chunks', async() => {

@@ -4,6 +4,12 @@ import type {TransformCallback} from 'node:stream'
 const HEADER_LENGTH = 24
 const MAX_PAYLOAD = 1024 * 1024
 const CLIENT_COMMANDS = new Set(['CNXN', 'AUTH', 'OPEN', 'OKAY', 'WRTE', 'CLSE'])
+// What an ADB client opens for commands like `adb tcpip` and `adb usb`. The gateway has no use
+// for them, but they are no reason to end the user's other streams.
+const UNSUPPORTED_SERVICES =
+  /^(?:tcpip|usb|dev|dev-raw|backup|restore|disable-verity|enable-verity):/
+// No adbd knows it, so the device closes the stream as it does for any unknown service.
+const REFUSED_SERVICE = Buffer.from('stf-refused:\0')
 const utf8 = new TextDecoder('utf-8', {fatal: true})
 
 export interface AdbGuardOptions {
@@ -14,8 +20,12 @@ export interface AdbGuardOptions {
 export class AdbServiceError extends Error {
   readonly service: string
 
-  constructor(message: string, payload: Buffer) {
+  /** Only this stream was refused, and the tunnel stays open. */
+  readonly streamOnly: boolean
+
+  constructor(message: string, payload: Buffer, streamOnly = false) {
     super(message)
+    this.streamOnly = streamOnly
     this.service = servicePrefix(payload)
   }
 }
@@ -100,7 +110,7 @@ function checkService(payload: Buffer): void {
   if (service.startsWith('reverse:')) {
     throw new AdbServiceError(
       'ADB reverse is unsupported: this bridge connects to the farm, not the developer computer',
-      payload)
+      payload, true)
   }
 
   if (/^shell(?:,[A-Za-z0-9_=./-]+(?:,[A-Za-z0-9_=./-]+)*)?:/.test(service) ||
@@ -126,7 +136,17 @@ function checkService(payload: Buffer): void {
     }
   }
 
-  throw new AdbServiceError('ADB service is not permitted in a device tunnel', payload)
+  throw new AdbServiceError('ADB service is not permitted in a device tunnel', payload,
+    UNSUPPORTED_SERVICES.test(service))
+}
+
+// The same OPEN for a service that the device refuses. Its answer closes the client's stream; one
+// written here could end up inside a packet from the device.
+function refusedOpen(packet: Buffer): Buffer {
+  const header = Buffer.from(packet.subarray(0, HEADER_LENGTH))
+  header.writeUInt32LE(REFUSED_SERVICE.length, 12)
+  header.writeUInt32LE(REFUSED_SERVICE.reduce((sum, byte) => sum + byte, 0), 16)
+  return Buffer.concat([header, REFUSED_SERVICE])
 }
 
 class AdbGuard extends Transform {
@@ -192,14 +212,24 @@ class AdbGuard extends Transform {
         throw new Error('Invalid ADB packet checksum')
       }
     }
+    let accepted = packet
     if (this.command === 'OPEN') {
-      checkService(payload)
+      try {
+        checkService(payload)
+      }
+      catch (error) {
+        if (!(error instanceof AdbServiceError) || !error.streamOnly) {
+          throw error
+        }
+        accepted = refusedOpen(packet)
+        this.emit('refused', error)
+      }
     }
 
     this.packet = null
     this.packetBytes = 0
     this.headerBytes = 0
-    this.push(packet)
+    this.push(accepted)
   }
 
   override _flush(callback: TransformCallback): void {
@@ -207,7 +237,10 @@ class AdbGuard extends Transform {
   }
 }
 
-/** Validate complete client packets before exposing them to the legacy ADB smart-socket bridge. */
+/**
+ * Validate complete client packets before exposing them to the legacy ADB smart-socket bridge.
+ * Emits 'refused' with an AdbServiceError when it refuses a stream and goes on.
+ */
 export function createAdbGuard({maxPayload = MAX_PAYLOAD}: AdbGuardOptions = {}): Transform {
   if (!Number.isSafeInteger(maxPayload) || maxPayload < 1 || maxPayload > MAX_PAYLOAD) {
     throw new RangeError('ADB payload limit must be an integer from 1 to 1048576 bytes')

@@ -244,8 +244,9 @@ export function createGateway(options: GatewayOptions) {
       refusals = 0
     }
     if (++refusals <= REFUSAL_LOG_LIMIT) {
-      log.warn('Closing the ADB tunnel to "%s", refused service "%s": %s',
-        serial, error.service, error.message)
+      log.warn('%s to "%s", refused service "%s": %s'
+      , error.streamOnly ? 'Closing a stream of the ADB tunnel' : 'Closing the ADB tunnel'
+      , serial, error.service, error.message)
     }
   }
 
@@ -696,6 +697,7 @@ export function createGateway(options: GatewayOptions) {
         current.stream = stream
         current.guard = guard
         stream.on('error', () => closeSession(current))
+        guard.on('refused', error => logRefusal(current.target.serial, error))
         guard.on('error', error => {
           if (error instanceof AdbServiceError) {
             logRefusal(current.target.serial, error)
