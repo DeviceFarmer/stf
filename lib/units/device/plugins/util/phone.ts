@@ -23,6 +23,8 @@ export var SUBSCRIBER_PROPERTIES = ['imei', 'imsi', 'phoneNumber', 'iccid']
 var HANDSET_PROPERTIES = ['imei']
 var AGENT_RETRIES = 5
 var AGENT_RETRY_DELAY = 1000
+// How long after a boot a SIM card can still be loading its records
+var SIM_LOADING_SECONDS = 5 * 60
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -132,6 +134,38 @@ export default syrup.serial()
         })
     }
 
+    // If it cannot be told, the device counts as just booted
+    function isLongAfterBoot(): Promise<boolean> {
+      return openWithTimeout(adb.shell(options.serial, 'cat /proc/uptime'), 10000)
+        .then(function(out) {
+          return withTimeout(streamutil.readAll(out), 10000)
+            .finally(function() {
+              out.destroy()
+            })
+        })
+        .then(function(output) {
+          return parseFloat(output.toString()) > SIM_LOADING_SECONDS
+        })
+        .catch(function(err: Error) {
+          log.warn('Unable to read the uptime: %s', err.message)
+          return false
+        })
+    }
+
+    // Many SIM cards never tell their number, so waiting for one only pays off while the card can
+    // still be loading. Any other missing field is worth the wait.
+    function canStillLoad(missing: string[]): Promise<boolean> {
+      if (missing.some(name => name !== 'phoneNumber')) {
+        return Promise.resolve(true)
+      }
+      return isLongAfterBoot().then(function(longAfterBoot) {
+        if (longAfterBoot) {
+          log.info('The SIM card has no phone number, going on without it')
+        }
+        return !longAfterBoot
+      })
+    }
+
     function complete(properties: PhoneProperties, simState: string, retries?: number) {
       var maxRetries: number
       if (typeof retries === 'number') {
@@ -166,14 +200,19 @@ export default syrup.serial()
                 properties[name] = result.properties[name]
               }
             })
+            const stillMissing = missingSubscriberInfo(properties, simState)
             if (
               retriesLeft > 0 &&
               hasConfirmedSim(simState) &&
               !result.unsupported &&
-              missingSubscriberInfo(properties, simState).length > 0
+              stillMissing.length > 0
             ) {
-              return delay(retryDelay).then(function() {
-                return queryAgent(retriesLeft - 1)
+              return canStillLoad(stillMissing).then(function(retry) {
+                return retry ?
+                  delay(retryDelay).then(function() {
+                    return queryAgent(retriesLeft - 1)
+                  }) :
+                  properties
               })
             }
             return properties
