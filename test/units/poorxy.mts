@@ -217,3 +217,146 @@ describe('poorxy ADB gateway route', function() {
     })
   })
 })
+
+describe('poorxy early answers', function() {
+  const servers: http.Server[] = []
+
+  async function start(handler: http.RequestListener) {
+    const target = http.createServer(handler)
+    target.listen(0, '127.0.0.1')
+    await once(target, 'listening')
+    const url = 'http://127.0.0.1:' + (target.address() as AddressInfo).port
+    const server = poorxy({
+      port: 0, authUrl: url, storagePluginImageUrl: url, storagePluginApkUrl: url
+    , storageUrl: url, apiUrl: url, appUrl: url, websocketUrl: url
+    })
+    await once(server, 'listening')
+    servers.push(server, target)
+    const client = net.connect((server.address() as AddressInfo).port, '127.0.0.1')
+    const result = {answer: '', failed: false}
+    client.on('data', data => {
+      result.answer += data
+    })
+    client.on('error', () => {
+      result.failed = true
+    })
+    const closed = new Promise(resolve => client.once('close', resolve))
+    const answered = async(text: string) => {
+      while (!result.answer.includes(text) && !client.destroyed) {
+        await new Promise(resolve => setTimeout(resolve, 5))
+      }
+      expect(result.answer).to.include(text)
+    }
+    return {client, result, closed, answered}
+  }
+
+  // Not all at once, so that the proxy sees the rest arrive after the answer
+  async function write(client: net.Socket, size: number) {
+    for (let left = size; left > 0; left -= 65536) {
+      client.write(Buffer.alloc(Math.min(left, 65536)))
+      await new Promise(resolve => setTimeout(resolve, 1))
+    }
+  }
+
+  const upload = (size: number) =>
+    `POST /s/upload/blob HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${size}\r\n\r\n`
+
+  afterEach(function() {
+    for (const server of servers.splice(0)) {
+      server.close()
+      server.closeAllConnections()
+    }
+  })
+
+  const answers: [string, (res: http.ServerResponse) => void][] = [
+    // As the storage units do it
+    ['goes on reading', (res: http.ServerResponse) => {
+      res.setHeader('Content-Length', 7)
+      res.write('refused')
+    }]
+  , ['closes its connection', (res: http.ServerResponse) => res.end('refused')]
+  , ['answers in chunks', (res: http.ServerResponse) => {
+      res.write('ref')
+      setTimeout(() => res.end('used'), 20)
+    }]
+  ]
+  answers.forEach(([name, answer]) => {
+    it(`keeps the client's connection when the service ${name}`, async function() {
+      const size = 4e6
+      const {client, result, answered} = await start((req, res) => {
+        if (req.method === 'GET') {
+          res.end('next')
+          return
+        }
+        req.once('data', () => {
+          req.resume()
+          res.statusCode = 413
+          res.setHeader('Connection', 'close')
+          answer(res)
+        })
+      })
+      client.write(upload(size))
+      await write(client, 1000)
+      await answered('used')
+      expect(result.answer).to.match(/^HTTP\/1\.1 413 /)
+      await write(client, size - 1000)
+      client.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+      await answered('next')
+      expect(result.failed).to.equal(false)
+    })
+  })
+
+  it('passes on the whole request to a service that answers while it reads', async function() {
+    let received = 0
+    const {client, answered} = await start((req, res) => {
+      res.write('started')
+      req.on('data', data => {
+        received += data.length
+      })
+      req.once('end', () => res.end('finished'))
+    })
+    client.write(upload(1e6))
+    await write(client, 1000)
+    await answered('started')
+    await write(client, 1e6 - 1000)
+    await answered('finished')
+    expect(received).to.equal(1e6)
+  })
+
+  it('closes the connection after the answer when the client asks for it', async function() {
+    const {client, closed, answered} = await start((req, res) => {
+      res.write('started')
+      req.resume().once('end', () => res.end('finished'))
+    })
+    client.write(upload(2000).replace('\r\n\r\n', '\r\nConnection: close\r\n\r\n'))
+    await write(client, 1000)
+    await answered('started')
+    await write(client, 1000)
+    await answered('finished')
+    await closed
+  })
+
+  it('does not read a refused upload forever', async function() {
+    this.timeout(5000)
+    const original = globalThis.setTimeout
+    const stub = sinon.stub(globalThis, 'setTimeout').callsFake(function(
+      callback: () => void, delay?: number
+    ) {
+      return original(callback, delay === 30000 ? 100 : delay)
+    } as never)
+    const {client, closed, answered} = await start((req, res) => {
+      req.once('data', () => res.writeHead(413).end('refused'))
+    })
+    client.write(upload(1e12))
+    const more = setInterval(() => client.write(Buffer.alloc(1024)), 5)
+    try {
+      await answered('refused')
+      await closed
+    }
+    finally {
+      clearInterval(more)
+      client.destroy()
+      stub.restore()
+    }
+  })
+})
