@@ -21,7 +21,7 @@ import credentialProviders from '@aws-sdk/credential-providers'
 import logger from '../../util/logger.js'
 import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
-import {parseForm, sendUploadError} from './form.js'
+import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
 
 var require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
@@ -46,6 +46,7 @@ export default function(options: S3StorageOptions) {
   var log = logger.createLogger('storage:s3')
   var app = express()
   var server = http.createServer(app)
+  server.requestTimeout = UPLOAD_TIMEOUT
 
   var s3 = new s3sdk.S3Client({
     credentials: credentialProviders.fromIni({

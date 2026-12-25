@@ -69,6 +69,10 @@ describe('poorxy', function() {
     })
   })
 
+  it('should give a big upload hours to arrive', function() {
+    expect(server.requestTimeout).to.be.at.least(12 * 60 * 60 * 1000)
+  })
+
   ;[
     ['a declared length', {'Content-Length': 100}]
   , ['chunks', {}]

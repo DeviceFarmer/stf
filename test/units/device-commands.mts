@@ -1,6 +1,7 @@
 import {EventEmitter, once} from 'node:events'
 import net from 'node:net'
 import {PassThrough} from 'node:stream'
+import {text} from 'node:stream/consumers'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -87,7 +88,8 @@ describe('device commands', function() {
   async function withStoragePush(name: string, pushFromStorage: (options: any) => unknown) {
     const plugins = '../../lib/units/device/plugins/'
     const restore = mockModule(
-      new URL(plugins + 'util/storage-push.js', import.meta.url), {pushFromStorage})
+      new URL(plugins + 'util/storage-push.js', import.meta.url)
+    , {pushFromStorage, STALL_TIMEOUT: 60000})
     try {
       return (await importFresh(new URL(plugins + name + '.js', import.meta.url))).default
     }
@@ -415,37 +417,48 @@ describe('device commands', function() {
   })
 
   describe('filesystem', function() {
-    const adb = {stat: sinon.stub(), pull: sinon.stub(), readdir: sinon.stub()}
+    const sync = {stat: sinon.stub(), readdir: sinon.stub(), end: sinon.stub()}
+    const adb = {
+      pull: sinon.stub()
+    , client: {getDevice: () => ({syncService: async() => sync})}
+    }
     const storage = {store: sinon.stub()}
 
     beforeEach(async function() {
-      Object.values(adb).forEach(stub => stub.reset())
+      Object.values(sync).forEach(stub => stub.reset())
+      adb.pull.reset()
       storage.store.reset()
       await start(filesystemPlugin, adb, router, push, storage, group)
     })
 
     it('should store a file of the device', async function() {
       const transfer = new PassThrough()
-      adb.stat.resolves({size: 7})
+      sync.stat.resolves({size: 7})
       adb.pull.resolves(transfer)
-      storage.store.resolves({href: '/s/blob/1/a.txt'})
+      let content = ''
+      storage.store.callsFake(async(_type, stream) => {
+        content = await text(stream)
+        return {href: '/s/blob/1/a.txt'}
+      })
+      transfer.end('content')
       command(wire.FileSystemGetMessage, {file: '/sdcard/a.txt'})
       await replied()
       expect(sent).to.eql([['tx', 'okay', 'success']])
-      expect(storage.store.args).to.eql([['blob', transfer, {
-        filename: 'a.txt', contentType: 'application/octet-stream', knownLength: 7
-      }]])
+      expect(content).to.equal('content')
+      sinon.assert.calledOnceWithMatch(storage.store, 'blob', sinon.match.object, {
+        filename: 'a.txt', contentType: 'application/octet-stream'
+      })
     })
 
     it('should report why it could not', async function() {
-      adb.stat.resolves({size: 7})
+      sync.stat.resolves({size: 7})
       adb.pull.resolves(new PassThrough())
       storage.store.rejects(new Error('storage is down'))
       command(wire.FileSystemGetMessage, {file: '/sdcard/a.txt'})
       await replied()
       expect(sent).to.eql([['tx', 'fail', 'storage is down']])
       expect(await unhandledRejections(async function() {
-        adb.readdir.rejects(new Error('no such directory'))
+        sync.readdir.rejects(new Error('no such directory'))
         command(wire.FileSystemListMessage, {dir: '/nope'})
         await until(() => sent.length === 2)
       })).to.eql([])

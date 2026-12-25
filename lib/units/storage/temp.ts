@@ -15,7 +15,7 @@ import type * as Formidable from 'formidable'
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
-import {parseForm, sendUploadError} from './form.js'
+import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 
@@ -37,6 +37,7 @@ export default function(options: TempStorageOptions) {
   var log = logger.createLogger('storage:temp')
   var app = express()
   var server = http.createServer(app)
+  server.requestTimeout = UPLOAD_TIMEOUT
   var storage = new Storage()
 
   app.set('strict routing', true)
