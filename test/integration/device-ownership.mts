@@ -232,6 +232,17 @@ try {
   await seed('release-done', {releaseRequested: '', restoreOwner: expired})
   await b.reserveDeviceOwner('release-done')
   assert.deepEqual((await read('release-done')).restoreOwner, expired)
+  // Somebody may give up the device that waits for them, and nothing else
+  const claim = {email: A.email, usage: null, timeout: null, expiresAt: Date.now() + 60000}
+  for (const [serial, deviceOwner, email, dropped] of [
+    ['drop', null, A.email, true], ['drop-other', null, 'other@example.test', false]
+  , ['drop-owned', A, A.email, false]
+  ] as const) {
+    await seed(serial, {owner: deviceOwner, restoreOwner: claim})
+    assert.equal(await b.dropRestoreClaim(serial, email), dropped, serial)
+    assert.equal((await read(serial)).restoreOwner === null, dropped, serial)
+  }
+  assert.equal(await b.dropRestoreClaim('missing', A.email), false)
   // It says nothing about the next reservation
   applied(await a.setDeviceOwner('release-absent', B), true)
   await a.setDeviceReady('release-absent', 'release-absent-channel', true)
