@@ -50,6 +50,13 @@ describe('screenshot', function() {
     }])
   })
 
+  it('should not share a file between captures at the same time', async function() {
+    const {plugin, removed} = await start(Buffer.from('jpeg'))
+    sinon.useFakeTimers({toFake: ['Date']})
+    await Promise.all([plugin.capture(), plugin.capture()])
+    expect(new Set(removed).size).to.equal(2)
+  })
+
   it('should fail on an empty file, and remove it', async function() {
     const {plugin, removed} = await start(Buffer.alloc(0))
     const error = await plugin.capture().then(() => null, (err: Error) => err)

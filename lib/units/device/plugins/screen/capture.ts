@@ -2,6 +2,7 @@
 * Copyright © 2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import {randomUUID} from 'crypto'
 import util from 'util'
 import {Readable} from 'stream'
 import {buffer} from 'stream/consumers'
@@ -108,7 +109,7 @@ export default syrup.serial()
 
     plugin.capture = async function() {
       log.info('Capturing screenshot')
-      const file = util.format('/data/local/tmp/minicap_%d.jpg', Date.now())
+      const file = util.format('/data/local/tmp/minicap_%s.jpg', randomUUID())
       try {
         await finish(
           minicap.run('minicap-apk', util.format('-P %s -s >%s', projectionFormat(), file))
