@@ -1905,6 +1905,49 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: []
+  /user/devices/{serial}/uiTree:
+    x-swagger-router-controller: device-actions
+    get:
+      summary: UI elements
+      description: >
+        Lists the visible elements of the screen of a device you are using. Bounds are pixels of the
+        screenshot in the current orientation. Of the iPhones only simulators can do this, reserved
+        with usage "manual".
+      operationId: getUiTree
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        "200":
+          description: The elements
+          schema:
+            $ref: "#/definitions/UiTreeResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error => also when the device cannot read its UI, for example during an animation
+              * 501: Not Implemented => the UI of this iPhone cannot be inspected
+              * 503: Service Unavailable => the API unit is stopping
+              * 504: Gateway Time-out => device is not responding or went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /user/devices/{serial}/input/tap:
     x-swagger-router-controller: device-actions
     post:
@@ -3069,6 +3112,53 @@ paths:
   /swagger.json:
     x-swagger-pipe: swagger_raw
 definitions:
+  UiTreeResponse:
+    type: object
+    required: [success, description, screen, elements, truncated]
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      screen:
+        type: object
+        required: [width, height]
+        properties:
+          width:
+            type: integer
+          height:
+            type: integer
+      elements:
+        type: array
+        items:
+          type: object
+          required: [type, bounds]
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+            text:
+              type: string
+            description:
+              type: string
+            clickable:
+              type: boolean
+            bounds:
+              type: object
+              required: [x, y, width, height]
+              properties:
+                x:
+                  type: integer
+                y:
+                  type: integer
+                width:
+                  type: integer
+                height:
+                  type: integer
+      truncated:
+        description: Some elements or a part of a text were left out
+        type: boolean
   ScreenPoint:
     type: object
     required: [x, y]

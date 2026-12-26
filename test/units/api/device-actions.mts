@@ -568,4 +568,83 @@ describe('device actions API', function() {
       assert.deepEqual(written.filter(line => line.includes('hunter')), [])
     })
   })
+
+  describe('UI tree', function() {
+    const xml = '<?xml version="1.0"?><hierarchy rotation="1"><node text="Say &quot;hi&quot; ż" ' +
+      'class="android.widget.Button" clickable="true" bounds="[100,20][300,80]" /></hierarchy>\r\n'
+    const part = (seq: number, data: string, source = 'phone') =>
+      new wire.TransactionProgressMessage({source, seq, data})
+    const end = (seq: number, success = true) =>
+      new wire.TransactionDoneMessage('phone', seq, success, success ? null : 'No shell', null)
+    const tree = {success: true, description: 'UI tree', screen: {width: 2400, height: 1080}
+      , elements: [{type: 'android.widget.Button', text: 'Say "hi" ż', clickable: true
+        , bounds: {x: 100, y: 20, width: 200, height: 60}}]
+      , truncated: false}
+
+    it('puts the output of the device together, in any order', async function() {
+      onSent = reply => {
+        reply(end(3))
+        reply(part(1, xml.slice(10, 90)))
+        reply(part(1, 'noise', 'other'))
+        reply(part(2, xml.slice(90)))
+        reply(part(0, xml.slice(0, 10)))
+      }
+      const response = await fetch(base + 'phone/uiTree?reservationId=one')
+      assert.deepEqual([response.status, await response.json()], [200, tree])
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      const {command} = wire.ShellCommandMessage.decode(sent[0]!.envelope.message)
+      const file = /; uiautomator dump (\S+) /.exec(command)![1]!
+      assert.ok(command.endsWith(`; rm -f ${file}`))
+      assert.ok(command.startsWith(`trap 'rm -f ${file}' HUP; `))
+    })
+
+    it('fails on an incomplete, failed or endless dump', async function() {
+      onSent = reply => reply(end(0))
+      await refused('phone/uiTree', 500, /Try again/)
+      onSent = reply => [part(0, xml.slice(0, 80)), end(1)].forEach(reply)
+      await refused('phone/uiTree', 500, /Try again/)
+      onSent = reply => reply(end(1, false))
+      await refused('phone/uiTree', 500, /No shell/)
+      onSent = reply => {
+        for (let i = 0; i < 6; ++i) {
+          reply(part(i, 'x'.repeat(1024 * 1024)))
+        }
+      }
+      await refused('phone/uiTree', 500, /too much/)
+    })
+
+    it('tells when the device was released before it could answer', async function() {
+      for (const message of ['The device was released', 'Device session changed']) {
+        onSent = reply => reply(done(false, message))
+        await refused('phone/uiTree', 409, /reservation changed/)
+      }
+    })
+
+    it('keeps the screen from the previous user', async function() {
+      onSent = reply => {
+        rows[0]!.owner = {email: alice.email, group: alice.group, reservationId: 'two'}
+        reply(part(0, xml))
+        reply(end(1))
+      }
+      await refused('phone/uiTree', 409, /reservation changed/)
+      user = bob
+      await refused('phone/uiTree', 403, /not owned/)
+    })
+
+    it('asks only those iPhones that can answer', async function() {
+      Object.assign(rows[0]!, {platform: 'iOS', usage: 'manual', ios: {}})
+      await refused('phone/uiTree', 501, /cannot be inspected/)
+      assert.equal(sent.length, 0)
+      rows[0]!.ios = {inspectable: true}
+      onSent = reply => reply(done(true, 'success', {source: '<AppiumAUT>' +
+        '<XCUIElementTypeApplication name="App" x="0" y="0" width="360" height="800" ' +
+        'visible="true"/></AppiumAUT>'}))
+      const response = await fetch(base + 'phone/uiTree')
+      assert.deepEqual((await response.json() as {elements: unknown[]}).elements, [{
+        type: 'XCUIElementTypeApplication', id: 'App'
+      , bounds: {x: 0, y: 0, width: 1080, height: 2400}
+      }])
+      assert.deepEqual(sent.map(({envelope}) => envelope.type), [wire.IosSourceMessage.$code])
+    })
+  })
 })

@@ -521,6 +521,52 @@ curl -X POST -H "Authorization: Bearer YOUR-TOKEN-HERE" -H "Content-Type: applic
 * An iPhone only has the keys `home`, `del` and `enter`. It takes touches below iOS 27, and in
   simulators. Everything else answers 501.
 
+#### GET /user/devices/{serial}/uiTree
+
+Lists the visible elements of the screen of a device you are using, for example to find out where to
+tap.
+
+```bash
+GET /api/v1/user/devices/{serial}/uiTree
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/user/devices/{serial}/uiTree
+```
+
+```json
+{
+  "success": true,
+  "description": "UI tree",
+  "screen": {"width": 1080, "height": 2400},
+  "elements": [
+    {
+      "type": "android.widget.TextView",
+      "id": "android:id/title",
+      "text": "Battery",
+      "bounds": {"x": 189, "y": 1290, "width": 172, "height": 74}
+    }
+  ],
+  "truncated": false
+}
+```
+
+* Bounds are pixels of the screenshot, as the input calls take them, cut at the edge of the screen.
+  Elements without an ID, a text and a description are left out unless they are clickable.
+* `clickable` is only there when it is true. A text is often inside of the clickable element, and a
+  tap on the text works as well.
+* The answer has up to 1000 elements and 1000 characters of a text. `truncated` tells whether
+  something was left out.
+* Android needs the screen to be still for a moment, so during a video or an animation the answer can
+  be 500. Try again then. This uses `uiautomator dump`, which can disturb UI Automator tests, such as
+  those of Appium, on the same device.
+* On a foldable that was folded or unfolded since STF started to use it, bounds can be wrong.
+* `?reservationId=` and reservations for `automation` work as for the screenshot.
+* Of the iPhones only simulators can do this, others answer 501. The first call can take minutes until
+  WebDriverAgent is ready: it answers 504 after 60 seconds, so try again.
+
 #### GET /user/accessTokens
 
 Returns the titles of all valid access tokens for the authenticated user.
