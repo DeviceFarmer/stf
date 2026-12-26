@@ -45,6 +45,9 @@ limits apply:
   administrator access. Admin operations get 403.
 - All access-token operations get 403. A job cannot read, create or delete the user's access
   tokens. Reason: an access token stays valid after the ID token expires.
+- STF checks the user before the operation. An ID token that maps to no STF user, or to an
+  administrator, gets 401 for all operations, also for admin operations and access-token
+  operations.
 - A job can register and delete ADB public keys (`POST` and `DELETE /user/adbPublicKeys`). With
   this, a job can add a temporary ADB key for the user who started the job, and delete the key at
   the end.
@@ -58,6 +61,11 @@ token in the same way as an access token:
 ```bash
 curl -H "Authorization: Bearer $ID_TOKEN" https://stf.example.org/api/v1/user
 ```
+
+STF handles a bearer value as an ID token if it has the form of a JWT: three parts of base64url
+characters, separated by dots. The third part (the signature) can be empty, so that STF can reject
+unsigned ID tokens. STF handles all other values as access tokens. If the feature is off, STF
+handles all values as access tokens.
 
 ## Turn on the feature
 
@@ -195,8 +203,14 @@ STF also does these checks on the ID token:
 - The ID token must not be expired. STF allows a clock difference of 30 seconds.
 - The `iat` time (when the issuer made the ID token) must not be more than 30 seconds in the
   future.
+- If the ID token has an `nbf` claim (not before), that time must not be more than 30 seconds in
+  the future.
 - The signing algorithm must be RSA (RS256, RS384, RS512, PS256, PS384, PS512) or ECDSA on P-384
-  or P-521 (ES384, ES512). GitLab and GitHub use RS256.
+  or P-521 (ES384, ES512). GitLab and GitHub use RS256. STF rejects unsigned ID tokens (`alg`
+  `none`) and ID tokens signed with a shared secret (HS256, HS384, HS512).
+- The header of an ID token usually has a `kid` (key ID), which names the issuer's key. If there
+  is no `kid`, STF uses the issuer's key that fits the signing algorithm. If more than one key
+  fits, STF rejects the ID token with `invalid_token`.
 
 ## GitLab CI
 
@@ -581,13 +595,19 @@ STF logs these lines:
   because STF could not check the signature.
 - **Summaries**: For each issuer, at most one summary each minute. A summary contains the counts
   of the events that STF did not log one by one: refusals by status and reason code, and requests
-  that used stale keys. STF writes a summary with the next event for that issuer after the
-  minute ends, or with the next change in the issuer state. Until then, the counts are not in
-  the log.
+  that used stale keys. The counts do not include the refusals that STF logged one by one.
+  `since` is the time of the first counted event. STF writes a summary with the next request for
+  that issuer after the minute ends, accepted or refused, or with the next change in the issuer
+  state. Until then, the counts are not in the log.
+
+  Example: in one minute, 4 ID tokens get 401 `not_in_table`. STF logs the first refusal. With
+  the next request after the minute, STF writes
+  `Trusted issuer summary for https://gitlab.example.com: since <time>: 401 not_in_table x3`.
 - **Issuer state**: STF logs these changes, with the reason and the state of the keys in the
   cache:
   - The issuer becomes unreachable (warning) or unusable (error).
-  - STF stops using the keys in the cache (error).
+  - STF stops using the keys in the cache because the 1-hour grace period or the 24-hour age
+    limit has ended (error).
   - The issuer becomes available again (info).
 
 ### Reason codes
@@ -597,14 +617,14 @@ STF logs these lines:
 | 401 | `malformed` | The ID token is not a readable JWT. |
 | 401 | `no_iss` | The ID token has no `iss` claim. |
 | 401 | `unknown_issuer` | The `iss` claim is not in the config file. |
-| 401 | `alg_not_allowed` | STF does not accept the signing algorithm. |
+| 401 | `alg_not_allowed` | STF does not accept the signing algorithm, for example `none` or HS256. |
 | 401 | `bad_signature` | The signature is not correct. |
 | 401 | `no_matching_key` | The issuer has no key with the key ID in the ID token. |
 | 401 | `expired` | The `exp` time is in the past. |
 | 401 | `not_yet_valid` | The `nbf` time is in the future, or the `iat` time is more than 30 seconds in the future. |
 | 401 | `audience` | The `aud` claim is not the configured audience, or is a list with more than one value. |
 | 401 | `missing_exp_iat` | The `exp` claim or the `iat` claim is missing. |
-| 401 | `invalid_token` | A different check on the ID token failed. |
+| 401 | `invalid_token` | A different check failed. Examples: `exp` or `iat` is not a number; no `kid`, and more than one key fits. |
 | 401 | `condition_failed` | The ID token did not pass a condition in `requiredClaims`. |
 | 401 | `claim_invalid` | A condition or the user mapping needs a claim, but the claim is missing or is not a string. |
 | 401 | `not_in_table` | The claim value is not in the user table. |
@@ -634,6 +654,14 @@ STF logs these lines:
 - **503, with `issuer_unusable` errors in the log**: Check the issuer URL. Then check the document
   at `<issuer>/.well-known/openid-configuration`. Its `issuer` field must be the same URL, and its
   `jwks_uri` must start with `https://`. STF does not follow redirects.
+- **All ID tokens get 503 `issuer_unreachable`, with a certificate error in the log**: for
+  example `unable to get local issuer certificate` or `self-signed certificate in certificate
+  chain`. A private CA signed the issuer's certificate. Node.js does not use the system's CA
+  store by default, so adding the CA there makes curl work, but not STF. Set
+  `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` for the `api` unit. `stf local` passes it to all its
+  units. In Docker, mount the CA file into the container and set the variable there. If Node
+  cannot read the file, it writes a warning that starts with `Ignoring extra certs from` and
+  goes on without the CA. Make sure that the account that runs STF can read the file.
 
 ## Security checklist
 
