@@ -25,8 +25,8 @@ export default syrup.serial()
       receiver.endSession()
       service.setInputEnabled(false)
     })
-    group.on('join', () => {
+    group.on('join', owner => {
       receiver.endSession()
-      service.setInputEnabled(true)
+      service.setInputEnabled(true, owner.reservationId)
     })
   })

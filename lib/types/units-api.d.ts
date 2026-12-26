@@ -33,6 +33,7 @@ export type ApiParams = {
   timeout: SwaggerParam<number | undefined>
   usage?: SwaggerParam<string | undefined>
   target: SwaggerParam<string | undefined>
+  input?: SwaggerParam<unknown>
   id: SwaggerParam<string>
   serial: SwaggerParam<string>
   email: SwaggerParam<string>

@@ -18,6 +18,8 @@ import zmqutil from '../../util/zmqutil.js'
 import srv from '../../util/srv.js'
 import lifecycle from '../../util/lifecycle.js'
 import wireutil from '../../wire/util.js'
+import {numbered} from '../../wire/ordered.js'
+import {delay} from '../../util/timeout.js'
 import type {ApiUnitOptions} from '../../types/units-api.js'
 
 export default function(options: ApiUnitOptions) {
@@ -41,6 +43,9 @@ export default function(options: ApiUnitOptions) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
   })
+
+  const commands = numbered(push)
+  const stopping = new AbortController()
 
   // Input
   var sub = zmqutil.socket('sub')
@@ -131,6 +136,8 @@ export default function(options: ApiUnitOptions) {
   app.use(function(req, res, next) {
     var reqOptions = _.merge(options, {
       push: push
+    , commands: commands
+    , stopping: stopping.signal
     , sub: sub
     , channelRouter: channelRouter
     , pushdev: pushdev
@@ -149,8 +156,11 @@ export default function(options: ApiUnitOptions) {
 
   app.disable('x-powered-by')
 
-  lifecycle.observe(function() {
-    [push, sub, pushdev, subdev].forEach(function(sock) {
+  lifecycle.observe(async function() {
+    // Ends running touches, and leaves them a moment to get out
+    stopping.abort()
+    await delay(100)
+    ;[push, sub, pushdev, subdev].forEach(function(sock) {
       try {
         sock.close()
       }

@@ -484,6 +484,43 @@ Errors are JSON, so `-f` keeps them out of the file.
   [DEPLOYMENT.md](DEPLOYMENT.md#stf-apiservice).
 * The picture also stays in the storage of STF, like the screenshots taken in the UI.
 
+#### POST /user/devices/{serial}/input/...
+
+Taps, swipes, types or presses a key on a device you are using.
+
+```bash
+POST /api/v1/user/devices/{serial}/input/tap
+POST /api/v1/user/devices/{serial}/input/swipe
+POST /api/v1/user/devices/{serial}/input/text
+POST /api/v1/user/devices/{serial}/input/key
+```
+
+Using cURL:
+
+```bash
+curl -X POST -H "Authorization: Bearer YOUR-TOKEN-HERE" -H "Content-Type: application/json" --data '{"x": 540, "y": 1200}' https://stf.example.org/api/v1/user/devices/{serial}/input/tap
+```
+
+| Call | Body |
+| --- | --- |
+| `tap` | `{"x": 540, "y": 1200}`. With `"duration": 1000` it is a long press of that many milliseconds, up to 5000 |
+| `swipe` | `{"from": {"x": 540, "y": 1800}, "to": {"x": 540, "y": 600}, "duration": 300}`. The duration is optional, from 50 to 5000 |
+| `text` | `{"text": "hello"}`, up to 1000 characters. Android can type ASCII characters, line breaks and tabs |
+| `key` | `{"key": "back"}`. One of `home`, `back`, `app_switch`, `menu`, `enter`, `del`, `forward_del`, `tab`, `escape`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`, `dpad_center`, `page_up`, `page_down`, `move_home`, `move_end`, `volume_up`, `volume_down`, `volume_mute`, `power`, `wakeup` and `sleep` |
+
+* Coordinates are pixels of the [screenshot](#get-userdevicesserialscreenshot) in the current
+  orientation, from its top left corner. A point outside the screen is refused with 400, and the
+  answer tells the current size.
+* `Tap sent` means just that: the device does not confirm input. Take a screenshot to see what
+  happened.
+* `?reservationId=` and reservations for `automation` work as for the screenshot.
+* A device has one touch at a time. During a touch from the API another one can answer 409. A touch
+  in the browser ends the one from the API, and the other way round.
+* If you close the connection during a swipe or a long press, the finger is lifted at once.
+* On a foldable that was folded or unfolded since STF started to use it, touches may have no effect.
+* An iPhone only has the keys `home`, `del` and `enter`. It takes touches below iOS 27, and in
+  simulators. Everything else answers 501.
+
 #### GET /user/accessTokens
 
 Returns the titles of all valid access tokens for the authenticated user.

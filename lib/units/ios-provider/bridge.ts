@@ -292,13 +292,21 @@ export class IosBridge {
           this.gestures.stop(message.seq, message.gestureId, message.reservationId)
         }
       })
-      .on(wire.TypeMessage, (_channel, message) => this.command('/text', {text: message.text}))
+      .on(wire.TypeMessage, (_channel, message) => {
+        if (this.acceptsInput(message.reservationId)) {
+          this.command('/text', {text: message.text})
+        }
+      })
       .on(wire.PasteMessage, (channel, message) => {
         this.command('/text', {text: message.text}, String(channel))
       })
       .on(wire.KeyDownMessage, () => null)
       .on(wire.KeyUpMessage, (_channel, message) => this.key(message.key))
-      .on(wire.KeyPressMessage, (_channel, message) => this.key(message.key))
+      .on(wire.KeyPressMessage, (_channel, message) => {
+        if (this.acceptsInput(message.reservationId)) {
+          this.key(message.key)
+        }
+      })
       .on(wire.InstallMessage, (channel, message) => {
         const epoch = this.epoch
         const lease = this.lease
@@ -598,6 +606,11 @@ export class IosBridge {
         this.gestures.clear()
       }
     }
+  }
+
+  // Input that names its reservation is only for that one
+  private acceptsInput(reservationId?: string | null) {
+    return !reservationId || reservationId === this.owner?.reservationId
   }
 
   private key(key: string) {

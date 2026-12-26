@@ -111,14 +111,16 @@ export default syrup.serial()
 
     // Off from the start of a release until the next owner has the device
     let inputEnabled = true
+    let inputReservation: string | null = null
     const heldKeys = new Set<number>()
 
     plugin.setRotationHandler = handler => {
       rotationHandler = handler
     }
 
-    plugin.setInputEnabled = enabled => {
+    plugin.setInputEnabled = (enabled, reservationId) => {
       inputEnabled = enabled
+      inputReservation = reservationId ?? null
       if (!enabled) {
         // Their key up would come too late
         for (const keyCode of heldKeys) {
@@ -433,8 +435,13 @@ export default syrup.serial()
       )
     }
 
-    function ownerKey(event: number, key: string) {
-      if (!inputEnabled) {
+    // Input that names its reservation is only for that one
+    function acceptsInput(reservationId?: string | null) {
+      return inputEnabled && (!reservationId || reservationId === inputReservation)
+    }
+
+    function ownerKey(event: number, key: string, reservationId?: string | null) {
+      if (!acceptsInput(reservationId)) {
         return
       }
       try {
@@ -1249,10 +1256,10 @@ export default syrup.serial()
             ownerKey(apk.wire.KeyEvent.UP, message.key)
           })
           .on(wire.KeyPressMessage, function(channel, message) {
-            ownerKey(apk.wire.KeyEvent.PRESS, message.key)
+            ownerKey(apk.wire.KeyEvent.PRESS, message.key, message.reservationId)
           })
           .on(wire.TypeMessage, function(channel, message) {
-            if (inputEnabled) {
+            if (acceptsInput(message.reservationId)) {
               plugin.type(message.text)
             }
           })
