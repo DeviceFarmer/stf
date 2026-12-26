@@ -330,6 +330,47 @@ describe('device phone info', function() {
     expect(run.agentCalls).to.equal(3)
   })
 
+  ;[
+    ['LTE', 'LTE']
+  , ['Unknown,LTE', 'LTE']
+  , [',HSPAP', 'HSPAP']
+  , ['LTE,GSM', 'LTE']
+  , ['Unknown', 'UNKNOWN']
+  , ['Unknown,Unknown', 'UNKNOWN']
+  , ['EvDo-rev.A', 'EVDO_A']
+  , ['LTE_CA', 'LTE']
+  , ['NR_SA', 'NR']
+  , ['', undefined]
+  , [undefined, undefined]
+  ].forEach(function([property, expected]) {
+    it('should report the network type ' + expected + ' for the property ' + property,
+      async function() {
+        const deviceProperties: Properties = {'gsm.sim.state': 'ABSENT'}
+        if (property !== undefined) {
+          deviceProperties['gsm.network.type'] = property
+        }
+        const run = await fetch({fromService: {imei: 'a'}, deviceProperties})
+
+        expect(run.properties.network).to.equal(expected)
+      })
+  })
+
+  ;[
+    ['UNKNOWN', 'LTE', 'LTE']
+  , ['UNKNOWN', '', 'UNKNOWN']
+  , ['EDGE', 'LTE', 'EDGE']
+  ].forEach(function([fromService, property, expected]) {
+    it('should report the network type ' + expected + ' when the service says ' + fromService +
+      ' and the property is "' + property + '"', async function() {
+      const run = await fetch({
+        fromService: {imei: 'a', network: fromService!}
+      , deviceProperties: {'gsm.sim.state': 'ABSENT', 'gsm.network.type': property!}
+      })
+
+      expect(run.properties.network).to.equal(expected)
+    })
+  })
+
   it('should never overwrite what the service already answered',
     async function() {
       var run = await fetch({
@@ -446,6 +487,14 @@ describe('device phone refresh', function() {
     var fresh = await run.properties.refresh()
     expect(fresh && fresh.iccid).to.equal('two')
     expect(run.service.getProperties.callCount).to.equal(2)
+  })
+
+  it('should read the network type again on refresh', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}, {imei: 'a', iccid: 'two'}]
+    , [{'gsm.sim.state': 'LOADED', 'gsm.network.type': 'NR_SA'}])
+
+    const fresh = await run.properties.refresh()
+    expect(fresh).to.deep.equal({imei: 'a', iccid: 'two', network: 'NR'})
   })
 
   it('should notice a SIM card disappearing on refresh', async function() {
