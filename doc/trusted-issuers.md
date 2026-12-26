@@ -138,9 +138,10 @@ checks a separate user table file against
   one time only. STF gets the issuer's signing keys from
   `<issuer>/.well-known/openid-configuration`. The `issuer` field in that document must also be
   the same URL.
-- **`audience`**: Must be exactly the same as the `aud` claim in the ID token. Use a value that is
-  unique to this STF installation, for example its URL. See the
-  [security checklist](#security-checklist).
+- **`audience`**: Must be exactly the same as the `aud` claim in the ID token. The `aud` claim can
+  also be a list with one value, which must be exactly the same. STF rejects a list with more
+  than one value, even if it contains this audience. Use a value that is unique to this STF
+  installation, for example its URL. See the [security checklist](#security-checklist).
 - **`requiredClaims.allOf`**: A list of conditions. An ID token must pass all of them. Each
   condition names one claim. The claim must be in the ID token, and its value must be a string.
   Each condition uses one of these tests:
@@ -599,7 +600,7 @@ STF logs these lines:
 | 401 | `no_matching_key` | The issuer has no key with the key ID in the ID token. |
 | 401 | `expired` | The `exp` time is in the past. |
 | 401 | `not_yet_valid` | The `nbf` time is in the future. |
-| 401 | `audience` | The `aud` claim is not the configured audience. |
+| 401 | `audience` | The `aud` claim is not the configured audience, or is a list with more than one value. |
 | 401 | `missing_exp_iat` | The `exp` claim or the `iat` claim is missing. |
 | 401 | `invalid_token` | A different check on the ID token failed. |
 | 401 | `condition_failed` | The ID token did not pass a condition in `requiredClaims`. |
@@ -616,8 +617,9 @@ STF logs these lines:
 
 ### Common problems
 
-- **All ID tokens get 401 `audience`**: The job requested a different audience. For GitHub, make
-  sure that the request includes `&audience=...`.
+- **All ID tokens get 401 `audience`**: The job requested a different audience, or more than one.
+  For GitHub, make sure that the request includes `&audience=...`. For GitLab, make sure that
+  `aud` in `id_tokens` is only the configured audience.
 - **401 `unknown_issuer`**: The `iss` claim is different from the configured `issuer`. Often the
   difference is a `/` at the end. The log shows the `iss` claim.
 - **401 `unknown_user`**: The email is not exactly the same as the email of an STF user. Compare
@@ -639,7 +641,9 @@ STF logs these lines:
   project paths or events.
 - **Use an audience that is unique to this STF installation**, for example its URL. Do not use the
   same audience as another service. If you do, a job can send an ID token for the other service to
-  STF. A job can also send an ID token for STF to the other service.
+  STF. A job can also send an ID token for STF to the other service. For the same reason, STF
+  rejects an ID token for more than one audience: the other service could send it to STF. If a
+  job calls STF and another service, request one ID token for each.
 - **Protect the config files as you protect `--secret`.** A person who can change these files can
   make STF accept ID tokens for any STF user who is not an administrator. Make sure that only
   administrators can change the files. Make sure that only the account that runs STF can read

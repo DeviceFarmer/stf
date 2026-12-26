@@ -53,6 +53,19 @@ export function isJwtShaped(value: string) {
   return JWT_SHAPE.test(value)
 }
 
+// jose's audience option accepts an aud list that contains the audience among other values.
+// OpenID Connect Core 3.1.3.7, item 3, says to reject an ID token that "contains additional
+// audiences not trusted by the Client": the other service could send a token made for both
+// to STF. So a list is accepted only if it has exactly one value, which jose has already
+// checked is the configured audience. A longer list is refused even if every value is the
+// audience. Call only after jwtVerify.
+function checkAudienceList(payload: JWTPayload) {
+  if (Array.isArray(payload.aud) && payload.aud.length !== 1) {
+    throw new TokenRejectedError('audience', `aud is a list of ${payload.aud.length} values; ` +
+      'a list must hold only the configured audience')
+  }
+}
+
 function auditClaims(entry: IssuerConfig, payload: JWTPayload) {
   const names = new Set([
     ...AUDIT_CLAIMS
@@ -198,6 +211,7 @@ export class TrustedIssuerVerifier {
 
     const claims = auditClaims(entry, payload)
     try {
+      checkAudienceList(payload)
       checkConditions(entry.conditions, payload)
       return {
         issuer: entry.issuer

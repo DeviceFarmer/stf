@@ -411,8 +411,8 @@ describe('api/trusted-issuers/verifier', function() {
       assert.equal(result.email, 'Alice@Example.com')
     })
 
-    it('accepts an audience array that contains the configured audience', async() => {
-      const token = await sign({...gitlabClaims, aud: ['other', AUDIENCE]})
+    it('accepts an audience array whose only value is the configured audience', async() => {
+      const token = await sign({...gitlabClaims, aud: [AUDIENCE]})
       assert.equal((await verifier().verify(token)).email, 'Alice@Example.com')
     })
 
@@ -492,6 +492,24 @@ describe('api/trusted-issuers/verifier', function() {
 
     it('rejects an audience array without the configured audience', async() => {
       await rejects(verifier().verify(await sign({...gitlabClaims, aud: ['a', 'b']})), 'audience')
+    })
+
+    it('rejects an audience array with the configured audience and other values', async() => {
+      const v = verifier()
+      for (const aud of [[AUDIENCE, 'other'], ['other', AUDIENCE], ['a', AUDIENCE, 'b']]) {
+        await rejects(v.verify(await sign({...gitlabClaims, aud})), 'audience',
+          new RegExp(`^aud is a list of ${aud.length} values; a list must hold only the ` +
+            'configured audience$'))
+      }
+    })
+
+    it('rejects an audience array that repeats the configured audience', async() => {
+      await rejects(verifier().verify(await sign({...gitlabClaims, aud: [AUDIENCE, AUDIENCE]})),
+        'audience', /^aud is a list of 2 values;/)
+    })
+
+    it('rejects an empty audience array', async() => {
+      await rejects(verifier().verify(await sign({...gitlabClaims, aud: []})), 'audience')
     })
 
     it('rejects an expired token', async() => {
@@ -1253,6 +1271,15 @@ describe('api/trusted-issuers/verifier', function() {
         assertLogged(logger.Level.INFO, new RegExp(
           '\\(condition_failed\\) for https://gitlab\\.test: claim "pipeline_source" value ' +
           '"cron" is not an allowed value; .*project_path="mycompany/app"'))
+      })
+
+      it('logs identifying claims for an audience array with other values', async() => {
+        const v = verifier()
+        await rejects(v.verify(await sign({...gitlabClaims, aud: [AUDIENCE, 'other']})),
+          'audience')
+        assertLogged(logger.Level.INFO, new RegExp(
+          '\\(audience\\) for https://gitlab\\.test: aud is a list of 2 values; a list must ' +
+          'hold only the configured audience; .*project_path="mycompany/app"'))
       })
 
       it('escapes control, format and separator characters, and shortens values', async() => {
