@@ -1,7 +1,7 @@
 import {gettext} from '@/core/i18n'
-import type {UsageFilters, UsageSession} from '@/core/usage-api'
+import type {DeviceUsageTotal, UsageSession} from '@/core/usage-api'
 
-// The server returns the whole window at once, so its length is limited here
+// The server reads every session of the window, so its length is limited here
 export const maxRangeDays = 92
 
 const day = 24 * 60 * 60 * 1000
@@ -25,15 +25,6 @@ export interface DeviceTotal {
   ms: number
   // Share of the wall-clock time of the window, 0 to 1
   share: number
-}
-
-export interface UserTotal {
-  // Null for all deleted users together
-  email: string | null
-  name: string | null
-  sessions: number
-  devices: number
-  ms: number
 }
 
 export function lastDays(days: number, now: Date): UsageWindow {
@@ -69,69 +60,36 @@ export function sessionMs(session: UsageSession): number {
   return session.durationSeconds * 1000
 }
 
-// The part of the session inside the window. A running session is counted by the server's clock.
-export function msInWindow(session: UsageSession, {from, to}: UsageWindow): number {
-  const start = Date.parse(session.start)
-  const end = session.end ? Date.parse(session.end) : start + sessionMs(session)
-  return Math.max(0, Math.min(end, to.getTime()) - Math.max(start, from.getTime()))
-}
-
 export function deviceName({manufacturer, model, serial}: KnownDevice): string {
   return [manufacturer, model].filter(Boolean).join(' ') || serial
 }
 
-export function filterSessions(sessions: UsageSession[], {email, serial}: UsageFilters): UsageSession[] {
-  return sessions.filter((session) =>
-    (!email || session.email === email) && (!serial || session.serial === serial))
-}
-
-// Known devices without a session are listed with zeros. Sessions are ordered by start, so the
-// latest one that knows the model names the device.
+// Known devices without a session are listed with zeros. The usage history
+// names a device as in its latest session, if that is recorded.
 export function deviceTotals(
-  sessions: UsageSession[]
-  , window: UsageWindow
+  used: DeviceUsageTotal[]
+  , {from, to}: UsageWindow
   , known: KnownDevice[] = []
 ): DeviceTotal[] {
-  const length = window.to.getTime() - window.from.getTime()
-  const totals = new Map<string, {device: string, sessions: number, users: Set<string | null>, ms: number}>()
+  const length = to.getTime() - from.getTime()
+  const totals = new Map<string, DeviceTotal>()
   for (const device of known) {
-    totals.set(device.serial, {device: deviceName(device), sessions: 0, users: new Set(), ms: 0})
+    const {serial} = device
+    totals.set(serial, {serial, device: deviceName(device), sessions: 0, users: 0, ms: 0, share: 0})
   }
-  for (const session of sessions) {
-    let total = totals.get(session.serial)
-    if (!total) {
-      total = {device: session.serial, sessions: 0, users: new Set(), ms: 0}
-      totals.set(session.serial, total)
-    }
-    if (session.model) {
-      total.device = deviceName(session)
-    }
-    total.sessions++
-    total.users.add(session.email)
-    total.ms += msInWindow(session, window)
+  for (const total of used) {
+    const {serial, sessions, users} = total
+    const ms = total.seconds * 1000
+    totals.set(serial, {
+      serial
+      , device: total.model ? deviceName(total) : totals.get(serial)?.device ?? serial
+      , sessions
+      , users
+      , ms
+      , share: length > 0 ? Math.min(1, ms / length) : 0
+    })
   }
-  return [...totals].map(([serial, total]) => ({
-    ...total
-    , serial
-    , users: total.users.size
-    , share: length > 0 ? Math.min(1, total.ms / length) : 0
-  }))
-}
-
-export function userTotals(sessions: UsageSession[], window: UsageWindow): UserTotal[] {
-  const totals = new Map<string | null, {name: string | null, sessions: number, devices: Set<string>, ms: number}>()
-  for (const session of sessions) {
-    let total = totals.get(session.email)
-    if (!total) {
-      total = {name: null, sessions: 0, devices: new Set(), ms: 0}
-      totals.set(session.email, total)
-    }
-    total.name = session.email && session.name
-    total.sessions++
-    total.devices.add(session.serial)
-    total.ms += msInWindow(session, window)
-  }
-  return [...totals].map(([email, total]) => ({...total, email, devices: total.devices.size}))
+  return [...totals.values()]
 }
 
 // Used for a moment must not look like never used

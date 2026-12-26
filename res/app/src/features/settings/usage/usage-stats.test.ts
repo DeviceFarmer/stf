@@ -1,58 +1,26 @@
 import {describe, expect, it} from 'vitest'
-import type {UsageSession} from '@/core/usage-api'
+import type {DeviceUsageTotal} from '@/core/usage-api'
 import {
   deviceTotals
-  , filterSessions
   , formatShare
   , lastDays
-  , msInWindow
   , untilNow
-  , userTotals
   , validateRange
 } from './usage-stats'
 
 const hour = 60 * 60 * 1000
 const window = {from: new Date('2026-12-01T00:00:00Z'), to: new Date('2026-12-02T00:00:00Z')}
 
-let nextId = 0
-
-function session(start: string, end: string | null, extra: Partial<UsageSession> = {}): UsageSession {
-  return {
-    id: String(nextId++)
-    , serial: 'phone-1'
-    , email: 'alice@example.com'
-    , name: 'Alice'
-    , start
-    , ...(end ? {end, durationSeconds: (Date.parse(end) - Date.parse(start)) / 1000} : {durationSeconds: 0})
-    , open: !end
-    , ...extra
-  }
+function used(serial: string, seconds: number, extra: Partial<DeviceUsageTotal> = {}): DeviceUsageTotal {
+  return {serial, sessions: 1, users: 1, seconds, ...extra}
 }
 
-describe('msInWindow', () => {
-  it('counts only the part inside the window', () => {
-    expect(msInWindow(session('2026-12-01T10:00:00Z', '2026-12-01T12:00:00Z'), window)).toBe(2 * hour)
-    expect(msInWindow(session('2026-11-30T20:00:00Z', '2026-12-01T01:00:00Z'), window)).toBe(hour)
-    expect(msInWindow(session('2026-12-01T23:00:00Z', '2026-12-05T00:00:00Z'), window)).toBe(hour)
-    expect(msInWindow(session('2026-11-01T00:00:00Z', '2026-12-31T00:00:00Z'), window)).toBe(24 * hour)
-    expect(msInWindow(session('2026-12-03T00:00:00Z', '2026-12-04T00:00:00Z'), window)).toBe(0)
-  })
-
-  it('ends a running session where the server counted it', () => {
-    const running = {durationSeconds: 3 * 60 * 60}
-    expect(msInWindow(session('2026-12-01T10:00:00Z', null, running), window)).toBe(3 * hour)
-    expect(msInWindow(session('2026-12-01T22:00:00Z', null, running), window)).toBe(2 * hour)
-  })
-})
-
 describe('deviceTotals', () => {
-  it('sums sessions, users and time per device', () => {
-    const totals = deviceTotals([
-      session('2026-11-30T20:00:00Z', '2026-12-01T03:00:00Z', {manufacturer: 'Acme', model: 'One'})
-      , session('2026-12-01T10:00:00Z', '2026-12-01T13:00:00Z', {email: 'bob@example.com'})
-      , session('2026-12-01T14:00:00Z', '2026-12-01T15:00:00Z', {serial: 'phone-2', model: 'Two'})
-    ], window)
-    expect(totals).toEqual([
+  it('adds the name and the share of the period', () => {
+    expect(deviceTotals([
+      used('phone-1', 6 * 3600, {manufacturer: 'Acme', model: 'One', sessions: 2, users: 2})
+      , used('phone-2', 3600, {model: 'Two'})
+    ], window)).toEqual([
       {serial: 'phone-1', device: 'Acme One', sessions: 2, users: 2, ms: 6 * hour, share: 0.25}
       , {serial: 'phone-2', device: 'Two', sessions: 1, users: 1, ms: hour, share: 1 / 24}
     ])
@@ -60,48 +28,26 @@ describe('deviceTotals', () => {
 
   it('lists known devices that nobody used, and used ones that are no longer known', () => {
     const totals = deviceTotals(
-      [session('2026-12-01T10:00:00Z', '2026-12-01T11:00:00Z', {serial: 'removed'})]
+      [used('removed', 3600), used('no-model', 0), used('renamed', 0, {model: 'New'})]
       , window
-      , [{serial: 'idle', manufacturer: 'Acme', model: 'Idle'}, {serial: 'new', manufacturer: null, model: null}]
+      , [
+        {serial: 'idle', manufacturer: 'Acme', model: 'Idle'}
+        , {serial: 'new', manufacturer: null, model: null}
+        , {serial: 'no-model', model: 'Known'}
+        , {serial: 'renamed', model: 'Old'}
+      ]
     )
     expect(totals.map(({serial, device, sessions, share}) => [serial, device, sessions, share])).toEqual([
       ['idle', 'Acme Idle', 0, 0]
       , ['new', 'new', 0, 0]
+      , ['no-model', 'Known', 1, 0]
+      , ['renamed', 'New', 1, 0]
       , ['removed', 'removed', 1, 1 / 24]
     ])
   })
 
   it('never exceeds the whole period', () => {
-    const all = ['2026-11-01T00:00:00Z', '2026-12-31T00:00:00Z'] as const
-    expect(deviceTotals([session(...all), session(...all)], window)[0]!.share).toBe(1)
-  })
-})
-
-describe('userTotals', () => {
-  it('sums per user and puts deleted users together', () => {
-    const deleted = {email: null, name: null}
-    expect(userTotals([
-      session('2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', {name: 'Old name'})
-      , session('2026-12-01T03:00:00Z', '2026-12-01T04:00:00Z', {serial: 'phone-2'})
-      , session('2026-12-01T05:00:00Z', '2026-12-01T06:00:00Z', deleted)
-      , session('2026-12-01T07:00:00Z', '2026-12-01T09:00:00Z', deleted)
-    ], window)).toEqual([
-      {email: 'alice@example.com', name: 'Alice', sessions: 2, devices: 2, ms: 2 * hour}
-      , {email: null, name: null, sessions: 2, devices: 1, ms: 3 * hour}
-    ])
-  })
-})
-
-describe('filterSessions', () => {
-  it('applies both filters', () => {
-    const sessions = [
-      session('2026-12-01T01:00:00Z', null)
-      , session('2026-12-01T01:00:00Z', null, {serial: 'phone-2'})
-      , session('2026-12-01T01:00:00Z', null, {email: null})
-    ]
-    expect(filterSessions(sessions, {email: null, serial: null})).toHaveLength(3)
-    expect(filterSessions(sessions, {email: 'alice@example.com', serial: null})).toHaveLength(2)
-    expect(filterSessions(sessions, {email: 'alice@example.com', serial: 'phone-2'})).toEqual([sessions[1]])
+    expect(deviceTotals([used('phone-1', 48 * 3600)], window)[0]!.share).toBe(1)
   })
 })
 

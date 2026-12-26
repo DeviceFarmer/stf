@@ -1,23 +1,33 @@
 import {useMemo, useState} from 'react'
-import {Badge, Stack, Tabs, Text} from '@mantine/core'
+import {useDebouncedValue} from '@mantine/hooks'
+import {Alert, Badge, Loader, Stack, Tabs, Text} from '@mantine/core'
 import {IconDeviceMobile, IconHistory, IconUser} from '@tabler/icons-react'
 import {getDuration} from '@/core/common'
 import {formatDate, useDateFormat} from '@/core/date-format'
 import {gettext, useTranslation} from '@/core/i18n'
-import type {UsageSession} from '@/core/usage-api'
+import {
+  usageApi
+  , type UsageFilters
+  , type UsagePage
+  , type UsageQuery
+  , type UsageSession
+  , type UsageSortKey
+  , type UsageTotals
+  , type UserUsageTotal
+} from '@/core/usage-api'
+import {errorMessage} from '@/ui/modals'
 import {tableDataDefaults, toggleSort, type TableData} from '@/ui/table-model'
-import {ObjectsTable, type ObjectsColumn} from '../groups/shared/ObjectsTable'
+import {ObjectsTable, type ObjectsColumn, type TableView} from '../groups/shared/ObjectsTable'
 import {
   deviceName
   , deviceTotals
   , formatShare
   , sessionMs
-  , userTotals
   , type DeviceTotal
   , type KnownDevice
   , type UsageWindow
-  , type UserTotal
 } from './usage-stats'
+import {useLatest} from './use-usage'
 
 // The table search skips keys that start with $, so it matches only the visible texts
 interface DeviceRow {
@@ -29,7 +39,7 @@ interface DeviceRow {
 interface UserRow {
   name: string
   email: string
-  $total: UserTotal
+  $total: UserUsageTotal & {ms: number}
 }
 
 interface SessionRow {
@@ -113,6 +123,15 @@ const sessionTimeColumns: ObjectsColumn<SessionRow>[] = [
     , sortValue: (row) => row.$session.durationSeconds
   }
 ]
+const sessionSortKeys: Record<string, UsageSortKey> = {
+  Device: 'device'
+  , Serial: 'serial'
+  , Name: 'name'
+  , Email: 'email'
+  , Start: 'start'
+  , End: 'end'
+  , Duration: 'duration'
+}
 const ownSessionColumns: ObjectsColumn<SessionRow>[] = [deviceColumn, serialColumn, ...sessionTimeColumns]
 const sessionColumns: ObjectsColumn<SessionRow>[] =
   [deviceColumn, serialColumn, nameColumn, emailColumn, ...sessionTimeColumns]
@@ -123,17 +142,17 @@ const userDefaults = descendingBy(userColumns, timeColumn.name)
 const ownSessionDefaults = descendingBy(ownSessionColumns, 'Start')
 const sessionDefaults = descendingBy(sessionColumns, 'Start')
 
-function DevicesTable({everyone, sessions, window, known}: {
+function DevicesTable({everyone, totals, window, known}: {
   everyone: boolean
-  sessions: UsageSession[]
+  totals: UsageTotals
   window: UsageWindow
   known: KnownDevice[]
 }) {
   const {t} = useTranslation()
   const rows = useMemo(
-    () => deviceTotals(sessions, window, known)
+    () => deviceTotals(totals.devices, window, known)
       .map((total): DeviceRow => ({device: total.device, serial: total.serial, $total: total}))
-    , [sessions, window, known]
+    , [totals, window, known]
   )
   return (
     <Stack gap='sm'>
@@ -156,15 +175,15 @@ function DevicesTable({everyone, sessions, window, known}: {
   )
 }
 
-function UsersTable({sessions, window}: {sessions: UsageSession[], window: UsageWindow}) {
+function UsersTable({totals}: {totals: UsageTotals}) {
   const {t} = useTranslation()
   const rows = useMemo(
-    () => userTotals(sessions, window).map((total): UserRow => ({
+    () => totals.users.map((total): UserRow => ({
       name: total.email === null ? t('Deleted users') : total.name || ''
       , email: total.email || ''
-      , $total: total
+      , $total: {...total, ms: total.seconds * 1000}
     }))
-    , [sessions, window, t]
+    , [totals, t]
   )
   return (
     <ObjectsTable
@@ -182,42 +201,89 @@ function UsersTable({sessions, window}: {sessions: UsageSession[], window: Usage
   )
 }
 
-function SessionsTable({everyone, sessions}: {everyone: boolean, sessions: UsageSession[]}) {
+const noRows: SessionRow[] = []
+
+// Loaded at once, so that most page changes need no request. A multiple of every page size.
+const sessionBlock = 1000
+
+interface SessionsRequest {
+  query: UsageQuery
+  filters: UsageFilters
+  page: UsagePage
+}
+
+function loadSessions({query, filters, page}: SessionsRequest) {
+  return usageApi.getSessions(query, filters, page)
+}
+
+function SessionsTable({query, filters}: {query: UsageQuery, filters: UsageFilters}) {
   const {t} = useTranslation()
-  const rows = useMemo(
-    () => sessions.map((session): SessionRow => ({
+  const {everyone} = query
+  const [view, setView] = useState<TableView | null>(null)
+  const [search] = useDebouncedValue(view?.search ?? '', 300)
+  // None while the search is being typed
+  const sort = view?.search === search ? sessionSortKeys[view.sort] : null
+  const descending = Boolean(view?.descending)
+  const first = view ? (view.page - 1) * view.perPage : 0
+  const offset = first - first % sessionBlock
+  const request = useMemo(
+    (): SessionsRequest | null => sort ?
+      {query, filters, page: {search, sort, descending, offset, limit: sessionBlock}} :
+      null
+    , [query, filters, search, sort, descending, offset]
+  )
+  const latest = useLatest(request, loadSessions)
+  const current = latest?.request === request ? latest : null
+  const perPage = view?.perPage ?? 0
+  const rows = useMemo(() => current?.value?.sessions
+    .slice(first - offset, first - offset + perPage)
+    .map((session): SessionRow => ({
       device: deviceName(session)
       , serial: session.serial
       , name: session.email === null ? t('Deleted user') : session.name || ''
       , email: session.email || ''
       , $session: session
-    }))
-    , [sessions, t]
-  )
+    })), [current, first, offset, perPage, t])
+  const [total, setTotal] = useState(0)
+  if (current?.value && current.value.total !== total) {
+    setTotal(current.value.total)
+  }
+  // Stays on screen while the next page loads, also when the open page is now after the last one
+  const [shown, setShown] = useState(rows)
+  if (rows && rows !== shown && (rows.length || !total)) {
+    setShown(rows)
+  }
+  const remote = useMemo(() => ({total, onView: setView}), [total])
+
   return (
-    <ObjectsTable
-      rows={rows}
-      rowKey={(row) => row.$session.id}
-      columns={everyone ? sessionColumns : ownSessionColumns}
-      settingKey={everyone ? 'usageSessionData' : 'ownUsageSessionData'}
-      defaultData={everyone ? sessionDefaults : ownSessionDefaults}
-      searchLabel={t('Session selection')}
-      emptyMessage={t('No sessions in this period')}
-      emptyIcon={<IconHistory size={30} />}
-      withSelection={false}
-      withAllPerPage={false}
-    />
+    <Stack gap='sm' aria-busy={!current} style={{opacity: current?.value ? 1 : 0.5}}>
+      {current?.error ? <Alert variant='light' color='red'>{errorMessage(current.error)}</Alert> : null}
+      <ObjectsTable
+        rows={shown ?? noRows}
+        rowKey={(row) => row.$session.id}
+        columns={everyone ? sessionColumns : ownSessionColumns}
+        settingKey={everyone ? 'usageSessionData' : 'ownUsageSessionData'}
+        defaultData={everyone ? sessionDefaults : ownSessionDefaults}
+        searchLabel={t('Session selection')}
+        emptyMessage={shown ? t('No sessions in this period') : ''}
+        emptyIcon={shown || current ? <IconHistory size={30} /> : <Loader size='sm' />}
+        withSelection={false}
+        withAllPerPage={false}
+        remote={remote}
+      />
+    </Stack>
   )
 }
 
-export function UsageTables({everyone, sessions, window, known}: {
-  everyone: boolean
-  sessions: UsageSession[]
-  window: UsageWindow
+export function UsageTables({query, filters, totals, known}: {
+  query: UsageQuery
+  filters: UsageFilters
+  totals: UsageTotals
   // Devices to list even if they have no session
   known: KnownDevice[]
 }) {
   const {t} = useTranslation()
+  const {everyone} = query
   const [view, setView] = useState('devices')
   return (
     <Tabs
@@ -232,15 +298,15 @@ export function UsageTables({everyone, sessions, window, known}: {
         <Tabs.Tab value='sessions' leftSection={<IconHistory size={14} />}>{t('Sessions')}</Tabs.Tab>
       </Tabs.List>
       <Tabs.Panel value='devices' className='usage-devices'>
-        <DevicesTable key={String(everyone)} {...{everyone, sessions, window, known}} />
+        <DevicesTable key={String(everyone)} {...{everyone, totals, known}} window={query} />
       </Tabs.Panel>
       {everyone && (
         <Tabs.Panel value='users' className='usage-users'>
-          <UsersTable sessions={sessions} window={window} />
+          <UsersTable totals={totals} />
         </Tabs.Panel>
       )}
       <Tabs.Panel value='sessions' className='usage-sessions'>
-        <SessionsTable key={String(everyone)} everyone={everyone} sessions={sessions} />
+        <SessionsTable key={String(everyone)} query={query} filters={filters} />
       </Tabs.Panel>
     </Tabs>
   )

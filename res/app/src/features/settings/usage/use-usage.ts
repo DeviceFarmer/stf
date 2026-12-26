@@ -1,14 +1,48 @@
 import {useEffect, useState} from 'react'
 import {devicesApi} from '@/core/devices-api'
-import {usageApi, type UsageQuery, type UsageSession} from '@/core/usage-api'
+import {usageApi, type UsageFilters, type UsageQuery, type UsageTotals} from '@/core/usage-api'
 import type {KnownDevice} from './usage-stats'
 
-export interface UsageResult {
-  query: UsageQuery
-  sessions: UsageSession[]
+export const noFilters: UsageFilters = {email: null, serial: null}
+
+export interface Loaded<K, V> {
+  request: K
+  value?: V
+  error?: unknown
+}
+
+// The last answer, which is for an older request while the next one is on its way, or null after no request. The request must
+// stay the same object as long as nothing changes, and load must be defined outside the component.
+export function useLatest<K extends object, V>(
+  request: K | null
+  , load: (request: K) => Promise<V>
+): Loaded<K, V> | null {
+  const [result, setResult] = useState<Loaded<K, V> | null>(null)
+
+  useEffect(() => {
+    if (!request) {
+      setResult(null)
+      return
+    }
+    let cancelled = false
+    const show = (loaded: Loaded<K, V>) => {
+      if (!cancelled) {
+        setResult(loaded)
+      }
+    }
+    load(request).then((value) => show({request, value}), (error: unknown) => show({request, error}))
+    return () => {
+      cancelled = true
+    }
+  }, [request, load])
+
+  return result
+}
+
+export interface UsageOverview {
+  totals: UsageTotals
   // Null when the list could not be loaded
   devices: KnownDevice[] | null
-  error?: unknown
 }
 
 // The usage history only knows devices that were used. The origin target also has the devices
@@ -23,34 +57,19 @@ async function loadDevices(): Promise<KnownDevice[] | null> {
   }
 }
 
-async function loadUsage(query: UsageQuery): Promise<UsageResult> {
-  try {
-    const [{sessions}, devices] = await Promise.all([
-      usageApi.getSessions(query)
-      , query.everyone ? loadDevices() : []
-    ])
-    return {query, sessions, devices}
-  }
-  catch (error) {
-    return {query, sessions: [], devices: [], error}
-  }
+export async function loadOverview(query: UsageQuery): Promise<UsageOverview> {
+  const [totals, devices] = await Promise.all([
+    usageApi.getTotals(query, noFilters)
+    , query.everyone ? loadDevices() : []
+  ])
+  return {totals, devices}
 }
 
-// The last answer, which is for an older query while the next one is on its way
-export function useUsage(query: UsageQuery): UsageResult | null {
-  const [result, setResult] = useState<UsageResult | null>(null)
+export interface FilteredQuery {
+  query: UsageQuery
+  filters: UsageFilters
+}
 
-  useEffect(() => {
-    let cancelled = false
-    loadUsage(query).then((loaded) => {
-      if (!cancelled) {
-        setResult(loaded)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [query])
-
-  return result
+export function loadFiltered({query, filters}: FilteredQuery): Promise<UsageTotals> {
+  return usageApi.getTotals(query, filters)
 }
