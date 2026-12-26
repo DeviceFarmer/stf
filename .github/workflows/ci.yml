@@ -733,6 +733,7 @@ jobs:
           STF_PUBLIC_IP: 127.0.0.1
           CHECKS_FILE: checks.json
           BOOT_TIMEOUT: ${{ matrix.boot }}
+          EMULATOR_SHELL_PORT: ${{ matrix.shell_port }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
@@ -751,6 +752,7 @@ jobs:
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
             -no-boot-anim -no-metrics -camera-back none -camera-front none
+            ${{ matrix.shell_port && format('-shell-serial tcp:127.0.0.1:{0},server,nowait', matrix.shell_port) || '' }}
           script: bash .github/scripts/with-emulator-cleanup.sh .github/scripts/android-leg.sh
 
       - name: Derive the verdict
@@ -816,6 +818,7 @@ jobs:
           STF_PUBLIC_IP: 127.0.0.1
           CHECKS_FILE: checks.json
           BOOT_TIMEOUT: ${{ matrix.boot }}
+          EMULATOR_SHELL_PORT: ${{ matrix.shell_port }}
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
@@ -830,6 +833,7 @@ jobs:
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
             -no-boot-anim -no-metrics -camera-back none -camera-front none
+            ${{ matrix.shell_port && format('-shell-serial tcp:127.0.0.1:{0},server,nowait', matrix.shell_port) || '' }}
           script: bash .github/scripts/with-emulator-cleanup.sh .github/scripts/android-leg.sh
 
       - name: Derive the verdict again

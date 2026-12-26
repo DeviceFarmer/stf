@@ -504,6 +504,14 @@ Every leg uploads `android-logs-api-<api>-<target>` containing `stf local`'s
 full stdout, `logcat`, `getprop`, `dumpsys window`, what STF had in its devices
 table, and the Playwright report. Start there rather than with the job log.
 
+The adbd of the Android 8.1 image sometimes hangs after `adb root`, and then nothing
+reaches the device through adb. That leg therefore has a shell on the serial console
+(`shell_port` in `android-matrix.json`). If a check failed and adb gets no answer,
+`hung-adbd.txt` has what that shell says: the threads of adbd with their stacks, its
+open files, the kernel log and logcat. It also lists who has `/dev/goldfish_pipe` open.
+A process that an earlier adbd started and that outlived it, so any that is not a
+service or an app, keeps the new adbd from connecting to the emulator.
+
 Under `test-results/playwright/artifacts` there are two kinds of video, and they
 answer different questions:
 
