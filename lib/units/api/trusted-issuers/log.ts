@@ -4,7 +4,9 @@
 // - the first refusal (401, 403 or 503) per bucket and code in each minute is logged; the rest
 //   are counted. 401 and 403 lines are info; 503 lines are warnings, like summaries with 503s;
 // - counts are written as a summary at most once per bucket per minute, with the next event
-//   after the minute is up, or as part of the next state-change message (there are no timers);
+//   after the minute is up, or as part of the next state-change message (there are no timers).
+//   An event is any request for the issuer, accepted or refused, so that counts don't wait
+//   for the next refusal once tokens are accepted again;
 // - issuer state changes are logged by keys.ts through stateChange(), other issuer events
 //   (such as later failed fetches, which the wait limits) through issuerEvent();
 // - an accepted token is logged once (see accepted()).
@@ -159,8 +161,10 @@ export class TrustedIssuerLog {
   }
 
   // Logs an accepted token, unless it was already logged and is still remembered.
-  // Returns whether it was logged.
+  // Returns whether it was logged. Called for every accepted request, so it first writes the
+  // issuer's summary if the minute is over, even when the token itself isn't logged again.
   accepted(token: AcceptedToken) {
+    this.bucket(token.issuer)
     const now = this.now()
     const expires = this.seen.get(token.auditKey)
     if (typeof expires === 'number' && expires > now) {

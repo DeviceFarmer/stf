@@ -207,4 +207,45 @@ describe('api/trusted-issuers/log', () => {
       assert.match(seen[4]!.message, /reason four\. Retry-After: 5 s\. Until 1970-01-01T00:02:00/)
     })
   })
+
+  describe('summaries', () => {
+    function token(issuer: string, key: string): AcceptedToken {
+      return {
+        issuer
+      , email: 'a@example.com'
+      , claims: {}
+      , auditKey: key
+      , exp: 3600
+      , keys: {stale: false, ageMs: 0}
+      }
+    }
+
+    it('writes the summary before the line of an accepted token after the minute', () => {
+      const seen: string[] = []
+      const collect = (entry: {message: string}) => seen.push(entry.message)
+      let now = 0
+      logger.on('entry', collect)
+      try {
+        quietly(() => {
+          const log = new TrustedIssuerLog(() => now)
+          log.rejected('https://a.test', 401, 'not_in_table', 'detail')
+          log.rejected('https://a.test', 401, 'not_in_table', 'detail')
+          log.rejected('https://a.test', 401, 'not_in_table', 'detail')
+          // Another issuer's accepted token doesn't write this issuer's summary.
+          now = SUMMARY_INTERVAL_MS
+          log.accepted(token('https://b.test', 'b-1'))
+          log.accepted(token('https://a.test', 'a-1'))
+        })
+      }
+      finally {
+        logger.off('entry', collect)
+      }
+      assert.equal(seen.length, 4)
+      assert.match(seen[0]!, /^ID token rejected with 401 \(not_in_table\) for https:\/\/a\.test/)
+      assert.match(seen[1]!, /^ID token accepted from https:\/\/b\.test /)
+      assert.equal(seen[2]!, 'Trusted issuer summary for https://a.test: since ' +
+        '1970-01-01T00:00:00.000Z: 401 not_in_table x2')
+      assert.match(seen[3]!, /^ID token accepted from https:\/\/a\.test /)
+    })
+  })
 })

@@ -1317,6 +1317,30 @@ describe('api/trusted-issuers/verifier', function() {
         assert.equal(v.accepted(await v.verify(await sign(gitlabClaims))), true)
       })
 
+      it('writes pending counts with the next accepted request after the minute', async() => {
+        const v = verifier()
+        const token = await sign({...gitlabClaims, jti: 'job-1'})
+        const result = await v.verify(token)
+        v.refused(result, 401, 'unknown_user')
+        v.refused(result, 401, 'unknown_user')
+        v.refused(result, 401, 'unknown_user')
+        // Within the minute, an accepted request doesn't write the summary.
+        assert.equal(v.accepted(result), true)
+        assert.equal(entries(/summary/).length, 0)
+        // After the minute, it does, even for a token that isn't logged again.
+        advance(SUMMARY_INTERVAL_MS)
+        assert.equal(v.accepted(await v.verify(token)), false)
+        const summaries = entries(/summary/)
+        assert.equal(summaries.length, 1)
+        assert.equal(summaries[0]!.priority, logger.Level.INFO)
+        assert.match(summaries[0]!.message,
+          /^Trusted issuer summary for https:\/\/gitlab\.test: since .*: 401 unknown_user x2$/)
+        // The counts were written once, and are not written again.
+        advance(SUMMARY_INTERVAL_MS)
+        v.accepted(await v.verify(token))
+        assert.equal(entries(/summary/).length, 1)
+      })
+
       it('logs a token again after it expires', async() => {
         const v = verifier()
         const token = await sign({...gitlabClaims, jti: 'job-1'}, {exp: nowSeconds() + 60})
