@@ -554,6 +554,31 @@ describe('api/trusted-issuers/verifier', function() {
         'at most 30 s is allowed; .*project_path="mycompany/app"'))
     })
 
+    it('accepts nbf up to the clock tolerance in the future', async() => {
+      const v = verifier()
+      for (const ahead of [20, CLOCK_TOLERANCE_SECONDS]) {
+        const token = await sign({...gitlabClaims, nbf: nowSeconds() + ahead})
+        assert.equal((await v.verify(token)).email, 'Alice@Example.com', `nbf +${ahead} s`)
+      }
+    })
+
+    it('rejects nbf more than the clock tolerance in the future', async() => {
+      const v = verifier()
+      for (const ahead of [CLOCK_TOLERANCE_SECONDS + 1, 60]) {
+        await rejects(v.verify(await sign({...gitlabClaims, nbf: nowSeconds() + ahead})),
+          'not_yet_valid', /^"nbf" claim timestamp check failed$/)
+      }
+    })
+
+    it('logs which claim, nbf or iat, made a token not yet valid', async() => {
+      const v = verifier()
+      await rejects(v.verify(await sign({...gitlabClaims, nbf: nowSeconds() + 60})),
+        'not_yet_valid')
+      assertLogged(logger.Level.INFO,
+        literal(`(not_yet_valid) for ${GITLAB}: "nbf" claim timestamp check failed.`))
+      assert.ok(!logged(logger.Level.INFO, /"iat" claim/))
+    })
+
     it('rejects a token without iat', async() => {
       await rejects(verifier().verify(await sign(gitlabClaims, {iat: null})),
         'missing_exp_iat', /missing required "iat" claim/)
