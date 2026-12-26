@@ -193,6 +193,8 @@ STF also does these checks on the ID token:
 - The signature must be valid.
 - The ID token must have the `exp` claim and the `iat` claim.
 - The ID token must not be expired. STF allows a clock difference of 30 seconds.
+- The `iat` time (when the issuer made the ID token) must not be more than 30 seconds in the
+  future.
 - The signing algorithm must be RSA (RS256, RS384, RS512, PS256, PS384, PS512) or ECDSA on P-384
   or P-521 (ES384, ES512). GitLab and GitHub use RS256.
 
@@ -599,7 +601,7 @@ STF logs these lines:
 | 401 | `bad_signature` | The signature is not correct. |
 | 401 | `no_matching_key` | The issuer has no key with the key ID in the ID token. |
 | 401 | `expired` | The `exp` time is in the past. |
-| 401 | `not_yet_valid` | The `nbf` time is in the future. |
+| 401 | `not_yet_valid` | The `nbf` time is in the future, or the `iat` time is more than 30 seconds in the future. |
 | 401 | `audience` | The `aud` claim is not the configured audience, or is a list with more than one value. |
 | 401 | `missing_exp_iat` | The `exp` claim or the `iat` claim is missing. |
 | 401 | `invalid_token` | A different check on the ID token failed. |

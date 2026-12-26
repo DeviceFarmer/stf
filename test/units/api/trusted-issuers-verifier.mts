@@ -517,6 +517,43 @@ describe('api/trusted-issuers/verifier', function() {
       await rejects(verifier().verify(token), 'expired')
     })
 
+    it('accepts iat up to the clock tolerance in the future', async() => {
+      const v = verifier()
+      for (const ahead of [0, 1, 28, CLOCK_TOLERANCE_SECONDS]) {
+        const token = await sign(gitlabClaims, {iat: nowSeconds() + ahead})
+        assert.equal((await v.verify(token)).email, 'Alice@Example.com', `iat +${ahead} s`)
+      }
+    })
+
+    it('rejects iat more than the clock tolerance in the future', async() => {
+      const v = verifier()
+      for (const ahead of [CLOCK_TOLERANCE_SECONDS + 1, 33, 3600]) {
+        await rejects(v.verify(await sign(gitlabClaims, {iat: nowSeconds() + ahead})),
+          'not_yet_valid',
+          new RegExp(`^"iat" claim is ${ahead} s in the future; at most 30 s is allowed$`))
+      }
+    })
+
+    it('checks iat against the injected clock, ignoring milliseconds', async() => {
+      const v = verifier()
+      const token = await sign(gitlabClaims, {iat: nowSeconds() + 31})
+      await rejects(v.verify(token), 'not_yet_valid')
+      // 999 ms later, STF's clock is still in the same second.
+      advance(1_000 - clock % 1_000 - 1)
+      await rejects(v.verify(token), 'not_yet_valid')
+      advance(1)
+      assert.equal((await v.verify(token)).email, 'Alice@Example.com')
+    })
+
+    it('logs identifying claims for iat in the future', async() => {
+      const v = verifier()
+      await rejects(v.verify(await sign(gitlabClaims, {iat: nowSeconds() + 60})),
+        'not_yet_valid')
+      assertLogged(logger.Level.INFO, new RegExp(
+        '\\(not_yet_valid\\) for https://gitlab\\.test: "iat" claim is 60 s in the future; ' +
+        'at most 30 s is allowed; .*project_path="mycompany/app"'))
+    })
+
     it('rejects a token without iat', async() => {
       await rejects(verifier().verify(await sign(gitlabClaims, {iat: null})),
         'missing_exp_iat', /missing required "iat" claim/)

@@ -53,6 +53,20 @@ export function isJwtShaped(value: string) {
   return JWT_SHAPE.test(value)
 }
 
+// jose checks that iat isn't in the future only when its maxTokenAge option is set, and that
+// option also sets a maximum token age. STF doesn't set one: exp already limits a token's
+// life, and a maximum shorter than a long job's timeout would refuse valid tokens partway
+// through the job. So STF checks iat itself, with the same clock tolerance that jose uses for
+// exp and nbf, and the same code as nbf. jose has already checked that iat is a number.
+// Call only after jwtVerify.
+function checkIssuedAt(payload: JWTPayload, nowMs: number) {
+  const ahead = (payload.iat as number) - Math.floor(nowMs / 1000)
+  if (ahead > CLOCK_TOLERANCE_SECONDS) {
+    throw new TokenRejectedError('not_yet_valid', `"iat" claim is ${ahead} s in the future; ` +
+      `at most ${CLOCK_TOLERANCE_SECONDS} s is allowed`)
+  }
+}
+
 // jose's audience option accepts an aud list that contains the audience among other values.
 // OpenID Connect Core 3.1.3.7, item 3, says to reject an ID token that "contains additional
 // audiences not trusted by the Client": the other service could send a token made for both
@@ -211,6 +225,7 @@ export class TrustedIssuerVerifier {
 
     const claims = auditClaims(entry, payload)
     try {
+      checkIssuedAt(payload, this.now())
       checkAudienceList(payload)
       checkConditions(entry.conditions, payload)
       return {
