@@ -1,7 +1,8 @@
 import {withTimeout} from '../../../../util/timeout.js'
 
 // What the cleanup has to know about a session if the device worker does not live to see its end.
-// The provider keeps it, and gives it to the next worker of the device.
+// The provider keeps it, and gives it to the next worker of the device. A copy is kept on the device,
+// for when the provider ends as well, or the device moves to another one.
 export interface SessionRecord {
   // The device it is about: another one can turn up under the same serial, as emulators do
   device: string
@@ -117,3 +118,60 @@ export function parseDeviceState(output: string) {
   // Without a readable ID, no two boots count as the same one
   return {device: device.trim(), bootId: /^[\da-f-]{36}$/.test(bootId.trim()) ? bootId.trim() : ''}
 }
+
+export const sessionPath = '/data/local/tmp/stf-session-v1'
+
+// Prints the copy (if any), then a line that tells a whole answer from one that was cut short. The
+// user of the device can put anything there, also what never ends. Older devices have no head.
+export const READ_SESSION_COMMAND = `f=${sessionPath}; if [ -f $f ] && [ ! -L $f ]; then ` +
+  'dd if=$f bs=4096 count=256 2>/dev/null; ' +
+  'elif [ -e $f ] || [ -L $f ]; then echo not a file; fi; echo; echo --'
+
+// Renames the new file, so what was there before stays if anything fails before that. Apps must not
+// read it, as adb push lets everybody. If adbd ran as root, it could not be read without root later.
+// Older devices have no fsync. A directory would take the file in.
+export const REPLACE_SESSION_COMMAND = `f=${sessionPath}; chmod 600 $f.tmp; ` +
+  'chown 2000:2000 $f.tmp 2>/dev/null; fsync $f.tmp >/dev/null 2>&1; ' +
+  '[ ! -d $f ] || rm -rf $f; mv $f.tmp $f && echo ok'
+
+// Also a directory that the user made there
+export const REMOVE_SESSION_COMMAND = `rm -rf ${sessionPath} ${sessionPath}.tmp && echo ok`
+
+// Without what only concerns the provider that reported the device
+export function formatSession(record: SessionRecord) {
+  return JSON.stringify({...record, unroots: 0, unavailable: false})
+}
+
+function isListOf(type: 'string' | 'number', value: unknown) {
+  return Array.isArray(value) && value.every(item => typeof item === type)
+}
+
+// Returns null if there is no copy, and throws if it cannot be used. The user of the device can write
+// to it. Without packages, all apps would count as left by the session.
+export function parseSession(output: string): SessionRecord | null {
+  const [, content] = /^([^]*)\n--\s*$/.exec(output) ?? []
+  if (content === undefined) {
+    throw new Error('Unable to read the session from the device')
+  }
+  if (!content.trim()) {
+    return null
+  }
+  let record: SessionRecord | null = null
+  try {
+    record = JSON.parse(content) as SessionRecord | null
+  }
+  catch {
+    // Reported below
+  }
+  if (!record || !isListOf('string', [record.device, record.bootId, record.owner]) ||
+      !isListOf('string', record.packages) || !record.packages.length ||
+      record.pids !== null && !isListOf('number', record.pids) ||
+      record.tmpEntries !== null && !isListOf('string', record.tmpEntries) ||
+      typeof record.rootByDefault !== 'boolean' || typeof record.cleaned !== 'boolean' ||
+      record.restorableUntil !== null && typeof record.restorableUntil !== 'number') {
+    throw new InvalidSessionError('The session saved on the device is damaged')
+  }
+  return {...record, unroots: 0, unavailable: false}
+}
+
+export class InvalidSessionError extends Error {}

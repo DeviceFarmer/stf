@@ -254,6 +254,8 @@ export interface SessionGate {
   state: 'open' | 'waiting' | 'restoring' | 'closed'
   // The session the device was not cleaned up after yet, if any
   record: SessionRecord | null
+  // Whether it was found on the device, so the provider did not know about it
+  found: boolean
   device: string
   bootId: string
   rootByDefault: boolean
@@ -263,8 +265,8 @@ export interface SessionGate {
   admit(owner: string, restored: boolean): boolean
   // Tells how the join that was admitted ended
   settle(joined: boolean): void
-  // Also saves it outside the worker
-  save(record: SessionRecord | null): void
+  // Also saves it outside the worker. Resolves once the copy on the device is written, or failed.
+  save(record: SessionRecord | null): Promise<void>
 }
 
 export interface GroupPlugin extends EventEmitter<GroupEvents> {

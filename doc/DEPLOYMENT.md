@@ -479,6 +479,8 @@ The provider unit connects to ADB and start worker processes for each device. It
 
 If the provider loses its connection to ADB, it connects again, and devices that are still there keep their sessions. If ADB itself does not answer for 10 seconds, all devices of the provider go away until it does. After 2 minutes the provider exits with an error, so run it with a restart policy, as below.
 
+While somebody uses a device, `/data/local/tmp/stf-session-v1` on the device lists the apps, files and processes that were there before. If the provider or its host goes down in that time, the next provider uses the list to clean up before anybody else gets the device, also if the device moved to another provider. Apps that you installed by hand in between are removed as well. To keep them, delete the file before you connect the device to STF again. A provider that has been running all the time knows the list without the file, so restart it as well. With `--no-cleanup`, the provider deletes the file and leaves the device as it is.
+
 The name of the provider shows up in the device list, making it easier to see where the physical devices are located. In this configuration the name is set to the hostname.
 
 This is a template unit, meaning that you'll need to start it with an instance identifier. In this example configuration the identifier is used to specify the provider ID, which can then be matched against in the [nginx](http://nginx.org/) configuration later on. The ID should be unique and persistent. This is only one way to set things up, you may choose to do things differently if it seems sketchy.
