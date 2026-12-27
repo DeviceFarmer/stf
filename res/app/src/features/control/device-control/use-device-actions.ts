@@ -9,7 +9,6 @@ import {kickDevice, releaseDevice} from '@/core/group'
 import {translate} from '@/core/i18n'
 import {currentUser} from '@/core/user'
 import {releaseFromOwner} from '@/ui/kick-owner'
-import {useStandalone} from '@/ui/modes'
 import {notifyFailure} from '@/ui/notify'
 import {rotateBy, rotationOf} from './device-commands'
 
@@ -50,7 +49,6 @@ function orientationOf(rotation: number | null): Orientation | null {
 
 export function useDeviceActions(device: Device, control: Control, streamRotation?: StreamRotation) {
   const navigate = useNavigate()
-  const standalone = useStandalone()
   const {devices: groupDevices} = useUserDevices()
   const activeAdbReservations = useActiveAdbTunnels()
   const deviceRef = useRef(device)
@@ -221,7 +219,7 @@ export function useDeviceActions(device: Device, control: Control, streamRotatio
     , rotateBy: (delta: number) => {
       const source = streamRotation ? streamRotation.angle : rotationOf(deviceRef.current)
       if (source !== null && beginRotation(delta % 360 !== 0)) {
-        rotateBy(control, source, delta, standalone)
+        rotateBy(control, source, delta)
       }
     }
     , tryToRotate

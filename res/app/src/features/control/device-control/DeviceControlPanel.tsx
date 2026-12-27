@@ -20,6 +20,7 @@ import {installDroppedFiles} from './install-file'
 import {useControlHotkeys} from './use-control-hotkeys'
 import {useDeviceActions} from './use-device-actions'
 import {useScreenRecording} from './use-screen-recording'
+import {useStandaloneWindow} from './use-standalone-window'
 import classes from './DeviceControlPanel.module.css'
 
 function hasFiles(event: DragEvent): boolean {
@@ -55,6 +56,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   , revision: androidInputRevision
   , ready: showScreen && postureReady && !!androidDisplay?.posture && !posturePending
   } : undefined)
+  useStandaloneWindow(device, actions.rotation)
   const finishPostureRequest = useCallback(() => {
     clearTimeout(activeRequest.current?.timer)
     activeRequest.current = null
