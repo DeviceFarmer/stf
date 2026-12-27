@@ -444,7 +444,7 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 
 Two optional settings, both off by default, make STF report SIM card changes to an external webhook. The provider notices that the card in a connected device changed, and the processor delivers the event.
 
-On the **provider**, `--sim-refresh-interval` (env `STF_PROVIDER_SIM_REFRESH_INTERVAL`) is how often in milliseconds phone/SIM info is re-read while a device stays connected, so that a swap is noticed without a reconnect. The default `0` reads it only when the device connects, as before; the smallest accepted value is `10000`. The setting is passed on to every device unit.
+On the **provider**, `--sim-refresh-interval` (env `STF_PROVIDER_SIM_REFRESH_INTERVAL`) is how often in milliseconds phone/SIM info is re-read while a device stays connected, so that a swap is noticed without a reconnect. The default `0` reads it only when the device connects, apart from the network type, which is also read again when the network changes; the smallest accepted value is `10000`. The setting is passed on to every device unit.
 
 On the **processor**, `--sim-change-webhook-url` (env `STF_PROCESSOR_SIM_CHANGE_WEBHOOK_URL`) is the URL a JSON event is POSTed to whenever a device's ICCID is inserted, removed or replaced. With `--sim-change-webhook-secret` (env `STF_PROCESSOR_SIM_CHANGE_WEBHOOK_SECRET`) every request is signed in the `X-STF-Signature` header with `sha256=` followed by the HMAC-SHA256 of the raw body, so the receiver can verify authenticity. Delivery is best effort: three attempts with a one-second delay, then the failure is logged and dropped. STF does not queue or store events anywhere.
 
