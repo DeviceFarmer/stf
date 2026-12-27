@@ -41,6 +41,13 @@ within another 5 seconds and preserves the test script's exit status. This
 prevents an emulator that acknowledges shutdown but stays alive from holding
 the action open until its 50 minute step timeout.
 
+The boot limit of the emulator action counts its tries to read `sys.boot_completed`,
+so it never ends when adb waits for ever in one of them. The action therefore starts
+`.github/scripts/boot-watchdog.sh` before the emulator. If the test script has not
+started 2 minutes after the boot limit, that stops the emulator and the action, and the
+attempt ends as after a boot timeout. It says so in the log of the step and in
+`boot-watchdog.txt`. Once the test script has started, it does nothing.
+
 The adb calls of these scripts have a time limit, because adbd can stop answering
 when it restarts, and adb would then wait for ever.
 

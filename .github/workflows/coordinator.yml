@@ -148,6 +148,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-boot-timeout: 720
+          pre-emulator-launch-script: bash .github/scripts/boot-watchdog.sh "$PPID" 720
           disable-animations: true
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio

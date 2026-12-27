@@ -1,5 +1,12 @@
 set -uo pipefail
 
+# The emulator has booted, so boot-watchdog.sh must not stop it any more
+watchdog="${RUNNER_TEMP:-}/boot-watchdog"
+if [ -d "$watchdog" ] && ! mkdir "$watchdog/claimed"; then
+  echo "::error::the emulator took too long to boot, and boot-watchdog.sh is stopping it" >&2
+  exit 1
+fi
+
 cleanup() {
   status=$?
   trap - EXIT

@@ -748,6 +748,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-boot-timeout: ${{ matrix.boot }}
+          pre-emulator-launch-script: bash .github/scripts/boot-watchdog.sh "$PPID" ${{ matrix.boot }}
           disable-animations: true
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
@@ -829,6 +830,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-boot-timeout: ${{ matrix.boot }}
+          pre-emulator-launch-script: bash .github/scripts/boot-watchdog.sh "$PPID" ${{ matrix.boot }}
           disable-animations: true
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
@@ -1005,6 +1007,7 @@ jobs:
         env:
           # What stop-attempt.sh knows the processes of this attempt by
           STF_CI_ATTEMPT: '1'
+          STF_LOG_DIR: test-results/compose
         with:
           api-level: 36
           target: default
@@ -1014,6 +1017,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-boot-timeout: 720
+          pre-emulator-launch-script: bash .github/scripts/boot-watchdog.sh "$PPID" 720
           disable-animations: true
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
@@ -1046,6 +1050,8 @@ jobs:
         if: steps.keep.outcome == 'success'
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          STF_LOG_DIR: test-results/compose
         with:
           api-level: 36
           target: default
@@ -1055,6 +1061,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           emulator-boot-timeout: 720
+          pre-emulator-launch-script: bash .github/scripts/boot-watchdog.sh "$PPID" 720
           disable-animations: true
           emulator-options: >-
             -no-window -gpu swiftshader_indirect -no-snapshot -noaudio
