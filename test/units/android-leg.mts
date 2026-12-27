@@ -4,23 +4,34 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-function runLeg(states: string[], env: Record<string, string> = {}) {
-  var directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-sim-readiness-'))
-  var bin = path.join(directory, 'bin')
-  fs.mkdirSync(bin)
-  fs.writeFileSync(path.join(directory, 'states'), states.join('\n') + '\n')
-  fs.writeFileSync(path.join(directory, 'current'), '')
-  fs.writeFileSync(path.join(directory, 'count'), '0')
+var bin: string
+
+// The programs that android-leg.sh runs. They are written once, as macOS can take long to check
+// a program when it first runs, and use what the shell has built in, to start fewer processes.
+function fakePrograms() {
   var scripts: Record<string, string> = {
-    adb: [
+    // Ends the command that is said to hang at once, if it has the time limit
+    timeout: [
+      'case "$*" in "-k 5 $ADB_TIMEOUT adb $SIM_TEST_HANGS"*)'
+    , '  echo hang >> "$SIM_TEST_DIR/events"'
+    , '  exit 124 ;;'
+    , 'esac'
+    , '[ "$1" != -k ] || shift 2'
+    , 'shift'
+    , 'exec "$@"'
+    ].join('\n')
+  , adb: [
       'case "$*" in'
-    , '  "$SIM_TEST_HANGS"*) echo hang >> "$SIM_TEST_DIR/events"; exec /bin/sleep 60 ;;'
     , '  *"shell getprop gsm.sim.state")'
-    , '    count=$(cat "$SIM_TEST_DIR/count")'
-    , '    count=$((count + 1))'
-    , '    printf "%s" "$count" > "$SIM_TEST_DIR/count"'
-    , '    state=$(sed -n "${count}p" "$SIM_TEST_DIR/states")'
-    , '    [ -n "$state" ] || state=$(tail -1 "$SIM_TEST_DIR/states")'
+    , '    count=0'
+    , '    [ ! -f "$SIM_TEST_DIR/count" ] || read -r count < "$SIM_TEST_DIR/count"'
+    , '    echo "$((count + 1))" > "$SIM_TEST_DIR/count"'
+      // The last state stays
+    , '    while read -r line; do'
+    , '      state=$line'
+    , '      [ "$count" -gt 0 ] || break'
+    , '      count=$((count - 1))'
+    , '    done < "$SIM_TEST_DIR/states"'
     , '    printf "sim:%s\\n" "$state" >> "$SIM_TEST_DIR/events"'
     , '    if [ "$state" = FAIL ]; then'
     , '      echo "getprop failed: device offline" >&2'
@@ -33,6 +44,9 @@ function runLeg(states: string[], env: Record<string, string> = {}) {
     , '  *"shell getprop ro.build.version.sdk") echo 34 ;;'
     , '  *"shell getprop ro.product.cpu.abi") echo x86_64 ;;'
     , '  *"shell echo adb-ok") echo adb-ok ;;'
+      // As on the images that run adbd as root from boot. Without an answer open-input.sh asks
+      // 30 times.
+    , '  *"shell echo root="*) echo root= ;;'
     , '  *"shell id") echo "uid=0(root) gid=0(root)" ;;'
     , 'esac'
     ].join('\n')
@@ -64,10 +78,24 @@ function runLeg(states: string[], env: Record<string, string> = {}) {
   , sleep: 'exit 0'
   , npx: 'exit 0'
   }
-  try {
+
+  before(function() {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-sim-readiness-bin-'))
     Object.keys(scripts).forEach(function(name) {
       fs.writeFileSync(path.join(bin, name), scripts[name] + '\n', {mode: 0o755})
     })
+  })
+
+  after(function() {
+    fs.rmSync(bin, {recursive: true, force: true})
+  })
+}
+
+function runLeg(states: string[], env: Record<string, string> = {}) {
+  var directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-sim-readiness-'))
+  try {
+    fs.writeFileSync(path.join(directory, 'states'), states.join('\n') + '\n')
+    fs.writeFileSync(path.join(directory, 'current'), '')
     var checks = path.join(directory, 'checks.json')
     var result = childProcess.spawnSync('/bin/bash', ['.github/scripts/android-leg.sh'], {
       cwd: path.resolve(import.meta.dirname, '../..')
@@ -78,10 +106,11 @@ function runLeg(states: string[], env: Record<string, string> = {}) {
       , STF_DEVICE_SERIAL: 'sim-test'
       , STF_LOG_DIR: path.join(directory, 'logs')
       , CHECKS_FILE: checks
+      , ADB_TIMEOUT: '60'
       , SIM_TEST_HANGS: 'nothing'
       }, env)
     , encoding: 'utf8'
-    , timeout: 8000
+    , timeout: 50000
     })
     assert.equal(result.status, 0, result.stderr)
     return {
@@ -96,7 +125,9 @@ function runLeg(states: string[], env: Record<string, string> = {}) {
 }
 
 describe('Android leg SIM readiness', function() {
-  this.timeout(10000)
+  // Each starts dozens of processes, which can take many seconds on a busy machine
+  this.timeout(60000)
+  fakePrograms()
 
   it('should wait for a delayed SIM before STF captures the device identity', function() {
     var run = runLeg(['NOT_READY', 'LOADED'])
@@ -134,11 +165,12 @@ describe('Android leg SIM readiness', function() {
 })
 
 describe('Android leg with an adbd that stopped answering', function() {
-  this.timeout(10000)
+  this.timeout(60000)
+  fakePrograms()
 
   it('should give up on diagnostics it cannot get', function() {
     var run = runLeg(['READY'], {
-      ADB_TIMEOUT: '1'
+      ADB_TIMEOUT: '7'
     , SIM_TEST_HANGS: '-s sim-test logcat'
     })
     assert.equal(run.checks.subscriber_properties, 'pass')

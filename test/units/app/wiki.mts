@@ -8,12 +8,17 @@ import sinon from 'sinon'
 import pathutil from '../../../lib/util/pathutil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 import {onLoopback} from '../../helpers/on-loopback.mts'
+// Express would load it for the first page, within the time limit of a test
+import 'pug'
+
+var restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {}})
+var unit = await importFresh(new URL('../../../lib/units/app/index.js', import.meta.url))
+restoreDb()
 
 describe('wiki rendering', function() {
   var server: http.Server, origin: string
 
   before(async function() {
-    var restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {}})
     var hasBuild = sinon.stub(fs, 'existsSync').callThrough()
     hasBuild.withArgs(pathutil.resource('build')).returns(true)
     var createServer = http.createServer
@@ -23,7 +28,6 @@ describe('wiki rendering', function() {
     })
 
     try {
-      var unit = await importFresh(new URL('../../../lib/units/app/index.js', import.meta.url))
       unit.default({
         port: 0
       , ssid: 'wiki-test'
@@ -34,7 +38,6 @@ describe('wiki rendering', function() {
     finally {
       stub.restore()
       hasBuild.restore()
-      restoreDb()
     }
     await new Promise<void>(function(resolve) {
       server.once('listening', resolve)

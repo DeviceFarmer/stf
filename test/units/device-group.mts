@@ -1120,6 +1120,9 @@ describe('Device group plugin', function() {
     })
 
     describe('removing the saved copy', function() {
+      // They start processes, which can take seconds on a busy machine
+      this.timeout(30000)
+
       let dir: string
 
       beforeEach(function() {

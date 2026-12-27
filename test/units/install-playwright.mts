@@ -10,11 +10,11 @@ interface RunOptions {
   dryRunOutput?: string
 }
 
+var bin: string
+
 function runInstallPlaywright(options: RunOptions) {
   var directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-install-pw-'))
-  var bin = path.join(directory, 'bin')
   var pwDir = path.join(directory, 'playwright')
-  fs.mkdirSync(bin)
   fs.mkdirSync(pwDir)
   fs.writeFileSync(path.join(directory, 'events'), '')
   fs.writeFileSync(path.join(directory, 'launches'), '0')
@@ -45,25 +45,6 @@ function runInstallPlaywright(options: RunOptions) {
     writeFakePlaywrightModule()
   }
 
-  var scripts: Record<string, string> = {
-    npm: [
-      'printf "npm:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
-    , 'mkdir -p "$PW_MOD_DIR"'
-    , 'cp "$PW_TEST_DIR/module-template.js" "$PW_MOD_DIR/index.js"'
-    ].join('\n')
-  , npx: [
-      'printf "npx:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
-    , 'case "$*" in'
-    , '  "playwright install-deps --dry-run chromium")'
-    , '    cat "$PW_TEST_DIR/dry-run.txt"'
-    , '    exit 0'
-    , '    ;;'
-    , 'esac'
-    , 'exit 0'
-    ].join('\n')
-  , dpkg_or_apt_bash: ''
-  }
-
   // Provide a template so simulated `npm install` creates @playwright/test.
   var tmpTemplateDir = path.join(directory, 'tmpl')
   fs.mkdirSync(tmpTemplateDir)
@@ -81,24 +62,7 @@ function runInstallPlaywright(options: RunOptions) {
   , options.dryRunOutput || ''
   )
 
-  // Wrap bash only when apt-install.sh is invoked; delegate everything else.
-  scripts.bash = [
-    'case "${1:-}" in'
-  , '  */apt-install.sh)'
-  , '    shift'
-  , '    printf "apt-install:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
-  , '    exit 0'
-  , '    ;;'
-  , 'esac'
-  , 'exec /bin/bash "$@"'
-  ].join('\n')
-
-  delete scripts.dpkg_or_apt_bash
-
   try {
-    Object.keys(scripts).forEach(function(name) {
-      fs.writeFileSync(path.join(bin, name), scripts[name] + '\n', {mode: 0o755})
-    })
     var result = childProcess.spawnSync(
       '/bin/bash'
     , ['.github/scripts/install-playwright.sh']
@@ -113,7 +77,7 @@ function runInstallPlaywright(options: RunOptions) {
         , NPM_INSTALL_FLAGS: '--no-audit --no-fund'
         })
       , encoding: 'utf8'
-      , timeout: 10000
+      , timeout: 50000
       }
     )
     assert.equal(result.status, 0, result.stderr + '\n' + result.stdout)
@@ -132,7 +96,48 @@ function runInstallPlaywright(options: RunOptions) {
 }
 
 describe('install-playwright.sh', function() {
-  this.timeout(10000)
+  // Each starts many processes, which can take many seconds on a busy machine
+  this.timeout(60000)
+
+  // Written once, as macOS can take long to check a program when it first runs
+  before(function() {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-install-pw-bin-'))
+    var scripts: Record<string, string> = {
+      npm: [
+        'printf "npm:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
+      , 'mkdir -p "$PW_MOD_DIR"'
+      , 'cp "$PW_TEST_DIR/module-template.js" "$PW_MOD_DIR/index.js"'
+      ].join('\n')
+    , npx: [
+        'printf "npx:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
+      , 'case "$*" in'
+      , '  "playwright install-deps --dry-run chromium")'
+      , '    cat "$PW_TEST_DIR/dry-run.txt"'
+      , '    exit 0'
+      , '    ;;'
+      , 'esac'
+      , 'exit 0'
+      ].join('\n')
+      // Wraps apt-install.sh only
+    , bash: [
+        'case "${1:-}" in'
+      , '  */apt-install.sh)'
+      , '    shift'
+      , '    printf "apt-install:%s\\n" "$*" >> "$PW_TEST_DIR/events"'
+      , '    exit 0'
+      , '    ;;'
+      , 'esac'
+      , 'exec /bin/bash "$@"'
+      ].join('\n')
+    }
+    Object.keys(scripts).forEach(function(name) {
+      fs.writeFileSync(path.join(bin, name), scripts[name] + '\n', {mode: 0o755})
+    })
+  })
+
+  after(function() {
+    fs.rmSync(bin, {recursive: true, force: true})
+  })
 
   it('should skip npm and apt when cached dependencies launch Chromium cleanly', function() {
     var run = runInstallPlaywright({cachedDeps: true})

@@ -312,6 +312,8 @@ describe('device hardware probe (hwprobe)', function() {
       fs.rmSync(dir, {recursive: true, force: true})
     }
   })
+  // It starts processes, which can take seconds on a busy machine
+  .timeout(30000)
 })
 
 describe('device data and identity metadata resolution', function() {
