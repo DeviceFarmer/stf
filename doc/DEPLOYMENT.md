@@ -805,6 +805,8 @@ The api unit provides all the major RESTful APIs for STF. Users can generate the
 
 This is a template unit, meaning that you'll need to start it with an instance identifier. In this example configuration the identifier is used to specify the exposed port number (i.e. `stf-api@3700.service` runs on port 3700). You can have multiple instances running on the same host by using different ports.
 
+`--storage-url` is where the unit reads the pictures for `GET /user/devices/{serial}/screenshot`: the public address of STF, or the storage unit itself. Without it that call answers 501, and all others work.
+
 ```ini
 [Unit]
 Description=STF api
@@ -826,6 +828,7 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf api --port 3000 \
+  --storage-url https://stf.example.org/ \
   --connect-sub tcp://appside.stf.example.org:7150 \
   --connect-push tcp://appside.stf.example.org:7170 \
   --connect-sub-dev tcp://devside.stf.example.org:7250 \

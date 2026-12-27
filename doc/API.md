@@ -456,6 +456,34 @@ clientWithPromise.then(function(api) {
 })
 ```
 
+#### GET /user/devices/{serial}/screenshot
+
+Takes a screenshot of a device you are using and returns the picture itself, in full size and in the
+current orientation. It is a JPEG, or a PNG from an iPhone (see `Content-Type`).
+
+```bash
+GET /api/v1/user/devices/{serial}/screenshot
+```
+
+Using cURL:
+
+```bash
+curl -f -o screenshot.jpg -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/user/devices/{serial}/screenshot
+```
+
+Errors are JSON, so `-f` keeps them out of the file.
+
+* `?reservationId=` is optional: the call then fails with 409 unless this reservation still has the
+  device. Use it when several scripts share an account. The ID is `owner.reservationId` in the
+  answer of `POST /user/devices`.
+* An Android device can be reserved in either way. An iPhone needs `"usage": "manual"`: during an
+  `automation` reservation only Appium can use it, and the call answers 409.
+* It can take up to 75 seconds until a call fails with 504. If the device disconnects meanwhile, the
+  answer comes at once.
+* The call answers 501 if the API unit runs without `--storage-url`, see
+  [DEPLOYMENT.md](DEPLOYMENT.md#stf-apiservice).
+* The picture also stays in the storage of STF, like the screenshots taken in the UI.
+
 #### GET /user/accessTokens
 
 Returns the titles of all valid access tokens for the authenticated user.

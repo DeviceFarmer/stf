@@ -61,6 +61,11 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     , default: process.env.SSID || 'ssid'
     })
+    .option('storage-url', {
+      alias: 'r'
+    , describe: 'URL to the storage unit. Needed for the screenshots of the API.'
+    , type: 'string'
+    })
     .option('automation-lease-accounts', {
       type: 'string'
     , default: ''
@@ -78,6 +83,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
     port: argv.port
   , ssid: argv.ssid
   , secret: argv.secret
+  , storageUrl: argv.storageUrl
   , automationLeaseAccounts: argv.automationLeaseAccounts.split(',').map(email => email.trim())
       .filter(Boolean)
   , endpoints: {

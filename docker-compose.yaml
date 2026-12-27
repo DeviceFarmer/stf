@@ -116,7 +116,7 @@ services:
   api:
     <<: *http
     command: >-
-      stf api
+      stf api --storage-url http://proxy:7100/
       --connect-push tcp://triproxy-app:7113
       --connect-sub tcp://triproxy-app:7111
       --connect-push-dev tcp://triproxy-dev:7113

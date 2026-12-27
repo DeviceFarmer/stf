@@ -131,6 +131,7 @@ export interface ApiUnitOptions {
   port: number
   ssid: string
   secret: string
+  storageUrl?: string | undefined
   automationLeaseAccounts?: readonly string[]
   endpoints: {
     push: string[]
