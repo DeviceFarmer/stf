@@ -16,7 +16,6 @@ interface WindowGeometry {
 
 const geometrySetting = 'standaloneWindowGeometry'
 const windowSizeRatio = 0.5
-const sizeTolerance = 1
 type StopSession = () => void
 const windowSessions = new Map<Window, StopSession>()
 
@@ -154,14 +153,6 @@ export function openStandalone(device: Device): Window | null {
     windowSessions.delete(popup!)
   }
   windowSessions.set(popup, cleanup)
-
-  popup.onresize = () => {
-    const fitted = fitDeviceInBounds(device, popup.outerWidth, popup.outerHeight, 0)
-    if (Math.abs(fitted.width - popup.outerWidth) > sizeTolerance ||
-        Math.abs(fitted.height - popup.outerHeight) > sizeTolerance) {
-      popup.resizeTo(fitted.width, fitted.height)
-    }
-  }
 
   return popup
 }

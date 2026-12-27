@@ -62,7 +62,7 @@ export function DeviceMenuItems({device, control, onStopUsing, rotationActions, 
   const ios = device.platform === 'iOS'
   const rotationDisabled = control.readOnly || rotationActions?.rotationDisabled === true
   const rotate = rotationActions?.rotateBy ??
-    ((delta: number) => rotateBy(control, rotationOf(device), delta, standalone))
+    ((delta: number) => rotateBy(control, rotationOf(device), delta))
 
   function closeWindow() {
     if (recording && recording.state !== 'idle') {
