@@ -106,6 +106,7 @@ enum MessageType {
   UserChangeMessage          = 1206;
   DeviceChangeMessage        = 1207;
   DeviceMaintenanceMessage   = 1208;
+  DeviceClaimDroppedMessage  = 1209;
 }
 
 message UpdateAccessTokenMessage {
@@ -262,6 +263,11 @@ message DeviceMaintenanceMessage {
   optional string name = 4;
   optional string reason = 5;
   optional double since = 6;
+}
+
+// The user a device was kept for gave it up before it came back.
+message DeviceClaimDroppedMessage {
+  required string serial = 1;
 }
 
 message DeviceGroupChangeMessage {

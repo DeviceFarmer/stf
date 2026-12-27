@@ -135,6 +135,7 @@ var pbjs5MessageType: Record<string, number> = {
 , UserChangeMessage: 1206
 , DeviceChangeMessage: 1207
 , DeviceMaintenanceMessage: 1208
+, DeviceClaimDroppedMessage: 1209
 }
 
 var pbjs5Encodings = [

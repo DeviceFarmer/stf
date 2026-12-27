@@ -512,6 +512,17 @@ export default function(options: WebsocketOptions) {
           socket.emit('user.view.groups.' + message.action, message)
         }
       })
+      .on(wire.DeviceClaimDroppedMessage, function(channel, message) {
+        // The row is written before this is sent, so the guard's next invite and later claim reads
+        // see it, but not those still in flight
+        deviceAccess.invalidate(message.serial)
+        claimReads.delete(message.serial)
+        claimTokens.delete(message.serial)
+        socket.emit('device.change', {
+          important: true
+        , data: {serial: message.serial, ...datautil.claimFor({}, user)}
+        })
+      })
       .on(wire.DeviceMaintenanceMessage, function(channel, message) {
         // The row is written before this is sent, so the guard's next invite reads the flag
         // instead of a snapshot from before it
