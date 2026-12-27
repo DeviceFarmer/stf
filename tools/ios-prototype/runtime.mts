@@ -77,6 +77,9 @@ export class IosRuntime {
   private wdaScreenController = new AbortController()
   private changingPowerState = false
   private healthProbe: AbortController | null = null
+  // WDA only learns about a lock that happens while it runs. One it started behind reads as
+  // unlocked until iOS confirms it once. Null until iOS answers.
+  private passcodeNeeded: boolean | null = null
 
   constructor(options: RuntimeOptions, dependencies?: Partial<RuntimeDependencies>) {
     this.options = {...options}
@@ -167,6 +170,7 @@ export class IosRuntime {
     // Catch a failed bind before asking the device to start WDA.
     await this.sleep(300)
     this.checkChildren()
+    this.passcodeNeeded = null
     this.children.push(start(o.goIos, this.args('runwda',
       '--bundleid=' + o.bundleId, '--testrunnerbundleid=' + o.bundleId,
       '--xctestconfig=' + o.xctest)))
@@ -301,7 +305,25 @@ export class IosRuntime {
   private async probeLockState(signal: AbortSignal): Promise<boolean | null> {
     // WDA can outlive a lost XCTest session.
     const {value} = await this.wda.probeSession(signal)
-    return typeof value === 'boolean' ? value : null
+    return typeof value === 'boolean' ? this.confirmLockState(value, signal) : null
+  }
+
+  private async confirmLockState(locked: boolean, signal: AbortSignal): Promise<boolean> {
+    if (locked || this.passcodeNeeded === false) {
+      return locked
+    }
+    try {
+      // True while a phone with a passcode is locked
+      this.passcodeNeeded = await this.dependencies.json(this.options.goIos
+      , this.args('lockdown', 'get', 'PasswordProtected'), 2000, signal) === true
+    }
+    catch (error) {
+      signal.throwIfAborted()
+      // Keep the last answer
+      this.dependencies.log('Unable to confirm that the iPhone is unlocked: ' +
+        (error as Error).message)
+    }
+    return this.passcodeNeeded === true
   }
 
   setAppiumMode(active: boolean, lease: string, signal: AbortSignal): Promise<void> {
@@ -548,10 +570,11 @@ export class IosRuntime {
   }
 
   private async lockState(signal: AbortSignal): Promise<{locked: boolean}> {
-    const {value: locked} = await this.wda.call('GET', '/wda/locked', undefined, signal)
-    if (typeof locked !== 'boolean') {
+    const {value} = await this.wda.call('GET', '/wda/locked', undefined, signal)
+    if (typeof value !== 'boolean') {
       throw new Error('IOS_LOCK_STATE_UNAVAILABLE')
     }
+    const locked = await this.confirmLockState(value, signal)
     this.telemetry.status.locked = locked
     this.telemetry.phase('ready', locked ? 'locked' : 'ready')
     return {locked}
