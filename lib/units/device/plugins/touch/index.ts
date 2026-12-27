@@ -331,10 +331,26 @@ export default syrup.serial()
         for (let times = 7, wait = 100; ; --times, wait *= 2) {
           try {
             if (!this.output || this.output.ended) {
-              this.output = new RiskyStream(await this._startService())
-              this._readOutput(this.output.stream)
+              const output = new RiskyStream(await this._startService())
+              output.stream.on('error', err => {
+                log.warn('Shell keeping minitouch running failed: %s', err.message)
+                // minitouch itself may still be alive, so this does not count as ended
+                if (!output.expectingEnd && !output.ended) {
+                  output.emit('unexpectedEnd')
+                }
+              })
+              this.output = output
+              this._readOutput(output.stream)
             }
-            this.socket = new RiskyStream(await this._connectService())
+            const socket = new RiskyStream(await this._connectService())
+            socket.stream.on('error', err => {
+              log.warn('Connection to minitouch failed: %s', err.message)
+              // A connection that was reset gets no 'end'
+              if (!socket.ended) {
+                socket.endListener()
+              }
+            })
+            this.socket = socket
             const banner = await this._readBanner(this.socket.stream)
             if (this.output.ended || this.socket.ended) {
               throw new Error('Connection to minitouch closed right after the banner')
@@ -344,10 +360,15 @@ export default syrup.serial()
             return banner
           }
           catch (err) {
-            const retry = err instanceof adb.Parser.PrematureEOFError ||
-              /closed/.test((err as Error).message)
+            const nobodyListens = /closed/.test((err as Error).message)
+            const retry = err instanceof adb.Parser.PrematureEOFError || nobodyListens ||
+              (err as NodeJS.ErrnoException).code === 'ECONNRESET'
             if (!retry || times <= 1 || lifecycle.ending) {
               throw err
+            }
+            if (nobodyListens && this.output?.stream.destroyed) {
+              // The shell was reset, and minitouch ended with it
+              this.output = null
             }
             this.socket?.stream.destroy()
             this.socket = null
@@ -422,7 +443,8 @@ export default syrup.serial()
 
           log.info('Sending %s to minitouch', signal)
           return withTimeout(Promise.all([
-            output!.waitForEnd()
+            // A shell connection that was reset gets no 'end'
+            output!.stream.destroyed || output!.waitForEnd()
           , adb.shell(options.serial, ['kill', signum, pid])
               .then(adb.util.readAll)
           ]), 2000)
