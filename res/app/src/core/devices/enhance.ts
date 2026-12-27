@@ -81,6 +81,13 @@ export const networkTypes: Record<string, string> = {
   , wimax: gettext('WiMAX')
 }
 
+export const networkServiceStates: Record<string, string> = {
+  emergency_only: gettext('Emergency Calls Only')
+  , in_service: gettext('In Service')
+  , out_of_service: gettext('Out of Service')
+  , power_off: gettext('Radio Off')
+}
+
 export function statusNameAction(state: string): string {
   return translate(stateActions[state as DeviceState] || gettext('Unknown'))
 }

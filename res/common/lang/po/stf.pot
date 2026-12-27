@@ -215,6 +215,10 @@ msgstr ""
 msgid "Automated"
 msgstr ""
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
 msgstr ""
@@ -737,6 +741,10 @@ msgstr ""
 msgid "Email address separator"
 msgstr ""
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr ""
+
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr ""
@@ -1087,6 +1095,10 @@ msgstr ""
 msgid "If the iPhone asks for its passcode, enter it. iOS needs it after a restart before UI automation can start."
 msgstr ""
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr ""
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr ""
@@ -1272,6 +1284,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
@@ -1548,7 +1564,19 @@ msgid "OpenGL ES version"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
+msgstr ""
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
@@ -1731,6 +1759,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "ROM"
+msgstr ""
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
 msgstr ""
 
 #: res/app/src/features/group-list/columns.tsx
@@ -2059,6 +2091,10 @@ msgstr ""
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
 msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
