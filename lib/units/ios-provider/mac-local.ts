@@ -34,6 +34,14 @@ function execute(binary: string, args: string[]) {
   })
 }
 
+interface DeviceConnection {state?: string, transportType?: string}
+
+// A phone on USB is "disconnected" while no program uses it, and connects when one does. An
+// unplugged one is "unavailable".
+export function isReachable({state, transportType}: DeviceConnection) {
+  return !state || state === 'connected' || (state === 'disconnected' && transportType === 'wired')
+}
+
 async function discover(): Promise<MacDevice[]> {
   const devices: MacDevice[] = []
   const booted = await execute('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'])
@@ -60,12 +68,12 @@ async function discover(): Promise<MacDevice[]> {
         identifier?: string
         hardwareProperties?: {udid?: string, reality?: string, fidelity?: string, platform?: string
           , osPlatform?: string, marketingName?: string}
-        connectionProperties?: {state?: string}
+        connectionProperties?: DeviceConnection
         deviceProperties?: {name?: string, bootState?: string}
         properties?: {
           hardware?: {udid?: string, reality?: string, fidelity?: string, platform?: string
             , osPlatform?: string, marketingName?: string, deviceType?: string}
-          connection?: {state?: string}
+          connection?: DeviceConnection
           state?: {name?: string, bootState?: string}
         }
       }>}
@@ -85,7 +93,7 @@ async function discover(): Promise<MacDevice[]> {
       if (!udid || seen.has(udid) || reality === 'simulated' || platform !== 'iOS') {
         continue
       }
-      if (connection.state && connection.state !== 'connected') {
+      if (!isReachable(connection)) {
         continue
       }
       if (state.bootState && state.bootState !== 'booted') {
