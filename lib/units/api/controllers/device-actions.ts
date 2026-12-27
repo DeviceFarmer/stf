@@ -316,12 +316,14 @@ async function touch(
         commit()
         const start = performance.now()
         const moves = from.x !== to.x || from.y !== to.y
-        let passed: number
-        while ((passed = performance.now() - start) < duration) {
+        let passed = 0
+        while (passed < duration) {
           await sleep(Math.min(moves ? moveIntervalMs : duration, duration - passed)
           , undefined, {signal: stop})
+          // Read once per step, so that the last move always reaches the end
+          passed = performance.now() - start
           if (moves) {
-            const part = Math.min(1, (performance.now() - start) / duration)
+            const part = Math.min(1, passed / duration)
             send(new wire.TouchMoveMessage({...contact, seq: seq()
               , x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part}))
             commit()
