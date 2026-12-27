@@ -141,9 +141,15 @@ function useSocketState() {
     function unbind() {
       unsubscribers.forEach((unsubscribe) => unsubscribe())
     }
-    window.addEventListener('beforeunload', unbind)
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      // The user is asked first and may stay.
+      if (!event.defaultPrevented) {
+        unbind()
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
     return () => {
-      window.removeEventListener('beforeunload', unbind)
+      window.removeEventListener('beforeunload', onBeforeUnload)
       unbind()
     }
   }, [t])

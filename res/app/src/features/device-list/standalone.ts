@@ -94,12 +94,25 @@ export function openStandalone(device: Device): Window | null {
   // same as closing it, and ownership must be confirmed by this popup first.
   windowSessions.get(popup)?.()
   let manual: StandaloneSession | null = null
+  const saveGeometry = () => {
+    setSetting(geometrySetting, {
+      [device.serial]: {
+        width: popup.innerWidth
+        , height: popup.innerHeight
+        , top: popup.screenTop
+        , left: popup.screenLeft
+      }
+    })
+  }
   const onSession = (event: MessageEvent<StandaloneSession>) => {
     const session = event.data
     if (event.source !== popup || event.origin !== window.location.origin ||
         !session || session.type !== standaloneSessionType || session.serial !== device.serial) {
       return
     }
+    // Not before the popup has loaded: Chrome drops a handler set on the blank page it starts with,
+    // and then no longer lets the popup ask before it closes.
+    popup.onbeforeunload = saveGeometry
     manual = session.manual && session.ownerEmail === currentUser.email &&
       typeof session.channel === 'string' && Boolean(session.channel) &&
       typeof session.reservationId === 'string' && Boolean(session.reservationId) ? session : null
@@ -141,17 +154,6 @@ export function openStandalone(device: Device): Window | null {
     windowSessions.delete(popup!)
   }
   windowSessions.set(popup, cleanup)
-
-  popup.onbeforeunload = () => {
-    setSetting(geometrySetting, {
-      [device.serial]: {
-        width: popup.innerWidth
-        , height: popup.innerHeight
-        , top: popup.screenTop
-        , left: popup.screenLeft
-      }
-    })
-  }
 
   popup.onresize = () => {
     const fitted = fitDeviceInBounds(device, popup.outerWidth, popup.outerHeight, 0)

@@ -47,6 +47,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   const foldSwitchRef = useRef<FoldSwitchScreen>(null)
   const ios = device.platform === 'iOS'
   const recording = useScreenRecording(device.serial)
+  const isRecording = recording.state !== 'idle'
   const posturePending = postureRequest?.control === control
   const postureReady = androidInputRevision === androidDisplay?.selected.revision
   const actions = useDeviceActions(device, control, !ios && streamRotationSupported ? {
@@ -82,6 +83,19 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     clearTimeout(activeRequest.current?.timer)
     activeRequest.current = null
   }, [])
+
+  useEffect(() => {
+    if (!standalone || !isRecording) {
+      return undefined
+    }
+    // Closing the window loses the recording, and nothing can be saved by then. In the capture
+    // phase, so that other listeners see that the user may stay.
+    function askBeforeClosing(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', askBeforeClosing, true)
+    return () => window.removeEventListener('beforeunload', askBeforeClosing, true)
+  }, [standalone, isRecording])
 
   useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
   const iosRotation = ios ? device.display?.rotation : undefined
@@ -195,7 +209,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
 
   const stage = (
     <DeviceContextMenu device={device} control={control} rotationActions={actions}
-      onStopUsing={() => actions.stopUsing(device)}>
+      onStopUsing={() => actions.stopUsing(device)} recording={standalone && !ios ? recording : undefined}>
       <div
         className={`${classes.stage} ${ios ? classes.iosStage : ''} ${dragOver ? `${classes.dragover} dragover` : ''}`}
         onDragOver={onDragOver}
@@ -213,6 +227,12 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
             </div>
           </div> :
           screen}
+        {/* Over the screen: next to it, it would resize the screen, which starts another file. */}
+        {standalone && isRecording && (
+          <div className={classes.recording}>
+            <RecordButton recording={recording} size='compact-xs' />
+          </div>
+        )}
       </div>
     </DeviceContextMenu>
   )

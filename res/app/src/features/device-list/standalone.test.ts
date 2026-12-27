@@ -58,6 +58,8 @@ describe('standalone window ownership', () => {
   it.each([true, false])('preserves watch intent and saves geometry without releasing on reload (automated: %s)', async(automated) => {
     const popup = open(automated ? phone() : manualPhone())
     expect(vi.mocked(window.open).mock.calls[0]![0]).toBe(`#/c/phone?standalone${automated ? '&mode=watch' : ''}`)
+    // Chrome would drop it with the blank page, and the popup could not ask before it closes
+    expect(popup.onbeforeunload).toBeUndefined()
     message(popup)
     popup.onbeforeunload!(new Event('beforeunload') as BeforeUnloadEvent)
     await vi.advanceTimersByTimeAsync(500)
