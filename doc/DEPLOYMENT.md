@@ -977,6 +977,31 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
+STF never deletes anything from the bucket, so screenshots, app packages and other files pile up there. The [stf-storage-temp@.service](#stf-storage-tempservice) unit deletes a file 10 minutes after its last use, and STF does not need files for longer. Let S3 delete them with a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html). One day is the shortest time it offers. Save this as `lifecycle.json`:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "delete-stf-files",
+      "Status": "Enabled",
+      "Filter": {},
+      "Expiration": {"Days": 1}
+    }
+  ]
+}
+```
+
+Then apply it:
+
+```bash
+aws s3api put-bucket-lifecycle-configuration \
+  --bucket YOUR_S3_BUCKET_NAME_HERE \
+  --lifecycle-configuration file://lifecycle.json
+```
+
+The rule deletes **everything** in the bucket that is older than a day, so use a bucket that only STF writes to. The command also replaces all lifecycle rules the bucket already has. If versioning is on, S3 keeps the deleted files as old versions; add `"NoncurrentVersionExpiration": {"NoncurrentDays": 1}` to the rule to delete those too. With other S3-compatible storage, check whether it supports lifecycle rules, and add `--endpoint-url` with the endpoint you gave to the unit. Add `--profile` if the credentials are not in the default profile.
+
 ### `swagger-ui@.service`
 
 **Requires** the main HTTP server on the same host.
