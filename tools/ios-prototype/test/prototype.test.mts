@@ -116,7 +116,16 @@ async function fixture(runtimeOptions: Partial<RuntimeOptions> = {}) {
   // fetches and subsequent requests the same budget on QEMU as on a device.
   const wda = new WdaClient(origin)
   await wda.open()
-  const runtime = new IosRuntime({...options, ...runtimeOptions}, {wda, log: () => null})
+  const runtime = new IosRuntime({...options, ...runtimeOptions}, {
+    wda
+  , log: () => null
+  , json: async(_binary, args) => {
+      if (args.includes('PasswordProtected')) {
+        return false
+      }
+      throw new Error('No iPhone')
+    }
+  })
   runtime.state = 'ready'
   const server = createServer(runtime, token)
   const api = await listen(server)
@@ -604,6 +613,83 @@ describe('iOS prototype lifecycle', () => {
       connected = false
     }}
   }
+
+  it('reports a phone that was locked before WDA started, until it is unlocked', async() => {
+    const f = await fixture()
+    const d = dependencies(f)
+    let passcodeNeeded: unknown = true
+    let asked = 0
+    const json = d.deps.json
+    d.deps.json = async(binary, args) => {
+      if (!args.includes('PasswordProtected')) {
+        return json(binary, args)
+      }
+      asked++
+      if (passcodeNeeded instanceof Error) {
+        throw passcodeNeeded
+      }
+      return passcodeNeeded
+    }
+    const runtime = new IosRuntime({...options, retryMs: 5}, d.deps)
+    cleanups.push(() => runtime.stop())
+    runtime.start()
+    await until(() => runtime.telemetry.status.locked === true)
+    await until(() => runtime.telemetry.status.reason === 'locked')
+    // It stays locked for the unlock command too, which WDA alone would call a success
+    assert.deepEqual(await runtime.unlock(), {locked: true})
+    // One failed question does not unlock it
+    passcodeNeeded = new Error('No answer')
+    assert.deepEqual(await runtime.unlock(), {locked: true})
+
+    passcodeNeeded = false
+    await until(() => runtime.telemetry.status.locked === false)
+    // From here on WDA notices a lock by itself
+    const before = asked
+    await new Promise(resolve => setTimeout(resolve, 50))
+    assert.equal(asked, before)
+    f.lockNow()
+    await until(() => runtime.telemetry.status.locked === true)
+    assert.equal(asked, before)
+  })
+
+  it('asks iOS again after WDA restarts', async() => {
+    const f = await fixture()
+    const d = dependencies(f)
+    let passcodeNeeded = false
+    const json = d.deps.json
+    d.deps.json = (binary, args) => args.includes('PasswordProtected') ?
+      Promise.resolve(passcodeNeeded) : json(binary, args)
+    const runtime = new IosRuntime({...options, retryMs: 5}, d.deps)
+    cleanups.push(() => runtime.stop())
+    runtime.start()
+    await until(() => runtime.telemetry.status.locked === false)
+    const generation = runtime.generation
+
+    passcodeNeeded = true
+    d.spawned.find(child => child.args.includes('runwda'))!.failure = new Error('WDA ended')
+    await until(() => runtime.generation > generation && runtime.state === 'ready')
+    await until(() => runtime.telemetry.status.locked === true)
+  })
+
+  it('keeps WDA\'s answer when iOS does not tell the lock state, and asks again', async() => {
+    const f = await fixture()
+    const d = dependencies(f)
+    let asked = 0
+    const json = d.deps.json
+    d.deps.json = async(binary, args) => {
+      if (args.includes('PasswordProtected') && ++asked < 3) {
+        throw new Error('No answer')
+      }
+      return args.includes('PasswordProtected') ? true : json(binary, args)
+    }
+    const runtime = new IosRuntime({...options, retryMs: 5}, d.deps)
+    cleanups.push(() => runtime.stop())
+    runtime.start()
+    await until(() => runtime.telemetry.status.locked === false)
+    assert.equal(runtime.state, 'ready')
+    await until(() => runtime.telemetry.status.locked === true)
+    assert.equal(asked >= 3, true)
+  })
 
   it('enables CoreDevice on iOS 27 and keeps WDA ready on screen failure', async() => {
     const f = await fixture()
