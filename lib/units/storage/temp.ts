@@ -16,6 +16,7 @@ import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
 import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
+import {setFileHeaders} from './headers.js'
 import download from '../../util/download.js'
 import bundletool from '../../util/bundletool.js'
 
@@ -215,6 +216,7 @@ export default function(options: TempStorageOptions) {
         res.set('Content-Disposition',
           'attachment; filename="' + path.basename(file.name as string) + '"')
       }
+      setFileHeaders(res)
       res.set('Content-Type', file.type as string)
       res.sendFile(file.path)
     }
