@@ -41,6 +41,8 @@ describe('Device VNC authentication', function() {
   })
 
   afterEach(function() {
+    // Ends an authentication that still waits for an answer
+    listeners.join?.({})
     client.destroy()
     server.close()
     sinon.restore()

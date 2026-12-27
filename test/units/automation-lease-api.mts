@@ -332,11 +332,10 @@ describe('Automation lease API', function() {
   ] as const) {
     it(`soon answers when ${what} before the release reached it`, async function() {
       const f = fixture({leaseId: 'lease-a'})
-      releaseAutomationLease(f.req, f.res)
-      await flush()
       const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
       try {
-        // The timer from before the fake clock is cleared as well
+        releaseAutomationLease(f.req, f.res)
+        await flush()
         f.router.emit(wireutil.global, wireutil.global
         , wireutil.envelope(message('other')))
         await clock.tickAsync(15000)

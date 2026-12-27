@@ -73,6 +73,10 @@ async function withElapsedDeadline<T>(run: () => Promise<T>) {
 describe('Device reboot plugin', function() {
   const timings = {...rebootTimings}
 
+  beforeEach(function() {
+    rebootTimings.goingDownMs = 0
+  })
+
   afterEach(function() {
     Object.assign(rebootTimings, timings)
   })
@@ -164,6 +168,7 @@ describe('Device reboot plugin', function() {
   })
 
   it('lets the next owner in after a reboot that failed', async function() {
+    rebootTimings.goingDownMs = 300
     const {request, refused} = await load(() => Promise.reject(new Error('device offline')))
     await request()
     expect(await refused()).to.equal(null)
