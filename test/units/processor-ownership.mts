@@ -110,6 +110,13 @@ describe('processor ownership', function() {
     assert.deepEqual(processor.app.packets, [[wireutil.global, join]])
   })
 
+  it('forwards that a device is not kept anymore', function() {
+    const processor = fixture()
+    const dropped = wireutil.envelope(new wire.DeviceClaimDroppedMessage('phone'))
+    processor.device.emit('message', wireutil.global, dropped)
+    assert.deepEqual(processor.app.packets, [[wireutil.global, dropped]])
+  })
+
   it('forwards a transaction reply after the durable join on the same processor', async() => {
     let persist = () => {}
     setDeviceOwner.returns(new Promise(resolve => {

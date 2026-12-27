@@ -189,6 +189,11 @@ function withoutOwnClaim(
       device.status === wire.DeviceStatus.ONLINE
     if (!handingBack || Date.now() >= deadline) {
       if (await dbapi.dropRestoreClaim(serial, req.user.email)) {
+        // No worker leaves a group, which is what others would hear of otherwise
+        req.options.pushdev.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceClaimDroppedMessage(serial))
+        ])
         apiutil.respond(res, 200, 'Device successfully removed')
         return
       }

@@ -292,6 +292,46 @@ describe('websocket ownership events', function() {
     }
   })
 
+  it('tells viewers that a device is not kept anymore, whatever a read still says',
+    async function() {
+      const row = {serial: 'device', owner: null, group: {id: 'visible-group'}
+        , restoreOwner: {email: owner.email, expiresAt: Date.now() + 60000}}
+      const dropped = {serial: 'device', claimed: false, claimExpiresAt: null, claimedByYou: false}
+      loadDeviceBySerial.resolves(row)
+      const f = fixture()
+      try {
+        f.send(new wire.DeviceReadyMessage('device', 'replacement-runtime'))
+        await new Promise<void>(resolve => setImmediate(resolve))
+        assert.equal(f.lastChange().claimed, true)
+        assert.deepEqual(f.send(new wire.DeviceClaimDroppedMessage('device')), dropped)
+
+        let resolveRead!: (row: unknown) => void
+        loadDeviceBySerial.callsFake(() => new Promise(resolve => {
+          resolveRead = resolve
+        }))
+        f.send(new wire.DeviceReadyMessage('device', 'replacement-runtime'))
+        f.send(new wire.DeviceClaimDroppedMessage('device'))
+        resolveRead(row)
+        await new Promise<void>(resolve => setImmediate(resolve))
+        assert.deepEqual(f.lastChange(), dropped)
+
+        // Nor does a later one get the result of a read from before
+        f.send(new wire.DeviceReadyMessage('device', 'replacement-runtime'))
+        const resolveOld = resolveRead
+        f.send(new wire.DeviceClaimDroppedMessage('device'))
+        loadDeviceBySerial.resolves({...row, restoreOwner: null})
+        f.send(new wire.DeviceReadyMessage('device', 'replacement-runtime'))
+        resolveOld(row)
+        await new Promise<void>(resolve => setImmediate(resolve))
+        assert.deepEqual(f.lastChange(), dropped)
+      }
+      finally {
+        loadDeviceBySerial.reset()
+        loadDeviceBySerial.resolves(null)
+        await f.close()
+      }
+    })
+
   // A provider restart makes all its devices ready at once, for every connected socket
   it('reads the row once for all sockets when a device becomes ready', async function() {
     loadDeviceBySerial.resetHistory()

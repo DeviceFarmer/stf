@@ -41,6 +41,7 @@ function fixture(privilege = 'admin', expected: Record<string, string> = {
 }) {
   const channelRouter = new EventEmitter()
   const push = {send: sinon.spy()}
+  const pushdev = {send: sinon.spy()}
   const device = {serial: 'device', present: true, ready: true
     , owner: {...owner}, channel: 'runtime-one', usage: 'automation'}
   loadDevice.reset()
@@ -63,7 +64,7 @@ function fixture(privilege = 'admin', expected: Record<string, string> = {
   const req = {swagger: {params: {serial: {value: 'device'}
     , ...Object.fromEntries(Object.entries(expected).map(([key, value]) => [key, {value}]))}}
     , user: {email: 'admin@example.test', privilege, groups: {subscribed: ['visible-group']}}
-    , options: {channelRouter, push}}
+    , options: {channelRouter, push, pushdev}}
   const release = () => deleteUserDeviceBySerial(req as unknown as ApiRequest,
     response as unknown as Response)
   function left(reservationId = owner.reservationId) {
@@ -71,7 +72,7 @@ function fixture(privilege = 'admin', expected: Record<string, string> = {
       new wire.LeaveGroupMessage('device', {...owner, reservationId}, 'ungroup_request')
     ))
   }
-  return {release, responded, response, req, device, push, left, channelRouter}
+  return {release, responded, response, req, device, push, pushdev, left, channelRouter}
 }
 
 async function until(check: () => boolean) {
@@ -248,13 +249,20 @@ describe('conditional device release API', function() {
       return f
     }
 
-    it('gives up the claim without asking a worker', async function() {
+    it('gives up the claim without asking a worker, and tells others', async function() {
       const f = waiting()
       f.release()
       await f.responded
       assert.equal(f.response.statusCode, 200)
       assert.deepEqual(dropRestoreClaim.args, [['device', requester]])
       assert.equal(f.push.send.called, false)
+      assert.equal(f.pushdev.send.callCount, 1)
+      assert.equal(f.pushdev.send.calledAfter(dropRestoreClaim), true)
+      const [channel, data] = f.pushdev.send.firstCall.args[0]
+      assert.equal(channel, wireutil.global)
+      const envelope = wire.Envelope.decode(data)
+      assert.equal(envelope.type, wire.DeviceClaimDroppedMessage.$code)
+      assert.equal(wire.DeviceClaimDroppedMessage.decode(envelope.message).serial, 'device')
     })
 
     it('does so for a device that is away for a reboot', async function() {
@@ -282,6 +290,7 @@ describe('conditional device release API', function() {
       await f.responded
       assert.equal(f.response.statusCode, 200)
       assert.equal(dropRestoreClaim.callCount, 2)
+      assert.equal(f.pushdev.send.callCount, 1)
     })
 
     it('leaves the claim of somebody else alone', async function() {
@@ -329,6 +338,7 @@ describe('conditional device release API', function() {
       await f.responded
       assert.equal(f.response.statusCode, 403)
       assert.equal(loadDevice.callCount, 2)
+      assert.equal(f.pushdev.send.called, false)
     })
   })
 

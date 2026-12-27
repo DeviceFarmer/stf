@@ -310,6 +310,9 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
     .on(wire.DeviceMaintenanceMessage, function(channel, message, data) {
       appDealer.send([channel, data])
     })
+    .on(wire.DeviceClaimDroppedMessage, function(channel, message, data) {
+      appDealer.send([channel, data])
+    })
     .on(wire.GroupUserChangeMessage, function(channel, message, data) {
       appDealer.send([channel, data])
     })
