@@ -380,7 +380,8 @@ async function touch(
       const cancel = () => send(new wire.TouchResetMessage({...identity, seq: 0, cancel: true}))
       stop.addEventListener('abort', cancel, {once: true})
       try {
-        send(new wire.GestureStartMessage({...identity, seq: seq(), idleTimeoutMs}))
+        send(new wire.GestureStartMessage({...identity, seq: seq(), idleTimeoutMs
+          , displayWidth: device.display!.width!, displayHeight: device.display!.height!}))
         send(new wire.TouchDownMessage({...contact, ...from, seq: seq()}))
         commit()
         const start = performance.now()

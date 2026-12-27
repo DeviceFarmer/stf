@@ -382,6 +382,7 @@ describe('device actions API', function() {
         assert.deepEqual([...new Set(sent.map(({channel}) => channel))], ['runtime'])
         assert.deepEqual([...new Set(all.map(({reservationId}) => reservationId))], ['one'])
         assert.equal(new Set(all.map(({gestureId}) => gestureId)).size, 1)
+        assert.deepEqual([all[0].displayWidth, all[0].displayHeight], [1080, 2400])
         assert.match(all[0].gestureId, /^[a-f\d-]{36}:\d+:\d{13}$/)
       })
 

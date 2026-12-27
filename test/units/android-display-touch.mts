@@ -42,6 +42,12 @@ function fixture(initial: AndroidDisplayTarget, run = completed) {
       target = next
       touch.displayChanged()
     }
+    , startSized(displayWidth: number, displayHeight: number) {
+      seq = 0
+      identity = {gestureId: `146e0ddb-f602-4dd6-8e88-a2b34f4ccf3c:${++order}:${Date.now()}`
+        , reservationId}
+      touch.start({...message(), displayWidth, displayHeight})
+    }
     , start(displayRevision?: string | null, owner = reservationId) {
       seq = 0
       identity = {gestureId: `146e0ddb-f602-4dd6-8e88-a2b34f4ccf3c:${++order}:${Date.now()}`
@@ -93,6 +99,35 @@ describe('Android primary display input', function() {
     assert.deepEqual(f.primaryEvents,
       ['down', 'commit', 'move', 'commit', 'up', 'commit', 'finish '])
     assert.deepEqual(f.calls, [])
+  })
+
+  const tap = async(f: ReturnType<typeof fixture>, width: number, height: number) => {
+    f.startSized(width, height)
+    f.down()
+    f.up()
+    f.stop()
+    await settle()
+  }
+
+  it('takes a gesture made for the current size', async function() {
+    const f = fixture(primary)
+    await tap(f, 100, 200)
+    assert.deepEqual(f.calls, [])
+    assert.deepEqual(f.primaryEvents, ['down', 'commit', 'up', 'commit', 'finish '])
+
+    f.primaryEvents.length = 0
+    f.switchTo({...folded, rotation: 90})
+    await tap(f, 50, 200)
+    assert.deepEqual(f.calls, [['tap', '60', '40']])
+    assert.deepEqual(f.primaryEvents, [])
+  })
+
+  it('ignores a gesture made for another size', async function() {
+    const f = fixture(folded)
+    await tap(f, 100, 200)
+    f.switchTo(primary)
+    await tap(f, 50, 200)
+    assert.deepEqual([f.calls, f.primaryEvents], [[], []])
   })
 
   it('uses the rotated fold geometry for a completed primary tap', async function() {
