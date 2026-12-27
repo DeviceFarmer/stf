@@ -110,6 +110,14 @@ export default function(options: ReaperOptions) {
       .on(wire.DeviceHeartbeatMessage, function(channel, message) {
         ttlset.bump(message.serial, Date.now())
       })
+      // The first heartbeat of a new worker can come long after it is ready, and the time since the
+      // last one of the worker before it still counts. Only for a device that is present, as this
+      // message can arrive after the one about its absence.
+      .on(wire.DeviceReadyMessage, function(channel, message) {
+        if (ttlset.has(message.serial)) {
+          ttlset.bump(message.serial, Date.now())
+        }
+      })
       .on(wire.DeviceAbsentMessage, function(channel, message) {
         ttlset.drop(message.serial, TtlSet.SILENT)
       })
