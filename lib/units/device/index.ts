@@ -52,6 +52,7 @@ export default function(options: DeviceOptions) {
         .dependency(require('./plugins/bluetooth.js').default)
         .dependency(require('./plugins/sd.js').default)
         .dependency(require('./plugins/filesystem.js').default)
+        .dependency(require('./plugins/display-changes.js').default)
         .define(function(
           options: DeviceOptions
         , heartbeat: unknown

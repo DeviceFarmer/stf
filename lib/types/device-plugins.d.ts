@@ -238,6 +238,8 @@ export interface ServicePlugin extends EventEmitter<ServiceEvents> {
 
 export interface SoloPlugin {
   channel: string
+  // Sends the current identity, with the display, to be saved in the device record
+  publishIdentity(): void
   poke(): void
 }
 
