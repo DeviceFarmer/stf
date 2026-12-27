@@ -97,6 +97,9 @@ interface DbApi {
   sweepDeviceUsage(now: Date, heartbeatTimeout: number): Promise<{closed: number, opened: number}>
   pruneDeviceUsage(before: Date): Promise<r.WriteResult>
   listDeviceUsage(filter: DeviceUsageFilter): Promise<DeviceUsageDocument[]>
+  eachDeviceUsage(filter: DeviceUsageFilter, fields: string[]
+  , callback: (session: DeviceUsageDocument) => void): Promise<void>
+  loadDeviceUsage(ids: string[]): Promise<DeviceUsageDocument[]>
   getReadyGroupsOrderByIndex(index: string): Promise<GroupDocument[]>
   getGroupsByIndex(value: string, index: string): Promise<GroupDocument[]>
   getGroupByIndex(value: string, index: string): Promise<GroupDocument | undefined>
@@ -675,9 +678,9 @@ async function rowsOf(query: r.Sequence) {
 
 // The sessions that overlap [from, to): started before to, and still open or ended after from.
 // One query uses one index, so each is bounded by the narrowest one it has: the user's or the
-// device's rows, or else the rows that ended after from plus the open ones. Never all history,
-// and sorted here: an orderBy without an index stops at 100,000 rows.
-async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
+// device's rows, or else the open rows plus the ones that ended after from. Never all history.
+// A session that closes between the last two can be in both.
+function overlappingUsage({from, to, email, serial}: DeviceUsageFilter): r.Sequence[] {
   const overlaps = function(session: r.Expression<any>) {
     let match = session('start').lt(to)
       .and(session.hasFields('end').not().or(session('end').gt(from)))
@@ -687,25 +690,67 @@ async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
     return match
   }
   const table = r.table('deviceUsage')
-  let lists: DeviceUsageDocument[][]
   if (typeof email === 'string') {
-    lists = [await rowsOf(table.getAll(email, {index: 'email'}).filter(overlaps))]
+    return [table.getAll(email, {index: 'email'}).filter(overlaps)]
   }
-  else if (typeof serial === 'string') {
-    lists = [await rowsOf(table.getAll(serial, {index: 'serial'}).filter(overlaps))]
+  if (typeof serial === 'string') {
+    return [table.getAll(serial, {index: 'serial'}).filter(overlaps)]
   }
-  else {
-    lists = await Promise.all([
-      rowsOf(table.between(from, rx.maxval, {index: 'end', left_bound: 'open'}).filter(overlaps))
-    , rowsOf(table.between(rx.minval, rx.maxval, {index: 'open'}).filter(overlaps))
-    ])
-  }
-  // A session that closed between the two reads is in both
+  return [
+    table.between(rx.minval, rx.maxval, {index: 'open'}).filter(overlaps)
+  , table.between(from, rx.maxval, {index: 'end', left_bound: 'open'}).filter(overlaps)
+  ]
+}
+
+// Sorted here: an orderBy without an index stops at 100,000 rows
+async function listDeviceUsage(filter: DeviceUsageFilter) {
+  const lists = await Promise.all(overlappingUsage(filter).map(rowsOf))
   return _.sortBy(_.uniqBy(lists.flat(), 'id'), session => session.start.getTime(), 'id')
 }
 
 dbapi.listDeviceUsage = function(filter) {
   return listDeviceUsage(filter)
+}
+
+// Hands over the same sessions one by one, unordered and with only the given fields, so that a
+// long period is never in memory as a whole. The open ones come first and completely: one that
+// closes meanwhile is left out of the second query's rows, and none is missed.
+async function eachDeviceUsage(filter: DeviceUsageFilter, fields: string[]
+, callback: (session: DeviceUsageDocument) => void) {
+  const open = new Set<string>()
+  for (const query of overlappingUsage(filter)) {
+    const cursor = await db.run(query.pluck(...fields)) as r.Cursor
+    await new Promise<void>((resolve, reject) => {
+      cursor.each((err: Error | null, session: DeviceUsageDocument) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        if (!open.has(session.id)) {
+          if (!session.end) {
+            open.add(session.id)
+          }
+          callback(session)
+        }
+      }, resolve)
+    })
+  }
+}
+
+dbapi.eachDeviceUsage = function(filter, fields, callback) {
+  return eachDeviceUsage(filter, fields, callback)
+}
+
+// In the order of the IDs, without the ones that are gone. RethinkDB takes up to 100,000 of them
+// at a time.
+dbapi.loadDeviceUsage = async function(ids) {
+  const rows = new Map<string, DeviceUsageDocument>()
+  for (const part of _.chunk(ids, 10000)) {
+    for (const row of await rowsOf(r.table('deviceUsage').getAll(rx.args(part)))) {
+      rows.set(row.id, row)
+    }
+  }
+  return ids.map(id => rows.get(id)).filter(row => typeof row !== 'undefined')
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {

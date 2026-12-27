@@ -516,7 +516,7 @@ stay open until they close or the device is released.
 ### Usage history
 
 Each time a user takes a device and later releases it (or it times out, disconnects or is taken
-over), STF records a session. Both endpoints return the sessions that overlap the time window
+over), STF records a session. The endpoints below return the sessions that overlap the time window
 `[from, to)`: started before `to`, and still open or ended after `from`. Without `from` and `to`
 the window is the last 30 days. Times are RFC 3339 date-times such as `2026-12-01T00:00:00Z`; a
 `+02:00` offset has to be URL-encoded as `%2B02:00`. `from` must be before `to`, otherwise the
@@ -530,8 +530,21 @@ Only the `format` parameter selects CSV: the `Accept` header is ignored. Times o
 1400 to 9999 are refused with `400`, including a `to` whose default `from` (30 days earlier) would
 fall before 1400.
 
-The **Usage** tab in the STF settings shows the same history with totals per device and per user.
-There the totals count only the part of each session inside the selected period.
+Without more parameters you get all sessions of the window, the oldest first. On a busy farm that is
+a lot of data for a long window, so you can ask for a part of them:
+
+- `limit` and `offset` return one page. `total` in the answer is the number of sessions on all pages.
+  Give the same `from` and `to` for every page: their defaults move with the time.
+- `sort` is one of `start` (default), `end`, `duration`, `device`, `serial`, `name` and `email`;
+  `order` is `asc` (default) or `desc`.
+- `search` selects the sessions whose device name, serial, user name or email contains a text. With a
+  leading `!` it selects the other ones. Search and sorting take the name of a deleted user as
+  `Deleted user`.
+
+They work for CSV too, so leave them out to export everything.
+
+The **Usage** tab in the STF settings shows the same history with [totals](#get-usagetotals) per
+device and per user.
 
 #### GET /usage
 
@@ -550,7 +563,7 @@ curl -H "Authorization: Bearer YOUR-TOKEN-HERE" \
 #   {"id":"7c1e...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
 #    "start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:30:00.000Z","endReason":"released",
 #    "usage":null,"automation":false,"model":"Pixel 8","manufacturer":"Google",
-#    "platform":"Android","provider":"provider-1","durationSeconds":1800,"open":false}]}
+#    "platform":"Android","provider":"provider-1","durationSeconds":1800,"open":false}],"total":1}
 
 curl -H "Authorization: Bearer YOUR-TOKEN-HERE" -o stf-usage.csv \
   "https://stf.example.org/api/v1/usage?format=csv"
@@ -572,7 +585,38 @@ curl -H "Authorization: Bearer YOUR-TOKEN-HERE" "https://stf.example.org/api/v1/
 #   {"id":"9a02...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
 #    "start":"2026-12-08T09:12:00.000Z","usage":"automation","automation":true,
 #    "model":"Pixel 8","manufacturer":"Google","platform":"Android","provider":"provider-1",
-#    "durationSeconds":420,"open":true}]}
+#    "durationSeconds":420,"open":true}],"total":1}
+```
+
+#### GET /usage/totals
+
+Administrators only. Returns the number of sessions and the time in use, per device and per user, for
+the same window and with the same `email` and `serial` filters as `GET /usage`. Unlike
+`durationSeconds`, `seconds` counts only the part of each session inside the window. Devices without
+a session are not listed. All deleted users share one entry whose `email` is `null`.
+
+```bash
+GET /api/v1/usage/totals
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" \
+  "https://stf.example.org/api/v1/usage/totals?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z"
+# {"success":true,"description":"Device Usage Totals","totals":{"sessions":3,"seconds":5400,
+#   "devices":[{"serial":"emulator-5554","model":"Pixel 8","manufacturer":"Google",
+#     "sessions":3,"users":2,"seconds":5400}],
+#   "users":[{"email":"alice@example.com","name":"Alice","sessions":2,"devices":1,"seconds":3600},
+#     {"email":null,"name":null,"sessions":1,"devices":1,"seconds":1800}]}}
+```
+
+#### GET /user/usage/totals
+
+Returns the totals of your own sessions. Same parameters as `GET /usage/totals` except `email`.
+
+```bash
+GET /api/v1/user/usage/totals
 ```
 
 ## Examples

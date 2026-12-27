@@ -1418,14 +1418,96 @@ paths:
             - json
             - csv
           default: json
+        - name: search
+          in: query
+          description: Selects the sessions whose device name, serial, user name or email contains this text; a leading ! selects the other ones
+          required: false
+          type: string
+        - name: sort
+          in: query
+          description: What to order the sessions by; an open session counts as the latest end
+          required: false
+          type: string
+          enum:
+            - start
+            - end
+            - duration
+            - device
+            - serial
+            - name
+            - email
+          default: start
+        - name: order
+          in: query
+          description: Ascending or descending order
+          required: false
+          type: string
+          enum:
+            - asc
+            - desc
+          default: asc
+        - name: offset
+          in: query
+          description: Number of sessions to skip
+          required: false
+          type: integer
+          minimum: 0
+          default: 0
+        - name: limit
+          in: query
+          description: Maximum number of sessions to return; all of them when missing. The csv format is limited as well
+          required: false
+          type: integer
+          minimum: 1
       responses:
         "200":
           description: >
-            Device usage sessions, ordered by start. With format=csv the body is instead a
+            Device usage sessions, ordered by start unless sort says otherwise. With format=csv the body is instead a
             text/csv attachment with the columns id, serial, model, manufacturer, platform,
             provider, email, name, usage, automation, start, end, durationSeconds, endReason.
           schema:
             $ref: "#/definitions/DeviceUsageListResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/usage/totals:
+    x-swagger-router-controller: user
+    get:
+      summary: Gets the totals of your device usage history
+      description: Returns the number and the time of your device ownership sessions that overlap the time window [from, to), per device
+      operationId: getUserUsageTotals
+      tags:
+        - user
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: serial
+          in: query
+          description: Counts the sessions of this device only
+          required: false
+          type: string
+      responses:
+        "200":
+          description: Device usage totals
+          schema:
+            $ref: "#/definitions/DeviceUsageTotalsResponse"
         default:
           description: >
             Unexpected Error:
@@ -2642,14 +2724,102 @@ paths:
             - json
             - csv
           default: json
+        - name: search
+          in: query
+          description: Selects the sessions whose device name, serial, user name or email contains this text; a leading ! selects the other ones
+          required: false
+          type: string
+        - name: sort
+          in: query
+          description: What to order the sessions by; an open session counts as the latest end
+          required: false
+          type: string
+          enum:
+            - start
+            - end
+            - duration
+            - device
+            - serial
+            - name
+            - email
+          default: start
+        - name: order
+          in: query
+          description: Ascending or descending order
+          required: false
+          type: string
+          enum:
+            - asc
+            - desc
+          default: asc
+        - name: offset
+          in: query
+          description: Number of sessions to skip
+          required: false
+          type: integer
+          minimum: 0
+          default: 0
+        - name: limit
+          in: query
+          description: Maximum number of sessions to return; all of them when missing. The csv format is limited as well
+          required: false
+          type: integer
+          minimum: 1
       responses:
         "200":
           description: >
-            Device usage sessions, ordered by start. With format=csv the body is instead a
+            Device usage sessions, ordered by start unless sort says otherwise. With format=csv the body is instead a
             text/csv attachment with the columns id, serial, model, manufacturer, platform,
             provider, email, name, usage, automation, start, end, durationSeconds, endReason.
           schema:
             $ref: "#/definitions/DeviceUsageListResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => privileged operation (admin)
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /usage/totals:
+    x-swagger-router-controller: usage
+    get:
+      summary: Gets the totals of the device usage history
+      description: Returns the number and the time of the device ownership sessions of all users that overlap the time window [from, to), per device and per user; this is a privileged operation reserved to the administrator user
+      operationId: getUsageTotals
+      tags:
+        - admin
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: email
+          in: query
+          description: Counts the sessions of this user only
+          required: false
+          type: string
+        - name: serial
+          in: query
+          description: Counts the sessions of this device only
+          required: false
+          type: string
+      responses:
+        "200":
+          description: Device usage totals
+          schema:
+            $ref: "#/definitions/DeviceUsageTotalsResponse"
         default:
           description: >
             Unexpected Error:
@@ -3409,6 +3579,85 @@ definitions:
         type: array
         items:
           $ref: '#/definitions/DeviceUsage'
+      total:
+        description: Number of sessions that match, whatever offset and limit are
+        type: integer
+  DeviceUsageTotalsResponse:
+    required:
+      - success
+      - description
+      - totals
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      totals:
+        description: >
+          Sessions that overlap the time window. The seconds count only the part of a session
+          inside the window, and an open session up to now.
+        type: object
+        required:
+          - sessions
+          - seconds
+          - devices
+          - users
+        properties:
+          sessions:
+            type: integer
+          seconds:
+            type: number
+          devices:
+            description: One entry for each used device, ordered by serial
+            type: array
+            items:
+              type: object
+              required:
+                - serial
+                - sessions
+                - users
+                - seconds
+              properties:
+                serial:
+                  type: string
+                model:
+                  description: As in the latest session that knows it
+                  type: string
+                manufacturer:
+                  type: string
+                sessions:
+                  type: integer
+                users:
+                  description: Number of users; all deleted users count as one
+                  type: integer
+                seconds:
+                  type: number
+          users:
+            description: One entry for each user, ordered by email
+            type: array
+            items:
+              type: object
+              required:
+                - email
+                - name
+                - sessions
+                - devices
+                - seconds
+              properties:
+                email:
+                  description: Null for all deleted users together
+                  type: string
+                  x-nullable: true
+                name:
+                  type: string
+                  x-nullable: true
+                sessions:
+                  type: integer
+                devices:
+                  description: Number of devices
+                  type: integer
+                seconds:
+                  type: number
   DeviceResponse:
     required:
       - success

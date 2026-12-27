@@ -3,7 +3,7 @@ import {Badge, CloseButton, Group, Pagination, Select, TextInput, Tooltip} from 
 import {IconSearch} from '@tabler/icons-react'
 import {useTranslation} from '@/core/i18n'
 import {useSetting} from '@/core/settings'
-import {defaultItemsPerPage, itemsPerPageOptions, paginate, perPageOption, perPageValue} from './paging'
+import {defaultItemsPerPage, itemsPerPageOptions, pagePosition, paginate, perPageOption, perPageValue} from './paging'
 
 const perPageData = itemsPerPageOptions.map((option) => ({value: String(option.value), label: option.name}))
 
@@ -13,9 +13,15 @@ export function useItemsPerPage(settingKey: string): [number, (value: number) =>
   return [perPageValue(stored), setPerPage]
 }
 
-export function usePaged<T>(items: T[], perPage: number) {
+// With a total, the items are already those of one page of that many
+export function usePaged<T>(items: T[], perPage: number, total?: number) {
   const [page, setPage] = useState(1)
-  const paged = useMemo(() => paginate(items, page, perPage), [items, page, perPage])
+  const paged = useMemo(
+    () => total === undefined ?
+      paginate(items, page, perPage) :
+      {items, ...pagePosition(total, page, perPage)}
+    , [items, page, perPage, total]
+  )
   return {...paged, setPage}
 }
 

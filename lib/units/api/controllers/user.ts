@@ -24,7 +24,7 @@ import {numbered} from '../../../wire/ordered.js'
 
 import apiutil from '../../../util/apiutil.js'
 import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
-import {getUserUsage} from './usage.js'
+import {getUserUsage, getUserUsageTotals} from './usage.js'
 import jwtutil from '../../../util/jwtutil.js'
 import type {AccessTokenDocument, DeviceDocument, UserDocument} from '../../../types/stf.js'
 import lockutil from '../../../util/lockutil.js'
@@ -1144,4 +1144,5 @@ export {
 , deleteAccessToken
 , deleteAccessTokens
 , getUserUsage
+, getUserUsageTotals
 }

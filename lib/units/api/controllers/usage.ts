@@ -1,7 +1,15 @@
 import dbapi from '../../../db/api.js'
 import apiutil from '../../../util/apiutil.js'
 import csvutil from '../../../util/csvutil.js'
+import {
+  durationSeconds
+, ordering
+, SESSION_FIELDS
+, totals
+, type UsageSortKey
+} from '../../../util/usagetotals.js'
 import type {Response} from 'express'
+import type {DeviceUsageFilter} from '../../../db/api.js'
 import type {DeviceUsageDocument} from '../../../types/stf.js'
 import type {ApiParams, ApiRequest} from '../../../types/units-api.js'
 
@@ -48,7 +56,6 @@ function storable(value: Date): boolean {
 // An open session runs until now; durations are not clipped to the requested window.
 function session(row: DeviceUsageDocument, now: number): Session {
   const open = !row.end
-  const until = row.end ? row.end.getTime() : now
   return {
     id: row.id
   , serial: row.serial
@@ -63,7 +70,7 @@ function session(row: DeviceUsageDocument, now: number): Session {
   , ...row.manufacturer ? {manufacturer: row.manufacturer} : {}
   , ...row.platform ? {platform: row.platform} : {}
   , ...row.provider ? {provider: row.provider} : {}
-  , durationSeconds: Math.max(0, Math.round((until - row.start.getTime()) / 1000))
+  , durationSeconds: durationSeconds(row, now)
   , open
   }
 }
@@ -79,37 +86,85 @@ function sendCsv(res: Response, sessions: Session[]) {
     , sessions.map(row => CSV_COLUMNS.map(column => row[column]))))
 }
 
-function listUsage(req: ApiRequest, res: Response, email: string | null) {
+// Null when the window is not valid, which has been answered then
+function usageFilter(req: ApiRequest, res: Response, email: string | null
+): DeviceUsageFilter | null {
   const from = date(param(req, 'from'))
   const to = date(param(req, 'to'))
   if (invalid(from) || invalid(to)) {
     apiutil.respond(res, 400, 'Bad Request (from and to must be ISO 8601 date-times)')
-    return
+    return null
   }
   const end = to || new Date()
   const start = from || new Date(end.getTime() - DEFAULT_WINDOW)
   if (!storable(start) || !storable(end)) {
     apiutil.respond(res, 400, 'Bad Request (from and to must be between the years 1400 and 9999)')
-    return
+    return null
   }
   if (start.getTime() >= end.getTime()) {
     apiutil.respond(res, 400, 'Bad Request (from must be before to)')
-    return
+    return null
   }
 
   const serial = optionalString(req, 'serial')
-  dbapi.listDeviceUsage({from: start, to: end, ...email ? {email} : {}, ...serial ? {serial} : {}})
-    .then(function(rows) {
+  return {from: start, to: end, ...email ? {email} : {}, ...serial ? {serial} : {}}
+}
+
+interface Listed {
+  rows: DeviceUsageDocument[]
+  total: number
+}
+
+// Sorting, searching and paging read a few fields of each session, then only the asked ones whole
+async function loadRows(req: ApiRequest, filter: DeviceUsageFilter, now: number): Promise<Listed> {
+  const search = optionalString(req, 'search') || ''
+  const sort = (optionalString(req, 'sort') || 'start') as UsageSortKey
+  const descending = param(req, 'order') === 'desc'
+  const offset = param(req, 'offset') as number | undefined || 0
+  const limit = param(req, 'limit') as number | undefined
+  if (!search && sort === 'start' && !descending && !offset && !limit) {
+    const rows = await dbapi.listDeviceUsage(filter)
+    return {rows, total: rows.length}
+  }
+  const ordered = ordering({search, sort, descending}, now)
+  await dbapi.eachDeviceUsage(filter, SESSION_FIELDS, ordered.add)
+  const ids = ordered.ids()
+  const rows = await dbapi.loadDeviceUsage(ids.slice(offset, limit ? offset + limit : undefined))
+  return {rows, total: ids.length}
+}
+
+function listUsage(req: ApiRequest, res: Response, email: string | null) {
+  const filter = usageFilter(req, res, email)
+  if (!filter) {
+    return
+  }
+  loadRows(req, filter, Date.now())
+    .then(function({rows, total}) {
       const now = Date.now()
       const sessions = rows.map(row => session(row, now))
       if (param(req, 'format') === 'csv') {
         sendCsv(res, sessions)
         return
       }
-      apiutil.respond(res, 200, 'Device Usage Sessions', {sessions})
+      apiutil.respond(res, 200, 'Device Usage Sessions', {sessions, total})
     })
     .catch(function(err) {
       apiutil.internalError(res, 'Failed to list device usage: ', err.stack)
+    })
+}
+
+function sumUsage(req: ApiRequest, res: Response, email: string | null) {
+  const filter = usageFilter(req, res, email)
+  if (!filter) {
+    return
+  }
+  const sum = totals(filter, Date.now())
+  dbapi.eachDeviceUsage(filter, SESSION_FIELDS, sum.add)
+    .then(function() {
+      apiutil.respond(res, 200, 'Device Usage Totals', {totals: sum.result()})
+    })
+    .catch(function(err) {
+      apiutil.internalError(res, 'Failed to sum device usage: ', err.stack)
     })
 }
 
@@ -118,12 +173,23 @@ function getUsage(req: ApiRequest, res: Response) {
   listUsage(req, res, optionalString(req, 'email'))
 }
 
+// Admin only as well
+function getUsageTotals(req: ApiRequest, res: Response) {
+  sumUsage(req, res, optionalString(req, 'email'))
+}
+
 // The caller's own sessions, whatever the query says
 function getUserUsage(req: ApiRequest, res: Response) {
   listUsage(req, res, req.user.email)
 }
 
+function getUserUsageTotals(req: ApiRequest, res: Response) {
+  sumUsage(req, res, req.user.email)
+}
+
 export {
   getUsage
+, getUsageTotals
 , getUserUsage
+, getUserUsageTotals
 }

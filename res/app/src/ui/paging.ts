@@ -61,15 +61,15 @@ export interface Page<T> {
   pageCount: number
 }
 
+export function pagePosition(total: number, page: number, perPage: number) {
+  const pageCount = perPage ? Math.max(1, Math.ceil(total / perPage)) : 1
+  return {page: Math.min(Math.max(1, page), pageCount), pageCount}
+}
+
 export function paginate<T>(items: T[], page: number, perPage: number): Page<T> {
-  if (!perPage) {
-    return {items, page: 1, pageCount: 1}
-  }
-  const pageCount = Math.max(1, Math.ceil(items.length / perPage))
-  const current = Math.min(Math.max(1, page), pageCount)
+  const position = pagePosition(items.length, page, perPage)
   return {
-    items: items.slice((current - 1) * perPage, current * perPage)
-    , page: current
-    , pageCount
+    items: perPage ? items.slice((position.page - 1) * perPage, position.page * perPage) : items
+    , ...position
   }
 }
