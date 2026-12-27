@@ -1,12 +1,14 @@
-import EventEmitter from 'node:events'
+import EventEmitter, {once} from 'node:events'
 import http from 'node:http'
 import type {AddressInfo} from 'node:net'
-import type {Readable} from 'node:stream'
+import type {Socket} from 'node:net'
+import {PassThrough, type Readable} from 'node:stream'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
 
 import filesystemSyrup from '../../lib/units/device/plugins/filesystem.js'
+import storageSyrup from '../../lib/units/device/support/storage.js'
 import {withTimeout} from '../../lib/util/timeout.js'
 import wire from '../../lib/wire/index.js'
 import createRouter from '../../lib/wire/router.js'
@@ -272,5 +274,243 @@ describe('device file upload', function() {
       expect(response.data).to.equal('FS_ERROR_INVALID')
       expect(device.adb.push.called).to.equal(false)
     })
+  })
+})
+
+describe('device file download and folder listing', function() {
+  let server: http.Server, origin: string, clock: sinon.SinonFakeTimers
+    , received: string, connections: Socket[]
+    , answer: (req: http.IncomingMessage, res: http.ServerResponse) => void
+  const created = JSON.stringify({resources: {file: {href: '/s/blob/id/name'}}})
+  const lateDevice = 'The device did not send the file in time'
+  const lateStorage = 'The storage did not take the file in time'
+
+  function takeAll(req: http.IncomingMessage, res: http.ServerResponse) {
+    req.on('data', data => {
+      received += data
+    })
+    req.on('end', () => res.writeHead(201).end(created))
+  }
+
+  beforeEach(async function() {
+    received = ''
+    connections = []
+    answer = takeAll
+    server = http.createServer((req, res) => answer(req, res))
+    server.on('connection', socket => connections.push(socket))
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
+    clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+  })
+
+  afterEach(async function() {
+    clock.restore()
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  })
+
+  // The connections are real, so give them real time between the steps of the clock
+  async function pass(ms: number) {
+    await new Promise(resolve => setImmediate(resolve))
+    await clock.tickAsync(ms)
+    await until(() => true)
+  }
+
+  async function until(done: () => boolean) {
+    for (let i = 0; i < 20 || i < 2000 && !done(); ++i) {
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    expect(done()).to.equal(true)
+  }
+
+  function start(size: number, message: 'get' | 'list' = 'get') {
+    const transfer = new PassThrough()
+    const sync = {
+      stat: sinon.stub().resolves({size})
+    , readdir: sinon.stub().resolves([{name: 'a.txt'}])
+    , end: sinon.spy()
+    }
+    const syncService = sinon.stub().resolves(sync)
+    const adb = {pull: sinon.stub().resolves(transfer), client: {getDevice: () => ({syncService})}}
+    const options = {serial: 'test-device', storageUrl: origin}
+    const router = createRouter()
+    const state = {transfer, sync, syncService, adb, response: null as TransactionDone | null, send}
+    filesystemSyrup.invoke(options, adb, router, {
+      send: function(parts: Buffer[]) {
+        state.response = wire.TransactionDoneMessage.decode(
+          wire.Envelope.decode(parts[1]!).message)
+      }
+    }, storageSyrup.invoke(options), new EventEmitter())
+    function send() {
+      if (message === 'get') {
+        router.emit(wire.FileSystemGetMessage.$code, 'channel', {file: '/sdcard/a.txt'})
+      }
+      else {
+        router.emit(wire.FileSystemListMessage.$code, 'channel', {dir: '/sdcard'})
+      }
+    }
+    return state
+  }
+
+  async function expectFailure(state: ReturnType<typeof start>, message: string | RegExp) {
+    await until(() => state.response !== null)
+    expect(state.response!.success).to.equal(false)
+    expect(state.response!.data).to.match(message instanceof RegExp ? message :
+      new RegExp('^' + message + '$'))
+  }
+
+  async function expectClosed(state: ReturnType<typeof start>) {
+    await until(() => state.transfer.destroyed && connections.every(socket => socket.destroyed))
+  }
+
+  it('should store a file that takes hours but keeps moving', async function() {
+    const state = start(400)
+    state.send()
+    await until(() => state.adb.pull.called)
+    for (let i = 0; i < 200; ++i) {
+      state.transfer.write('ab')
+      await clock.tickAsync(59000)
+    }
+    expect(state.response).to.equal(null)
+    state.transfer.end()
+    await until(() => state.response !== null)
+    expect(state.response!.success).to.equal(true)
+    expect(JSON.parse(state.response!.body!)).to.deep.equal({href: '/s/blob/id/name'})
+    expect(received).to.contain('ab'.repeat(200))
+    sinon.assert.calledOnce(state.sync.end)
+  })
+
+  it('should give up when the device stops sending', async function() {
+    const state = start(100)
+    state.send()
+    await until(() => state.adb.pull.called)
+    state.transfer.write('ab')
+    await until(() => received.includes('ab'))
+    await pass(59000)
+    expect(state.response).to.equal(null)
+    await pass(1000)
+    await expectFailure(state, lateDevice)
+    await expectClosed(state)
+  })
+
+  it('should give up when the storage stops taking the file', async function() {
+    let stuck!: http.IncomingMessage
+    answer = req => {
+      stuck = req
+    }
+    const size = 30 * 1024 * 1024
+    const state = start(size)
+    state.send()
+    await until(() => state.adb.pull.called)
+    // Like adbkit, which does not wait for the reader
+    state.transfer.write(Buffer.alloc(size / 2))
+    await pass(1000)
+    state.transfer.write(Buffer.alloc(size / 2 - 1))
+    await pass(61000)
+    await expectFailure(state, lateStorage)
+    stuck.on('error', () => {}).resume()
+    await expectClosed(state)
+  })
+
+  it('should leave the storage time to process a complete file, but not forever', async function() {
+    answer = req => req.resume()
+    const state = start(2)
+    state.send()
+    await until(() => state.adb.pull.called)
+    state.transfer.end('ab')
+    await until(() => state.transfer.readableEnded)
+    await pass(299000)
+    expect(state.response).to.equal(null)
+    await pass(2000)
+    await expectFailure(state, lateStorage)
+    await expectClosed(state)
+  })
+
+  it('should stop reading from the device when the storage refuses the file', async function() {
+    answer = (req, res) => {
+      req.resume()
+      res.writeHead(413).end()
+    }
+    const state = start(100)
+    state.send()
+    await until(() => state.adb.pull.called)
+    state.transfer.write('ab')
+    await expectFailure(state, /failed: HTTP 413$/)
+    expect(state.transfer.destroyed).to.equal(true)
+  })
+
+  it('should store all of a file whose size is wrong', async function() {
+    for (const size of [0, 1, 4096]) {
+      received = ''
+      const state = start(size)
+      state.send()
+      await until(() => state.adb.pull.called)
+      state.transfer.end('content')
+      await until(() => state.response !== null)
+      expect(state.response!.success).to.equal(true)
+      expect(received).to.match(/\r\n\r\ncontent\r\n--/)
+    }
+  })
+
+  it('should report an error of the device, and end the upload', async function() {
+    const state = start(100)
+    state.send()
+    await until(() => state.adb.pull.called)
+    state.transfer.write('ab')
+    await until(() => received.includes('ab'))
+    state.transfer.destroy(new Error('device offline'))
+    await expectFailure(state, /device offline$/)
+    await expectClosed(state)
+  })
+
+  it('should give up on a transfer that does not start', async function() {
+    const state = start(2)
+    state.adb.pull.returns(new Promise(() => {}))
+    state.send()
+    await until(() => state.adb.pull.called)
+    await pass(30000)
+    await expectFailure(state, lateDevice)
+  })
+
+  for (const [message, operation, ms, error] of [
+    ['get', 'stat', 30000, lateDevice]
+  , ['list', 'readdir', 120000, 'The device did not list the directory in time']
+  ] as const) {
+    it(`should give up on ${operation}, and close its connection`, async function() {
+      const state = start(2, message)
+      state.sync[operation].returns(new Promise(() => {}))
+      state.send()
+      await until(() => state.sync[operation].called)
+      await pass(ms - 1)
+      expect(state.response).to.equal(null)
+      sinon.assert.notCalled(state.sync.end)
+      await pass(1)
+      await expectFailure(state, error)
+      sinon.assert.calledOnce(state.sync.end)
+    })
+
+    it(`should close a connection that opens too late for ${operation}`, async function() {
+      const state = start(2, message)
+      let open!: (sync: unknown) => void
+      state.syncService.returns(new Promise(resolve => {
+        open = resolve
+      }))
+      state.send()
+      await pass(30000)
+      await expectFailure(state, error)
+      open(state.sync)
+      await pass(0)
+      sinon.assert.calledOnce(state.sync.end)
+      sinon.assert.notCalled(state.sync[operation])
+    })
+  }
+
+  it('should list a folder', async function() {
+    const state = start(0, 'list')
+    state.send()
+    await until(() => state.response !== null)
+    expect(JSON.parse(state.response!.body!)).to.deep.equal([{name: 'a.txt'}])
+    sinon.assert.calledOnce(state.sync.end)
   })
 })

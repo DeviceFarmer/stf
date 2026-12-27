@@ -1,11 +1,12 @@
 import {randomUUID} from 'node:crypto'
 import path from 'path'
+import {Transform, pipeline} from 'stream'
 import util from 'util'
 
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
-import {TimeoutError, withTimeout} from '../../../util/timeout.js'
+import {TimeoutError, openWithTimeout, withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import type {
@@ -23,7 +24,13 @@ import pushSyrup from '../support/push.js'
 import storageSyrup from '../support/storage.js'
 import groupSyrup from './group.js'
 import {followSession} from './util/session.js'
-import {pushFromStorage} from './util/storage-push.js'
+import {STALL_TIMEOUT, pushFromStorage} from './util/storage-push.js'
+
+type Sync = Awaited<ReturnType<ReturnType<Adb['client']['getDevice']>['syncService']>>
+
+const OPEN_TIMEOUT = 30000
+// The device reports no progress while it lists a directory, and a big one can take long
+const LIST_TIMEOUT = 120000
 
 function shellQuote(arg: string): string {
   return "'" + arg.replace(/'/g, "'\\''") + "'"
@@ -41,6 +48,11 @@ function storageHref(storageUrl: string, href: string): string | null {
   catch {
     return null
   }
+}
+
+// Once the storage has the whole file, it can still have to convert it or send it on to S3
+function answerTimeout(size: number) {
+  return 300000 + size / 1000
 }
 
 export default syrup.serial()
@@ -61,20 +73,78 @@ export default syrup.serial()
     var plugin = Object.create(null) as FilesystemPlugin
     const session = followSession(group)
 
+    // Closes the connection to the device also when the time is up, which adb.stat() and
+    // adb.readdir() can't do.
+    async function withSync<T>(
+      run: (sync: Sync) => Promise<T>
+    , timeoutMs: number
+    , message: string
+    ): Promise<T> {
+      const opening = adb.client.getDevice(options.serial).syncService()
+      const sync = await withTimeout(opening, OPEN_TIMEOUT, message).catch(function(err) {
+        opening.then(late => late.end(), () => {})
+        throw err
+      })
+      try {
+        return await withTimeout(run(sync), timeoutMs, message)
+      }
+      finally {
+        sync.end()
+      }
+    }
+
     plugin.retrieve = async function(file) {
       log.info('Retrieving file "%s"', file)
 
-      const stats = await adb.stat(options.serial, file)
-      const transfer = await adb.pull(options.serial, file)
+      const message = 'The device did not send the file in time'
+      // Fails for a missing file. The size is not used: it can be wrong, as for files in /proc.
+      await withSync(sync => sync.stat(file), OPEN_TIMEOUT, message)
+      const transfer = await openWithTimeout(
+        adb.pull(options.serial, file), OPEN_TIMEOUT, message)
+
+      // A big file may take hours, but not stop moving. Data goes through here only when the
+      // storage has taken what came before it.
+      const stop = new AbortController()
+      let received = 0
+      let timer: NodeJS.Timeout
+      function expectProgress(timeoutMs: number) {
+        clearTimeout(timer)
+        timer = setTimeout(function() {
+          const storageIsLate = transfer.writableEnded || passing.readableLength > 0
+          stop.abort(new TimeoutError(
+            storageIsLate ? 'The storage did not take the file in time' : message))
+        }, timeoutMs)
+      }
+      const passing = new Transform({
+        transform: function(chunk: Buffer, _encoding, callback) {
+          received += chunk.length
+          expectProgress(STALL_TIMEOUT)
+          callback(null, chunk)
+        }
+      })
+      passing.on('end', () => expectProgress(answerTimeout(received)))
+      expectProgress(STALL_TIMEOUT)
+      pipeline(transfer, passing, function(err) {
+        if (err) {
+          stop.abort(err)
+        }
+      })
+
       // We may have add new storage plugins for various file types
       // in the future, and add proper detection for the mimetype.
       // But for now, let's just use application/octet-stream for
       // everything like it's 2001.
-      return storage.store('blob', transfer, {
-        filename: path.basename(file)
-      , contentType: 'application/octet-stream'
-      , knownLength: stats.size
-      })
+      try {
+        return await storage.store('blob', passing, {
+          filename: path.basename(file)
+        , contentType: 'application/octet-stream'
+        }, stop.signal)
+      }
+      finally {
+        passing.destroy()
+        transfer.destroy()
+        clearTimeout(timer!)
+      }
     }
 
     router.on(wire.FileSystemGetMessage, function(channel, message) {
@@ -191,7 +261,11 @@ export default syrup.serial()
 
     router.on(wire.FileSystemListMessage, function(channel, message) {
       var reply = wireutil.reply(options.serial)
-      adb.readdir(options.serial, message.dir)
+      withSync(
+        sync => sync.readdir(message.dir)
+      , LIST_TIMEOUT
+      , 'The device did not list the directory in time'
+      )
         .then(function(files) {
           push.send([
             channel

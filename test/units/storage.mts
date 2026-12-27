@@ -147,6 +147,10 @@ var formidable: typeof Formidable = require('formidable')
       await fs.rm(directory, {recursive: true, force: true, maxRetries: 5})
     })
 
+    it('should give a big file hours to arrive', function() {
+      expect(server.requestTimeout).to.be.at.least(12 * 60 * 60 * 1000)
+    })
+
     async function upload(files: UploadFile[]) {
       var form = new FormData()
       files.forEach(function(file) {

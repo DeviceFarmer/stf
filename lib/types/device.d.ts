@@ -90,7 +90,7 @@ export interface Storage {
     type: string
   , stream: Readable
   , meta: FormData.AppendOptions
-  , timeoutMs?: number
+  , limit?: number | AbortSignal
   ): Promise<StoredFile>
 }
 

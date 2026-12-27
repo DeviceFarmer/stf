@@ -6,6 +6,9 @@ import {finished} from 'stream/promises'
 import type express from 'express'
 import type * as Formidable from 'formidable'
 
+// Node.js would refuse a big file that takes more than 5 minutes to arrive
+export const UPLOAD_TIMEOUT = 24 * 60 * 60 * 1000
+
 type Form = InstanceType<typeof Formidable.IncomingForm>
 
 // Missing from the type declarations

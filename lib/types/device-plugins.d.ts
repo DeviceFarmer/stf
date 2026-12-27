@@ -104,11 +104,16 @@ export interface TouchPlugin {
 export interface StorageMeta {
   filename: string
   contentType: string
-  knownLength: number
+  knownLength?: number
 }
 
 export interface StoragePlugin {
-  store(type: string, stream: Readable, meta: StorageMeta): Promise<unknown>
+  store(
+    type: string
+  , stream: Readable
+  , meta: StorageMeta
+  , limit?: number | AbortSignal
+  ): Promise<unknown>
 }
 
 export interface DisplayProperties {

@@ -8,6 +8,7 @@ import express from 'express'
 import httpProxy from 'http-proxy'
 
 import logger from '../../util/logger.js'
+import {UPLOAD_TIMEOUT} from '../storage/form.js'
 
 interface PoorxyOptions {
   port: number
@@ -29,6 +30,7 @@ export default function(options: PoorxyOptions) {
   var log = logger.createLogger('poorxy')
   var app = express()
   var server = http.createServer(app)
+  server.requestTimeout = UPLOAD_TIMEOUT
   var proxy = httpProxy.createProxyServer()
   const routes = options.iosScreenRoutes || {}
   const adbGatewayUrl = options.adbGatewayUrl
