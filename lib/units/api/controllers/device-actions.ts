@@ -28,6 +28,9 @@ const moveIntervalMs = 20
 const releasedMessages = ['The device was released', 'Device session changed'
 , 'Device session ended']
 const iosKeys = ['home', 'del', 'enter']
+// The device lifts the finger when this unit is gone, so it has to hear from a resting finger too
+const restIntervalMs = 500
+const idleTimeoutMs = 3000
 
 class RequestError extends Error {
   constructor(readonly status: number, message: string) {
@@ -377,14 +380,15 @@ async function touch(
       const cancel = () => send(new wire.TouchResetMessage({...identity, seq: 0, cancel: true}))
       stop.addEventListener('abort', cancel, {once: true})
       try {
-        send(new wire.GestureStartMessage({...identity, seq: seq()}))
+        send(new wire.GestureStartMessage({...identity, seq: seq(), idleTimeoutMs
+          , displayWidth: device.display!.width!, displayHeight: device.display!.height!}))
         send(new wire.TouchDownMessage({...contact, ...from, seq: seq()}))
         commit()
         const start = performance.now()
         const moves = from.x !== to.x || from.y !== to.y
         let passed = 0
         while (passed < duration) {
-          await sleep(Math.min(moves ? moveIntervalMs : duration, duration - passed)
+          await sleep(Math.min(moves ? moveIntervalMs : restIntervalMs, duration - passed)
           , undefined, {signal: stop})
           // Read once per step, so that the last move always reaches the end
           passed = performance.now() - start
@@ -392,8 +396,8 @@ async function touch(
             const part = Math.min(1, passed / duration)
             send(new wire.TouchMoveMessage({...contact, seq: seq()
               , x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part}))
-            commit()
           }
+          commit()
         }
         send(new wire.TouchUpMessage({...contact, seq: seq()}))
         commit()

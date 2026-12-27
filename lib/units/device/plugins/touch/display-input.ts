@@ -8,6 +8,13 @@ interface GestureMessage {
   reservationId?: string | null
 }
 
+interface StartMessage extends GestureMessage {
+  displayRevision?: string | null
+  idleTimeoutMs?: number | null
+  displayWidth?: number | null
+  displayHeight?: number | null
+}
+
 interface ContactMessage extends GestureMessage {
   contact: number
 }
@@ -112,16 +119,28 @@ export class AndroidDisplayTouch {
     this.inFlight?.controller.abort()
   }
 
-  start(message: GestureMessage & {displayRevision?: string | null}) {
+  private targetFor(message: StartMessage): AndroidDisplayTarget | null {
+    const target = this.getTarget()
+    if (target?.id !== 0) {
+      return null
+    }
+    const {displayRevision, displayWidth, displayHeight} = message
+    if (typeof displayRevision === 'string') {
+      return target.revision === displayRevision ? target : null
+    }
+    if (displayWidth && displayHeight) {
+      return target.width === displayWidth && target.height === displayHeight ? target : null
+    }
+    return this.useNativeTouch(target) ? target : null
+  }
+
+  start(message: StartMessage) {
     this.gestures.start(message.seq, message.gestureId, message.reservationId, () => {
-      const target = this.getTarget()
-      const {displayRevision} = message
-      const matches = target?.id === 0 && (typeof displayRevision === 'string' ?
-        target.revision === displayRevision : this.useNativeTouch(target))
-      this.active = matches ? {target, gestureId: message.gestureId ?? null} : null
+      const target = this.targetFor(message)
+      this.active = target && {target, gestureId: message.gestureId ?? null}
       this.contact = null
       this.discarded = false
-    })
+    }, message.idleTimeoutMs)
   }
 
   stop(message: GestureMessage) {

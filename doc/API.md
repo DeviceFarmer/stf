@@ -517,7 +517,9 @@ curl -X POST -H "Authorization: Bearer YOUR-TOKEN-HERE" -H "Content-Type: applic
 * A device has one touch at a time. During a touch from the API another one can answer 409. A touch
   in the browser ends the one from the API, and the other way round.
 * If you close the connection during a swipe or a long press, the finger is lifted at once.
-* On a foldable that was folded or unfolded since STF started to use it, touches may have no effect.
+* On a foldable that was folded or unfolded since STF started to use it, a touch starts only when all
+  of it has arrived, and takes one second at most. For some seconds after folding, and after
+  reserving a device that was folded with its screen off, touches may have no effect.
 * An iPhone only has the keys `home`, `del` and `enter`. It takes touches below iOS 27, and in
   simulators. Everything else answers 501.
 

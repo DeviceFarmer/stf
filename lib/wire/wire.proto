@@ -658,6 +658,12 @@ message GestureStartMessage {
   optional string reservationId = 3;
   optional string screenSessionId = 4;
   optional string displayRevision = 5;
+  // Lift the fingers when no message of this gesture comes for this long. Only for senders that keep
+  // sending while a finger rests.
+  optional uint32 idleTimeoutMs = 6;
+  // The size of the screen, in its natural orientation, that the points were made for
+  optional uint32 displayWidth = 7;
+  optional uint32 displayHeight = 8;
 }
 
 message GestureStopMessage {

@@ -382,6 +382,7 @@ describe('device actions API', function() {
         assert.deepEqual([...new Set(sent.map(({channel}) => channel))], ['runtime'])
         assert.deepEqual([...new Set(all.map(({reservationId}) => reservationId))], ['one'])
         assert.equal(new Set(all.map(({gestureId}) => gestureId)).size, 1)
+        assert.deepEqual([all[0].displayWidth, all[0].displayHeight], [1080, 2400])
         assert.match(all[0].gestureId, /^[a-f\d-]{36}:\d+:\d{13}$/)
       })
 
@@ -432,7 +433,18 @@ describe('device actions API', function() {
         const start = performance.now()
         await accepted('tap', {x: 5, y: 5, duration: 60}, 'Tap sent')
         assert.ok(performance.now() - start >= 59)
-        assert.equal(names().length, 6)
+        assert.ok(!names().includes('TouchMove'))
+      })
+
+      // The device lifts the finger when it hears nothing for that long
+      it('keeps sending while the finger rests', async function() {
+        this.timeout(5000)
+        await accepted('tap', {x: 5, y: 5, duration: 1200}, 'Tap sent')
+        assert.equal(messages()[0].idleTimeoutMs, 3000)
+        const resting = names().slice(2, names().indexOf('TouchUp'))
+        assert.deepEqual([...new Set(resting)], ['TouchCommit'])
+        assert.ok(resting.length >= 3, String(resting.length))
+        assert.deepEqual(messages().map(({seq}) => seq), messages().map((_m, i) => i))
       })
 
       const long = {from: {x: 0, y: 0}, to: {x: 500, y: 0}, duration: 5000}

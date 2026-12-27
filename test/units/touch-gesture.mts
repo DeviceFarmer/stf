@@ -1100,4 +1100,91 @@ describe('provider fenced gesture sequencing', function() {
       clock.restore()
     }
   })
+
+  describe('without a message for the idle timeout', function() {
+    let clock: sinon.SinonFakeTimers
+    beforeEach(function() {
+      clock = sinon.useFakeTimers({now: 100_000})
+    })
+    afterEach(function() {
+      clock.restore()
+    })
+
+    const press = (f: ReturnType<typeof fixture>, key: string, idleTimeoutMs?: number) => {
+      f.gesture.start(0, key, owner, () => {}, idleTimeoutMs)
+      f.down(1, key)
+      f.commit(2, key)
+    }
+
+    it('lifts the finger, ignores the rest, and takes the next gesture', function() {
+      const f = fixture()
+      press(f, id(1), 3000)
+      clock.tick(2999)
+      assert.equal(f.commands.length, 1)
+      clock.tick(1)
+      assert.deepEqual(f.commands.slice(1), ['u 0\nc\n'])
+      assert.match(f.errors[0]!.message, /no sender/)
+      f.move(3, id(1))
+      f.commit(4, id(1))
+      assert.equal(f.commands.length, 2)
+      press(f, id(2), 3000)
+      assert.equal(f.commands.length, 3)
+      f.up(3, id(2))
+      f.commit(4, id(2))
+      f.gesture.stop(5, id(2), owner)
+      assert.equal(f.commands.length, 4)
+      assert.equal(clock.countTimers(), 0)
+    })
+
+    it('counts from the last message, also one that changes nothing', function() {
+      const f = fixture()
+      press(f, id(1), 3000)
+      for (let seq = 3; seq < 13; seq++) {
+        clock.tick(2000)
+        f.commit(seq, id(1))
+      }
+      assert.equal(f.commands.length, 1)
+      clock.tick(3000)
+      assert.equal(f.commands.length, 2)
+    })
+
+    it('counts from its own start for a gesture that waited', function() {
+      const f = fixture({gapTimeoutMs: 60_000})
+      press(f, id(1), 3000)
+      press(f, id(2), 3000)
+      clock.tick(2000)
+      f.up(3, id(1))
+      f.commit(4, id(1))
+      f.gesture.stop(5, id(1), owner)
+      assert.equal(f.commands.length, 3)
+      clock.tick(2999)
+      assert.equal(f.commands.length, 3)
+      clock.tick(1)
+      assert.equal(f.commands.length, 4)
+    })
+
+    it('leaves fingers alone whose sender did not ask for it', function() {
+      const f = fixture()
+      press(f, id(1))
+      f.down(3, id(1), owner, 1)
+      f.commit(4, id(1))
+      clock.tick(600_000)
+      assert.equal(f.commands.length, 2)
+      assert.deepEqual(f.errors, [])
+    })
+
+    it('stops waiting after another owner, sender or screen', function() {
+      const ends: Array<(f: ReturnType<typeof fixture>) => void> = [
+        f => f.gesture.setOwner('two')
+      , f => f.gesture.start(0, id(1, '22222222-2222-4222-8222-222222222222'), owner)
+      , f => f.gesture.clear()
+      ]
+      for (const end of ends) {
+        const f = fixture()
+        press(f, id(1), 3000)
+        end(f)
+        assert.equal(clock.countTimers(), 0)
+      }
+    })
+  })
 })
