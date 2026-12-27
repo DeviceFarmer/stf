@@ -229,6 +229,10 @@ msgstr "자동 스크롤"
 msgid "Automated"
 msgstr "자동화 중"
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
 msgstr "자동 화면 잠금이 세 번 시도 후 실패했습니다."
@@ -666,6 +670,7 @@ msgstr "단말기 선택"
 msgid "Device usage"
 msgstr ""
 
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "연결이 끊어졌습니다"
@@ -750,6 +755,10 @@ msgstr "이메일"
 #: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "이메일 주소 구분자"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
@@ -1099,6 +1108,10 @@ msgid ""
 "before UI automation can start."
 msgstr "iPhone에서 암호를 요구하면 입력하세요. 재시작 후에는 UI 자동화를 시작하기 전에 iOS에서 암호가 필요합니다."
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr ""
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "비활성"
@@ -1287,6 +1300,10 @@ msgstr "앱 관리"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "매너 모드"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1564,8 +1581,20 @@ msgid "OpenGL ES version"
 msgstr "OpenGL ES 버전"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "화면 방향"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1751,6 +1780,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr ""
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1796,6 +1829,7 @@ msgstr "최근 앱"
 msgid "Reconnecting…"
 msgstr "재연결 중..."
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
 msgstr ""
@@ -2090,6 +2124,10 @@ msgstr "일련 번호"
 msgid "Server error. Check log output."
 msgstr "서버 에러. 로그를 확인하세요"
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr ""
+
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Session selection"
 msgstr ""
@@ -2248,6 +2286,7 @@ msgid "Stop Automation"
 msgstr "자동화 중지"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
@@ -2255,6 +2294,7 @@ msgstr "자동화 중지"
 msgid "Stop Using"
 msgstr "사용 종료"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
 msgstr ""
