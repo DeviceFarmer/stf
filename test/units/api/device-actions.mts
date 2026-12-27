@@ -12,6 +12,7 @@ import sinon from 'sinon'
 
 import wire from '../../../lib/wire/index.js'
 import wireutil from '../../../lib/wire/util.js'
+import {numbered} from '../../../lib/wire/ordered.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 
 const require = createRequire(import.meta.url)
@@ -59,6 +60,7 @@ describe('device actions API', function() {
   , onSent: (reply: (message: wireutil.Message) => void) => void
   , onRead: (req: http.IncomingMessage, res: http.ServerResponse) => void
   let user = alice
+  let stopping = new AbortController()
   let shimmed = false
   let sent: {channel: string, envelope: ReturnType<typeof wire.Envelope.decode>}[] = []
   let read: string[] = []
@@ -112,8 +114,10 @@ describe('device actions API', function() {
     }}
     const sub = {subscribe: (channel: string) => subscriptions.add(channel)
       , unsubscribe: (channel: string) => subscriptions.delete(channel)}
+    const commands = numbered(push)
     app.use((req, _res, next) => {
-      Object.assign(req, {user, options: {channelRouter, push, sub, storageUrl}})
+      Object.assign(req, {user, options: {channelRouter, push, commands, sub, storageUrl
+        , stopping: stopping.signal}})
       next()
     })
     mw.register(app)
@@ -138,6 +142,7 @@ describe('device actions API', function() {
 
   beforeEach(function() {
     user = alice
+    stopping = new AbortController()
     storageUrl = storageUrlOfTest
     sent = []
     read = []
@@ -152,6 +157,7 @@ describe('device actions API', function() {
   afterEach(function() {
     assert.deepEqual([...subscriptions], [])
     assert.deepEqual(channelRouter.eventNames(), [])
+    assert.deepEqual(getEventListeners(stopping.signal, 'abort'), [])
   })
 
   const done = (success: boolean, data: string, body?: object, source = 'phone') =>
@@ -325,6 +331,15 @@ describe('device actions API', function() {
       }
     })
 
+    it('answers when the unit stops, also while it reads the picture', async function() {
+      onSent = () => stopping.abort()
+      await refused('phone/screenshot', 503, /is stopping/)
+      stopping = new AbortController()
+      onSent = reply => reply(stored)
+      onRead = () => stopping.abort()
+      await refused('phone/screenshot', 503, /is stopping/)
+    })
+
     it('stops waiting when the requester goes away', async function() {
       onSent = () => {}
       const leaving = new AbortController()
@@ -333,6 +348,224 @@ describe('device actions API', function() {
       leaving.abort()
       await assert.rejects(request)
       await until(() => subscriptions.size === 0)
+    })
+  })
+
+  describe('input', function() {
+    const post = (name: string, body: unknown, init?: RequestInit) =>
+      fetch(base + 'phone/input/' + name, {method: 'POST'
+        , headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), ...init})
+    const rejected = async(name: string, body: unknown, status: number, answer: RegExp) => {
+      const response = await post(name, body)
+      const text = await response.text()
+      assert.equal(response.status, status, text)
+      assert.match(text, answer)
+    }
+    const accepted = async(name: string, body: unknown, description: string) => {
+      const response = await post(name, body)
+      assert.deepEqual([response.status, await response.json()]
+        , [200, {success: true, description}])
+    }
+    const messages = () => sent.map(({envelope}) => {
+      const name = wire.ReverseMessageType[envelope.type]!
+      return {name, ...(wire as any)[name].decode(envelope.message)}
+    })
+    const names = () => messages().map(({name}) => name.replace('Message', ''))
+
+    describe('touch', function() {
+      it('taps with one numbered gesture of the reservation', async function() {
+        await accepted('tap', {x: 0, y: 2399.7}, 'Tap sent')
+        const all = messages()
+        assert.deepEqual(names(), ['GestureStart', 'TouchDown', 'TouchCommit', 'TouchUp'
+          , 'TouchCommit', 'GestureStop'])
+        assert.deepEqual(all.map(({seq}) => seq), [0, 1, 2, 3, 4, 5])
+        assert.deepEqual([...new Set(sent.map(({channel}) => channel))], ['runtime'])
+        assert.deepEqual([...new Set(all.map(({reservationId}) => reservationId))], ['one'])
+        assert.equal(new Set(all.map(({gestureId}) => gestureId)).size, 1)
+        assert.match(all[0].gestureId, /^[a-f\d-]{36}:\d+:\d{13}$/)
+      })
+
+      const natural = (rotation: number, size: number[], x: number, y: number) =>
+        it(`takes pixels of the screenshot at a rotation of ${rotation}`, async function() {
+          rows[0]!.display = {width: 1080, height: 2400, rotation}
+          await accepted('tap', {x: 270, y: 600}, 'Tap sent')
+          const down = messages()[1]
+          assert.ok(Math.abs(down.x - x) < 1e-6 && Math.abs(down.y - y) < 1e-6
+            , JSON.stringify([down.x, down.y, x, y]))
+          sent = []
+          await rejected('tap', {x: size[0], y: 0}, 400, new RegExp(`now ${size.join('x')} `))
+          await rejected('swipe', {from: {x: 0, y: 0}, to: {x: 0, y: size[1]}}, 400, /outside/)
+          assert.deepEqual(sent, [])
+        })
+      natural(0, [1080, 2400], 270.5 / 1080, 600.5 / 2400)
+      natural(90, [2400, 1080], 1 - 600.5 / 1080, 270.5 / 2400)
+      natural(180, [1080, 2400], 1 - 270.5 / 1080, 1 - 600.5 / 2400)
+      natural(270, [2400, 1080], 600.5 / 1080, 1 - 270.5 / 2400)
+
+      it('moves evenly and lifts the finger at the end', async function() {
+        await accepted('swipe', {from: {x: 0, y: 0}, to: {x: 1079, y: 0}, duration: 100}
+          , 'Swipe sent')
+        const moves = messages().filter(({name}) => name === 'TouchMoveMessage')
+        const xs = moves.map(({x}) => x)
+        assert.ok(moves.length >= 2, String(moves.length))
+        assert.deepEqual(xs, [...xs].sort((a: number, b: number) => a - b))
+        assert.ok(Math.abs(xs.at(-1) - 1079.5 / 1080) < 1e-6)
+        assert.deepEqual(names().slice(-3), ['TouchUp', 'TouchCommit', 'GestureStop'])
+        assert.deepEqual(messages().map(({seq}) => seq), messages().map((_m, i) => i % 100))
+      })
+
+      it('holds a long press in one place', async function() {
+        const start = performance.now()
+        await accepted('tap', {x: 5, y: 5, duration: 60}, 'Tap sent')
+        assert.ok(performance.now() - start >= 59)
+        assert.equal(names().length, 6)
+      })
+
+      const long = {from: {x: 0, y: 0}, to: {x: 500, y: 0}, duration: 5000}
+      async function cancelled(end: () => void) {
+        await until(() => names().includes('TouchMove'))
+        end()
+        const {gestureId} = messages()[0]
+        const last = messages().at(-1)
+        // Sent before anything else can run, as the unit may stop
+        assert.deepEqual([last.name, last.cancel, last.gestureId, last.reservationId]
+          , ['TouchResetMessage', true, gestureId, 'one'])
+      }
+
+      it('lifts the finger when the unit stops', async function() {
+        const answer = rejected('swipe', long, 503, /is stopping/)
+        await cancelled(() => stopping.abort())
+        const count = sent.length
+        await answer
+        await rejected('tap', {x: 1, y: 1}, 503, /is stopping/)
+        assert.equal(sent.length, count)
+      })
+
+      it('lifts the finger when the device is released or goes away', async function() {
+        const owner = new wire.OwnerMessage(alice.email, alice.name, alice.group, 'one')
+        let answer = rejected('swipe', long, 409, /reservation changed/)
+        await cancelled(() => publish(new wire.LeaveGroupMessage('phone', owner, 'ungroup')))
+        await answer
+        sent = []
+        answer = rejected('swipe', long, 504, /went away/)
+        await cancelled(() => publish(new wire.DeviceAbsentMessage('phone')))
+        await answer
+      })
+
+      it('lifts the finger when the requester goes away', async function() {
+        const leaving = new AbortController()
+        const request = post('swipe', long, {signal: leaving.signal})
+        await until(() => names().includes('TouchMove'))
+        leaving.abort()
+        await assert.rejects(request)
+        await until(() => names().at(-1) === 'TouchReset')
+        // The next one can start
+        await accepted('tap', {x: 1, y: 1}, 'Tap sent')
+      })
+
+      it('runs one touch at a time', async function() {
+        const first = post('swipe', {...long, duration: 200})
+        await until(() => sent.length > 0)
+        await rejected('tap', {x: 1, y: 1}, 409, /still running/)
+        assert.equal((await first).status, 200)
+        await accepted('tap', {x: 1, y: 1}, 'Tap sent')
+        assert.equal(names().filter(name => name === 'GestureStart').length, 2)
+      })
+
+      it('is only for iPhones that take touches without a screen session', async function() {
+        Object.assign(rows[0]!, {platform: 'iOS', usage: 'manual', version: '27.0', ios: {}})
+        await rejected('tap', {x: 1, y: 1}, 501, /from the STF page/)
+        assert.deepEqual(sent, [])
+        rows[0]!.ios = {screen: 'mjpeg'}
+        await accepted('tap', {x: 1, y: 1}, 'Tap sent')
+        Object.assign(rows[0]!, {version: '26.1', ios: null})
+        await accepted('tap', {x: 1, y: 1}, 'Tap sent')
+      })
+
+      it('needs valid points and durations', async function() {
+        for (const [name, body] of [
+          ['tap', {}], ['tap', {x: 1}], ['tap', {x: '1', y: 1}], ['tap', {x: -1, y: 1}]
+        , ['tap', {x: 1, y: 1, duration: 5001}], ['tap', {x: 1, y: 1, more: 1}]
+        , ['swipe', {from: {x: 1, y: 1}}], ['swipe', {from: {x: 1, y: 1}, to: {x: 1}}]
+        , ['swipe', {from: {x: 1, y: 1}, to: {x: 1, y: 2}, duration: 49}]
+        ] as [string, unknown][]) {
+          await rejected(name, body, 400, /Validation errors/)
+        }
+        rows[0]!.display = null
+        await rejected('tap', {x: 1, y: 1}, 500, /size of the screen/)
+        assert.deepEqual(sent, [])
+      })
+    })
+
+    it('sends text and keys in order, for this reservation only', async function() {
+      await accepted('text', {text: 'a b\n\t~'}, 'Text sent')
+      await accepted('key', {key: 'enter'}, 'Key sent')
+      assert.deepEqual(messages().map(({name, text, key, reservationId}) =>
+        [name, text ?? key, reservationId])
+      , [['TypeMessage', 'a b\n\t~', 'one'], ['KeyPressMessage', 'enter', 'one']])
+      const [first, second] = sent.map(({envelope}) => envelope)
+      assert.equal(first!.orderId, second!.orderId)
+      assert.equal(second!.orderSeq, first!.orderSeq! + 1)
+    })
+
+    it('knows what a phone can type and press', async function() {
+      await rejected('text', {text: 'ż'}, 400, /ASCII/)
+      await rejected('key', {key: 'camera'}, 400, /Validation errors/)
+      Object.assign(rows[0]!, {platform: 'iOS', usage: 'manual'})
+      await rejected('key', {key: 'back'}, 501, /home, del, enter/)
+      assert.deepEqual(sent, [])
+      await accepted('text', {text: 'ż'}, 'Text sent')
+      await accepted('key', {key: 'home'}, 'Key sent')
+    })
+
+    it('needs the device and its reservation', async function() {
+      for (const [name, body] of [['tap', {x: 1, y: 1}], ['text', {text: 'a'}], ['key'
+        , {key: 'home'}], ['swipe', {from: {x: 1, y: 1}, to: {x: 1, y: 2}}]] as const) {
+        user = bob
+        await rejected(name, body, 403, /not owned/)
+        user = alice
+        await rejected(name + '?reservationId=two', body, 409, /reservation changed/)
+        Object.assign(rows[0]!, {platform: 'iOS'})
+        await rejected(name, body, 409, /reserved for automation/)
+        Object.assign(rows[0]!, {platform: 'Android'})
+      }
+      assert.deepEqual(sent, [])
+    })
+
+    it('never logs the text', async function() {
+      const written: string[] = []
+      const spies = [process.stdout, process.stderr].map(stream => {
+        const write = stream.write
+        stream.write = ((...args: Parameters<typeof write>) => {
+          written.push(String(args[0]))
+          return write.apply(stream, args)
+        }) as typeof write
+        return () => {
+          stream.write = write
+        }
+      })
+      const text = 'hunter2'
+      try {
+        assert.equal((await post('text', {text})).status, 200)
+        assert.equal((await post('text', {text: text + 'ż'})).status, 400)
+        assert.equal((await post('text', {text: text.repeat(1000)})).status, 400)
+        assert.equal((await post('text', {text, more: text})).status, 400)
+        assert.equal((await post('key', {key: text})).status, 400)
+        assert.equal((await post('text', null, {body: `{"text": "${text}`})).status, 400)
+        assert.equal((await post('text', null, {body: `${text} {`})).status, 400)
+        assert.equal((await post('text', {text: text.repeat(20000)})).status, 413)
+        const headers = {'Content-Type': 'text/plain'}
+        assert.equal((await post('text', null, {body: text, headers})).status, 400)
+        onSent = () => {
+          throw new Error('Not sent')
+        }
+        assert.equal((await post('text', {text})).status, 500)
+      }
+      finally {
+        spies.forEach(restore => restore())
+      }
+      assert.ok(written.some(line => line.includes('Not sent')))
+      assert.deepEqual(written.filter(line => line.includes('hunter')), [])
     })
   })
 })

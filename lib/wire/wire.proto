@@ -663,6 +663,8 @@ message GestureStopMessage {
 
 message TypeMessage {
   required string text = 1;
+  // Only type while this reservation has the device
+  optional string reservationId = 2;
 }
 
 message PasteMessage {
@@ -682,6 +684,8 @@ message KeyUpMessage {
 
 message KeyPressMessage {
   required string key = 1;
+  // Only press while this reservation has the device
+  optional string reservationId = 2;
 }
 
 message RebootMessage {

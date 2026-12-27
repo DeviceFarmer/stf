@@ -1258,6 +1258,19 @@ describe('Linux iOS integration', function() {
       wire.TransactionDoneMessage.decode(item.envelope.message).success))
   })
 
+  it('takes text and keys only for the reservation they name', async function() {
+    const f = await fixture()
+    await f.join()
+    const {reservationId} = f.bridge.owner!
+    f.send(new wire.TypeMessage('late', 'earlier'))
+    f.send(new wire.KeyPressMessage('home', 'earlier'))
+    f.send(new wire.TypeMessage('now', reservationId))
+    f.send(new wire.KeyPressMessage('home', reservationId))
+    await until(() => f.requests.length === 2)
+    assert.deepEqual(f.requests.map(req => [req.path, req.body.text]), [['/text', 'now']
+      , ['/home', undefined]])
+  })
+
   it('resolves a known iPhone model without a manual market-name override', async function() {
     const f = await fixture({marketName: ''})
     f.state.info!.ProductType = 'iPhone14,2'

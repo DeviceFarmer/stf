@@ -110,19 +110,20 @@ describe('order of commands on the device', function() {
 
   it('takes keys only from the start of a session to the start of its release', async function() {
     await claimed('a@example.test')
-    expect(input.args).to.eql([[true]])
+    const a = (await group.get()).reservationId
+    expect(input.args).to.eql([[true, a]])
     let cleaned!: () => void
     group.beforeLeave(() => new Promise(resolve => {
       cleaned = resolve
     }))
     const released = group.leave('test')
     await settle()
-    expect(input.args).to.eql([[true], [false]])
+    expect(input.args).to.eql([[true, a], [false]])
     cleaned()
     await released
-    expect(input.args).to.eql([[true], [false]])
+    expect(input.args).to.eql([[true, a], [false]])
     await claimed('b@example.test')
-    expect(input.args).to.eql([[true], [false], [true]])
+    expect(input.args).to.eql([[true, a], [false], [true, (await group.get()).reservationId]])
   })
 
   it('does not run a waiting command once the device was released', async function() {

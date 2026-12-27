@@ -159,10 +159,19 @@ describe('Device service plugin agent connection', function() {
     await settle()
     expect(written()).to.eql([[DO_KEYEVENT, PRESS]])
 
-    plugin.setInputEnabled(true)
+    plugin.setInputEnabled(true, 'two')
     send(wire.KeyPressMessage, {key: 'back'})
     await settle()
     expect(written()).to.eql([[DO_KEYEVENT, PRESS]])
+    // Sent for the reservation before
+    send(wire.KeyPressMessage, {key: 'back', reservationId: 'one'})
+    send(wire.TypeMessage, {text: 'late', reservationId: 'one'})
+    await settle()
+    expect(written()).to.eql([])
+    send(wire.KeyPressMessage, {key: 'back', reservationId: 'two'})
+    send(wire.TypeMessage, {text: 'now', reservationId: 'two'})
+    await settle()
+    expect(written()).to.eql([[DO_KEYEVENT, PRESS], [DO_TYPE]])
   })
 
   it('drops commands while the agent is being relaunched', async function() {
