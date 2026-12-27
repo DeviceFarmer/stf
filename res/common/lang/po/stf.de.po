@@ -238,6 +238,10 @@ msgstr "Automatisch scrollen"
 msgid "Automated"
 msgstr "Automatisiert"
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
 msgstr ""
@@ -680,6 +684,7 @@ msgstr "Geräteauswahl"
 msgid "Device usage"
 msgstr ""
 
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "Das Gerät wurde getrennt"
@@ -764,6 +769,10 @@ msgstr "E-Mail"
 #: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "Trennzeichen für E-Mail-Adressen"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
@@ -1117,6 +1126,10 @@ msgstr ""
 "Wenn das iPhone nach seinem Code fragt, geben Sie ihn ein. iOS benötigt ihn "
 "nach einem Neustart, bevor die UI-Automatisierung starten kann."
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr ""
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "Inaktiv"
@@ -1311,6 +1324,10 @@ msgstr "Verwalte Apps"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "Klingelmodus"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1588,8 +1605,20 @@ msgid "OpenGL ES version"
 msgstr "OpenGL-ES-Version"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "Orientierung"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1777,6 +1806,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr ""
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1822,6 +1855,7 @@ msgstr "Letzte Apps"
 msgid "Reconnecting…"
 msgstr "Verbindung wird wiederhergestellt..."
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
 msgstr ""
@@ -2127,6 +2161,10 @@ msgstr "Seriennummer"
 msgid "Server error. Check log output."
 msgstr "Serverfehler. Prüfen Sie den Log."
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr ""
+
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Session selection"
 msgstr ""
@@ -2287,6 +2325,7 @@ msgid "Stop Automation"
 msgstr "Automatisierung stoppen"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
@@ -2294,6 +2333,7 @@ msgstr "Automatisierung stoppen"
 msgid "Stop Using"
 msgstr "Stoppe Benutzung"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
 msgstr ""
