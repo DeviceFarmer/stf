@@ -75,6 +75,14 @@ function fixture(initial: AndroidDisplayTarget, run = completed) {
 const settle = () => new Promise<void>(resolve => setImmediate(resolve))
 
 describe('Android primary display input', function() {
+  it('passes the idle timeout of a gesture on', async function() {
+    const f = fixture(primary)
+    f.touch.start({seq: 0, reservationId, idleTimeoutMs: 20
+      , gestureId: `146e0ddb-f602-4dd6-8e88-a2b34f4ccf3c:1:${Date.now()}`})
+    await new Promise(resolve => setTimeout(resolve, 60))
+    assert.deepEqual(f.primaryEvents, ['reset'])
+  })
+
   it('keeps unversioned primary gestures on native touch', function() {
     const f = fixture(primary)
     f.start()

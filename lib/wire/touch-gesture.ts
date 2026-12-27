@@ -21,6 +21,8 @@ interface Gesture {
   gap: number | null
   next: number | null
   start: {seq: number, activate?: Operation} | null
+  idleTimeoutMs: number
+  idleTimer: ReturnType<typeof setTimeout> | null
   heldContacts: Set<number>
 }
 
@@ -93,6 +95,7 @@ export class TouchGesture {
     this.reset()
     if (this.current) {
       clearTimeout(this.current.timer!)
+      clearTimeout(this.current.idleTimer!)
     }
     for (const entry of this.pending.values()) {
       clearTimeout(entry.timer!)
@@ -191,6 +194,8 @@ export class TouchGesture {
   private forget(entry: Gesture) {
     clearTimeout(entry.timer!)
     entry.timer = null
+    clearTimeout(entry.idleTimer!)
+    entry.idleTimer = null
     entry.queue.stop()
     const waiting = this.waiting.indexOf(entry)
     if (waiting !== -1) {
@@ -223,7 +228,7 @@ export class TouchGesture {
     }
     const entry: Gesture = {id, queue: new SeqQueue(cycle, Infinity)
       , pending: new Map(), buffered: new Map(), timer: null, gap: null, next: null
-      , start: null, heldContacts: new Set()}
+      , start: null, idleTimeoutMs: 0, idleTimer: null, heldContacts: new Set()}
     this.pending.set(key, entry)
     entry.timer = setTimeout(() => {
       if (this.pending.get(key) === entry) {
@@ -235,7 +240,10 @@ export class TouchGesture {
     return entry
   }
 
-  start(seq: number, id?: string | null, reservationId?: string | null, activate?: Operation) {
+  // With an idle timeout, the gesture is cancelled when nothing of it arrives for that long: its
+  // sender is gone. Others may send nothing for as long as a finger rests.
+  start(seq: number, id?: string | null, reservationId?: string | null, activate?: Operation,
+    idleTimeoutMs?: number | null) {
     if (!Number.isInteger(seq) || seq < 0 || seq >= cycle || !this.allowed(id, reservationId)) {
       return
     }
@@ -258,6 +266,7 @@ export class TouchGesture {
     clearTimeout(entry.timer!)
     entry.timer = null
     entry.start = activate ? {seq, activate} : {seq}
+    entry.idleTimeoutMs = key && idleTimeoutMs || 0
     const currentSource = this.current?.id && this.source(this.current.id)
     const nextSource = key && this.source(key)
     if (this.current && currentSource && nextSource && currentSource.source === nextSource.source) {
@@ -318,6 +327,7 @@ export class TouchGesture {
     this.pending.delete(entry.id || legacy)
     this.pendingPackets -= pending.size
     entry.pending = null
+    this.watchIdle(entry)
     const {seq, activate} = entry.start!
     activate?.()
     entry.next = (seq + 1) % cycle
@@ -333,6 +343,20 @@ export class TouchGesture {
       this.skipGap(entry)
       this.checkGap(entry)
     }
+  }
+
+  private watchIdle(entry: Gesture) {
+    if (!entry.idleTimeoutMs) {
+      return
+    }
+    clearTimeout(entry.idleTimer!)
+    entry.idleTimer = setTimeout(() => {
+      if (this.current === entry) {
+        this.options.report?.(new Error('Touch gesture has no sender anymore; lifting the fingers'))
+        this.clear(entry.id, this.owner)
+      }
+    }, entry.idleTimeoutMs)
+    entry.idleTimer.unref?.()
   }
 
   private checkGap(entry: Gesture) {
@@ -464,6 +488,7 @@ export class TouchGesture {
       this.pendingPackets++
     }
     else {
+      this.watchIdle(entry)
       this.schedule(entry, seq, packet)
     }
   }

@@ -112,7 +112,10 @@ export class AndroidDisplayTouch {
     this.inFlight?.controller.abort()
   }
 
-  start(message: GestureMessage & {displayRevision?: string | null}) {
+  start(message: GestureMessage & {
+    displayRevision?: string | null
+    idleTimeoutMs?: number | null
+  }) {
     this.gestures.start(message.seq, message.gestureId, message.reservationId, () => {
       const target = this.getTarget()
       const {displayRevision} = message
@@ -121,7 +124,7 @@ export class AndroidDisplayTouch {
       this.active = matches ? {target, gestureId: message.gestureId ?? null} : null
       this.contact = null
       this.discarded = false
-    })
+    }, message.idleTimeoutMs)
   }
 
   stop(message: GestureMessage) {
