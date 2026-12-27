@@ -1,9 +1,8 @@
+import {once} from 'node:events'
 import net from 'node:net'
 import type {AddressInfo} from 'node:net'
-import {PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
-import logcat from '@devicefarmer/adbkit-logcat'
 import sinon from 'sinon'
 
 import adbutil from '../../lib/util/adbutil.js'
@@ -54,22 +53,27 @@ describe('adbutil', function() {
   })
 
   it('should close the connection when a logcat reader ends', async function() {
-    const adb = adbutil({adbHost: '127.0.0.1', adbPort: 1})
-    // As in adbkit: the reader gets a transform that the connection is piped into
-    const connection = new PassThrough()
-    const stream = connection.pipe(new PassThrough())
-    sinon.stub(adb.client, 'getDevice').returns({
-      openLogcat: async() => logcat.readStream(stream, {fixLineFeeds: false})
-    } as any)
-    const reader = await adb.openLogcat('phone') as any
+    const accepted = once(server, 'connection')
+    const reader = await adbutil({adbHost: '127.0.0.1', adbPort}).openLogcat('phone') as any
+    const [connection] = await accepted as [net.Socket]
+    const closed = new Promise(resolve => connection.once('close', resolve))
     const failed = sinon.spy()
     reader.on('error', failed)
 
     reader.end()
     // Data that is still on its way
     connection.write('more')
-    await new Promise(resolve => connection.once('close', resolve))
-    expect(connection.destroyed).to.equal(true)
+    await closed
     expect(failed.called).to.equal(false)
+  })
+
+  it('should tell the logcat reader when the connection is lost', async function() {
+    const accepted = once(server, 'connection')
+    const reader = await adbutil({adbHost: '127.0.0.1', adbPort}).openLogcat('phone') as any
+    const [connection] = await accepted as [net.Socket]
+    const failed = new Promise<NodeJS.ErrnoException>(resolve => reader.once('error', resolve))
+
+    connection.resetAndDestroy()
+    expect((await failed).code).to.equal('ECONNRESET')
   })
 })
