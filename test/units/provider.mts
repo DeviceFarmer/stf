@@ -30,19 +30,22 @@ function fakeSocket() {
   return socket
 }
 
-function wait(ms: number) {
-  return new Promise(function(resolve) {
-    setTimeout(resolve, ms)
-  })
-}
-
 describe('Provider', function() {
   var push: FakeSocket, sub: FakeSocket, procs: FakeProc[]
     , tracker: EventEmitter & {end: sinon.SinonSpy}
     , fork: sinon.SinonSpy, cleanup: (() => unknown) | null, slowKill: boolean
-    , failFork: boolean
+    , failFork: boolean, clock: sinon.SinonFakeTimers
+
+  async function wait(ms: number) {
+    await clock.tickAsync(ms)
+    // A fake process that is killed exits in a real setImmediate
+    await new Promise(resolve => setImmediate(resolve))
+  }
 
   beforeEach(async function() {
+    clock = sinon.useFakeTimers({
+      now: Date.now(), toFake: ['setTimeout', 'clearTimeout', 'Date']
+    })
     push = fakeSocket()
     sub = fakeSocket()
     tracker = Object.assign(new EventEmitter(), {end: sinon.spy()})
@@ -266,7 +269,6 @@ describe('Provider', function() {
 
   it('should limit how long a session can be given back from the end of the first worker',
     async function() {
-      this.timeout(5000)
       const session = async(index: number) => {
         let answer: {record: {restorableUntil: number | null}} | undefined
         Object.assign(procs[index]!, {send: (reply: typeof answer) => {
@@ -309,7 +311,6 @@ describe('Provider', function() {
     }
 
     it('should not report it as online after the worker ended by itself', async function() {
-      this.timeout(5000)
       await served()
       procs[0]!.emit('exit', null, 'SIGKILL')
       await wait(600)
@@ -542,15 +543,8 @@ describe('Provider', function() {
   })
 
   describe('with a worker that keeps ending', function() {
-    let clock: sinon.SinonFakeTimers
-
     beforeEach(async function() {
       await online('serial1')
-      clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
-    })
-
-    afterEach(function() {
-      clock.restore()
     })
 
     // How long it takes until the next worker starts, to 100 ms
@@ -558,7 +552,7 @@ describe('Provider', function() {
       const count = procs.length
       let waited = 0
       while (procs.length === count && waited < 200000) {
-        await clock.tickAsync(100)
+        await wait(100)
         waited += 100
       }
       return waited
@@ -577,14 +571,14 @@ describe('Provider', function() {
           procs.at(-1)!.emit('message', 'ready')
         }
         else {
-          await clock.tickAsync(70000)
+          await wait(70000)
         }
         waits.push(await endAndRestart())
       }
       expect(waits).to.eql([500, 1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000])
 
       procs.at(-1)!.emit('message', 'ready')
-      await clock.tickAsync(60000)
+      await wait(60000)
       expect(await endAndRestart()).to.equal(500)
     })
 
@@ -592,9 +586,9 @@ describe('Provider', function() {
       await endAndRestart()
       await endAndRestart()
       procs.at(-1)!.emit('message', 'ready')
-      await clock.tickAsync(60000)
+      await wait(60000)
       tracker.emit('change', {id: 'serial1', type: 'offline'})
-      await clock.tickAsync(200)
+      await wait(200)
       procs.at(-1)!.emit('exit', 0, null)
       tracker.emit('change', {id: 'serial1', type: 'device'})
       await untilRestart()
@@ -607,18 +601,18 @@ describe('Provider', function() {
       }
       procs.at(-1)!.emit('exit', 1, null)
       tracker.emit('change', {id: 'serial1', type: 'offline'})
-      await clock.tickAsync(100000)
+      await wait(100000)
       expect(alive()).to.have.length(0)
       tracker.emit('change', {id: 'serial1', type: 'device'})
       expect(await untilRestart()).to.equal(100)
 
       procs.at(-1)!.emit('exit', 1, null)
-      await clock.tickAsync(1000)
+      await wait(1000)
       tracker.emit('remove', {id: 'serial1', type: 'device'})
       tracker.emit('add', {id: 'serial1', type: 'device'})
       register('serial1')
       expect(await untilRestart()).to.equal(100)
-      await clock.tickAsync(100000)
+      await wait(100000)
       expect(alive()).to.have.length(1)
     })
   })
@@ -772,7 +766,6 @@ describe('Provider', function() {
   })
 
   it('should kill a worker that does not stop in time, and then forget it', async function() {
-    this.timeout(5000)
     await online('serial1')
     slowKill = true
 

@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto'
 import {getSystemErrorMap} from 'node:util'
 import logger from '../../lib/util/logger.js'
 import {iosScreenWakeFailed} from '../../lib/util/automation-lease.js'
+import {withTimeout} from '../../lib/util/timeout.js'
 import {Coordinator} from '../../lib/units/coordinator/engine.js'
 import {HttpFarmBackend} from '../../lib/units/coordinator/backend.js'
 import {createCoordinatorApp} from '../../lib/units/coordinator/http.js'
@@ -626,11 +627,9 @@ describe('coordinator HTTP and real upstream adapters', function() {
       await pause.entered.promise
       try {
         f.advance(60000)
-        const heartbeat = await Promise.race([
+        const heartbeat = await withTimeout(
           f.call('/api/v1/leases/' + active.id + '/renew', 'POST', {})
-        , new Promise<never>((_resolve, reject) => {
-          setTimeout(() => reject(new Error('HTTP heartbeat blocked by scheduling IO')), 500)
-        })])
+        , 500, 'HTTP heartbeat blocked by scheduling IO')
         assert.equal(heartbeat.status, 200)
         assert.ok(Date.parse(heartbeat.body.lease.expiresAt) > Date.parse(active.expiresAt))
         const source = await f.call(gateway + '/session/' +
@@ -656,11 +655,9 @@ describe('coordinator HTTP and real upstream adapters', function() {
     await pause.entered.promise
     try {
       f.advance(60000)
-      const heartbeat = await Promise.race([
+      const heartbeat = await withTimeout(
         f.call('/api/v1/leases/' + second.id + '/renew', 'POST', {})
-      , new Promise<never>((_resolve, reject) => {
-        setTimeout(() => reject(new Error('HTTP heartbeat blocked by gateway fence IO')), 500)
-      })])
+      , 500, 'HTTP heartbeat blocked by gateway fence IO')
       assert.equal(heartbeat.status, 200)
     }
     finally {

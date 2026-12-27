@@ -71,6 +71,8 @@ describe('TtlSet', function() {
       ttlset.bump(5)
       expect(ttlset.head).to.equal(ttlset.tail)
       expect(ttlset.head!.value).to.equal(5)
+
+      ttlset.stop()
       done()
     })
 
@@ -80,6 +82,8 @@ describe('TtlSet', function() {
       expect(ttlset.tail!.value).to.equal(5)
       ttlset.bump(6)
       expect(ttlset.tail!.value).to.equal(6)
+
+      ttlset.stop()
       done()
     })
 
@@ -90,6 +94,8 @@ describe('TtlSet', function() {
       expect(ttlset.head!.value).to.equal(5)
       ttlset.bump(6)
       expect(ttlset.head!.value).to.equal(5)
+
+      ttlset.stop()
       done()
     })
 
@@ -123,6 +129,8 @@ describe('TtlSet', function() {
       expect(ttlset.head!.prev).to.be.null
       expect(ttlset.tail!.next).to.be.null
       expect(ttlset.tail!.prev).to.equal(ttlset.head)
+
+      ttlset.stop()
       done()
     })
   })
@@ -188,6 +196,8 @@ describe('TtlSet', function() {
       ttlset.drop(3)
       expect(ttlset.tail).to.equal(ttlset.head)
       expect(ttlset.tail!.value).to.equal(2)
+
+      ttlset.stop()
       done()
     })
   })
