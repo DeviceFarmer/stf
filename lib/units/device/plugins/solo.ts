@@ -197,6 +197,7 @@ export default syrup.serial()
 
     return {
       channel: channel
+    , publishIdentity: pushIdentity
     , poke: function() {
         push.send([
           wireutil.global
