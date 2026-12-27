@@ -4,7 +4,7 @@ import {randomBytes, timingSafeEqual} from 'node:crypto'
 import type {Duplex, Transform} from 'node:stream'
 import {WebSocket, WebSocketServer, createWebSocketStream} from 'ws'
 import logger from '../../util/logger.js'
-import {createAdbGuard} from './adb-guard.js'
+import {AdbServiceError, createAdbGuard} from './adb-guard.js'
 import {HttpError, originUrl, type Access, type PreparedOpen, type Target} from './types.js'
 
 const log = logger.createLogger('adb-gateway')
@@ -55,6 +55,9 @@ const PRE_AUTH_REQUEST_LIMIT = 32
 const REQUEST_BODY_TIMEOUT_MS = 5000
 const MAX_BODY_BYTES = 8192
 const MAX_WS_PAYLOAD = 1024 * 1024
+// A refused client can connect again at once, so the limit is for the whole gateway.
+const REFUSAL_LOG_LIMIT = 10
+const REFUSAL_LOG_WINDOW_MS = 60000
 
 function secret() {
   return randomBytes(32).toString('base64url')
@@ -228,6 +231,24 @@ export function createGateway(options: GatewayOptions) {
   let closing = false
   let preAuthRequests = 0
   let openingSessions = 0
+  let refusalWindowStart = -Infinity
+  let refusals = 0
+
+  function logRefusal(serial: string, error: AdbServiceError) {
+    const now = performance.now()
+    if (now - refusalWindowStart >= REFUSAL_LOG_WINDOW_MS) {
+      if (refusals > REFUSAL_LOG_LIMIT) {
+        log.warn('Did not log %d more refused ADB services', refusals - REFUSAL_LOG_LIMIT)
+      }
+      refusalWindowStart = now
+      refusals = 0
+    }
+    if (++refusals <= REFUSAL_LOG_LIMIT) {
+      log.warn('%s to "%s", refused service "%s": %s'
+      , error.streamOnly ? 'Closing a stream of the ADB tunnel' : 'Closing the ADB tunnel'
+      , serial, error.service, error.message)
+    }
+  }
 
   function finishStartup(session: Session) {
     if (!session.starting) {
@@ -676,7 +697,13 @@ export function createGateway(options: GatewayOptions) {
         current.stream = stream
         current.guard = guard
         stream.on('error', () => closeSession(current))
-        guard.on('error', () => closeSession(current))
+        guard.on('refused', error => logRefusal(current.target.serial, error))
+        guard.on('error', error => {
+          if (error instanceof AdbServiceError) {
+            logRefusal(current.target.serial, error)
+          }
+          closeSession(current)
+        })
         stream.pipe(guard).pipe(tcp)
         tcp.pipe(stream)
         current.timers.push(setInterval(() => {

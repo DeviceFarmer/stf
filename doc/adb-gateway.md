@@ -25,7 +25,7 @@ The gateway lets developers use farm devices with their own Android Debug Bridge
 4. While the tunnel is open, the gateway rechecks every few seconds that the user still holds the device. **Stop Using** in STF, an expired reservation or a revoked token ends the tunnel.
 5. When the last tunnel of the reservation ends, the gateway turns Remote ADB off again if it turned it on for that reservation. The reservation stays until the user releases it with **Stop Using**. A revoked token is the exception: the tunnel ends, but STF no longer accepts that token to turn Remote ADB off, so it stays on until **Stop Using**.
 
-Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer and debugging work through the tunnel. `adb reverse` does not.
+Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer and debugging work through the tunnel. `adb reverse` does not: it fails with `error: closed`, and the gateway logs a warning about it.
 
 ## Install the CLI
 
