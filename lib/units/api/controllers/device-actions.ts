@@ -7,6 +7,7 @@ import dbapi from '../../../db/api.js'
 import apiutil from '../../../util/apiutil.js'
 import {iosUsesWdaScreen} from '../../../util/ios-device-status.js'
 import logger from '../../../util/logger.js'
+import {readUiTree} from '../../../util/ui-tree.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
@@ -20,7 +21,12 @@ const log = logger.createLogger('api:controllers:device-actions')
 const answerTimeoutMs = 60000
 const storageTimeoutMs = 15000
 const maxScreenshotSize = 20 * 1024 * 1024
+const maxOutputLength = 5 * 1024 * 1024
+const dumpTimeoutMs = 45000
 const moveIntervalMs = 20
+// How devices refuse a command of a session that is over
+const releasedMessages = ['The device was released', 'Device session changed'
+, 'Device session ended']
 const iosKeys = ['home', 'del', 'enter']
 
 class RequestError extends Error {
@@ -130,14 +136,14 @@ async function whileReserved<T>(
   }
 }
 
-// Sends a command that the device answers. There may be no answer once the device goes away or is
-// released, so that ends the wait.
+// Sends a command that the device answers, and collects what it sends before that. There may be no
+// answer once the device goes away or is released, so that ends the wait.
 async function ask(
   req: ApiRequest
 , device: DeviceDocument
 , message: wireutil.Message
 , signal: AbortSignal
-): Promise<TransactionDoneMessage> {
+): Promise<{done: TransactionDoneMessage, output: string}> {
   const {channelRouter, commands, sub} = req.options
   const responseChannel = 'txn_' + uuid.v4()
   let timer: ReturnType<typeof setTimeout>
@@ -148,10 +154,34 @@ async function ask(
       timer = setTimeout(() => {
         reject(new RequestError(504, 'Device is not responding'))
       }, answerTimeoutMs)
+      // Messages can overtake each other, so the last one may come before the others
+      const parts = new Map<number, string>()
+      let last: TransactionDoneMessage | null = null
+      let size = 0
+      const finish = () => {
+        if (last && !last.success && releasedMessages.includes(last.data ?? '')) {
+          reject(reservationChanged())
+        }
+        else if (last && (!last.success || parts.size >= last.seq)) {
+          resolve({done: last
+            , output: [...parts].sort(([a], [b]) => a - b).map(([, part]) => part).join('')})
+        }
+      }
       listener = wirerouter()
+        .on(wire.TransactionProgressMessage, (_channel, {source, seq, data}) => {
+          if (source === device.serial) {
+            parts.set(seq, data ?? '')
+            size += data?.length ?? 0
+            if (size > maxOutputLength) {
+              reject(new RequestError(500, 'The device sent too much'))
+            }
+            finish()
+          }
+        })
         .on(wire.TransactionDoneMessage, (_channel, done) => {
           if (done.source === device.serial) {
-            resolve(done)
+            last = done
+            finish()
           }
         })
         .handler()
@@ -226,11 +256,11 @@ function getScreenshot(req: ApiRequest, res: Response) {
     if (!storageUrl) {
       throw new RequestError(501, 'Screenshots need the --storage-url option of the API unit')
     }
-    const answer = await ask(req, device, new wire.ScreenCaptureMessage(), signal)
-    if (!answer.success) {
-      throw new RequestError(500, 'The device could not take the screenshot: ' + answer.data)
+    const {done} = await ask(req, device, new wire.ScreenCaptureMessage(), signal)
+    if (!done.success) {
+      throw new RequestError(500, 'The device could not take the screenshot: ' + done.data)
     }
-    const {href} = JSON.parse(answer.body || '{}') as {href?: unknown}
+    const {href} = JSON.parse(done.body || '{}') as {href?: unknown}
     const id = /^\/s\/image\/([\w-]+)(?:\/|$)/.exec(String(href))?.[1]
     if (!id) {
       throw new Error('Unexpected address of a screenshot: ' + href)
@@ -240,6 +270,42 @@ function getScreenshot(req: ApiRequest, res: Response) {
     await assertStillReserved(req, device)
     signal.throwIfAborted()
     res.set({'Content-Type': type, 'Cache-Control': 'no-store'}).send(image)
+  })
+}
+
+// Like the inspector of the STF page, but with a file for each call. The trap also removes it when
+// the device closes the shell early, for example on a release.
+function dumpCommand() {
+  const file = `/data/local/tmp/stf-ui-${uuid.v4()}.xml`
+  return `trap 'rm -f ${file}' HUP; uiautomator dump ${file} >/dev/null 2>&1; ` +
+    `cat ${file} 2>/dev/null; rm -f ${file}`
+}
+
+function getUiTree(req: ApiRequest, res: Response) {
+  return withReservedDevice(req, res, async(device, signal) => {
+    const ios = device.platform === 'iOS'
+    if (ios && !device.ios?.inspectable) {
+      throw new RequestError(501, 'The UI of this iPhone cannot be inspected')
+    }
+    const {width, height} = device.display ?? {}
+    if (!width || !height) {
+      throw new RequestError(500, 'The size of the screen is not known')
+    }
+    const {done, output} = await ask(req, device, ios ? new wire.IosSourceMessage() :
+      new wire.ShellCommandMessage({command: dumpCommand(), timeout: dumpTimeoutMs}), signal)
+    if (!done.success) {
+      throw new RequestError(500, 'The device could not read its UI: ' + done.data)
+    }
+    const source = ios ? (JSON.parse(done.body || '{}') as {source?: unknown}).source : output
+    const tree = readUiTree(String(source), ios, {width, height})
+    if (!tree) {
+      throw new RequestError(500, 'The device could not read its UI. Try again when nothing on ' +
+        'the screen moves.')
+    }
+    await assertStillReserved(req, device)
+    signal.throwIfAborted()
+    res.set('Cache-Control', 'no-store')
+    apiutil.respond(res, 200, 'UI tree', {...tree})
   })
 }
 
@@ -393,6 +459,7 @@ function pressKey(req: ApiRequest, res: Response) {
 
 export {
   getScreenshot
+, getUiTree
 , pressKey
 , swipe
 , tap
