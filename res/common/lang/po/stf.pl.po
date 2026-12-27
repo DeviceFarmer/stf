@@ -1481,7 +1481,7 @@ msgstr "Brak podłączonych urządzeń"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "No elements match the filter."
-msgstr ""
+msgstr "Żaden element nie pasuje do filtra."
 
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
@@ -1515,13 +1515,15 @@ msgstr "Nie wykonano zrzutu ekranu"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No sessions in this period"
-msgstr ""
+msgstr "Brak sesji w tym okresie"
 
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
 msgstr ""
+"Do końca konserwacji urządzenia może używać tylko administrator. Kto używa "
+"go teraz, zachowa je, dopóki nie skończy."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1543,7 +1545,7 @@ msgstr "Notatki"
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "Nothing was recorded."
-msgstr ""
+msgstr "Nic nie nagrano."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1600,11 +1602,11 @@ msgstr "Wersja OpenGL ES"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Operator"
-msgstr ""
+msgstr "Operator"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Operator Selection"
-msgstr ""
+msgstr "Wybór operatora"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
@@ -1612,7 +1614,7 @@ msgstr "Orientacja"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Out of Service"
-msgstr ""
+msgstr "Brak zasięgu"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1660,7 +1662,7 @@ msgstr "Grupy w przygotowaniu"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Period"
-msgstr ""
+msgstr "Okres"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1802,7 +1804,7 @@ msgstr "ROM"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Radio Off"
-msgstr ""
+msgstr "Moduł radiowy wyłączony"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -1839,7 +1841,7 @@ msgstr "Czy na pewno usunąć tego użytkownika?"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "Powód"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1852,24 +1854,26 @@ msgstr "Ponowne łączenie..."
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
-msgstr ""
+msgstr "Nagraj ekran"
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Recording is available once the screen is shown."
-msgstr ""
+msgstr "Nagrywanie będzie dostępne, gdy pojawi się ekran."
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
 msgstr ""
+"Nagrywanie wymaga ekranu w formacie H.264. Ten ekran jest przesyłany jako "
+"JPEG."
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "Recording stopped"
-msgstr ""
+msgstr "Nagrywanie zatrzymane"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
-msgstr ""
+msgstr "Odśwież"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1947,11 +1951,11 @@ msgstr "Liczba powtórzeń musi być > 0 dla tej klasy"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "Zastąp"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "Zastąpić pliki?"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -2056,12 +2060,16 @@ msgid ""
 "STF reaches this device over the network. After the restart it may stay "
 "unavailable until someone sets up its connection again."
 msgstr ""
+"STF łączy się z tym urządzeniem przez sieć. Po ponownym uruchomieniu może "
+"być niedostępne, dopóki ktoś nie skonfiguruje połączenia od nowa."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid ""
 "STF reaches this device over the network. Without Wi-Fi it may become "
 "unavailable until someone enables Wi-Fi on the device again."
 msgstr ""
+"STF łączy się z tym urządzeniem przez sieć. Bez Wi-Fi może stać się "
+"niedostępne, dopóki ktoś nie włączy na nim Wi-Fi ponownie."
 
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
@@ -2133,10 +2141,12 @@ msgid ""
 "Select an element in the tree, or use Select element and click the device "
 "screen."
 msgstr ""
+"Zaznacz element w drzewie albo użyj opcji „Wybierz element” i kliknij ekran "
+"urządzenia."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Select element"
-msgstr ""
+msgstr "Wybierz element"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -2154,16 +2164,16 @@ msgstr "Błąd serwera. Proszę sprawdzić logi."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Service State"
-msgstr ""
+msgstr "Stan usługi"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Session selection"
-msgstr ""
+msgstr "Wybór sesji"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Sessions"
-msgstr ""
+msgstr "Sesje"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2197,7 +2207,7 @@ msgstr ""
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
-msgstr ""
+msgstr "Kilka plików ma tę samą nazwę: {{names}}. Prześlij je pojedynczo."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
@@ -2205,7 +2215,7 @@ msgstr "Potrząśnij telefonem"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
-msgstr ""
+msgstr "Udział w okresie"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid ""
@@ -2213,6 +2223,9 @@ msgid ""
 " device was in use. Time when a device was offline is not recorded and "
 "counts as not used."
 msgstr ""
+"Udział w okresie to część całego okresu, w dzień i w nocy, w której "
+"urządzenie było używane. Czas, gdy urządzenie było offline, nie jest "
+"zapisywany i liczy się jako brak użycia."
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2278,7 +2291,7 @@ msgstr "Rozpocznij"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "Rozpocznij konserwację"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2303,7 +2316,7 @@ msgstr "Stan"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Still running"
-msgstr ""
+msgstr "Wciąż trwa"
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
@@ -2327,11 +2340,11 @@ msgstr "Przestań używać"
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
-msgstr ""
+msgstr "Zatrzymaj nagrywanie"
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording and save the video"
-msgstr ""
+msgstr "Zatrzymaj nagrywanie i zapisz wideo"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2383,6 +2396,8 @@ msgid ""
 "The CSV file has the full duration of each session, including any part "
 "outside the period."
 msgstr ""
+"Plik CSV zawiera pełny czas trwania każdej sesji, także część poza wybranym "
+"okresem."
 
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
@@ -2452,12 +2467,15 @@ msgid ""
 "The device list could not be loaded, so devices without sessions are missing"
 " here"
 msgstr ""
+"Nie udało się wczytać listy urządzeń, więc brakuje tu urządzeń bez sesji"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
 msgstr ""
+"Urządzenie przestało odpowiadać. Jego provider może działać na wersji STF "
+"bez przesyłania plików."
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2469,17 +2487,19 @@ msgstr "Nie można usunąć istniejącego pakietu."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "Nie można zapisać pliku w tej lokalizacji."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
-msgstr ""
+msgstr "Plik jest większy, niż pozwala magazyn plików."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid ""
 "The first inspection of a simulator starts WebDriverAgent through Appium, "
 "which can take a minute or more."
 msgstr ""
+"Pierwsza inspekcja symulatora uruchamia WebDriverAgent przez Appium, co może"
+" potrwać minutę lub dłużej."
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2722,7 +2742,7 @@ msgstr "Parser nie mógł odczytać pliku AndroidManifest.xml."
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The period can be up to {{days}} days long"
-msgstr ""
+msgstr "Okres może mieć najwyżej {{days}} dni"
 
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
@@ -2730,7 +2750,7 @@ msgstr "Provisioning profile wygasł. Podpisz plik IPA ponownie."
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "The recording was saved because it reached the size limit."
-msgstr ""
+msgstr "Nagranie zapisano, bo osiągnęło limit rozmiaru."
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2745,18 +2765,20 @@ msgid ""
 "The screen stopped, for example because this tab was in the background. The "
 "recording up to then was saved."
 msgstr ""
+"Ekran się zatrzymał, na przykład dlatego, że ta karta była w tle. Zapisano "
+"nagranie do tego momentu."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
-msgstr ""
+msgstr "Symulator nie zwrócił hierarchii UI. Spróbuj ponownie."
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"
-msgstr ""
+msgstr "Początek musi być przed końcem"
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be in the past"
-msgstr ""
+msgstr "Początek musi być w przeszłości"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2787,6 +2809,8 @@ msgstr ""
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
 msgstr ""
+"Przesyłanie zostało przerwane. Plik może być większy, niż pozwala magazyn "
+"plików."
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2798,7 +2822,7 @@ msgstr "Na iPhonie brakuje wolnego miejsca."
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "Te pliki już istnieją w {{dir}} i zostaną zastąpione: {{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2828,7 +2852,7 @@ msgstr "Czas"
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Time in period"
-msgstr ""
+msgstr "Czas w okresie"
 
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
@@ -2840,7 +2864,7 @@ msgstr "Tytuł"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "To"
-msgstr ""
+msgstr "Do"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2882,7 +2906,7 @@ msgstr "Typ"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "UI hierarchy"
-msgstr ""
+msgstr "Hierarchia UI"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2939,19 +2963,19 @@ msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "Przesyłanie nie powiodło się"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "Prześlij pliki do tego folderu"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "Przesyłanie {{name}}"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "Przesyłanie {{name}} ({{index}} z {{total}})"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2964,7 +2988,7 @@ msgstr "Urządzenia gotowe do użycia"
 
 #: res/app/src/features/settings/SettingsPage.tsx
 msgid "Usage"
-msgstr ""
+msgstr "Wykorzystanie"
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
@@ -3100,7 +3124,7 @@ msgstr "Co tydzień"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Whose sessions to show"
-msgstr ""
+msgstr "Czyje sesje pokazać"
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
@@ -3179,11 +3203,11 @@ msgstr "Stan iPhone'a"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "unique"
-msgstr ""
+msgstr "unikalny"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "{{count}} matches"
-msgstr ""
+msgstr "Dopasowania: {{count}}"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -3196,6 +3220,9 @@ msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
+"{{name}} rozpoczyna konserwację tego urządzenia: {{reason}}. Możesz go dalej"
+" używać, ale gdy skończysz lub gdy uruchomi się ono ponownie, będzie mógł go"
+" używać tylko administrator."
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"
