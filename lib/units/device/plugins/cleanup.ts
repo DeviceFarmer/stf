@@ -58,7 +58,7 @@ import {
 , shellQuote
 , type DeviceProcess
 } from './util/leftovers.js'
-import type {SessionRecord} from './util/session-record.js'
+import {sessionPath, type SessionRecord} from './util/session-record.js'
 
 const TMP_FOLDER = '/data/local/tmp'
 
@@ -91,6 +91,8 @@ export const cleanupTimings = {
   // Listing what is on the device takes about a second. A slow device next to many others on a busy
   // host can need many times that, so only one that takes this long counts as not answering.
 , baselineMs: 60000
+  // How long a new session waits for its copy on the device.
+, copyWaitMs: 2000
   // How long the refusal of a join gets to go out before the device worker ends.
 , refusalMs: 1000
 }
@@ -113,6 +115,8 @@ const STF_TMP_FILES = [
   , `${rotationBaselinePath}.tmp`
   , postureMarkerPath
   , rotationMarkerPath
+  , sessionPath
+  , `${sessionPath}.tmp`
 ]
 
 export default syrup.serial()
@@ -490,7 +494,10 @@ export default syrup.serial()
             }
             throw err
           }
-          gate.save(makeRecord(owner.email))
+          // A slow device must not keep the user waiting. The copy is still written then.
+          await Promise.race([
+            gate.save(makeRecord(owner.email)), delay(cleanupTimings.copyWaitMs)
+          ])
         })
 
         // An owner restored before this plugin loaded has no record yet
@@ -788,6 +795,10 @@ export default syrup.serial()
           gate.save({...cutOff, bootId: gate.bootId, pids: Array.from(baseline.pids)})
         }
         if (gate.state === 'waiting' || gate.state === 'restoring') {
+          if (gate.found && gate.state === 'waiting') {
+            // Before the device counts as ready, as the provider did not know that it has to wait
+            report(false)
+          }
           finishLastSession().catch(log.error.bind(log))
         }
         else {

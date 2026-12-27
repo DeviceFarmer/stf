@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
 import {EventEmitter} from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import {Readable} from 'node:stream'
 import sinon from 'sinon'
 import type {SessionGate} from '../../lib/types/device-plugins.js'
@@ -10,6 +14,11 @@ import {
 } from '../../lib/units/device/plugins/util/leftovers.js'
 import {
   DEVICE_STATE_COMMAND
+, READ_SESSION_COMMAND
+, REMOVE_SESSION_COMMAND
+, REPLACE_SESSION_COMMAND
+, parseSession
+, sessionPath
 , type SessionMessage
 , type SessionRecord
 } from '../../lib/units/device/plugins/util/session-record.js'
@@ -36,6 +45,9 @@ function setup() {
   , files: [`${TMP}/minitouch`, `${TMP}/left`]
   , pids: [518, 700]
   , events: [] as string[]
+    // The copy of the session
+  , copy: null as string | null
+  , pushed: null as string | null
   }
   const provider = {
     record: {
@@ -48,6 +60,17 @@ function setup() {
   const run = (cmd: string) => {
     if (cmd === DEVICE_STATE_COMMAND) {
       return `${device.name}\nserial\nboot:${device.boot}\n`
+    }
+    if (cmd === READ_SESSION_COMMAND) {
+      return `${device.copy ?? ''}\n--\n`
+    }
+    if (cmd === REPLACE_SESSION_COMMAND) {
+      Object.assign(device, {copy: device.pushed, pushed: null})
+      return 'ok\n'
+    }
+    if (cmd === REMOVE_SESSION_COMMAND) {
+      Object.assign(device, {copy: null, pushed: null})
+      return 'ok\n'
     }
     if (cmd === ADB_ROOT_COMMAND) {
       if (!device.readable) {
@@ -78,6 +101,21 @@ function setup() {
   const adb = {
     shell: async(_serial: string, cmd: string) => Readable.from([Buffer.from(run(cmd))])
   , util: {readAll: async(stream: Readable) => Buffer.concat(await stream.toArray())}
+  , push: async(_serial: string, content: Readable, target: string) => {
+      assert.equal(target, `${sessionPath}.tmp`)
+      const transfer = Object.assign(new EventEmitter(), {cancel: () => {}})
+      assert.equal(content.readableObjectMode, false)
+      const chunks = await content.toArray()
+      setTimeout(() => {
+        if (context.pushFails) {
+          transfer.emit('error', new Error('No space left on device'))
+          return
+        }
+        device.pushed = Buffer.concat(chunks).toString()
+        transfer.emit('end')
+      }, 5)
+      return transfer
+    }
   , readdir: async() => device.files.map((file) => ({name: file.slice(TMP.length + 1)}))
   , getPackages: async() => device.packages.slice()
   , uninstall: async(_serial: string, pkg: string) => {
@@ -142,7 +180,9 @@ function setup() {
     gate.announce()
     return {gate, group, statuses, router}
   }
-  const context = {device, provider, connect, beforeUninstall: () => Promise.resolve()}
+  const context = {
+    adb, device, provider, connect, beforeUninstall: () => Promise.resolve(), pushFails: false
+  }
   return context
 }
 
@@ -459,5 +499,181 @@ describe('a session that was cut off', () => {
     assert.equal(gate.state, 'waiting')
     router.emit(wire.ProbeMessage as unknown as string)
     await until(() => gate.state === 'open')
+  })
+
+  describe('together with its provider', () => {
+    it('is not reported as available before it is cleaned up', async() => {
+      await crash()
+      const {gate, statuses} = await context.connect()
+      assert.deepEqual(statuses, [wire.DeviceStatus.CONNECTING])
+      await until(() => gate.state === 'open')
+      assert.equal(statuses.at(-1), wire.DeviceStatus.ONLINE)
+    })
+
+    it('still loses root that was left after its cleanup', async() => {
+      await crash()
+      context.device.copy = JSON.stringify({...JSON.parse(context.device.copy!), cleaned: true})
+      Object.assign(context.device, {prop: '0', uid: 0})
+      const {gate, group} = await context.connect()
+      assert.equal(await group.join('a@example.test', true), false)
+      await until(() => gate.state === 'open')
+      assert.deepEqual(context.device.events, ['unroot'])
+      await until(() => context.device.copy === null)
+    })
+
+    it('is cleaned up if the provider only knows another device with that serial', async() => {
+      await crash()
+      context.provider.record = {
+        ...parseSession(`${context.device.copy}\n--\n`)!, device: 'other', owner: 'c@example.test'
+      }
+      const {gate} = await context.connect()
+      assert.equal(gate.record!.owner, 'a@example.test')
+      await until(() => gate.state === 'open')
+      assertClean()
+    })
+
+    // A session of a@example.test that left an app and a file, and nobody but the device knows it
+    async function crash() {
+      context.provider.record = null
+      Object.assign(context.device, {
+        packages: ['com.android.settings'], files: [`${TMP}/minitouch`], pids: [518]
+      })
+      const {group} = await context.connect()
+      await group.join('a@example.test')
+      context.device.packages.push('com.left')
+      context.device.files.push(`${TMP}/left`)
+      context.device.pids.push(700)
+      context.provider.record = null
+    }
+
+    it('is cleaned up before somebody else gets the device', async() => {
+      await crash()
+      const {gate, group} = await context.connect()
+      assert.equal(context.provider.record!.owner, 'a@example.test', 'the provider knows it again')
+      assert.equal(await group.join('b@example.test'), false)
+      await until(() => gate.state === 'open')
+      assertClean()
+      assert.deepEqual(context.device.pids, [518])
+      await until(() => context.device.copy === null)
+      assert.equal(await group.join('b@example.test'), true)
+    })
+
+    it('goes on when it is given back, and is cleaned up at its end', async() => {
+      await crash()
+      const {group} = await context.connect()
+      assert.equal(await group.join('a@example.test', true), true)
+      await wait(80)
+      assert.ok(context.device.packages.includes('com.left'))
+      await group.leave()
+      assertClean()
+    })
+
+    it('is not given back after its release began', async() => {
+      await crash()
+      const {gate, group} = await context.connect()
+      await group.join('a@example.test', true)
+      context.beforeUninstall = () => new Promise(() => {})
+      group.leave()
+      await until(() => context.device.copy!.includes('"restorableUntil":0'))
+      context.provider.record = null
+      context.beforeUninstall = () => Promise.resolve()
+      const next = await context.connect()
+      assert.equal(await next.group.join('a@example.test', true), false)
+      await until(() => next.gate.state === 'open')
+      assertClean()
+      assert.equal(gate.state, 'open')
+    })
+
+    it('stays if its copy is damaged, and the next one is cleaned up again', async() => {
+      await crash()
+      context.device.copy = context.device.copy!.slice(0, -20)
+      const {gate, group} = await context.connect()
+      assert.equal(gate.state, 'open')
+      assert.ok(context.device.packages.includes('com.left'))
+      await group.join('b@example.test')
+      assert.equal(parseSession(`${context.device.copy}\n--\n`)!.owner, 'b@example.test')
+    })
+
+    it('is not cleaned up with --no-cleanup, nor when the cleanup is on again', async() => {
+      await crash()
+      await gatePlugin.invoke({serial: 'fixture', cleanup: false}, context.adb)
+      assert.equal(context.device.copy, null)
+      const {gate} = await context.connect()
+      assert.equal(gate.state, 'open')
+      assert.ok(context.device.packages.includes('com.left'))
+    })
+
+    it('does not replace what the provider knows', async() => {
+      await crash()
+      context.provider.record = {
+        ...parseSession(`${context.device.copy}\n--\n`)!, owner: 'c@example.test'
+      }
+      const {gate} = await context.connect()
+      assert.equal(gate.record!.owner, 'c@example.test')
+      await until(() => gate.state === 'open')
+    })
+  })
+
+  it('has its copy on the device before it begins, and none after its end', async() => {
+    context.provider.record = null
+    const {group} = await context.connect()
+    await group.join('b@example.test')
+    assert.equal(parseSession(`${context.device.copy}\n--\n`)!.owner, 'b@example.test')
+    // The next one must not lose its copy to the removal of this one
+    await group.leave()
+    await group.join('c@example.test')
+    await wait(30)
+    assert.equal(parseSession(`${context.device.copy}\n--\n`)!.owner, 'c@example.test')
+    await group.leave()
+    await until(() => context.device.copy === null)
+  })
+
+  it('begins without a copy if that cannot be written', async() => {
+    context.provider.record = null
+    context.pushFails = true
+    const {group} = await context.connect()
+    assert.equal(await group.join('b@example.test'), true)
+    assert.equal(context.device.copy, null)
+    assert.equal(context.provider.record!.owner, 'b@example.test')
+  })
+
+  it('has a copy that a user cannot turn into something else for good', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-session-'))
+    const file = path.join(dir, 'session')
+    const sh = (cmd: string) => execFileSync('sh', ['-c', cmd.replaceAll(sessionPath, file)]
+    , {encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']})
+    try {
+      assert.equal(parseSession(sh(READ_SESSION_COMMAND)), null)
+      fs.mkdirSync(file)
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(context.provider.record))
+      assert.equal(sh(REPLACE_SESSION_COMMAND), 'ok\n')
+      assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+      assert.deepEqual(parseSession(sh(READ_SESSION_COMMAND)), context.provider.record)
+      for (const cmd of ['mkdir', 'mkfifo', 'ln -s /dev/zero', 'ln -s /nowhere']) {
+        assert.equal(sh(REMOVE_SESSION_COMMAND), 'ok\n')
+        sh(`${cmd} ${sessionPath}`)
+        assert.throws(() => parseSession(sh(READ_SESSION_COMMAND)), /damaged/, cmd)
+      }
+      assert.equal(sh(REMOVE_SESSION_COMMAND), 'ok\n')
+      assert.deepEqual(fs.readdirSync(dir), [])
+    }
+    finally {
+      fs.rmSync(dir, {recursive: true, force: true})
+    }
+  })
+
+  it('has a copy that is only used when it is complete', () => {
+    const record = context.provider.record!
+    const parse = (value: object) => parseSession(`${JSON.stringify(value)}\r\n--\r\n`)
+    assert.deepEqual(parse({...record, unroots: 2, unavailable: true}), record)
+    assert.equal(parseSession('\r\n--\r\n'), null)
+    assert.throws(() => parseSession(JSON.stringify(record)), /Unable to read/)
+    for (const broken of [
+      {packages: []}, {packages: [1]}, {packages: null}, {pids: ['1']}, {tmpEntries: 'a'}
+    , {owner: null}, {restorableUntil: 'later'}, {rootByDefault: undefined}
+    , {cleaned: undefined}
+    ]) {
+      assert.throws(() => parse({...record, ...broken}), /damaged/, JSON.stringify(broken))
+    }
   })
 })
