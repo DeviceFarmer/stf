@@ -58,6 +58,13 @@ note() {
 
 collect_logs() {
   note "collecting diagnostics"
+  # Only after a failure, and first: the adb calls below wait for an adbd that hangs
+  if [ -n "${EMULATOR_SHELL_PORT:-}" ] && grep -q '"fail"' "$CHECKS_FILE" &&
+      [ "$(ADB_TIMEOUT=10 adb -s "$SERIAL" shell echo adb-ok 2>/dev/null | tr -d '\r\n')" != adb-ok ]; then
+    echo "adbd does not answer, asking the serial console what it is doing"
+    timeout -k 5 60 node .github/scripts/hung-adbd.mts "$EMULATOR_SHELL_PORT" \
+      > "$LOG_DIR/hung-adbd.txt" 2>&1 || true
+  fi
   {
     adb devices -l
     echo "--- getprop ---"
@@ -117,6 +124,16 @@ echo "sdk level: $SDK"
 echo "abi:       $ABI"
 
 set_check emulator_boot pass
+
+# A shell on the serial console, for hung-adbd.mts, before the first restart of adbd. With
+# the label of /dev/console, SELinux lets it use the serial line.
+# Not one started from adb: it would inherit the emulator pipe of adbd, and the next adbd
+# does not get through to the emulator while another process has that open.
+if [ -n "${EMULATOR_SHELL_PORT:-}" ]; then
+  note "starting the shell on the serial console"
+  adb -s "$SERIAL" shell 'su 0 chcon u:object_r:console_device:s0 /dev/$(getprop ro.boot.console)
+    su 0 start console' || true
+fi
 
 # minitouch has to open /dev/input/event* for writing, which the shell user
 # cannot do on many of these images ("Unable to open device /dev/input/eventN for
