@@ -893,7 +893,11 @@ export default syrup.serial()
         return openWithTimeout(minicap.run(this.grabber,
           `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`), 10000)
           .catch(async err => {
-            if (err.code === 'ECONNRESET') {
+            if (err instanceof adb.Parser.PrematureEOFError) {
+              // Closed without an answer: lost, like after a reset
+              Object.assign(err, {code: 'ECONNRESET'})
+            }
+            if (err.code === 'ECONNRESET' || err instanceof TimeoutError) {
               // The command can have arrived
               await this._killCaptures()
             }
@@ -906,15 +910,17 @@ export default syrup.serial()
         log.info('Killing minicap by its name')
         const end = Date.now() + 5000
         for (let left; (left = end - Date.now()) > 0; await delay(100)) {
+          const opening = adb.shell(options.serial, killCaptures)
           try {
-            const out = await withTimeout(
-              adb.shell(options.serial, killCaptures).then(adb.util.readAll), left)
+            const out = await withTimeout(opening.then(adb.util.readAll), Math.min(left, 3000))
             if (out.toString().includes('gone')) {
               return
             }
           }
           catch (err) {
             log.warn('Unable to kill minicap: %s', (err as Error).message)
+            // A late attempt must not hit the next minicap
+            opening.then(late => late.destroy(), () => {})
           }
         }
       }
@@ -1028,18 +1034,19 @@ export default syrup.serial()
       _stopService(output: RiskyStream | null) {
         log.info('Stopping minicap service')
 
-        if (!output || output.ended) {
+        if (!output) {
           return Promise.resolve()
         }
 
         var pid = this.pid
 
-        if (pid <= 0 && output.stream.destroyed) {
+        // The end of the shell does not prove that minicap is gone: the ADB server may have closed
+        // the connection, and Node 22 can report a reset as a normal end.
+        if (output.ended || pid <= 0 && output.stream.destroyed) {
           return this._killCaptures()
         }
 
-        // A shell connection that was reset gets no 'end', and minicap may go on without it.
-        // The next one can not listen before this one is gone.
+        // minicap may go on without its shell. The next one can not listen before this one is gone.
         async function waitForExit(signal: AbortSignal) {
           while (!signal.aborted) {
             const out = await adb.shell(options.serial, `[ -e /proc/${pid} ] || echo gone`)
@@ -1067,13 +1074,9 @@ export default syrup.serial()
             .then(adb.util.readAll)
           const reset = output!.stream.destroyed ||
             new Promise(resolve => output!.stream.once('error', resolve))
-          return withTimeout(Promise.all([
-            Promise.race([
-              output!.waitForEnd()
-            , Promise.all([reset, killed]).then(() => waitForExit(givenUp.signal))
-            ])
-          , killed
-          ]), 2000)
+          // A shell connection that was reset gets no 'end'
+          return withTimeout(Promise.all([Promise.race([output!.waitForEnd(), reset]), killed])
+            .then(() => waitForExit(givenUp.signal)), 2000)
             .finally(() => givenUp.abort())
         }
 
@@ -1091,8 +1094,7 @@ export default syrup.serial()
             output.end()
           }
           // The next minicap can not listen while this one does
-          return output.stream.destroyed || this.failedRecoveries !== null ?
-            this._killCaptures() : Promise.resolve()
+          return this._killCaptures()
         }
 
         return kindKill()

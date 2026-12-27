@@ -79,6 +79,9 @@ function service(name: 'minitouch' | 'minicap') {
     }
   , shell: (_serial: string, args: string | unknown[]) => {
       const command = [args].flat().join(' ')
+      if (command.includes('[ -e /proc/')) {
+        return Promise.resolve()
+      }
       state.kills.push(command)
       return state.kill(command)
     }
@@ -692,7 +695,7 @@ describe('Screen and touch services on the device', function() {
     describe('when a connection to the adb server is reset', function() {
       this.timeout(30000)
 
-      type When = 'before the answer' | 'after the answer'
+      type When = 'before the answer' | 'after the answer' | 'as a normal end'
 
       let server: net.Server
         , connections: net.Socket[]
@@ -703,9 +706,17 @@ describe('Screen and touch services on the device', function() {
         , exitTime: number
         , ignored: string[]
         , killResets: number
+        , silentEnds: number
+        , endShellOnKill: boolean
         , offline: number
         , producer: any
         , client: ReturnType<typeof viewer>
+
+      // Node 22 can report a reset that comes together with data as a normal end, so the client has
+      // to read the data first. It does between two turns of the event loop.
+      function resetLater(socket: net.Socket) {
+        setTimeout(() => setImmediate(() => setImmediate(() => socket.resetAndDestroy())), 20)
+      }
 
       // Speaks enough of the adb protocol for the real client. minicap stays alive on the phone
       // when its shell is reset, until it is killed, and only one can listen at a time.
@@ -722,6 +733,11 @@ describe('Screen and touch services on the device', function() {
           socket.end('FAIL000edevice offline')
           return
         }
+        if (name === 'shell' && silentEnds-- > 0) {
+          alive.set(pid + sockets.shell!.length, socket)
+          socket.end()
+          return
+        }
         if (reset === 'before the answer') {
           if (name === 'shell') {
             alive.set(pid + sockets.shell!.length, socket)
@@ -733,6 +749,8 @@ describe('Screen and touch services on the device', function() {
           socket.end('FAIL0006closed')
           return
         }
+        // Otherwise the reset can overtake the answer
+        socket.setNoDelay(Boolean(reset) || killResets > 0)
         socket.write('OKAY')
         if (name === 'shell') {
           if (alive.size) {
@@ -748,8 +766,11 @@ describe('Screen and touch services on the device', function() {
         else if (name === 'screen' && !reset) {
           socket.write(minicapBanner())
         }
-        if (reset) {
-          setImmediate(() => socket.resetAndDestroy())
+        if (reset === 'as a normal end') {
+          socket.end()
+        }
+        else if (reset) {
+          resetLater(socket)
         }
         if (name) {
           return
@@ -761,7 +782,7 @@ describe('Screen and touch services on the device', function() {
           return
         }
         if (killResets-- > 0) {
-          socket.resetAndDestroy()
+          resetLater(socket)
           return
         }
         if (!kill && !alive.size) {
@@ -770,10 +791,14 @@ describe('Screen and touch services on the device', function() {
         }
         log.push(kill ? `kill ${kill[1]}` : command.replace(/.*(pgrep).*(kill -9).*/, '$1, $2'))
         if (!kill || !ignored.includes(kill[1]!)) {
-          setTimeout(() => {
-            alive.forEach(shell => shell.end())
-            alive.clear()
-          }, exitTime)
+          const killed = [...alive]
+          if (endShellOnKill) {
+            killed.forEach(([, shell]) => shell.end())
+          }
+          setTimeout(() => killed.forEach(([id, shell]) => {
+            shell.end()
+            alive.delete(id)
+          }), exitTime)
         }
         socket.end()
       }
@@ -784,7 +809,8 @@ describe('Screen and touch services on the device', function() {
         sockets = {screen: [], shell: []}
         resets = []
         alive = new Map()
-        exitTime = killResets = offline = 0
+        exitTime = killResets = silentEnds = offline = 0
+        endShellOnKill = false
         ignored = []
         client = viewer()
         server = net.createServer(socket => {
@@ -883,11 +909,50 @@ describe('Screen and touch services on the device', function() {
         expect(log).to.include('pgrep, kill -9')
       })
 
-      it('waits for a minicap that did not tell its pid', async function() {
+      async function loseShellWhileStarting(when: When) {
         exitTime = 50
-        resets = [['shell', 'after the answer']]
+        resets = [['shell', when]]
         await watch()
         expect(sockets.shell).to.have.length(2)
+      }
+
+      for (const when of ['after the answer', 'as a normal end'] as const) {
+        it(`waits for a minicap that did not tell its pid, lost ${when}`,
+          () => loseShellWhileStarting(when))
+      }
+
+      it('kills a minicap when the launch gets no answer', async function() {
+        exitTime = 50
+        silentEnds = 1
+        await watch()
+        expect(sockets.shell).to.have.length(2)
+        expect(new Set(log)).to.deep.equal(new Set(['pgrep, kill -9']))
+        expect(new Set(producer.grabbers)).to.deep.equal(new Set(['minicap-bin']))
+      })
+
+      it('waits for a minicap whose shell ends before it does', async function() {
+        await watch()
+        exitTime = 300
+        endShellOnKill = true
+        reset('screen')
+        await pictures(2)
+        expect(log).to.deep.equal(['kill -15'])
+      })
+
+      it('kills a minicap that goes on after a normal end of its shell', async function() {
+        await watch()
+        exitTime = 300
+        sockets.shell![0]!.end()
+        await pictures(2)
+        expect(new Set(log)).to.deep.equal(new Set(['pgrep, kill -9']))
+      })
+
+      it('kills a minicap that ignores the viewer leaving when no kill command arrives'
+      , async function() {
+        await watch()
+        killResets = 1
+        producer.broadcastSet.remove('a')
+        await until(() => log.includes('pgrep, kill -9') && !alive.size, server)
       })
 
       it('goes on trying when the device is offline after a reset', async function() {
@@ -1060,7 +1125,8 @@ describe('Screen and touch services on the device', function() {
       device.state.kill = () => Promise.reject(new Error('device offline'))
       producer.broadcastSet.remove('a')
       await pass(0)
-      expect(device.state.kills).to.have.length(1)
+      expect(device.state.kills[0]).to.equal(`kill -15 ${pid}`)
+      expect(device.state.kills[1]).to.contain('pgrep')
       expect(device.state.outputs[0]!.writableEnded).to.equal(true)
     })
 
@@ -1076,6 +1142,7 @@ describe('Screen and touch services on the device', function() {
       expect(device.state.outputs[0]!.writableEnded).to.equal(false)
       await pass(2000)
       expect(device.state.outputs[0]!.writableEnded).to.equal(true)
+      expect(device.state.kills[2]).to.contain('pgrep')
       sinon.assert.notCalled(fatal)
     })
 
@@ -1091,7 +1158,8 @@ describe('Screen and touch services on the device', function() {
       expect(device.state.outputs[0]!.writableEnded).to.equal(false)
       await pass(1)
       expect(device.state.outputs[0]!.writableEnded).to.equal(true)
-      expect(device.state.kills).to.have.length(0)
+      expect(device.state.kills).to.have.length(1)
+      expect(device.state.kills[0]).to.contain('pgrep')
       expect(device.state.connects).to.equal(0)
       expect(producer.listenerCount('pid')).to.equal(0)
     })

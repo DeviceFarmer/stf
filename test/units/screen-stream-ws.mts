@@ -325,7 +325,11 @@ describe('Foldable capture recovery', function() {
           return captureSocket
         })
       }
-    , shell: () => {
+    , shell: (_serial: string, command: string | unknown[]) => {
+        if (typeof command === 'string') {
+          // Asks whether minicap is gone
+          return Promise.resolve()
+        }
         const stoppingOutput = output
         const stopped = ++stops === 1 ? firstStop : null
         events.emit('stopping')
@@ -333,7 +337,7 @@ describe('Foldable capture recovery', function() {
           stoppingOutput.end()
         })
       }
-    , util: {readAll: () => Promise.resolve(Buffer.alloc(0))}
+    , util: {readAll: () => Promise.resolve(Buffer.from('gone'))}
     }
     const minicap = {
       grabber: 'minicap-apk'
