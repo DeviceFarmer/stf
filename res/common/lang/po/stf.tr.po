@@ -15,7 +15,7 @@ msgstr "(Bitiş tarihi - Başlangıç tarihi) <= Sınıf süresi olmalıdır"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "A folder with this name already exists."
-msgstr ""
+msgstr "Bu ada sahip bir klasör zaten var."
 
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
@@ -141,15 +141,15 @@ msgstr "Uyarı mesajı seviyesi"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "All devices"
-msgstr ""
+msgstr "Tüm cihazlar"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "All users"
-msgstr ""
+msgstr "Tüm kullanıcılar"
 
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
-msgstr ""
+msgstr "Bu cihaza açık bir stc ADB tüneli var"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
@@ -186,20 +186,26 @@ msgid ""
 "Appium could not start WebDriverAgent on the simulator. Check the provider "
 "log."
 msgstr ""
+"Appium, simülatörde WebDriverAgent'ı başlatamadı. Provider günlüğünü kontrol"
+" edin."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Appium could not start on the provider. Check the provider log."
 msgstr ""
+"Appium, provider üzerinde başlatılamadı. Provider günlüğünü kontrol edin."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid ""
 "Appium is not installed on the provider. Run \"npm install -g appium\" and "
 "\"appium driver install xcuitest\", then restart STF."
 msgstr ""
+"Appium, provider üzerinde yüklü değil. \"npm install -g appium\" ve \"appium"
+" driver install xcuitest\" komutlarını çalıştırın, ardından STF'yi yeniden "
+"başlatın."
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Apply"
-msgstr ""
+msgstr "Uygula"
 
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
@@ -207,7 +213,7 @@ msgstr "Uygulamalar"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Are you sure you want to disable Wi-Fi?"
-msgstr ""
+msgstr "Wi-Fi'ı kapatmak istediğinizden emin misiniz?"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
@@ -222,7 +228,7 @@ msgstr "Bu cihazı tekrardan başlatmak istediğinize emin misiniz?"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Attributes"
-msgstr ""
+msgstr "Öznitelikler"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
@@ -235,7 +241,7 @@ msgstr "Otomasyonda"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Automatic"
-msgstr ""
+msgstr "Otomatik"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
@@ -356,10 +362,12 @@ msgstr "İptal"
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Capture the UI hierarchy to browse elements and copy their locators."
 msgstr ""
+"Öğelere göz atmak ve konum belirleyicilerini kopyalamak için arayüz "
+"hiyerarşisini yakalayın."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Captured {{time}}"
-msgstr ""
+msgstr "Yakalandı: {{time}}"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -407,11 +415,11 @@ msgstr "Temizle"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Click an element on the device screen to select it"
-msgstr ""
+msgstr "Seçmek için cihaz ekranında bir öğeye tıklayın"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
-msgstr ""
+msgstr "Bakımı bitirmek için tıklayın"
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -490,7 +498,7 @@ msgstr "Panoya kopyala"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Copying the file to the device timed out."
-msgstr ""
+msgstr "Dosyanın cihaza kopyalanması zaman aşımına uğradı."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
@@ -532,7 +540,7 @@ msgstr "Mevcut rotasyon:"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Custom range"
-msgstr ""
+msgstr "Özel aralık"
 
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
@@ -592,11 +600,11 @@ msgstr "Kendi uyarı mesajınızı tanımlayın"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Deleted user"
-msgstr ""
+msgstr "Silinmiş kullanıcı"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Deleted users"
-msgstr ""
+msgstr "Silinmiş kullanıcılar"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
@@ -675,7 +683,7 @@ msgstr "Cihaz seçimi"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Device usage"
-msgstr ""
+msgstr "Cihaz kullanımı"
 
 #: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
@@ -717,7 +725,7 @@ msgstr "Ekran"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Download CSV"
-msgstr ""
+msgstr "CSV indir"
 
 #: res/app/src/core/install.ts
 msgid "Downloading..."
@@ -729,7 +737,7 @@ msgstr "Yüklenecek dosyaları buraya sürükleyiniz."
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Drop files on the list to upload them to this folder."
-msgstr ""
+msgstr "Dosyaları bu klasöre yüklemek için listeye bırakın."
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
@@ -748,7 +756,7 @@ msgstr "E-posta"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Elements this locator finds on the current screen"
-msgstr ""
+msgstr "Bu konum belirleyicinin geçerli ekranda bulduğu öğeler"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
@@ -765,7 +773,7 @@ msgstr "E-posta adresi ayırıcı"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Emergency Calls Only"
-msgstr ""
+msgstr "Yalnızca acil aramalar"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
@@ -799,15 +807,15 @@ msgstr "Şifrelenmiş"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "End"
-msgstr ""
+msgstr "Bitiş"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
-msgstr ""
+msgstr "Bakımı bitir"
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "Enter both dates"
-msgstr ""
+msgstr "Her iki tarihi de girin"
 
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -847,7 +855,7 @@ msgstr "Dosya indirilemedi"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to upload {{name}}"
-msgstr ""
+msgstr "{{name}} yüklenemedi"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
@@ -867,11 +875,11 @@ msgstr "Dosya Adı"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Filter by type, id, text…"
-msgstr ""
+msgstr "Tür, kimlik, metin ile filtrele…"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Filter elements"
-msgstr ""
+msgstr "Öğeleri filtrele"
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -900,7 +908,7 @@ msgstr "Katlanma konumu"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Folders cannot be uploaded. Select the files inside them instead."
-msgstr ""
+msgstr "Klasörler yüklenemez. Bunun yerine içlerindeki dosyaları seçin."
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -916,7 +924,7 @@ msgstr "Sıklık"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "From"
-msgstr ""
+msgstr "Başlangıç"
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1121,7 +1129,7 @@ msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "In Service"
-msgstr ""
+msgstr "Hizmette"
 
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
@@ -1141,15 +1149,15 @@ msgstr "Bilgi"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Inspect screen"
-msgstr ""
+msgstr "Ekranı incele"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Inspecting is available on iOS simulators only."
-msgstr ""
+msgstr "İnceleme yalnızca iOS simülatörlerinde kullanılabilir."
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Inspector"
-msgstr ""
+msgstr "İnceleyici"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
@@ -1217,19 +1225,19 @@ msgstr "Dil"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Last 24 hours"
-msgstr ""
+msgstr "Son 24 saat"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Last 30 days"
-msgstr ""
+msgstr "Son 30 gün"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Last 7 days"
-msgstr ""
+msgstr "Son 7 gün"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Last 90 days"
-msgstr ""
+msgstr "Son 90 gün"
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
@@ -1241,7 +1249,7 @@ msgstr "Uygulama başlatılıyor..."
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
-msgstr ""
+msgstr "{{device}} yeniden herkesin kullanımına açılsın mı?"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
@@ -1265,7 +1273,7 @@ msgstr "Konum"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Locators"
-msgstr ""
+msgstr "Konum belirleyiciler"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1295,11 +1303,11 @@ msgstr "Bakım"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Maintenance for {{device}}"
-msgstr ""
+msgstr "{{device}} için bakım"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
-msgstr ""
+msgstr "Bakım: {{reason}} ({{name}}, {{since}})"
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1317,7 +1325,7 @@ msgstr "Davranış Modu"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Manual"
-msgstr ""
+msgstr "Manuel"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1386,7 +1394,7 @@ msgstr "Sessiz"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "My sessions"
-msgstr ""
+msgstr "Oturumlarım"
 
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1477,7 +1485,7 @@ msgstr "Cihaz bağlanmadı"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "No elements match the filter."
-msgstr ""
+msgstr "Filtreyle eşleşen öğe yok."
 
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
@@ -1511,13 +1519,15 @@ msgstr "Ekran görüntüsü alınmadı"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No sessions in this period"
-msgstr ""
+msgstr "Bu dönemde oturum yok"
 
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
 msgstr ""
+"Bakım bitene kadar cihazı yalnızca bir yönetici kullanabilir. Şu anda "
+"kullanan kişi, bırakana kadar kullanmaya devam eder."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1539,7 +1549,7 @@ msgstr "Notlar"
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "Nothing was recorded."
-msgstr ""
+msgstr "Hiçbir şey kaydedilmedi."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1596,11 +1606,11 @@ msgstr "OpenGL ES versiyonu"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Operator"
-msgstr ""
+msgstr "Operatör"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Operator Selection"
-msgstr ""
+msgstr "Operatör seçimi"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
@@ -1608,7 +1618,7 @@ msgstr "Yönlendirme"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Out of Service"
-msgstr ""
+msgstr "Hizmet dışı"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1656,7 +1666,7 @@ msgstr "Bekleyen gruplar"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Period"
-msgstr ""
+msgstr "Dönem"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
@@ -1798,7 +1808,7 @@ msgstr "ROM"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Radio Off"
-msgstr ""
+msgstr "Radyo kapalı"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -1835,7 +1845,7 @@ msgstr "Bu kullanıcı gerçekten silinsin mi?"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "Neden"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1848,24 +1858,24 @@ msgstr "Yeniden bağlanılıyor..."
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
-msgstr ""
+msgstr "Ekranı kaydet"
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Recording is available once the screen is shown."
-msgstr ""
+msgstr "Kayıt, ekran görüntülendiğinde kullanılabilir."
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
-msgstr ""
+msgstr "Kayıt için H.264 ekranı gerekir. Bu ekran JPEG olarak aktarılıyor."
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "Recording stopped"
-msgstr ""
+msgstr "Kayıt durduruldu"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Refresh"
-msgstr ""
+msgstr "Yenile"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1943,11 +1953,11 @@ msgstr "Bu sınıf için tekrar sayısı > 0 olmalıdır"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "Değiştir"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "Dosyalar değiştirilsin mi?"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -2052,12 +2062,16 @@ msgid ""
 "STF reaches this device over the network. After the restart it may stay "
 "unavailable until someone sets up its connection again."
 msgstr ""
+"STF bu cihaza ağ üzerinden erişiyor. Yeniden başlatmadan sonra, birisi "
+"bağlantıyı yeniden kurana kadar kullanılamayabilir."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid ""
 "STF reaches this device over the network. Without Wi-Fi it may become "
 "unavailable until someone enables Wi-Fi on the device again."
 msgstr ""
+"STF bu cihaza ağ üzerinden erişiyor. Wi-Fi olmadan, birisi cihazda Wi-Fi'ı "
+"yeniden etkinleştirene kadar kullanılamayabilir."
 
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
@@ -2129,10 +2143,11 @@ msgid ""
 "Select an element in the tree, or use Select element and click the device "
 "screen."
 msgstr ""
+"Ağaçtan bir öğe seçin ya da Öğe seç'i kullanıp cihaz ekranına tıklayın."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Select element"
-msgstr ""
+msgstr "Öğe seç"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -2150,16 +2165,16 @@ msgstr "Sunucu hatası. Logları kontrol ediniz."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Service State"
-msgstr ""
+msgstr "Hizmet durumu"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Session selection"
-msgstr ""
+msgstr "Oturum seçimi"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Sessions"
-msgstr ""
+msgstr "Oturumlar"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -2194,6 +2209,7 @@ msgstr ""
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
 msgstr ""
+"Birden fazla dosya aynı ada sahip: {{names}}. Bunları tek tek yükleyin."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
@@ -2201,7 +2217,7 @@ msgstr "Telefonu Salla"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
-msgstr ""
+msgstr "Dönemdeki pay"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid ""
@@ -2209,6 +2225,9 @@ msgid ""
 " device was in use. Time when a device was offline is not recorded and "
 "counts as not used."
 msgstr ""
+"Dönemdeki pay, gece ve gündüz tüm dönemin cihazın kullanımda olduğu "
+"kısmıdır. Cihazın çevrimdışı olduğu süre kaydedilmez ve kullanılmamış "
+"sayılır."
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2274,7 +2293,7 @@ msgstr "Başlat"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "Bakımı başlat"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2299,7 +2318,7 @@ msgstr "Durum"
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Still running"
-msgstr ""
+msgstr "Devam ediyor"
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
@@ -2323,11 +2342,11 @@ msgstr "Kullanmayı Bırak"
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
-msgstr ""
+msgstr "Kaydı durdur"
 
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording and save the video"
-msgstr ""
+msgstr "Kaydı durdur ve videoyu kaydet"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2378,6 +2397,8 @@ msgid ""
 "The CSV file has the full duration of each session, including any part "
 "outside the period."
 msgstr ""
+"CSV dosyası, dönem dışında kalan kısım dahil her oturumun tam süresini "
+"içerir."
 
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
@@ -2448,12 +2469,15 @@ msgid ""
 "The device list could not be loaded, so devices without sessions are missing"
 " here"
 msgstr ""
+"Cihaz listesi yüklenemedi, bu nedenle oturumu olmayan cihazlar burada eksik"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
 msgstr ""
+"Cihaz yanıt vermeyi bıraktı. Provider'ı, dosya yükleme özelliği olmayan bir "
+"STF sürümü çalıştırıyor olabilir."
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2465,17 +2489,19 @@ msgstr "Mevcut paket silinemedi."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "Dosya bu konuma kaydedilemiyor."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
-msgstr ""
+msgstr "Dosya, depolamanın izin verdiğinden daha büyük."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid ""
 "The first inspection of a simulator starts WebDriverAgent through Appium, "
 "which can take a minute or more."
 msgstr ""
+"Bir simülatörün ilk incelemesi WebDriverAgent'ı Appium üzerinden başlatır; "
+"bu işlem bir dakika veya daha uzun sürebilir."
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2709,7 +2735,7 @@ msgstr "Ayrıştırıcı, AndroidManifest.xml dosyasını alamadı."
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The period can be up to {{days}} days long"
-msgstr ""
+msgstr "Dönem en fazla {{days}} gün olabilir"
 
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
@@ -2717,7 +2743,7 @@ msgstr "Provisioning profilinin süresi doldu. IPA'yı yeniden imzalayın."
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
 msgid "The recording was saved because it reached the size limit."
-msgstr ""
+msgstr "Kayıt, boyut sınırına ulaştığı için kaydedildi."
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2732,18 +2758,20 @@ msgid ""
 "The screen stopped, for example because this tab was in the background. The "
 "recording up to then was saved."
 msgstr ""
+"Ekran durdu; örneğin bu sekme arka planda olduğu için. O ana kadarki kayıt "
+"kaydedildi."
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
-msgstr ""
+msgstr "Simülatör arayüz hiyerarşisini döndürmedi. Tekrar deneyin."
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"
-msgstr ""
+msgstr "Başlangıç, bitişten önce olmalıdır"
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be in the past"
-msgstr ""
+msgstr "Başlangıç geçmişte olmalıdır"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2772,6 +2800,7 @@ msgstr "Test tamamlandı. Cihazla etkileşimde bulunmak için kontrolü alın."
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
 msgstr ""
+"Yükleme kesildi. Dosya, depolamanın izin verdiğinden daha büyük olabilir."
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2783,7 +2812,7 @@ msgstr "iPhone'da yeterli boş alan yok."
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "Bu dosyalar {{dir}} içinde zaten var ve değiştirilecek: {{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2813,7 +2842,7 @@ msgstr "Zaman"
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Time in period"
-msgstr ""
+msgstr "Dönemdeki süre"
 
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
@@ -2825,7 +2854,7 @@ msgstr "Başlık"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "To"
-msgstr ""
+msgstr "Bitiş"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2868,7 +2897,7 @@ msgstr "Tip"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "UI hierarchy"
-msgstr ""
+msgstr "Arayüz hiyerarşisi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2926,19 +2955,19 @@ msgstr ""
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "Yükleme başarısız oldu"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "Bu klasöre dosya yükle"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "{{name}} yükleniyor"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "{{name}} yükleniyor ({{index}}/{{total}})"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2951,7 +2980,7 @@ msgstr "Kullanılabilir Cihazlar"
 
 #: res/app/src/features/settings/SettingsPage.tsx
 msgid "Usage"
-msgstr ""
+msgstr "Kullanım"
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
@@ -3087,7 +3116,7 @@ msgstr "Haftalık"
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "Whose sessions to show"
-msgstr ""
+msgstr "Kimin oturumları gösterilsin"
 
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
@@ -3166,11 +3195,11 @@ msgstr "iPhone durumu"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "unique"
-msgstr ""
+msgstr "benzersiz"
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "{{count}} matches"
-msgstr ""
+msgstr "{{count}} eşleşme"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -3183,6 +3212,9 @@ msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
+"{{name}} bu cihazı bakıma aldı: {{reason}}. Kullanmaya devam edebilirsiniz, "
+"ancak bıraktığınızda veya cihaz yeniden başladığında onu yalnızca bir "
+"yönetici kullanabilir."
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"
