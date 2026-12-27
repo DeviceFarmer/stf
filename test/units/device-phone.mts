@@ -499,6 +499,36 @@ describe('device phone refresh', function() {
     expect(fresh).to.deep.equal({imei: 'a', iccid: 'two', network: 'NR'})
   })
 
+  it('should not take a network type that cannot be read for a lost network', async function() {
+    const run = await invokePhone([
+      {imei: 'a', iccid: 'one', network: 'LTE'}
+    , {imei: 'a', iccid: 'two', network: 'UNKNOWN'}
+    ], [])
+
+    expect(await run.properties.refresh()).to.deep.equal({imei: 'a', iccid: 'two'})
+  })
+
+  it('should not read the properties if the service knows the network type', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}, {network: 'EDGE'}], [])
+
+    expect(await run.properties.readNetwork()).to.equal('EDGE')
+    sinon.assert.notCalled(run.adb.getProperties)
+  })
+
+  it('should read only the network type', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}]
+    , [{'gsm.sim.state': 'LOADED', 'gsm.network.type': 'NR_SA'}, {}])
+    run.adb.shell.resetHistory()
+
+    expect(await run.properties.readNetwork()).to.equal('NR')
+    expect(run.service.getProperties.lastCall.args).to.deep.equal([['network']])
+    expect(await run.properties.readNetwork()).to.equal(null)
+    run.adb.getProperties.rejects(new Error('adb is slow'))
+    expect(await run.properties.readNetwork().catch((err: Error) => err.message))
+      .to.equal('adb is slow')
+    sinon.assert.notCalled(run.adb.shell)
+  })
+
   it('should notice a SIM card disappearing on refresh', async function() {
     var run = await invokePhone([
       {imei: 'a', iccid: 'one'}

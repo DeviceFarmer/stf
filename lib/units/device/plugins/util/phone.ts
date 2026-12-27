@@ -21,6 +21,7 @@ import propertiesSyrup from '../../support/properties.js'
 
 export var SUBSCRIBER_PROPERTIES = ['imei', 'imsi', 'phoneNumber', 'iccid']
 var HANDSET_PROPERTIES = ['imei']
+const PHONE_PROPERTIES = [...SUBSCRIBER_PROPERTIES, 'network']
 var AGENT_RETRIES = 5
 var AGENT_RETRY_DELAY = 1000
 // How long after a boot a SIM card can still be loading its records
@@ -64,19 +65,16 @@ export default syrup.serial()
   ) {
     var log = logger.createLogger('device:plugins:phone')
 
-    function fetch(currentProperties: Properties) {
+    function fetch(
+      names: string[]
+    , readProperties: () => Properties | Promise<Properties>
+    ): Promise<PhoneProperties> {
       log.info('Fetching phone info')
-      return service.getProperties([
-        'imei'
-      , 'imsi'
-      , 'phoneNumber'
-      , 'iccid'
-      , 'network'
-      ]).then(function(properties: PhoneProperties) {
+      return service.getProperties(names).then(async function(properties: PhoneProperties) {
         // Newer Android wants a permission that the service doesn't have to read the network type,
         // and answers with an error or UNKNOWN. Everyone can read the property.
         if (!properties.network || properties.network === 'UNKNOWN') {
-          const network = readNetworkType(currentProperties)
+          const network = readNetworkType(await readProperties())
           if (network) {
             properties.network = network
           }
@@ -159,6 +157,10 @@ export default syrup.serial()
     // properties to expect.
     function readDeviceProperties(): Promise<Properties> {
       return withTimeout(adb.getProperties(options.serial), 10000)
+    }
+
+    function readSimState(): Promise<Properties> {
+      return readDeviceProperties()
         .catch(function(err: Error) {
           log.warn('Unable to read the SIM state: %s', err.message)
           return {}
@@ -259,12 +261,10 @@ export default syrup.serial()
 
     // Kept non-enumerable so that the value still copies and serializes as
     // plain phone properties wherever it is consumed.
-    function attachRefresh(
-      properties: PhoneProperties
-    , method: () => Promise<PhoneProperties | null>
-    ): RefreshablePhoneProperties {
-      Object.defineProperty(properties, 'refresh', {
-        value: method
+    function attachRefresh(properties: PhoneProperties): RefreshablePhoneProperties {
+      Object.defineProperties(properties, {
+        refresh: {value: refresh}
+      , readNetwork: {value: readNetwork}
       })
       return properties as RefreshablePhoneProperties
     }
@@ -274,10 +274,14 @@ export default syrup.serial()
     // absence in every slot is a removal; anything else is a read the next
     // tick can retry, not an event.
     function refresh(): Promise<PhoneProperties | null> {
-      return readDeviceProperties().then(function(currentProperties) {
+      return readSimState().then(function(currentProperties) {
         const simState = currentProperties['gsm.sim.state'] || ''
-        return fetch(currentProperties)
+        return fetch(PHONE_PROPERTIES, () => currentProperties)
           .then(function(properties: PhoneProperties) {
+            if (properties.network === 'UNKNOWN' && !Object.keys(currentProperties).length) {
+              // Not a lost network, only one that could not be read
+              delete properties.network
+            }
             // The interval does the retrying on refreshes, so a card whose
             // records are still loading is caught by the next tick instead
             // of spinning the agent retry loop every time.
@@ -287,14 +291,20 @@ export default syrup.serial()
             if (!completed.iccid && !confirmsNoSim(simState)) {
               return null
             }
-            return attachRefresh(completed, refresh)
+            return attachRefresh(completed)
           })
       })
     }
 
-    return fetch(deviceProperties).then(function(properties) {
+    // Only the network type, without asking for the SIM card
+    async function readNetwork(): Promise<string | null> {
+      const {network} = await fetch(['network'], readDeviceProperties)
+      return network || null
+    }
+
+    return fetch(PHONE_PROPERTIES, () => deviceProperties).then(function(properties) {
       return complete(properties, deviceProperties['gsm.sim.state'] || '')
     }).then(function(properties) {
-      return attachRefresh(properties, refresh)
+      return attachRefresh(properties)
     })
   })

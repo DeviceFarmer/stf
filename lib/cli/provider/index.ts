@@ -246,8 +246,8 @@ var builder = function(yargs: Argv) {
     .option('sim-refresh-interval', {
       describe: 'How often in milliseconds to re-read phone/SIM info while a ' +
         'device stays connected, so that a SIM card swap gets noticed without a ' +
-        'reconnect. Zero by default: the info is only read when the device ' +
-        'connects. Passed on to every device unit.'
+        'reconnect. Zero by default: apart from the network type, the info is ' +
+        'only read when the device connects. Passed on to every device unit.'
     , type: 'number'
     , default: 0
     , coerce: function(value: number) {

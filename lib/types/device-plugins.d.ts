@@ -142,14 +142,15 @@ export interface DeviceDisplay extends EventEmitter3.EventEmitter<DisplayEvents>
 
 export type PhoneProperties = Record<string, string>
 
-// Phone properties carrying a way to read them again, so that a SIM card
-// swap on a connected device can be noticed. The method is non-enumerable
-// and invisible to copies of the properties. It resolves to null when the
-// read was inconclusive (a SIM card seems present but its identifiers could
-// not be read), so that callers can skip the poll instead of mistaking it
-// for a removal.
+// Phone properties carrying ways to read them again, so that a SIM card
+// swap or another network type on a connected device can be noticed. The
+// methods are non-enumerable and invisible to copies of the properties.
+// They resolve to null when the read was inconclusive (a SIM card seems
+// present but its identifiers could not be read), so that callers can skip
+// the poll instead of mistaking it for a removal.
 export type RefreshablePhoneProperties = PhoneProperties & {
   refresh(): Promise<PhoneProperties | null>
+  readNetwork(): Promise<string | null>
 }
 
 export type DeviceIdentity = Identity & {
