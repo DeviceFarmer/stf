@@ -234,6 +234,10 @@ msgstr "Автопрокрутка"
 msgid "Automated"
 msgstr "Автоматизировано"
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
 msgstr "Не удалось автоматически заблокировать экран после трёх попыток."
@@ -674,6 +678,7 @@ msgstr "Выбор устройств"
 msgid "Device usage"
 msgstr ""
 
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "Устройство было отключено"
@@ -758,6 +763,10 @@ msgstr "Эл. почта"
 #: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "Разделитель адресов электронной почты"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
@@ -1111,6 +1120,10 @@ msgstr ""
 "Если iPhone запросит код-пароль, введите его. После перезагрузки iOS требует"
 " его, прежде чем сможет начаться автоматизация интерфейса."
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr ""
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "Неактивна"
@@ -1301,6 +1314,10 @@ msgstr "Управление приложениями"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "Бесшумный режим"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1578,8 +1595,20 @@ msgid "OpenGL ES version"
 msgstr "Версия OpenGL ES"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr ""
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "Ориентация"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1767,6 +1796,10 @@ msgstr "Оперативная память"
 msgid "ROM"
 msgstr "ПЗУ"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr ""
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1812,6 +1845,7 @@ msgstr "Недавние"
 msgid "Reconnecting…"
 msgstr "Переподключение..."
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
 msgstr ""
@@ -2110,6 +2144,10 @@ msgstr "Серийный номер"
 msgid "Server error. Check log output."
 msgstr "Ошибка сервера. Проверьте log."
 
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr ""
+
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Session selection"
 msgstr ""
@@ -2270,6 +2308,7 @@ msgid "Stop Automation"
 msgstr "Остановить автоматизацию"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
@@ -2277,6 +2316,7 @@ msgstr "Остановить автоматизацию"
 msgid "Stop Using"
 msgstr "Освободить"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording"
 msgstr ""
