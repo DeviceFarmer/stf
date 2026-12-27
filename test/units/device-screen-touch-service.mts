@@ -460,7 +460,10 @@ describe('Screen and touch services on the device', function() {
     })
 
     describe('when a connection to the adb server is reset', function() {
+      this.timeout(30000)
+
       let server: net.Server
+        , connections: net.Socket[]
         , log: string[]
         , sockets: Record<string, net.Socket[]>
         , resetEarly: number
@@ -472,11 +475,13 @@ describe('Screen and touch services on the device', function() {
       // when its shell is reset, until it is killed.
       beforeEach(async function() {
         log = []
+        connections = []
         sockets = {touch: [], shell: []}
         resetEarly = silentResets = shellResets = 0
         touch = null
         server = net.createServer(socket => {
           let received = ''
+          connections.push(socket)
           socket.on('error', () => {})
           socket.on('data', data => {
             received += data
@@ -528,14 +533,19 @@ describe('Screen and touch services on the device', function() {
       })
 
       afterEach(async function() {
-        if (touch) {
-          touch.stop()
-          await until(() => sockets.shell!.at(-1)!.writableEnded)
+        try {
+          if (touch) {
+            touch.stop()
+            await until(() => sockets.shell!.at(-1)!.writableEnded)
+          }
         }
-        await new Promise(resolve => {
-          server.close(resolve)
-          Object.values(sockets).flat().forEach(socket => socket.destroy())
-        })
+        finally {
+          // An open server would keep the test process running
+          await new Promise(resolve => {
+            server.close(resolve)
+            connections.forEach(socket => socket.destroy())
+          })
+        }
       })
 
       async function start() {
@@ -548,24 +558,27 @@ describe('Screen and touch services on the device', function() {
         touch = await startTouch({state, adb} as any)
       }
 
-      // The connections are real, so give them real time
+      // The connections are real, so the clock has to follow the real time. On Linux, for example,
+      // the banner arrives 40 ms after the answer before it, once that is acknowledged.
       async function until(done: () => boolean) {
-        for (let i = 0; i < 500 && !done(); ++i) {
+        const current = server
+        const began = performance.now()
+        let passed = 0
+        while (!done() && current.listening && passed < 10000) {
           await new Promise(resolve => setImmediate(resolve))
-          await clock.tickAsync(1)
-          await new Promise(resolve => setImmediate(resolve))
+          const now = Math.floor(performance.now() - began)
+          await clock.tickAsync(now - passed)
+          passed = now
         }
         expect(done()).to.equal(true)
       }
 
       async function startWhile(done: () => boolean) {
-        const started = start()
-        await until(done)
-        await started
+        await Promise.all([start(), until(done)])
       }
 
       async function resetWhileRunning(name: string) {
-        await start()
+        await startWhile(() => sockets.touch!.length === 1)
         log = []
         sockets[name]![0]!.resetAndDestroy()
         await until(() => sockets.touch!.length === 2)
