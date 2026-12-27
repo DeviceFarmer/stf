@@ -71,14 +71,14 @@ function service(name: 'minitouch' | 'minicap') {
   }
   const adb = {
     Parser: adbkit.Parser
-  , util: {readAll: async() => Buffer.alloc(0)}
+  , util: {readAll: async() => Buffer.from('gone')}
   , openLocal: (_serial: string, path: string) => {
       expect(path).to.equal('localabstract:' + name)
       state.connects += 1
       return state.connect()
     }
-  , shell: (_serial: string, args: unknown[]) => {
-      const command = args.join(' ')
+  , shell: (_serial: string, args: string | unknown[]) => {
+      const command = [args].flat().join(' ')
       state.kills.push(command)
       return state.kill(command)
     }
@@ -115,6 +115,27 @@ describe('Screen and touch services on the device', function() {
     for (let i = 0; i < 12; ++i) {
       await new Promise(resolve => setImmediate(resolve))
     }
+  }
+
+  // For tests with real connections, where the clock has to follow the real time. On Linux, for
+  // example, a banner arrives 40 ms after the answer before it, once that is acknowledged.
+  async function until(done: () => boolean, server: net.Server) {
+    const began = performance.now()
+    let passed = 0
+    while (!done() && server.listening && passed < 10000) {
+      await new Promise(resolve => setImmediate(resolve))
+      const now = Math.floor(performance.now() - began)
+      await clock.tickAsync(now - passed)
+      passed = now
+    }
+    expect(done()).to.equal(true)
+  }
+
+  // Without a server to connect to, the client would start one
+  function adbClient(server: net.Server) {
+    const adb = adbutil({adbHost: '127.0.0.1', adbPort: (server.address() as AddressInfo).port})
+    Object.assign((adb.client as any).options, {bin: 'false'})
+    return adb
   }
 
   function startTouch(
@@ -536,7 +557,7 @@ describe('Screen and touch services on the device', function() {
         try {
           if (touch) {
             touch.stop()
-            await until(() => sockets.shell!.at(-1)!.writableEnded)
+            await until(() => sockets.shell!.at(-1)!.writableEnded, server)
           }
         }
         finally {
@@ -549,41 +570,22 @@ describe('Screen and touch services on the device', function() {
       })
 
       async function start() {
-        const adb = adbutil({
-          adbHost: '127.0.0.1', adbPort: (server.address() as AddressInfo).port
-        })
-        // Without a server to connect to, the client would start one
-        Object.assign((adb.client as any).options, {bin: 'false'})
+        const adb = adbClient(server)
         const state = {run: () => adb.shell('test', 'minitouch')}
         touch = await startTouch({state, adb} as any)
       }
 
-      // The connections are real, so the clock has to follow the real time. On Linux, for example,
-      // the banner arrives 40 ms after the answer before it, once that is acknowledged.
-      async function until(done: () => boolean) {
-        const current = server
-        const began = performance.now()
-        let passed = 0
-        while (!done() && current.listening && passed < 10000) {
-          await new Promise(resolve => setImmediate(resolve))
-          const now = Math.floor(performance.now() - began)
-          await clock.tickAsync(now - passed)
-          passed = now
-        }
-        expect(done()).to.equal(true)
-      }
-
       async function startWhile(done: () => boolean) {
-        await Promise.all([start(), until(done)])
+        await Promise.all([start(), until(done, server)])
       }
 
       async function resetWhileRunning(name: string) {
         await startWhile(() => sockets.touch!.length === 1)
         log = []
         sockets[name]![0]!.resetAndDestroy()
-        await until(() => sockets.touch!.length === 2)
+        await until(() => sockets.touch!.length === 2, server)
         touch.tap({contact: 0, x: 0.5, y: 0.5, pressure: 1})
-        await until(() => log.includes('touch'))
+        await until(() => log.includes('touch'), server)
         expect(log).to.deep.equal([
           `shell:'kill' -15 ${pid}`, 'shell:minitouch', 'localabstract:minitouch', 'touch'
         ])
@@ -685,6 +687,317 @@ describe('Screen and touch services on the device', function() {
       await pass(0)
       expect(device.state.sockets).to.have.length(2)
       sinon.assert.calledOnce(client.onStart)
+    })
+
+    describe('when a connection to the adb server is reset', function() {
+      this.timeout(30000)
+
+      type When = 'before the answer' | 'after the answer'
+
+      let server: net.Server
+        , connections: net.Socket[]
+        , log: string[]
+        , sockets: Record<string, net.Socket[]>
+        , resets: Array<[name: string, when: When]>
+        , alive: Map<number, net.Socket>
+        , exitTime: number
+        , ignored: string[]
+        , killResets: number
+        , offline: number
+        , producer: any
+        , client: ReturnType<typeof viewer>
+
+      // Speaks enough of the adb protocol for the real client. minicap stays alive on the phone
+      // when its shell is reset, until it is killed, and only one can listen at a time.
+      function answer(socket: net.Socket, command: string) {
+        const names: Record<string, string> = {
+          'localabstract:minicap': 'screen', 'shell:minicap': 'shell'
+        }
+        const name = names[command] ?? ''
+        const reset = resets[0]?.[0] === name ? resets.shift()![1] : null
+        if (name) {
+          sockets[name]!.push(socket)
+        }
+        if (name === 'shell' && sockets.shell!.length > 1 && offline-- > 0) {
+          socket.end('FAIL000edevice offline')
+          return
+        }
+        if (reset === 'before the answer') {
+          if (name === 'shell') {
+            alive.set(pid + sockets.shell!.length, socket)
+          }
+          socket.resetAndDestroy()
+          return
+        }
+        if (name === 'screen' && !alive.size) {
+          socket.end('FAIL0006closed')
+          return
+        }
+        socket.write('OKAY')
+        if (name === 'shell') {
+          if (alive.size) {
+            socket.end('ERROR: unable to bind socket\n')
+            return
+          }
+          const id = pid + sockets.shell!.length
+          alive.set(id, socket)
+          if (!reset) {
+            socket.write(`PID: ${id}\n`)
+          }
+        }
+        else if (name === 'screen' && !reset) {
+          socket.write(minicapBanner())
+        }
+        if (reset) {
+          setImmediate(() => socket.resetAndDestroy())
+        }
+        if (name) {
+          return
+        }
+        const exists = /\/proc\/(\d+) /.exec(command)
+        const kill = /'kill' (-\d+) (\d+)/.exec(command)
+        if (exists) {
+          socket.end(alive.has(Number(exists[1])) ? '' : 'gone\n')
+          return
+        }
+        if (killResets-- > 0) {
+          socket.resetAndDestroy()
+          return
+        }
+        if (!kill && !alive.size) {
+          socket.end('gone\n')
+          return
+        }
+        log.push(kill ? `kill ${kill[1]}` : command.replace(/.*(pgrep).*(kill -9).*/, '$1, $2'))
+        if (!kill || !ignored.includes(kill[1]!)) {
+          setTimeout(() => {
+            alive.forEach(shell => shell.end())
+            alive.clear()
+          }, exitTime)
+        }
+        socket.end()
+      }
+
+      beforeEach(async function() {
+        log = []
+        connections = []
+        sockets = {screen: [], shell: []}
+        resets = []
+        alive = new Map()
+        exitTime = killResets = offline = 0
+        ignored = []
+        client = viewer()
+        server = net.createServer(socket => {
+          let received = ''
+          connections.push(socket)
+          socket.on('error', () => {})
+          socket.on('data', data => {
+            received += data
+            let size
+            while (received.length >= 4 + (size = parseInt(received.slice(0, 4), 16))) {
+              const command = received.slice(4, 4 + size)
+              received = received.slice(4 + size)
+              if (command.startsWith('host:')) {
+                socket.write('OKAY')
+              }
+              else {
+                answer(socket, command)
+              }
+            }
+          })
+        })
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+        const adb = adbClient(server)
+        producer = await startScreen(
+          {state: {run: () => adb.shell('test', 'minicap')}, adb} as any, 'minicap-bin')
+      })
+
+      afterEach(async function() {
+        try {
+          ignored = []
+          producer.broadcastSet.remove('a')
+          await until(() => !alive.size, server)
+        }
+        finally {
+          // An open server would keep the test process running
+          await new Promise(resolve => {
+            server.close(resolve)
+            connections.forEach(socket => socket.destroy())
+          })
+        }
+      })
+
+      async function pictures(count: number) {
+        await until(() => client.onStart.callCount === count, server)
+        sinon.assert.notCalled(fatal)
+        expect(alive.size).to.equal(1)
+      }
+
+      async function watch() {
+        producer.broadcastSet.insert('a', client)
+        await pictures(1)
+      }
+
+      const reset = (...names: string[]) => names.forEach(
+        name => sockets[name]!.at(-1)!.resetAndDestroy())
+
+      async function resetWhileRunning(names: string[]) {
+        await watch()
+        exitTime = 300
+        reset(...names)
+        await pictures(2)
+        expect(log).to.deep.equal(['kill -15'])
+        expect(sockets.shell).to.have.length(2)
+        expect(sockets.screen).to.have.length(2)
+      }
+
+      for (const names of [['screen'], ['shell'], ['screen', 'shell'], ['shell', 'screen']]) {
+        it(`shows the picture again after a reset of: ${names.join(', ')}`,
+          () => resetWhileRunning(names))
+      }
+
+      it('kills a minicap that goes on after a reset of its shell', async function() {
+        await watch()
+        ignored = ['-15']
+        reset('shell')
+        await pictures(2)
+        expect(log).to.deep.equal(['kill -15', 'kill -9'])
+      })
+
+      it('kills a minicap that has lost its shell when the kill command is reset too'
+      , async function() {
+        await watch()
+        killResets = 2
+        reset('shell')
+        await pictures(2)
+        expect(log).to.deep.equal(['pgrep, kill -9'])
+      })
+
+      it('kills a minicap that still has its shell when the kill command is reset too'
+      , async function() {
+        await watch()
+        killResets = 1
+        exitTime = 300
+        reset('screen')
+        await pictures(2)
+        expect(log).to.include('pgrep, kill -9')
+      })
+
+      it('waits for a minicap that did not tell its pid', async function() {
+        exitTime = 50
+        resets = [['shell', 'after the answer']]
+        await watch()
+        expect(sockets.shell).to.have.length(2)
+      })
+
+      it('goes on trying when the device is offline after a reset', async function() {
+        await watch()
+        offline = 2
+        reset('screen')
+        await pictures(2)
+        expect(producer.grabbers).to.deep.equal(Array(4).fill('minicap-bin'))
+      })
+
+      it('goes on trying for a viewer who reloads the page meanwhile', async function() {
+        await watch()
+        offline = 2
+        reset('screen')
+        await until(() => sockets.shell!.length === 2, server)
+        producer.broadcastSet.remove('a')
+        client = viewer()
+        producer.broadcastSet.insert('a', client)
+        await until(() => alive.size === 1 && client.onStart.callCount > 0, server)
+        expect(new Set(producer.grabbers)).to.deep.equal(new Set(['minicap-bin']))
+      })
+
+      it('kills a minicap that has lost its shell when the viewer leaves', async function() {
+        await watch()
+        killResets = 2
+        reset('shell')
+        await until(() => sockets.shell![0]!.destroyed, server)
+        producer.broadcastSet.remove('a')
+        await until(() => !alive.size, server)
+        expect(log).to.deep.equal(['pgrep, kill -9'])
+      })
+
+      it('is fatal when the device stays offline after a reset', async function() {
+        await watch()
+        offline = Infinity
+        reset('screen')
+        await until(() => fatal.called, server)
+      })
+
+      it('is fatal when each start after a reset takes too long', async function() {
+        const device = service('minicap')
+        const slow = await startScreen(device)
+        slow.broadcastSet.insert('a', viewer())
+        await pass(0)
+        device.state.run = async() => {
+          device.state.outputs.push(new PassThrough())
+          return device.state.outputs.at(-1)!
+        }
+        device.state.sockets[0]!.emit('error', new Error('read ECONNRESET'))
+        await pass(0)
+        for (let i = 2; i <= 5; ++i) {
+          expect(device.state.outputs).to.have.length(i)
+          sinon.assert.notCalled(fatal)
+          await pass(5000)
+        }
+        sinon.assert.called(fatal)
+      })
+
+      it('is fatal when each start is reset late', async function() {
+        const device = service('minicap')
+        const slow = await startScreen(device)
+        device.state.kill = async() => {}
+        device.state.run = () => new Promise((_resolve, reject) => {
+          setTimeout(() => reject(Object.assign(new Error('reset'), {code: 'ECONNRESET'})), 4000)
+        })
+        slow.broadcastSet.insert('a', viewer())
+        for (let i = 0; i < 3; ++i) {
+          await pass(4000)
+        }
+        sinon.assert.notCalled(fatal)
+        await pass(4000)
+        sinon.assert.calledOnce(fatal)
+      })
+
+      it('counts a reset of both connections as one failure', async function() {
+        await watch()
+        for (let i = 2; i <= 4; ++i) {
+          reset('screen', 'shell')
+          await pictures(i)
+        }
+      })
+
+      async function resetWhileStarting(name: string, when: When, kill: string) {
+        resets = [[name, when], [name, when]]
+        await watch()
+        expect(log).to.deep.equal([kill, kill])
+        expect(sockets.shell).to.have.length(3)
+        // The connection is to blame, not the grabber
+        expect(producer.grabbers).to.deep.equal(['minicap-bin', 'minicap-bin', 'minicap-bin'])
+        // Without waiting 2 seconds for each banner that can not come any more
+        expect(Date.now()).to.be.below(4000)
+      }
+
+      async function resetAlways(name: string, when: When) {
+        resets = Array.from({length: 9}, () => [name, when])
+        producer.broadcastSet.insert('a', client)
+        await until(() => fatal.called, server)
+        expect(resets).to.have.length(5)
+        sinon.assert.notCalled(client.onStart)
+      }
+
+      for (const [name, kill] of [['shell', 'pgrep, kill -9'], ['screen', 'kill -15']] as const) {
+        for (const when of ['before the answer', 'after the answer'] as const) {
+          it(`starts again after resets of the ${name} connection ${when}`,
+            () => resetWhileStarting(name, when, kill))
+
+          it(`is fatal when the ${name} connection is always reset ${when}`,
+            () => resetAlways(name, when))
+        }
+      }
     })
 
     it('waits longer each time while the service is not listening yet', async function() {
