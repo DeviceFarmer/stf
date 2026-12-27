@@ -414,6 +414,20 @@ describe('device actions API', function() {
         assert.deepEqual(messages().map(({seq}) => seq), messages().map((_m, i) => i % 100))
       })
 
+      it('reaches the end although time passes between any two steps', async function() {
+        let time = 0
+        const now = sinon.stub(performance, 'now').callsFake(() => time += 40)
+        try {
+          await accepted('swipe', {from: {x: 0, y: 0}, to: {x: 1079, y: 0}, duration: 100}
+            , 'Swipe sent')
+        }
+        finally {
+          now.restore()
+        }
+        const last = messages().filter(({name}) => name === 'TouchMoveMessage').at(-1)
+        assert.ok(Math.abs(last.x - 1079.5 / 1080) < 1e-6, String(last.x))
+      })
+
       it('holds a long press in one place', async function() {
         const start = performance.now()
         await accepted('tap', {x: 5, y: 5, duration: 60}, 'Tap sent')
