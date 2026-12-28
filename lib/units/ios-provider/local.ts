@@ -77,8 +77,8 @@ export function nativeIosCommands(device: IosConfig['devices'][number], options:
   root: string
 }) {
   const [api, wda, tunnel, screen, mjpeg] = options.ports
-  const helper = path.join(options.root, 'tools/ios-prototype/container.mts')
-  const runtime = path.join(options.root, 'tools/ios-prototype/main.mts')
+  const helper = path.join(options.root, 'tools/ios-prototype/container.mjs')
+  const runtime = path.join(options.root, 'tools/ios-prototype/main.mjs')
   const cli = path.join(options.root, 'lib/cli/index.js')
   const tunnelArgs = [options.node, helper, 'native-tunnel', options.ios
     , '--udid=' + device.udid, '--tunnel-info-port=' + tunnel, 'tunnel', 'start'

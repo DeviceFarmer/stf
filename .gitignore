@@ -21,6 +21,7 @@ package-lock.json
 yarn.lock
 /test-results/
 /lib/**/*.js
+/tools/ios-*/*.mjs
 /lib/types/wire.d.ts
 /lib/types/stfservice-wire.d.ts
 /res/common/lang/translations/

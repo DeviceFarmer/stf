@@ -144,7 +144,7 @@ export async function prepareMacIos(options: MacLocalOptions) {
     routes['/ios/' + id + '/screen'] = 'http://127.0.0.1:' + screen + '/'
     commands.push({
       name: id + ':runtime'
-    , args: [process.execPath, path.join(root, 'tools/ios-mac/main.mts')
+    , args: [process.execPath, path.join(root, 'tools/ios-mac/main.mjs')
       , '--udid', device.udid, '--kind', device.kind, '--port', String(api)
       , '--token-file', tokenFile, '--storage-url', 'http://127.0.0.1:' + options.storagePort + '/']
     })
