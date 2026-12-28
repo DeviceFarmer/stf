@@ -3212,6 +3212,12 @@ msgstr "Ви (або ще хтось) відключили пристрій."
 msgid "iPhone controls"
 msgstr "Керування iPhone"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "Стан iPhone"
