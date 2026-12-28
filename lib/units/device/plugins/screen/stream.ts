@@ -1309,7 +1309,8 @@ export default syrup.serial()
             latestFrame = frame
             frame = frameProducer.nextFrame()
           }
-          if (latestFrame !== null && frameProducer.displaysCurrentFrame()) {
+          // Viewers keep a frame that comes during a posture change: a still screen sends no other.
+          if (latestFrame !== null) {
             const currentFrame = latestFrame
             broadcastSet.values().forEach(client => {
               client?.onFrame(currentFrame).catch(() => {})
