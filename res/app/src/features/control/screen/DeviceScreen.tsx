@@ -32,12 +32,14 @@ export interface DeviceScreenProps {
   onFoldSwitchInterrupted?: () => void
   foldSwitchRef?: Ref<FoldSwitchScreen>
   onAndroidCodecChange?: (codec: AndroidScreenCodec) => void
+  onAndroidAudioChange?: (available: boolean) => void
   recordingRef?: Ref<RecordableScreen>
 }
 
 export function DeviceScreen({
   device, control, showScreen, androidDisplay = null, posturePending = false, onAndroidDisplayChange
-  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, recordingRef
+  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, onAndroidAudioChange
+  , recordingRef
 }: DeviceScreenProps) {
   const {t} = useTranslation()
   const streamStatusMessages = {
@@ -133,6 +135,7 @@ export function DeviceScreen({
       , ...(onAndroidDisplayChange ? {onAndroidDisplay: onAndroidDisplayChange} : {})
       , ...(onFoldSwitchInterrupted ? {onFoldSwitchInterrupted} : {})
       , ...(onAndroidCodecChange ? {onAndroidCodec: onAndroidCodecChange} : {})
+      , ...(onAndroidAudioChange ? {onAndroidAudio: onAndroidAudioChange} : {})
       , onAndroidInputReady: revision => {
         setAndroidInputRevision(revision)
         setHasFrame(revision !== null)
@@ -164,12 +167,13 @@ export function DeviceScreen({
       setStreamStatus(null)
       setDisplayError(false)
       onAndroidDisplayChange?.(null)
+      onAndroidAudioChange?.(false)
       setAndroidInputRevision(null)
       onAndroidInputReady?.(null)
       delete screen.inputScaler
     }
   }, [url, wdaScreen, onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted
-    , onAndroidCodecChange])
+    , onAndroidCodecChange, onAndroidAudioChange])
 
   useEffect(() => {
     streamRef.current?.checkEnabled()

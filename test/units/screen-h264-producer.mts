@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import sinon from 'sinon'
-import {H264Producer, killCommand} from '../../lib/units/device/plugins/screen/h264/producer.js'
+import {H264Producer} from '../../lib/units/device/plugins/screen/h264/producer.js'
+import {killCommand} from '../../lib/units/device/plugins/screen/util/scrcpy-server.js'
 import scrcpyResource, {
   pushJar, resolveScrcpyJar, sha256File
 } from '../../lib/units/device/resources/scrcpy.js'

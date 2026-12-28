@@ -131,6 +131,13 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
     })
+    .option('device-audio', {
+      describe: 'Let viewers listen to the media sound of Android 12+ devices in the ' +
+        'browser. Needs the scrcpy-server jar. The speaker of the device is silent ' +
+        'while somebody listens.'
+    , type: 'boolean'
+    , default: false
+    })
     .option('screen-codec', {
       describe: 'The codec of the Android screen stream: auto (default) uses ' +
         'H.264 from scrcpy-server where the browser and device support it ' +
@@ -280,6 +287,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , screenFrameRate: argv.screenFrameRate
   , screenJpegQuality: argv.screenJpegQuality
   , screenGrabber: argv.screenGrabber
+  , deviceAudio: argv.deviceAudio
   , screenCodec: argv.screenCodec
   , screenH264BitRate: argv.screenH264BitRate
   , screenH264MaxFps: argv.screenH264MaxFps

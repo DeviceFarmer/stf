@@ -44,6 +44,7 @@ import {H264Producer} from './h264/producer.js'
 import {createH264Session, type H264Session} from './h264/session.js'
 import {createH264Viewer} from './h264/viewer.js'
 import {gateScreenSockets} from './access.js'
+import {createDeviceAudio, type AudioCodec, type DeviceAudio} from './audio.js'
 
 type SyrupValue<S> = S extends syrup.Syrup<infer T> ? T : never
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
@@ -59,6 +60,7 @@ interface ScreenStreamOptions {
   screenH264BitRate: number
   screenH264MaxFps: number
   screenH264KeyframeInterval: number
+  deviceAudio?: boolean
   screenAccessApiUrl?: string | undefined
   screenAccessOrigin?: string | undefined
 }
@@ -124,6 +126,7 @@ export function handleScreenConnection(
 , frameProducer: ScreenFrameProducer
 , pingInterval: number
 , h264?: H264Session
+, audio?: DeviceAudio
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
@@ -141,6 +144,7 @@ export function handleScreenConnection(
     clearInterval(pingTimer)
     broadcastSet.remove(id)
     h264?.set.remove(id)
+    audio?.leave(id)
   }
 
   function send(message: string | Buffer, options?: {binary: boolean}) {
@@ -304,6 +308,21 @@ export function handleScreenConnection(
     }
   }
 
+  function joinAudio(codec: AudioCodec) {
+    audio?.join(id, {
+      codec
+    , start: started => sendText('audio ' + started)
+    , packet: data => {
+        send(data, {binary: true}).catch(() => {})
+      }
+    , unavailable: () => sendText('audio unavailable')
+    })
+  }
+
+  if (audio?.available()) {
+    sendText('audio available')
+  }
+
   // Sending a ping message every now and then makes sure that
   // reverse proxies like nginx don't time out the connection [1].
   //
@@ -336,6 +355,14 @@ export function handleScreenConnection(
     case 'jpeg':
       wantsH264 = false
       h264?.set.remove(id)
+      return
+    // The browser listens on a socket of its own, so that sound and screen do not delay each other
+    case 'audio opus':
+    case 'audio raw':
+      joinAudio(text === 'audio raw' ? 'raw' : 'opus')
+      return
+    case 'audio ack':
+      audio?.confirm(id)
       return
     }
     const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/.exec(text)
@@ -1208,6 +1235,15 @@ export default syrup.serial()
         , log
         })
 
+        const audio = createDeviceAudio({
+          adb
+        , serial: options.serial
+        , jar: scrcpy
+        , sdk: sdk.level
+        , enabled: options.deviceAudio === true
+        , log: logger.createLogger('device:plugins:screen:audio')
+        })
+
         // Registered first: the projection wait must gate minicap's start.
         broadcastSet.on('nonempty', function() {
           if (trackPosture) {
@@ -1293,7 +1329,8 @@ export default syrup.serial()
         })
 
         wss.on('connection', function(ws) {
-          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval, h264)
+          handleScreenConnection(
+            ws, broadcastSet, frameProducer, options.screenPingInterval, h264, audio)
         })
 
         wss.on('error', function(err) {
@@ -1397,6 +1434,8 @@ export default syrup.serial()
           // returned so the shutdown waits for scrcpy-server to be killed
           return h264.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
         })
+
+        lifecycle.observe(() => audio.stop())
 
         return Object.assign(frameProducer, {h264})
       })

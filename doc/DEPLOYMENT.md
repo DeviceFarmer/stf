@@ -526,6 +526,8 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 
 Optional: to stream Android screens as H.264, add the scrcpy-server jar and the `--screen-codec`, `--screen-h264-*` and `--scrcpy-server` options. See [Android H.264 screen](android-h264-screen.md).
 
+Optional: to let viewers listen to the media sound of Android 12+ devices, add the same jar and `--device-audio`. See [Sound of Android devices](device-audio.md).
+
 #### Devices connected over the network
 
 STF can also use devices that `adb` reaches over TCP/IP instead of USB. STF does not connect to them itself: the ADB server must be connected to a device before the provider can see it. This is slower than USB, so prefer a cable where you can.

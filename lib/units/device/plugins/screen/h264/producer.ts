@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import type {Duplex, Readable} from 'stream'
+import type {Duplex} from 'stream'
 
 import EventEmitter from 'eventemitter3'
 import split from 'split'
@@ -7,8 +7,16 @@ import split from 'split'
 import type {ScrcpyResource} from '../../../../../types/device.js'
 import {ScrcpyVideoParser, h264CodecString, RESET_VIDEO} from './protocol.js'
 import {withNoReorderVui} from './sps.js'
+import {
+  SCRCPY_VERSION
+, connectServer
+, discard
+, drain
+, killServer
+, type ServerAdb
+, type ServerLog
+} from '../util/scrcpy-server.js'
 
-export const SCRCPY_VERSION = '5.0.1'
 const MIN_SDK = 21
 const MAX_FAILURES = 3
 // retry delay after the 1st/2nd failure; the 3rd makes H.264 unavailable
@@ -24,12 +32,6 @@ const RESET_TIMEOUT = 3000
 // packets of the old session can queue in front of the new one on a slow link
 const RESET_MAX_TIMEOUT = 15000
 const POWER_TIMEOUT = 2000
-// the socket appears once app_process runs, which takes seconds on a cold
-// API 21-23 device or a fresh jar: retry until the start watchdog ends it
-const CONNECT_DELAY = 100
-const CONNECT_MAX_DELAY = 500
-const KILL_TIMEOUT = 5000
-
 export type H264FrameKind = 0 | 1 | 2
 
 export interface H264Header {
@@ -45,20 +47,8 @@ type Events = {
   stop: () => void
 }
 
-interface ProducerAdb {
-  shell(serial: string, command: string | string[]): PromiseLike<Duplex>
-  openLocal(serial: string, path: string): PromiseLike<Duplex>
-}
-
-interface ProducerLog {
-  debug(...args: unknown[]): void
-  info(...args: unknown[]): void
-  warn(...args: unknown[]): void
-  error(...args: unknown[]): void
-}
-
 export interface H264ProducerDeps {
-  adb: ProducerAdb
+  adb: ServerAdb
   serial: string
   jar: ScrcpyResource
   sdk: number
@@ -66,7 +56,7 @@ export interface H264ProducerDeps {
   maxFps: number
   // seconds between periodic keyframes; undefined keeps scrcpy's default (10 s)
   keyframeInterval?: number
-  log: ProducerLog
+  log: ServerLog
 }
 
 // One scrcpy-server run. done is set once it failed or was stopped, so late
@@ -89,39 +79,6 @@ interface Attempt {
   resetDeadline: number
   // the screen was off when resetTimer last fired
   screenOff: boolean
-}
-
-// pkill is missing from the SDK 21-22 toolbox (exit 127): scan /proc there.
-// The bracket keeps the pattern from matching this script's own command line.
-export function killCommand(scid: string): string[] {
-  const pattern = `scid=[${scid[0]}]${scid.slice(1)}`
-  const script = `pkill -f '${pattern}'; [ $? != 127 ] || ` +
-    'for p in /proc/[0-9]*; do ' +
-    `case "$(cat $p/cmdline 2>/dev/null)" in *${pattern}*) kill \${p#/proc/};; esac; ` +
-    'done'
-  return ['sh', '-c', script]
-}
-
-const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
-function drain(stream: Readable): Promise<void> {
-  return new Promise(resolve => {
-    stream.on('end', resolve)
-    stream.on('close', resolve)
-    stream.on('error', () => resolve())
-    stream.resume()
-  })
-}
-
-// Closes a stream we want nothing more from; a late error must not go
-// unhandled and crash the process.
-function discard(stream: Duplex | null) {
-  if (!stream) {
-    return
-  }
-  stream.on('error', () => {})
-  stream.end()
-  stream.destroy()
 }
 
 /**
@@ -410,12 +367,12 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       if (attempt.done) {
         // teardown's pkill ran before this server existed: kill it now
         discard(shell)
-        await this.track(this.kill(scid))
+        await this.track(killServer(this.deps, scid))
         return
       }
       this.readOutput(shell)
 
-      const video = await this.connect(attempt)
+      const video = await connectServer(this.deps, attempt.scid, () => attempt.done)
       attempt.video = video
       if (attempt.done) {
         discard(video)
@@ -423,7 +380,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       }
       this.readVideo(attempt, video)
 
-      const control = await this.connect(attempt)
+      const control = await connectServer(this.deps, attempt.scid, () => attempt.done)
       attempt.control = control
       if (attempt.done) {
         discard(control)
@@ -435,26 +392,6 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     catch (err) {
       this.fail(attempt, (err as Error).message)
-    }
-  }
-
-  private async connect(attempt: Attempt): Promise<Duplex> {
-    const {adb, serial} = this.deps
-    let wait = CONNECT_DELAY
-    for (;;) {
-      try {
-        return await adb.openLocal(serial, `localabstract:scrcpy_${attempt.scid}`)
-      }
-      catch (err) {
-        if (!/closed/.test((err as Error).message) || attempt.done) {
-          throw err
-        }
-        await delay(wait)
-        if (attempt.done) {
-          throw err
-        }
-        wait = Math.min(wait * 2, CONNECT_MAX_DELAY)
-      }
     }
   }
 
@@ -629,41 +566,6 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     discard(attempt.video)
     discard(attempt.control)
     discard(attempt.shell)
-    await this.kill(attempt.scid)
-  }
-
-  // Best-effort kill, bounded so a wedged device cannot hang stop()
-  private async kill(scid: string): Promise<void> {
-    const {adb, serial, log} = this.deps
-    let out: Duplex | null = null
-    let timedOut = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const timeout = new Promise<'timeout'>(resolve => {
-      timer = setTimeout(() => resolve('timeout'), KILL_TIMEOUT)
-    })
-    const killed = (async() => {
-      out = await adb.shell(serial, killCommand(scid))
-      if (timedOut) {
-        discard(out)
-        return
-      }
-      await drain(out)
-    })()
-    try {
-      if (await Promise.race([killed, timeout]) === 'timeout') {
-        timedOut = true
-        log.warn('Timed out killing scrcpy-server %s, giving up', scid)
-        killed.catch(() => {})
-        discard(out)
-      }
-    }
-    catch (err) {
-      log.debug('Unable to kill scrcpy-server %s: %s', scid, (err as Error).message)
-    }
-    finally {
-      if (timer) {
-        clearTimeout(timer)
-      }
-    }
+    await killServer(this.deps, attempt.scid)
   }
 }

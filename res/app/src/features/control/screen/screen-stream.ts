@@ -54,6 +54,8 @@ export interface ScreenStreamOptions {
   onAndroidInputReady?: (revision: string | null) => void
   onFoldSwitchInterrupted?: () => void
   onAndroidCodec?: (codec: AndroidScreenCodec) => void
+  // whether the device unit offers the sound of the device, on this same URL
+  onAndroidAudio?: (available: boolean) => void
 }
 
 export interface FoldSwitchScreen {
@@ -1217,6 +1219,9 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       else if (typeof message.data === 'string' && message.data.startsWith('hevc ')) {
         openHevc(message.data.slice('hevc '.length), socket)
       }
+      else if (message.data === 'audio available' && !iphone) {
+        options.onAndroidAudio?.(true)
+      }
       else if (message.data === 'h264 unavailable' && !iphone) {
         if (androidCodec === 'h264') {
           fallBackToJpeg(socket, false)
@@ -1292,6 +1297,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       androidSubscribed = false
       transportLost = true
       reconnectingAndroid = false
+      options.onAndroidAudio?.(false)
       clearFrame()
       if (androidDisplay) {
         androidDisplay = null

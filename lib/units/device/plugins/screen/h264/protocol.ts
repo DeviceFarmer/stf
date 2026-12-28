@@ -27,7 +27,8 @@ type Events = {
 type State = 'codec' | 'header' | 'payload' | 'failed'
 
 /**
- * Parses the scrcpy v5 video socket. The caller consumes the dummy byte first.
+ * Parses the scrcpy v5 video socket, and the audio one, which has no sessions. The caller
+ * consumes the dummy byte first.
  * Integers are big-endian. Layout: u32 codec id, then repeated 12-byte headers:
  * u64 flags|pts + u32 size followed by size payload bytes, or, when bit 63 is
  * set, u32 flags + u32 width + u32 height with no payload.
@@ -67,7 +68,7 @@ export class ScrcpyVideoParser extends EventEmitter.EventEmitter<Events> {
         const id = this.take(CODEC_BYTES).readUInt32BE(0)
         if (id === 0 || id === 1) {
           this.state = 'failed'
-          this.emit('error', new Error(`scrcpy video stream unavailable (codec id ${id})`))
+          this.emit('error', new Error(`scrcpy stream unavailable (codec id ${id})`))
           return false
         }
         this.state = 'header'
@@ -90,7 +91,7 @@ export class ScrcpyVideoParser extends EventEmitter.EventEmitter<Events> {
         this.size = h.readUInt32BE(8)
         if (this.size > MAX_PAYLOAD) {
           this.state = 'failed'
-          this.emit('error', new Error(`scrcpy video packet too large (${this.size} bytes)`))
+          this.emit('error', new Error(`scrcpy packet too large (${this.size} bytes)`))
           return false
         }
         this.state = 'payload'

@@ -4,6 +4,7 @@ import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
 import {DeviceMenuItems} from './DeviceMenuItems'
 import type {DeviceActions} from './use-device-actions'
+import type {DeviceSound} from './use-device-audio'
 import type {ScreenRecording} from './use-screen-recording'
 import classes from './DeviceControlPanel.module.css'
 
@@ -12,13 +13,14 @@ interface MenuPosition {
   y: number
 }
 
-export function DeviceContextMenu({device, control, onStopUsing, children, rotationActions, recording}: {
+export function DeviceContextMenu({device, control, onStopUsing, children, rotationActions, recording, sound}: {
   device: Device
   control: Control
   onStopUsing: () => void
   children: ReactNode
   rotationActions: Pick<DeviceActions, 'rotateBy' | 'rotationDisabled'>
   recording?: ScreenRecording | undefined
+  sound?: DeviceSound | undefined
 }) {
   const [position, setPosition] = useState<MenuPosition | null>(null)
 
@@ -53,7 +55,7 @@ export function DeviceContextMenu({device, control, onStopUsing, children, rotat
         </Menu.Target>
         <Menu.Dropdown className='context-menu'>
           <DeviceMenuItems device={device} control={control} onStopUsing={onStopUsing}
-            rotationActions={rotationActions} recording={recording} />
+            rotationActions={rotationActions} recording={recording} sound={sound} />
         </Menu.Dropdown>
       </Menu>
     </div>

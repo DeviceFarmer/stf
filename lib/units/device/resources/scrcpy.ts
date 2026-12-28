@@ -9,6 +9,7 @@ import {withTimeout} from '../../../util/timeout.js'
 import type {Adb, DeviceOptions, ScrcpyResource, Sdk} from '../../../types/device.js'
 import adbSyrup from '../support/adb.js'
 import sdkSyrup from '../support/sdk.js'
+import {AUDIO_MIN_SDK} from '../plugins/screen/audio.js'
 
 export const SCRCPY_SERVER_SHA256 =
   '764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'
@@ -108,7 +109,8 @@ export default syrup.serial()
   ): Promise<ScrcpyResource> {
     const log = logger.createLogger('device:resources:scrcpy')
     const unavailable: ScrcpyResource = {path: null, available: false}
-    if (options.screenCodec === 'jpeg') {
+    if (options.screenCodec === 'jpeg' &&
+        !(options.deviceAudio && sdk.level >= AUDIO_MIN_SDK)) {
       // minicap only: leave the device as it was without H.264
       log.info('H.264 screen disabled by --screen-codec jpeg')
       return unavailable

@@ -9,6 +9,8 @@ import {
   , IconRotate
   , IconRotateClockwise
   , IconSquare
+  , IconVolume
+  , IconVolumeOff
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
 import {canReleaseWithoutWorker, isClaimedByYou} from '@/core/devices/enhance'
@@ -18,6 +20,7 @@ import {useStandalone} from '@/ui/modes'
 import {rotateBy, rotationOf, saveScreenshot} from './device-commands'
 import {useRecordingUnavailable} from './RecordButton'
 import type {DeviceActions} from './use-device-actions'
+import type {DeviceSound} from './use-device-audio'
 import type {ScreenRecording} from './use-screen-recording'
 
 // The browser needs the page a little longer to start the download of a recording.
@@ -50,12 +53,13 @@ function RecordItem({recording}: {recording: ScreenRecording}) {
   )
 }
 
-export function DeviceMenuItems({device, control, onStopUsing, rotationActions, recording}: {
+export function DeviceMenuItems({device, control, onStopUsing, rotationActions, recording, sound}: {
   device: Device
   control: Control
   onStopUsing: () => void
   rotationActions?: Pick<DeviceActions, 'rotateBy' | 'rotationDisabled'>
   recording?: ScreenRecording | undefined
+  sound?: DeviceSound | undefined
 }) {
   const {t} = useTranslation()
   const standalone = useStandalone()
@@ -108,6 +112,14 @@ export function DeviceMenuItems({device, control, onStopUsing, rotationActions, 
         {t('Save ScreenShot')}
       </Menu.Item>
       {recording && <RecordItem recording={recording} />}
+      {sound?.available && (
+        <Menu.Item
+          leftSection={sound.state === 'muted' ? <IconVolume size={16} /> : <IconVolumeOff size={16} />}
+          onClick={sound.toggle}
+        >
+          {sound.state === 'muted' ? t('Play sound') : t('Mute')}
+        </Menu.Item>
+      )}
       <Menu.Divider />
       <Menu.Item
         disabled={control.readOnly && !canReleaseWithoutWorker(device)}

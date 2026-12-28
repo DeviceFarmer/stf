@@ -74,7 +74,7 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
 }
 
 export function DeviceToolbar({
-  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons, recordButton
+  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons, recordButton, soundButton
 }: {
   device: Device
   actions: DeviceActions
@@ -83,6 +83,7 @@ export function DeviceToolbar({
   onToggleScreen: () => void
   postureButtons?: ReactNode
   recordButton?: ReactNode
+  soundButton?: ReactNode
 }) {
   const {t} = useTranslation()
   const rotationSuffix = actions.rotation === null ? '' :
@@ -150,6 +151,7 @@ export function DeviceToolbar({
         {postureButtons}
         <Divider orientation='vertical' />
         </>}
+        {soundButton}
         {recordButton}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
