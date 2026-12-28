@@ -1395,6 +1395,32 @@ describe('api/trusted-issuers/verifier', function() {
           'sub="project_path:mycompany/app:ref_type:branch:ref:main" jti="job-1"'))
       })
 
+      // The email or login in a token can belong to someone else; these IDs can't.
+      it('names the GitLab user who ran the job by user_id, with an email mapping', async() => {
+        const v = verifier()
+        v.accepted(await v.verify(await sign({
+          ...gitlabClaims, user_id: '8', user_login: 'someone-else'
+        })))
+        const lines = entries(/ID token accepted/)
+        assert.equal(lines.length, 1)
+        assert.match(lines[0]!.message, literal(' user_id="8"'))
+        assert.doesNotMatch(lines[0]!.message, /user_login/)
+      })
+
+      it('names the GitHub account that started the run by actor_id and actor', async() => {
+        const byLogin: IssuerConfig = {
+          ...githubEntry
+        , user: {
+            kind: 'table', claim: 'actor', emails: new Map([['mr-pink', 'mr.pink@example.com']])
+          }
+        }
+        const v = verifier({}, configOf(byLogin))
+        v.accepted(await v.verify(await sign({...githubClaims, actor: 'mr-pink'})))
+        const lines = entries(/ID token accepted/)
+        assert.equal(lines.length, 1)
+        assert.match(lines[0]!.message, literal(' actor="mr-pink" actor_id="1234567"'))
+      })
+
       it('treats tokens with different jti, or without jti, separately', async() => {
         const v = verifier()
         assert.equal(v.accepted(await v.verify(await sign({...gitlabClaims, jti: 'a'}))), true)

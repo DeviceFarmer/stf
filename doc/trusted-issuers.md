@@ -586,7 +586,10 @@ STF logs these lines:
   - the issuer and the email of the STF user;
   - the state of the keys: `keys=fresh`, or `keys=stale` with the age of the keys;
   - claims that identify the job, for example `project_path` and `pipeline_id` for GitLab, or
-    `repository` and `run_id` for GitHub.
+    `repository` and `run_id` for GitHub;
+  - who ran the job: `user_id` for GitLab, and `actor_id` and `actor` for GitHub. The IDs never
+    change. With `emailClaim`, they show which account ran the job, even if its email address
+    turns out to belong to someone else.
 
   Example: `ID token accepted from https://gitlab.example.com for "alice@example.com" keys=fresh ...`
 - **Refusals (401, 403 and 503)**: For each issuer and each reason code, STF logs the first

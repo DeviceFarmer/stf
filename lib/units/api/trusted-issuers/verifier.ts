@@ -40,10 +40,12 @@ const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/
 // Claims worth logging, when present, to identify the job a token came from.
 const AUDIT_CLAIMS = [
   'sub', 'jti'
-  // GitLab CI
-, 'project_path', 'pipeline_source', 'pipeline_id', 'job_id', 'ref'
-  // GitHub Actions
-, 'repository', 'event_name', 'workflow', 'run_id', 'actor'
+  // GitLab CI. user_id is who ran the job: GitLab assigns it and never changes it, unlike
+  // user_login (chosen by the user) or user_email.
+, 'project_path', 'pipeline_source', 'pipeline_id', 'job_id', 'ref', 'user_id'
+  // GitHub Actions. actor_id is who started the run, and never changes. actor is the login
+  // at the time, which the account can change and someone else can later take.
+, 'repository', 'event_name', 'workflow', 'run_id', 'actor', 'actor_id'
 ]
 
 // A verified token, mapped to the email of an STF user (who may not exist).
