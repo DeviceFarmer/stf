@@ -1,5 +1,254 @@
 # Changelog
 
+## 3.12.0 (2026-12-28)
+
+### Highlights
+
+**New**
+
+* Android screens are streamed as H.264 where the browser and the device support it (#1251), and can be recorded to an MP4 file (#1337, #1405). `--screen-codec jpeg` keeps the old stream.
+* Usage history per user, with a page in the settings and totals (#1242, #1325, #1401).
+* An authenticated ADB gateway, also for Docker Compose and Helm (#1193, #1245, #1338, #1340).
+* REST calls for screenshots, the UI elements, touch, text and keys (#1402, #1411, #1414).
+* Device maintenance mode (#1234), file upload to the device storage (#1232) and scrolling with the mouse wheel (#1279).
+* `stf local` on macOS works with iOS simulators and USB iPhones (#1284).
+* SAML 2.0 login supports Microsoft Entra ID (#1241).
+
+**Better**
+
+* Devices are cleaned up and given back after a crashed worker or provider (#1353, #1373, #1419), and requests, installs and shell commands end with the session.
+* STFService 3.0.1, adbkit 4.3.0, and new minicap, minitouch and device database (#1392, #1393, #1429).
+* The storage units send a content policy with stored files (#1432).
+* Translations are up to date in all 12 languages (#1430).
+
+**Before you upgrade**
+
+* Run `stf migrate` as usual: the usage history needs it.
+* The HipChat notifier (`stf notify-hipchat`) is gone, as the service is (#1265).
+* OpenID 2.0 login (`auth-openid`) is deprecated. Use `auth-oauth2` instead (#1347).
+
+### All changes
+
+* build(deps): bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1207
+* feat(adb): add an authenticated ADB gateway by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1193
+* build(deps): bump ws from 8.22.0 to 8.23.0 in /tools/adb-tunnel by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1208
+* fix(deps): bump nested ws to 8.23 for GHSA-37g9-w4hg-h9qr by @koral-- in https://github.com/DeviceFarmer/stf/pull/1209
+* fix(ui): show one WDA profile message when several profiles match by @koral-- in https://github.com/DeviceFarmer/stf/pull/1211
+* fix(connect): fail the connection at once when an accepted ADB key belongs to another user by @koral-- in https://github.com/DeviceFarmer/stf/pull/1210
+* refactor(control): move the reboot restore into a hook by @koral-- in https://github.com/DeviceFarmer/stf/pull/1212
+* fix(ios): ask for the passcode when a restarted iPhone cannot start WDA by @koral-- in https://github.com/DeviceFarmer/stf/pull/1213
+* fix(api): say a device is not in use when releasing a free device by @koral-- in https://github.com/DeviceFarmer/stf/pull/1215
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1214
+* fix(device): put back the device's own rotation settings when a user leaves by @koral-- in https://github.com/DeviceFarmer/stf/pull/1216
+* feat(ui): offer a reload when a new UI build is deployed by @koral-- in https://github.com/DeviceFarmer/stf/pull/1217
+* build(deps): bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1219
+* fix(device): toggle Wi-Fi from the shell on Android 10 and later by @koral-- in https://github.com/DeviceFarmer/stf/pull/1218
+* fix(install): use a unique temp APK per install and remove it afterwards by @koral-- in https://github.com/DeviceFarmer/stf/pull/1220
+* fix(device): don't crash-loop on a bad foldable posture marker by @koral-- in https://github.com/DeviceFarmer/stf/pull/1222
+* fix(provider): never run two workers for one device by @koral-- in https://github.com/DeviceFarmer/stf/pull/1221
+* fix(ui): mark only the holder as using a device, keep admin control by @koral-- in https://github.com/DeviceFarmer/stf/pull/1224
+* fix(i18n): make translate-extract deterministic and drop line numbers by @koral-- in https://github.com/DeviceFarmer/stf/pull/1223
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1225
+* fix(device): toggle Bluetooth from the shell on Android 12 and later by @koral-- in https://github.com/DeviceFarmer/stf/pull/1226
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1227
+* build(deps): bump the npm-minor-and-patch group with 5 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1229
+* fix(screen): drop stale Android frames for slow viewers by @chodorenko in https://github.com/DeviceFarmer/stf/pull/1231
+* feat(explorer): upload files to device storage by @koral-- in https://github.com/DeviceFarmer/stf/pull/1232
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1233
+* feat: add device maintenance mode by @koral-- in https://github.com/DeviceFarmer/stf/pull/1234
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1235
+* build(deps): bump the npm-minor-and-patch group with 7 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1236
+* fix(ios): open CoreDevice touch input when the stream starts by @koral-- in https://github.com/DeviceFarmer/stf/pull/1237
+* fix(ios): fall back to AssistiveTouch when the iOS 27 Power press does not lock by @koral-- in https://github.com/DeviceFarmer/stf/pull/1239
+* feat(auth-saml2): support Microsoft Entra ID without changing existing logins by @koral-- in https://github.com/DeviceFarmer/stf/pull/1241
+* fix(device): keep the device's own rotation settings across an unclean --lock-rotation end by @koral-- in https://github.com/DeviceFarmer/stf/pull/1240
+* fix(ios): map WDA screen taps onto a landscape window by @koral-- in https://github.com/DeviceFarmer/stf/pull/1238
+* build(deps-dev): bump @tanstack/react-query from 5.108.4 to 5.108.5 in the npm-minor-and-patch group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1243
+* feat: device usage history per user by @koral-- in https://github.com/DeviceFarmer/stf/pull/1242
+* build(deps): bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1244
+* feat(adb): ship the ADB gateway as stf adb-gateway with a Compose profile by @koral-- in https://github.com/DeviceFarmer/stf/pull/1245
+* fix(ui): focus the device search only when switching views by @koral-- in https://github.com/DeviceFarmer/stf/pull/1248
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1247
+* build(deps): bump the npm-minor-and-patch group with 7 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1249
+* feat: stream the Android screen as H.264 with scrcpy-server by @koral-- in https://github.com/DeviceFarmer/stf/pull/1251
+* feat(device): let only STF users who may see a device open its screen by @koral-- in https://github.com/DeviceFarmer/stf/pull/1252
+* fix(app): hold H.264 frames until the device reports its rotation by @koral-- in https://github.com/DeviceFarmer/stf/pull/1253
+* fix(coordinator): send the JSON charset Selenium Grid requires by @koral-- in https://github.com/DeviceFarmer/stf/pull/1254
+* fix(coordinator): keep the lease when Grid answers session not created by @koral-- in https://github.com/DeviceFarmer/stf/pull/1255
+* build(deps): bump the npm-minor-and-patch group with 17 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1256
+* ci: ask the website to rebuild on doc changes and releases by @koral-- in https://github.com/DeviceFarmer/stf/pull/1257
+* build(deps-dev): bump eslint from 10.16.0 to 10.17.0 in the npm-minor-and-patch group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1261
+* fix(storage): keep connection headers out of APK downloads by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1262
+* feat(metrics): export the battery of each device to Prometheus by @koral-- in https://github.com/DeviceFarmer/stf/pull/1263
+* build(deps): bump the npm-minor-and-patch group with 2 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1264
+* chore(notify): remove the HipChat notifier by @koral-- in https://github.com/DeviceFarmer/stf/pull/1265
+* fix(ui): put the mailto link on the email in Settings > Users by @koral-- in https://github.com/DeviceFarmer/stf/pull/1269
+* build(deps-dev): bump jsdom from 31.2.0 to 31.3.0 in the npm-minor-and-patch group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1273
+* fix: spell Wi-Fi the same way everywhere by @koral-- in https://github.com/DeviceFarmer/stf/pull/1270
+* fix(device): fail service requests at once when the service drops them by @koral-- in https://github.com/DeviceFarmer/stf/pull/1271
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1276
+* fix(device): switch the ringer to and from silent on Android 7 and later by @koral-- in https://github.com/DeviceFarmer/stf/pull/1272
+* fix(android): use active launchers after APK installation by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1260
+* feat(ios): schedule WDA renewal on the signing Mac by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1258
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1277
+* feat(control): scroll the device screen with the mouse wheel by @koral-- in https://github.com/DeviceFarmer/stf/pull/1279
+* build(deps): bump the npm-minor-and-patch group with 7 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1280
+* fix(helm): keep idle ZeroMQ connections alive in Kubernetes by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1275
+* fix(processor): preserve owner claim when a device drops offline by @ShayperCool in https://github.com/DeviceFarmer/stf/pull/1281
+* chore: replace Open Collective donation links with GitHub Sponsors by @koral-- in https://github.com/DeviceFarmer/stf/pull/1286
+* build(deps): bump the npm-minor-and-patch group with 10 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1287
+* feat(ios): run iOS simulators and USB iPhones from stf local on macOS by @Jitu1888 in https://github.com/DeviceFarmer/stf/pull/1284
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1289
+* fix(cleanup): stop processes and remove files a session left behind; bump adbkit to 4.2.2 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1288
+* build(deps): bump the npm-minor-and-patch group with 7 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1291
+* fix(device): reply when a reboot or shell command fails by @koral-- in https://github.com/DeviceFarmer/stf/pull/1292
+* refactor(util): use native promises in lifecycle and simchange by @koral-- in https://github.com/DeviceFarmer/stf/pull/1293
+* fix(storage): answer invalid uploads and downloads with an error by @koral-- in https://github.com/DeviceFarmer/stf/pull/1294
+* fix(cleanup): kill leftover processes on Android 7 too by @koral-- in https://github.com/DeviceFarmer/stf/pull/1296
+* refactor(storage,auth): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1297
+* docs: add a guide for AI agents and MCP servers on STF devices by @koral-- in https://github.com/DeviceFarmer/stf/pull/1295
+* refactor(groups-engine,reaper,log,notify): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1299
+* ci: check Remote ADB, session cleanup and H.264 on every Android version by @koral-- in https://github.com/DeviceFarmer/stf/pull/1298
+* fix(notify): keep the Slack notifier running when a message is refused by @koral-- in https://github.com/DeviceFarmer/stf/pull/1300
+* fix(screen): recover when an H.264 stream reset hangs the encoder by @koral-- in https://github.com/DeviceFarmer/stf/pull/1302
+* fix(api): answer requests that fail halfway by @koral-- in https://github.com/DeviceFarmer/stf/pull/1301
+* refactor(api): use native promises for devices, users and metrics by @koral-- in https://github.com/DeviceFarmer/stf/pull/1303
+* refactor(api): use native promises for groups and the current user by @koral-- in https://github.com/DeviceFarmer/stf/pull/1304
+* fix(processor): log failed database writes by @koral-- in https://github.com/DeviceFarmer/stf/pull/1305
+* refactor(processor,app): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1306
+* fix(websocket): ignore events with invalid data by @koral-- in https://github.com/DeviceFarmer/stf/pull/1308
+* fix(websocket): handle failed database writes by @koral-- in https://github.com/DeviceFarmer/stf/pull/1309
+* build(deps): bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1307
+* refactor(websocket): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1310
+* refactor(provider): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1311
+* refactor(device): use native promises in the startup helpers by @koral-- in https://github.com/DeviceFarmer/stf/pull/1312
+* refactor(device): use native promises when installing the device tools by @koral-- in https://github.com/DeviceFarmer/stf/pull/1313
+* refactor(device): use native promises in the device commands by @koral-- in https://github.com/DeviceFarmer/stf/pull/1314
+* refactor(device): use native promises to control the device by @koral-- in https://github.com/DeviceFarmer/stf/pull/1315
+* fix(device): stop adding an account when the device is released by @koral-- in https://github.com/DeviceFarmer/stf/pull/1316
+* refactor(device): use native promises for the screen, touch and VNC by @koral-- in https://github.com/DeviceFarmer/stf/pull/1317
+* refactor(db): use native promises by @koral-- in https://github.com/DeviceFarmer/stf/pull/1318
+* refactor: convert the shared helpers to native promises and drop bluebird by @koral-- in https://github.com/DeviceFarmer/stf/pull/1319
+* fix(auth): close the LDAP connection when a login fails early by @koral-- in https://github.com/DeviceFarmer/stf/pull/1320
+* docs: describe devices connected over the network by @koral-- in https://github.com/DeviceFarmer/stf/pull/1321
+* test: listen on 127.0.0.1 in unit tests by @koral-- in https://github.com/DeviceFarmer/stf/pull/1322
+* fix: handle zero fake records and deleted devices in groups by @koral-- in https://github.com/DeviceFarmer/stf/pull/1324
+* fix(storage): refuse uploads that are not forms and handle broken transfers by @koral-- in https://github.com/DeviceFarmer/stf/pull/1323
+* feat(ui): add a usage history page to the settings by @koral-- in https://github.com/DeviceFarmer/stf/pull/1325
+* perf(ui): poll for active ADB tunnels only while the page is visible by @koral-- in https://github.com/DeviceFarmer/stf/pull/1326
+* fix(coordinator): let a lease replace a session that Appium ended by @koral-- in https://github.com/DeviceFarmer/stf/pull/1327
+* test(ci): check maintenance, usage history, metrics and cookie options by @koral-- in https://github.com/DeviceFarmer/stf/pull/1328
+* fix(device): stop logcat on the device and end late or repeated starts by @koral-- in https://github.com/DeviceFarmer/stf/pull/1329
+* fix(device): limit how long preparing the device tools can take by @koral-- in https://github.com/DeviceFarmer/stf/pull/1330
+* fix(db): turn Remote Debug off in the device record on release by @koral-- in https://github.com/DeviceFarmer/stf/pull/1331
+* fix(device): stop an install when the device is released by @koral-- in https://github.com/DeviceFarmer/stf/pull/1332
+* fix(device): end shell commands when the device is released by @koral-- in https://github.com/DeviceFarmer/stf/pull/1333
+* fix(device): drop queued changes when the device is released by @koral-- in https://github.com/DeviceFarmer/stf/pull/1334
+* feat(coordinator): let an operator release a lease with an unresolved session by @koral-- in https://github.com/DeviceFarmer/stf/pull/1335
+* feat(app): record the H.264 screen to an MP4 file by @koral-- in https://github.com/DeviceFarmer/stf/pull/1337
+* feat(local): start the ADB gateway with --adb-gateway by @koral-- in https://github.com/DeviceFarmer/stf/pull/1338
+* fix(local): end the response when a service cuts it midway by @koral-- in https://github.com/DeviceFarmer/stf/pull/1339
+* feat(helm): add an optional ADB gateway by @koral-- in https://github.com/DeviceFarmer/stf/pull/1340
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1342
+* build(deps): bump axios from 1.21.1 to 1.23.0 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1343
+* test(coordinator): run Appium sessions through a lease in CI by @koral-- in https://github.com/DeviceFarmer/stf/pull/1341
+* fix(util): keep idle connections to the ADB server alive by @koral-- in https://github.com/DeviceFarmer/stf/pull/1344
+* fix: keep commands to a device in the order they were sent by @koral-- in https://github.com/DeviceFarmer/stf/pull/1345
+* fix(device): wait before unlocking a new rotation by @koral-- in https://github.com/DeviceFarmer/stf/pull/1346
+* chore(auth): deprecate the OpenID 2.0 login by @koral-- in https://github.com/DeviceFarmer/stf/pull/1347
+* build(deps): bump @devicefarmer/adbkit to 4.2.3 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1348
+* ci: check app install, input, screenshots and logs on every Android leg by @koral-- in https://github.com/DeviceFarmer/stf/pull/1336
+* build(deps): bump the npm-minor-and-patch group across 1 directory with 2 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1350
+* ci: check battery metrics, screen access and administrator release on a live device by @koral-- in https://github.com/DeviceFarmer/stf/pull/1352
+* fix(device): clean up after a session that was cut off by @koral-- in https://github.com/DeviceFarmer/stf/pull/1353
+* fix(ui): make Retry on the disconnected screen clickable by @koral-- in https://github.com/DeviceFarmer/stf/pull/1354
+* fix(provider): start device workers again however they end by @koral-- in https://github.com/DeviceFarmer/stf/pull/1355
+* fix(device): don't wait forever for a device that stopped answering by @koral-- in https://github.com/DeviceFarmer/stf/pull/1356
+* fix: LDAP outage message, gateway port checks and two small server fixes by @koral-- in https://github.com/DeviceFarmer/stf/pull/1357
+* fix(storage): clean up after failed uploads and image requests by @koral-- in https://github.com/DeviceFarmer/stf/pull/1358
+* fix(local): tell services when a client leaves before the answer by @koral-- in https://github.com/DeviceFarmer/stf/pull/1359
+* fix(provider): connect again when the ADB device tracker is lost by @koral-- in https://github.com/DeviceFarmer/stf/pull/1360
+* fix(device): stop input at the start of a release and clear the clipboard by @koral-- in https://github.com/DeviceFarmer/stf/pull/1361
+* ci: let Dependabot update Appium and Selenium Grid by @koral-- in https://github.com/DeviceFarmer/stf/pull/1364
+* fix(device): end uploads, account requests and commands with the session by @koral-- in https://github.com/DeviceFarmer/stf/pull/1362
+* fix(device): tie reboots and the remote connect state to the reservation by @koral-- in https://github.com/DeviceFarmer/stf/pull/1363
+* test: check who may use a device and its screen on live stacks by @koral-- in https://github.com/DeviceFarmer/stf/pull/1365
+* build(deps-dev): bump @tabler/icons-react from 3.60.0 to 3.61.0 in the npm-minor-and-patch group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1366
+* feat(ui): warn before cutting off a device connected over the network by @koral-- in https://github.com/DeviceFarmer/stf/pull/1368
+* fix: name the ports in use in stf local, plus two small cleanups by @koral-- in https://github.com/DeviceFarmer/stf/pull/1367
+* fix(storage): report failed uploads to the client by @koral-- in https://github.com/DeviceFarmer/stf/pull/1369
+* build(deps): bump the npm-minor-and-patch group with 5 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1372
+* feat(processor): give the device back after its worker crashed by @koral-- in https://github.com/DeviceFarmer/stf/pull/1373
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1370
+* fix(device): refuse browser, store, forward and logcat commands once a release begins by @koral-- in https://github.com/DeviceFarmer/stf/pull/1374
+* fix(device): tie Remote ADB requests, page reboots and releases to the reservation by @koral-- in https://github.com/DeviceFarmer/stf/pull/1375
+* fix(device): end a release quickly when the device goes away during it by @koral-- in https://github.com/DeviceFarmer/stf/pull/1376
+* fix(device): end commands that outlive their closed connection by @koral-- in https://github.com/DeviceFarmer/stf/pull/1377
+* build(deps-dev): update @playwright/test requirement from ^1.62.1 to ^1.66.1 in /test/playwright in the playwright group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1371
+* fix(storage): convert app bundles uploaded at the same time separately by @koral-- in https://github.com/DeviceFarmer/stf/pull/1378
+* fix(provider): do not offer a device while its worker restarts by @koral-- in https://github.com/DeviceFarmer/stf/pull/1382
+* test(playwright): retry H.264 on slow emulators before judging by @koral-- in https://github.com/DeviceFarmer/stf/pull/1379
+* fix(local): keep the connection when a service refuses an upload early by @koral-- in https://github.com/DeviceFarmer/stf/pull/1384
+* fix(logs): show log lines in the order the device wrote them by @koral-- in https://github.com/DeviceFarmer/stf/pull/1383
+* fix(device): put the rotation back after a session that was cut off by @koral-- in https://github.com/DeviceFarmer/stf/pull/1381
+* fix(device): log only the program name of shell commands by @koral-- in https://github.com/DeviceFarmer/stf/pull/1380
+* build(deps-dev): bump zustand from 5.1.0 to 5.1.1 in the npm-minor-and-patch group by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1385
+* fix(device): take screenshots with screencap on Android 14 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1386
+* fix: release a device while its worker restarts by @koral-- in https://github.com/DeviceFarmer/stf/pull/1388
+* fix: close small gaps while a device worker restarts by @koral-- in https://github.com/DeviceFarmer/stf/pull/1387
+* ci: fewer false failures in the Android legs, and a re-run that repeats them by @koral-- in https://github.com/DeviceFarmer/stf/pull/1389
+* fix(device): don't wait for a phone number that never comes by @koral-- in https://github.com/DeviceFarmer/stf/pull/1390
+* fix(api): release a device that waits to go back to its owner by @koral-- in https://github.com/DeviceFarmer/stf/pull/1391
+* chore: update STFService to 3.0.0 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1392
+* chore: update minicap, minitouch and stf-device-db by @koral-- in https://github.com/DeviceFarmer/stf/pull/1393
+* fix(device): use minicap for all screenshots and limit their transfer time by @koral-- in https://github.com/DeviceFarmer/stf/pull/1394
+* fix(device): reconnect touch when minitouch dies by @koral-- in https://github.com/DeviceFarmer/stf/pull/1395
+* feat(app): offer Stop Using in the "Device was disconnected" dialog by @koral-- in https://github.com/DeviceFarmer/stf/pull/1397
+* docs: update the comments about touch commands of STFService by @koral-- in https://github.com/DeviceFarmer/stf/pull/1398
+* fix(device): say when a connected device does not answer by @koral-- in https://github.com/DeviceFarmer/stf/pull/1399
+* fix(provider): report the devices as absent when the provider stops by @koral-- in https://github.com/DeviceFarmer/stf/pull/1396
+* fix(device): reconnect touch when a connection to minitouch is reset by @koral-- in https://github.com/DeviceFarmer/stf/pull/1407
+* fix: report the phone network type on newer Android by @koral-- in https://github.com/DeviceFarmer/stf/pull/1400
+* feat(usage): add totals and pages on the server for the usage history by @koral-- in https://github.com/DeviceFarmer/stf/pull/1401
+* feat(api): add a call that returns a screenshot by @koral-- in https://github.com/DeviceFarmer/stf/pull/1402
+* fix(reaper): count from when a new worker is ready by @koral-- in https://github.com/DeviceFarmer/stf/pull/1403
+* fix(device): stop the worker when its provider is gone by @koral-- in https://github.com/DeviceFarmer/stf/pull/1404
+* feat(app): record the screen in the standalone window by @koral-- in https://github.com/DeviceFarmer/stf/pull/1405
+* fix(device): limit how long a file download may stand still by @koral-- in https://github.com/DeviceFarmer/stf/pull/1406
+* fix(adb-gateway): log refused ADB services and keep the tunnel for unsupported ones by @koral-- in https://github.com/DeviceFarmer/stf/pull/1408
+* ci: save what adbd is doing when it hangs on Android 8.1 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1409
+* test: do not fail unit tests on a busy machine by @koral-- in https://github.com/DeviceFarmer/stf/pull/1410
+* feat(api): add calls for touch, text and keys by @koral-- in https://github.com/DeviceFarmer/stf/pull/1411
+* fix(api): tell other pages when a device is not kept anymore by @koral-- in https://github.com/DeviceFarmer/stf/pull/1412
+* fix(api): always end a swipe at its target by @koral-- in https://github.com/DeviceFarmer/stf/pull/1415
+* feat(api): add a call that lists the UI elements by @koral-- in https://github.com/DeviceFarmer/stf/pull/1414
+* test: do not keep mocha running after the last test by @koral-- in https://github.com/DeviceFarmer/stf/pull/1413
+* docs: tell how to delete old files from the S3 storage by @koral-- in https://github.com/DeviceFarmer/stf/pull/1421
+* fix(app): keep the standalone window in the shape of the phone when it turns by @koral-- in https://github.com/DeviceFarmer/stf/pull/1422
+* fix(device): bring the picture back when a connection to minicap is reset by @koral-- in https://github.com/DeviceFarmer/stf/pull/1420
+* fix(device): clean up a session that ended together with its provider by @koral-- in https://github.com/DeviceFarmer/stf/pull/1419
+* ci: end an attempt whose emulator hangs at boot by @koral-- in https://github.com/DeviceFarmer/stf/pull/1418
+* feat(app): show the phone network state, operator and selection by @koral-- in https://github.com/DeviceFarmer/stf/pull/1417
+* fix(device): update the phone network type while a device is connected by @koral-- in https://github.com/DeviceFarmer/stf/pull/1416
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1423
+* fix(api): lift the finger of a killed API unit, and touch right after folding by @koral-- in https://github.com/DeviceFarmer/stf/pull/1424
+* fix(app): keep the size of the standalone window when a phone is folded by @koral-- in https://github.com/DeviceFarmer/stf/pull/1426
+* fix(device): publish the screen size of a foldable when it changes by @koral-- in https://github.com/DeviceFarmer/stf/pull/1425
+* fix(ios): list a USB iPhone on a Mac when no other program uses it by @koral-- in https://github.com/DeviceFarmer/stf/pull/1427
+* fix(ios): notice a passcode lock from before WebDriverAgent started by @koral-- in https://github.com/DeviceFarmer/stf/pull/1428
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1430
+* chore: update adbkit to 4.3.0 and STFService to 3.0.1 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1429
+* chore(deps): Bump the npm-minor-and-patch group with 12 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1431
+* fix(storage): send a content policy with stored files by @koral-- in https://github.com/DeviceFarmer/stf/pull/1432
+
+### New Contributors
+
+* @chodorenko made their first contribution in https://github.com/DeviceFarmer/stf/pull/1231
+* @ShayperCool made their first contribution in https://github.com/DeviceFarmer/stf/pull/1281
+* @Jitu1888 made their first contribution in https://github.com/DeviceFarmer/stf/pull/1284
+
+**Full Changelog**: https://github.com/DeviceFarmer/stf/compare/v3.11.0...v3.12.0
+
 ## 3.11.0 (2026-12-02)
 
 * build(deps): bump the npm-minor-and-patch group with 4 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1185
