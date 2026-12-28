@@ -1367,6 +1367,8 @@ msgstr "ADBキーについて"
 msgid "More about Access Tokens"
 msgstr "アクセストークンについて"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "音を消す"
@@ -1677,6 +1679,15 @@ msgstr "場所"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "プラットホーム"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -2237,6 +2248,11 @@ msgstr "ソケットへの接続が切れました"
 msgid "Someone stole your device."
 msgstr "誰かがデバイスを盗みました。"
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特別なキー"
@@ -2682,6 +2698,10 @@ msgstr "このタブがバックグラウンドにあったなどの理由で、
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
 msgstr "シミュレーターからUI階層を取得できませんでした。もう一度お試しください。"
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"
