@@ -92,6 +92,20 @@ export function isLocked(json: {result?: {passcodeRequired?: boolean}}) {
   return json.result?.passcodeRequired === true
 }
 
+// The values of lockdown's battery domain
+export function batteryStatus(values: Record<string, unknown>) {
+  const level = values.BatteryCurrentCapacity
+  // STF refuses the whole status if the level is not a percentage
+  return typeof level !== 'number' || !(level >= 0 && level <= 100) ? null : {
+    level
+  , charging: values.BatteryIsCharging === true
+  , externalPower: values.ExternalConnected === true
+  , full: values.FullyCharged === true
+  }
+}
+
+const batteryIntervalMs = 60000
+
 export class MacIosRuntime {
   readonly instance = randomUUID()
   readonly udid: string
@@ -101,6 +115,10 @@ export class MacIosRuntime {
   lastError: string | null = null
   info: MacDeviceInfo | null = null
   locked = false
+  // Simulators have none
+  battery: ReturnType<typeof batteryStatus> = null
+  telemetryAt: string | null = null
+  private batteryTimer: NodeJS.Timeout | undefined
   orientation = 0
   rotation = 0
   // Real iPhones would need a signed WebDriverAgent for a page source.
@@ -120,6 +138,7 @@ export class MacIosRuntime {
   }
 
   close() {
+    clearInterval(this.batteryTimer)
     this.inspector?.close()
   }
 
@@ -136,6 +155,14 @@ export class MacIosRuntime {
       else {
         await realHid.start(this.udid)
         this.locked = await this.readLockState()
+        await this.readBattery()
+        clearInterval(this.batteryTimer)
+        this.batteryTimer = setInterval(() => {
+          // Not while the phone restarts, as reading would start the helper again
+          if (this.state === 'ready') {
+            void this.readBattery()
+          }
+        }, batteryIntervalMs)
       }
       await this.screenshot('png')
       this.state = 'ready'
@@ -167,9 +194,9 @@ export class MacIosRuntime {
       , updatedAt: new Date().toISOString()
       , name: this.info?.DeviceName || null
       , locked: this.locked
-      , battery: {level: 100, charging: true, externalPower: true, full: true}
+      , battery: this.battery
       , storage: null
-      , telemetryAt: new Date().toISOString()
+      , telemetryAt: this.telemetryAt
         , wda: {
           installed: true
         , bundleId: this.kind === 'simulator' ? 'mac.simulator' : 'coredevice'
@@ -419,6 +446,17 @@ export class MacIosRuntime {
         }
       })
       await run('xcrun', ['simctl', 'bootstatus', this.udid, '-b'], 120000)
+    }
+  }
+
+  private async readBattery() {
+    try {
+      this.battery = batteryStatus(JSON.parse(await realHid.run({op: 'battery'})))
+      this.telemetryAt = new Date().toISOString()
+    }
+    catch {
+      // Unknown is better than an old value
+      this.battery = null
     }
   }
 

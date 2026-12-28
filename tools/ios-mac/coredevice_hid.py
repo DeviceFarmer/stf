@@ -123,6 +123,9 @@ class DeviceHid:
         for direction in {1: [ROTATE_LEFT], 2: [ROTATE_LEFT, ROTATE_LEFT], 3: [ROTATE_RIGHT]}.get(steps, []):
             await self.turn(direction)
 
+    async def battery(self):
+        return json.dumps(await self.rsd.get_value(domain="com.apple.mobile.battery"), default=str)
+
     async def ensure_keyboard(self):
         if self.keyboard is None:
             self.keyboard = await self.hid.create_keyboard_service()
@@ -164,6 +167,7 @@ async def serve(udid):
             try:
                 command = json.loads(line)
                 op = command.get("op")
+                reply = ""
                 if op == "ping":
                     pass
                 elif op == "tap":
@@ -179,9 +183,11 @@ async def serve(udid):
                     await device.text(command.get("value", ""))
                 elif op == "rotate":
                     await device.rotate(int(command["rotation"]))
+                elif op == "battery":
+                    reply = " " + await device.battery()
                 else:
                     raise ValueError("unknown command")
-                sys.stdout.write("ok\n")
+                sys.stdout.write("ok" + reply + "\n")
             except Exception as error:
                 sys.stdout.write("error " + str(error).replace("\n", " ") + "\n")
             sys.stdout.flush()
