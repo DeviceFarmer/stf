@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import {EventEmitter, getEventListeners} from 'node:events'
 import fs from 'node:fs'
 import http from 'node:http'
-import {createRequire} from 'node:module'
 import type {AddressInfo} from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import util from 'node:util'
+// Loaded here, as it takes longer than a test may on a busy machine
+import swaggerExpress from 'autodesk-forks-swagger-express-mw'
 import express from 'express'
 import sinon from 'sinon'
 
@@ -15,7 +16,6 @@ import wireutil from '../../../lib/wire/util.js'
 import {numbered} from '../../../lib/wire/ordered.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 
-const require = createRequire(import.meta.url)
 const apiRoot = new URL('../../../lib/units/api/', import.meta.url)
 
 const alice = {email: 'alice@example.test', name: 'Alice', privilege: 'user', group: 'alice'
@@ -77,7 +77,8 @@ describe('device actions API', function() {
     channelRouter.emit(channel, Buffer.from(channel), wireutil.envelope(message))
 
   before(async function() {
-    (globalThis as Record<symbol, unknown>)[key] = {
+    this.timeout(30000)
+    ;(globalThis as Record<symbol, unknown>)[key] = {
       controller
     , securityHandlers: {accessTokenAuth: (_req: unknown, _res: unknown, next: () => void) =>
         next()}
@@ -97,7 +98,7 @@ describe('device actions API', function() {
       Object.assign(util, {isError: (value: unknown) => value instanceof Error})
     }
     const mw = await new Promise<any>((resolve, reject) => {
-      require('autodesk-forks-swagger-express-mw').create({
+      swaggerExpress.create({
         appRoot: dir, swaggerFile: new URL('swagger/api_v1.yaml', apiRoot).pathname
       }, (err: Error | undefined, created: unknown) => err ? reject(err) : resolve(created))
     })
@@ -129,6 +130,7 @@ describe('device actions API', function() {
   })
 
   after(async function() {
+    this.timeout(30000)
     for (const server of servers) {
       server.closeAllConnections()
       await new Promise(resolve => server.close(resolve))

@@ -5,7 +5,8 @@ import type {AddressInfo} from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import util from 'node:util'
-import {createRequire} from 'node:module'
+// Loaded here, as it takes longer than a test may on a busy machine
+import swaggerExpress from 'autodesk-forks-swagger-express-mw'
 import express from 'express'
 import type {Response} from 'express'
 import {load as loadYaml} from 'js-yaml'
@@ -17,7 +18,6 @@ import {importFresh, mockModule} from '../../helpers/module-mock.mts'
 type Schema = Record<string, unknown>
 type Filter = {from: Date, to: Date, email?: string, serial?: string}
 
-const require = createRequire(import.meta.url)
 const apiRoot = new URL('../../../lib/units/api/', import.meta.url)
 const swaggerFile = new URL('swagger/api_v1.yaml', apiRoot).pathname
 const spec = loadYaml(fs.readFileSync(swaggerFile, 'utf8')) as {
@@ -359,7 +359,8 @@ describe('API usage', function() {
     let shimmed = false
 
     before(async function() {
-      (globalThis as Record<symbol, unknown>)[key] = {usage, securityHandlers}
+      this.timeout(30000)
+      ;(globalThis as Record<symbol, unknown>)[key] = {usage, securityHandlers}
       dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-usage-api-'))
       for (const sub of ['config', 'controllers', 'helpers']) {
         fs.mkdirSync(path.join(dir, sub))
@@ -375,9 +376,6 @@ describe('API usage', function() {
       shimmed = !('isError' in util)
       if (shimmed) {
         Object.assign(util, {isError: (value: unknown) => value instanceof Error})
-      }
-      const swaggerExpress = require('autodesk-forks-swagger-express-mw') as {
-        create: (config: object, cb: (err: Error | undefined, mw: any) => void) => void
       }
       const mw = await new Promise<any>((resolve, reject) => {
         swaggerExpress.create({appRoot: dir, swaggerFile}, (err, created) => {
@@ -402,6 +400,7 @@ describe('API usage', function() {
     })
 
     after(async function() {
+      this.timeout(30000)
       server.closeAllConnections()
       await new Promise(resolve => server.close(resolve))
       fs.rmSync(dir, {recursive: true, force: true})
