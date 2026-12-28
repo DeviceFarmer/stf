@@ -190,6 +190,18 @@ function closeServer(server: http.Server) {
       }
     })
 
+    it('should only let the browser show a stored file', async function() {
+      var uploaded = await upload([{name: 'page.html', bytes: '<p>'}])
+      var {file} = (await uploaded.json() as UploadResult).resources
+      for (var query of ['', '?download']) {
+        var response = await fetch(origin + file.href.replace('/s/apk/', '/s/blob/') + query)
+        expect(await response.text()).to.equal('<p>')
+        expect(response.headers.get('content-security-policy'))
+          .to.match(/default-src 'none'.*sandbox$/)
+        expect(response.headers.get('x-content-type-options')).to.equal('nosniff')
+      }
+    })
+
     it('should keep the last file when a field is repeated', async function() {
       var response = await upload([
         {name: 'first.apk', bytes: 'first'}
@@ -950,6 +962,17 @@ describe('storage image plugin', function() {
     expect(await response.json()).to.deep.equal({success: false})
   })
 
+  it('should only let the browser show an image, and find out its type', async function() {
+    for (var query of ['', '?download']) {
+      var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg' + query)
+      expect(Buffer.from(await response.arrayBuffer())).to.deep.equal(bytes)
+      expect(response.headers.get('content-security-policy'))
+        .to.match(/default-src 'none'.*sandbox$/)
+      expect(response.headers.has('content-type')).to.equal(false)
+      expect(response.headers.has('x-content-type-options')).to.equal(false)
+    }
+  })
+
   it('should name downloads after the requested resource', async function() {
     var response = await fetch(origin + '/s/image/some-id/emulator-5554.jpg?download')
     expect(response.status).to.equal(200)
@@ -1047,6 +1070,8 @@ describe('storage apk plugin', function() {
       res.setHeader('Connection', 'keep-alive')
       res.setHeader('Keep-Alive', 'timeout=60')
       res.setHeader('Content-Type', 'application/vnd.android.package-archive')
+      res.setHeader('Content-Security-Policy', 'sandbox')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
       res.end(bytes)
     }
 
@@ -1071,6 +1096,8 @@ describe('storage apk plugin', function() {
         expect(headers.connection).to.equal('close')
         expect(headers).not.to.have.property('keep-alive')
         expect(headers['content-type']).to.equal('application/vnd.android.package-archive')
+        expect(headers['content-security-policy']).to.equal('sandbox')
+        expect(headers['x-content-type-options']).to.equal('nosniff')
         expect(headers['content-length']).to.equal(String(bytes.length))
         expect(body).to.deep.equal(bytes)
       }

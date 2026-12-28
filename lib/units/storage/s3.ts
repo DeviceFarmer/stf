@@ -22,6 +22,7 @@ import logger from '../../util/logger.js'
 import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
 import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
+import {setFileHeaders} from './headers.js'
 
 var require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
@@ -259,6 +260,7 @@ export default function(options: S3StorageOptions) {
     , Bucket: options.bucket
     }))
       .then(function(data) {
+        setFileHeaders(res)
         if (data.ContentType) {
           res.set('Content-Type', data.ContentType)
         }

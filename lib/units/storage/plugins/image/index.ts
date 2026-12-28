@@ -10,6 +10,7 @@ import express from 'express'
 
 import logger from '../../../../util/logger.js'
 import requtil from '../../../../util/requtil.js'
+import {showOnly} from '../../headers.js'
 
 import parseCrop from './param/crop.js'
 import parseGravity from './param/gravity.js'
@@ -101,6 +102,8 @@ export default function(options: ImagePluginOptions) {
               }
 
               res.status(200)
+              // Without nosniff: there is no content type, so the browser has to look at the image
+              showOnly(res)
 
               if (typeof req.query.download !== 'undefined') {
                 res.set('Content-Disposition',
