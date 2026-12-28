@@ -7,7 +7,7 @@ import {updateDeviceNote} from '@/core/devices/store'
 import type {Device, DeviceBrowserApp} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {stateClass, stateColor} from '@/ui/device-state'
-import {canStartUsing, canStopAutomation, controlHref, type DeviceActions} from './device-actions'
+import {canStartUsing, canStopAutomation, canStopKept, controlHref, type DeviceActions} from './device-actions'
 import classes from './DeviceList.module.css'
 import {DeviceImage} from '@/ui/DeviceImage'
 
@@ -23,8 +23,8 @@ export const StatusButton = memo(function StatusButton({device, actions, adbActi
   const [pending, setPending] = useState(false)
   const {t} = useTranslation()
   const stopAutomation = canStopAutomation(device)
-  const stopAdb = canStopAdbTunnel(device, adbActive)
-  const actionable = Boolean(stopAdb || device.usable || device.state === 'automation') ||
+  const release = canStopAdbTunnel(device, adbActive) || canStopKept(device)
+  const actionable = Boolean(release || device.usable || device.state === 'automation') ||
     (actions.adminMode && device.state === 'busy' && Boolean(device.owner))
   const defaultLabel = stopAutomation ? t('Stop Automation') : statusNameAction(device.state)
 
@@ -32,7 +32,7 @@ export const StatusButton = memo(function StatusButton({device, actions, adbActi
     <Button
       size='compact-xs'
       radius='xl'
-      color={stopAdb || stopAutomation ? 'red' : stateColor(device.state)}
+      color={release || stopAutomation ? 'red' : stateColor(device.state)}
       variant={device.using ? 'filled' : 'light'}
       className={`device-status ${stateClass(device.state)} ${actionable ? '' : classes.inert}`}
       loading={pending}
@@ -44,7 +44,7 @@ export const StatusButton = memo(function StatusButton({device, actions, adbActi
         }
       }}
     >
-      {stopAdb ? t('Stop Using') : defaultLabel}
+      {release ? t('Stop Using') : defaultLabel}
     </Button>
   )
 })
