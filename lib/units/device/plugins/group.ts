@@ -70,7 +70,7 @@ export default syrup.serial()
     let joining: Promise<OwnerMessage> | null = null
     let leaving: Promise<OwnerMessage> | null = null
     let stopping = false
-    let manualRotationManaged = false
+    let restoreManagedRotation: (() => Promise<void>) | null = null
     // The device's own rotation settings from before the current owner took it, if read.
     let savedRotation: RotationState | null = null
     let rotationLocked = false
@@ -111,8 +111,8 @@ export default syrup.serial()
       beforeLeave.push(handler)
     }
 
-    plugin.manageManualRotation = () => {
-      manualRotationManaged = true
+    plugin.manageManualRotation = restore => {
+      restoreManagedRotation = restore
     }
 
     // Saves the device's rotation settings so leaving can put them back, and with --lock-rotation
@@ -126,7 +126,7 @@ export default syrup.serial()
       savedRotation = null
       rotationLocked = false
       rotationKept = false
-      if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
+      if (restoreManagedRotation || !(options.screenReset || options.lockRotation)) {
         return
       }
       // A removal still running would delete the baseline this session relies on
@@ -207,16 +207,20 @@ export default syrup.serial()
       }
       // Nothing saved: thaw as before, and also after a --lock-rotation session (a rotate froze
       // it). Foldables rotate on their own and never take the lock.
-      else if ((options.screenReset || options.lockRotation && !manualRotationManaged) && thaw) {
+      else if ((options.screenReset || options.lockRotation && !restoreManagedRotation) && thaw) {
         service.thawRotation()
       }
     }
 
     plugin.restoreRotation = async function() {
-      if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
-        return
-      }
       try {
+        if (restoreManagedRotation) {
+          await restoreManagedRotation()
+          return
+        }
+        if (!(options.screenReset || options.lockRotation)) {
+          return
+        }
         const {saved} = await service.getRotationState(
           AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
         if (saved) {
@@ -391,7 +395,7 @@ export default syrup.serial()
           return runBeforeLeave(group).then(() => group)
         })
         .then(function(group) {
-          const thawRotation = !manualRotationManaged || !isManualUsage(currentUsage)
+          const thawRotation = !restoreManagedRotation || !isManualUsage(currentUsage)
           log.important('No longer owned by "%s" (reason: %s)', group.email, reason)
           log.info('Unsubscribing from group channel "%s"', group.group)
           channels.unregister(group.group)

@@ -3,11 +3,17 @@ import {setTimeout as delay} from 'node:timers/promises'
 import syrup from '@devicefarmer/stf-syrup'
 
 import type {FoldablePostureMode} from '../../../types/android-display.js'
-import type {Adb, DevicePluginOptions, GroupPlugin} from '../../../types/device-plugins.js'
+import type {
+  Adb
+, DevicePluginOptions
+, GroupPlugin
+, SessionGate
+} from '../../../types/device-plugins.js'
 import logger from '../../../util/logger.js'
 import streamutil from '../../../util/streamutil.js'
 import adbSyrup from '../support/adb.js'
 import groupSyrup from './group.js'
+import sessionGateSyrup from './session-gate.js'
 import {isDeviceStateId, parseFoldableStates, type FoldableStates} from './foldable-states.js'
 
 // Keep recovery of overrides left by the original Fold4 implementation.
@@ -89,6 +95,8 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
   private rotationPending: Promise<void> | null = null
   private rotationRecovery: RotationRecovery | null = null
   private rotationMarkerError: InvalidRecoveryMarkerError | null = null
+  // Whether the posture and rotation are those of a session that may be given back
+  private kept = false
 
   constructor(
     private readonly shell: Shell
@@ -106,7 +114,8 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     return this.states !== null
   }
 
-  async initialize() {
+  // Puts back what the last worker left, or keeps it while its owner may get the device back
+  async initialize(keep = false) {
     const discoverySignal = AbortSignal.timeout(startupProbeTimeoutMs)
     const [discovery, saved] = await Promise.allSettled([
       this.detectStates(discoverySignal), this.readMarker(discoverySignal)
@@ -125,6 +134,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
     let marker = saved.status === 'fulfilled' ? saved.value : null
     this.states = states
+    this.kept = keep && this.supported
 
     // Identifiers that are not this device's postures (corruption, a firmware
     // update) cannot prove that an active override is STF's own either. Keep the
@@ -139,7 +149,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     if (marker) {
       this.markerMayExist = true
       this.owned = marker
-      await this.restoreSensor()
+      await (this.kept ? this.keepPosture() : this.restoreSensor())
     }
     else if (states) {
       try {
@@ -164,7 +174,26 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       }
       this.report(error)
     }
-    await this.restoreRotation()
+    if (!this.kept) {
+      await this.restoreRotation()
+    }
+  }
+
+  private async keepPosture() {
+    try {
+      const {override} = await this.waitForState(state =>
+        state.override === null || state.committed === state.override
+      , AbortSignal.timeout(sensorTimeoutMs))
+      // A reboot ends an override
+      if (override !== null) {
+        this.publish(override === this.states!.folded ? 'folded' : 'unfolded')
+        return
+      }
+    }
+    catch (error) {
+      this.report(error)
+    }
+    await this.restoreSensor()
   }
 
   private async readProbe(args: string[], signal: AbortSignal) {
@@ -202,8 +231,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     }
   }
 
-  async prepare(shutdown: AbortSignal, manual = true) {
-    if (!this.supported) {
+  async prepare(shutdown: AbortSignal, manual = true, restored = false) {
+    const kept = restored && this.kept
+    if (!this.supported || kept && this.mode) {
       return
     }
     const signal = withTimeout(preparationTimeoutMs, shutdown)
@@ -226,7 +256,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
       }
     }
     // A previous owner can leave even when ADB cleanup fails.
-    await this.restoreRotation(signal)
+    if (!kept) {
+      await this.restoreRotation(signal)
+    }
   }
 
   async set(mode: FoldablePostureMode, requester: string, reservationId: string) {
@@ -260,6 +292,7 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
     await this.pending?.catch(() => null)
     await this.rotationPending?.catch(() => null)
     signal?.throwIfAborted()
+    this.kept = false
     try {
       if (this.markerMayExist) {
         await this.restoreSensor(signal)
@@ -628,8 +661,9 @@ export class FoldablePosture extends EventEmitter<{change: [mode: FoldablePostur
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(groupSyrup)
+  .dependency(sessionGateSyrup)
   .define(async function(
-    options: DevicePluginOptions, adb: Adb, group: GroupPlugin
+    options: DevicePluginOptions, adb: Adb, group: GroupPlugin, gate: SessionGate
   ) {
     const log = logger.createLogger('device:plugins:foldable-posture')
     const shell: Shell = async(args, parentSignal, timeoutMs = shellTimeoutMs) => {
@@ -643,10 +677,11 @@ export default syrup.serial()
       }
     }
     const posture = new FoldablePosture(shell, group.isManualOwner, error => log.warn('%s', error))
-    await posture.initialize()
+    // The cleanup puts them back if that session is not given back
+    await posture.initialize(!!gate.record && !gate.record.cleaned)
     if (posture.supported) {
-      group.manageManualRotation()
-      group.beforeJoin((signal, manual) => posture.prepare(signal, manual))
+      group.manageManualRotation(() => posture.release())
+      group.beforeJoin((signal, manual, {restored}) => posture.prepare(signal, manual, restored))
       group.beforeLeave((_owner, signal) => posture.release(signal))
     }
     return posture

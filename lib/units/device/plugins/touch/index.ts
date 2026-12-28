@@ -26,6 +26,8 @@ import routerSyrup from '../../support/router.js'
 import minitouchSyrup from '../../resources/minitouch.js'
 import flagsSyrup from '../util/flags.js'
 import displaySyrup, {type AndroidDisplayRegistry} from '../util/display.js'
+import foldablePostureSyrup, {type FoldablePosture} from '../foldable-posture.js'
+import {nativeTouchPoint, type NaturalDisplaySize} from './display-geometry.js'
 
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
 type Router = ReturnType<typeof import('../../../../wire/router.js').default>
@@ -49,6 +51,7 @@ export default syrup.serial()
   .dependency(flagsSyrup)
   .dependency(groupSyrup)
   .dependency(displaySyrup)
+  .dependency(foldablePostureSyrup)
   .define(function(
     options: TouchOptions
   , adb: Adb
@@ -57,6 +60,7 @@ export default syrup.serial()
   , flags: Flags
   , group: GroupPlugin
   , display: AndroidDisplayRegistry
+  , foldablePosture: Pick<FoldablePosture, 'supported'>
   ) {
     var log = logger.createLogger('device:plugins:touch')
 
@@ -84,6 +88,12 @@ export default syrup.serial()
       y: (point: TouchPoint) => number
     }
 
+    interface TouchConfig {
+      origin: TouchOrigin
+      // The size the touch screen covers
+      panel: NaturalDisplaySize
+    }
+
     class TouchConsumer extends EventEmitter.EventEmitter<TouchConsumerEvents> {
       static STATE_STOPPED = 1
       static STATE_STARTING = 2
@@ -96,7 +106,7 @@ export default syrup.serial()
       declare output: RiskyStream | null
       declare socket: RiskyStream | null
       declare banner: Awaited<ReturnType<TouchConsumer['_readBanner']>> | null
-      declare touchConfig: {origin: TouchOrigin}
+      declare touchConfig: TouchConfig
       declare starter: Promise<boolean | void>
       declare failCounter: FailCounter
       declare failed: boolean
@@ -104,7 +114,10 @@ export default syrup.serial()
       declare writeQueue: Array<(this: TouchConsumer) => unknown>
       private readonly protocol: TouchProtocol
 
-      constructor(config: {origin: TouchOrigin}) {
+      // Whether minitouch found no touch screen it may use, and passes the touches to STFService
+      private usesAgent = false
+
+      constructor(config: TouchConfig) {
         super()
         this.actionQueue = []
         this.runningState = TouchConsumer.STATE_STOPPED
@@ -134,11 +147,20 @@ export default syrup.serial()
         }
       }
 
+      _place(point: TouchPoint) {
+        const {origin, panel} = this.touchConfig
+        const {maxX, maxY} = this.banner!
+        const place = this.usesAgent ?
+          nativeTouchPoint(point, display.target
+          , {width: Number(maxX), height: Number(maxY)}, 'agent') :
+          nativeTouchPoint(point, display.target, panel, 'panel')
+        return {x: Math.floor(origin.x(place) * maxX), y: Math.floor(origin.y(place) * maxY)}
+      }
+
       touchDown(point: TouchContactPoint) {
         this._queueWrite(function(this: TouchConsumer) {
           this.protocol.down(point.contact, {
-            x: Math.floor(this.touchConfig.origin.x(point) * this.banner!.maxX)
-          , y: Math.floor(this.touchConfig.origin.y(point) * this.banner!.maxY)
+            ...this._place(point)
           , pressure: Math.floor((point.pressure || 0.5) * this.banner!.maxPressure)
           })
         })
@@ -147,8 +169,7 @@ export default syrup.serial()
       touchMove(point: TouchContactPoint) {
         this._queueWrite(function(this: TouchConsumer) {
           this.protocol.move(point.contact, {
-            x: Math.floor(this.touchConfig.origin.x(point) * this.banner!.maxX)
-          , y: Math.floor(this.touchConfig.origin.y(point) * this.banner!.maxY)
+            ...this._place(point)
           , pressure: Math.floor((point.pressure || 0.5) * this.banner!.maxPressure)
           })
         })
@@ -299,7 +320,7 @@ export default syrup.serial()
       }
 
       _readOutput(out: Duplex) {
-        out.pipe(split()).on('data', function(line: string) {
+        out.pipe(split()).on('data', (line: string) => {
           var trimmed = line.toString().trim()
 
           if (trimmed === '') {
@@ -310,6 +331,10 @@ export default syrup.serial()
             log.fatal('minitouch error: "%s"', line)
             lifecycle.fatal()
             return
+          }
+
+          if (trimmed === 'using Android InputManager') {
+            this.usesAgent = true
           }
 
           log.info('minitouch says: "%s"', line)
@@ -581,7 +606,28 @@ export default syrup.serial()
       }
     }
 
-    function startConsumer() {
+    const {width, height} = display.properties
+
+    // The screen may have started with a size of "wm size" already
+    async function readPanel(): Promise<NaturalDisplaySize> {
+      if (!foldablePosture.supported) {
+        try {
+          const out = await withTimeout(
+            adb.shell(options.serial, ['wm', 'size']).then(adb.util.readAll), 5000)
+          const sizes = out.toString()
+          const panel = /Physical size: (\d+)x(\d+)/.exec(sizes)
+          if (panel && sizes.includes('Override size:')) {
+            return {width: Number(panel[1]), height: Number(panel[2])}
+          }
+        }
+        catch (err) {
+          log.warn('Unable to read the size of the panel: %s', (err as Error).message)
+        }
+      }
+      return {width, height}
+    }
+
+    function startConsumer(panel: NaturalDisplaySize) {
       var touchConsumer = new TouchConsumer({
         // Usually the touch origin is the same as the display's origin,
         // but sometimes it might not be.
@@ -612,6 +658,7 @@ export default syrup.serial()
           }
           return origins[origin] || origins['top left']!
         })(flags.get('forceTouchOrigin', 'top left'))
+      , panel
       })
 
       var startListener: () => void, errorListener: (err: Error) => void
@@ -631,10 +678,10 @@ export default syrup.serial()
       })
     }
 
-    const {width, height} = display.properties
-    return startConsumer()
+    return readPanel().then(startConsumer)
       .then(function(touchConsumer) {
-        const input = new AndroidDisplayTouch(touchConsumer, {width, height},
+        const input = new AndroidDisplayTouch(touchConsumer
+        , foldablePosture.supported ? {width, height} : null,
           () => display.isTransitioning ? null : display.target,
           async(args, signal) => {
             const commandSignal = AbortSignal.any([signal, AbortSignal.timeout(3000)])

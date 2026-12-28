@@ -416,7 +416,9 @@ export function handleScreenConnection(
 
 // Polls the display while either stream has viewers, so fold and rotation
 // changes are seen whichever codec is in use.
-function watchDisplayWhileViewed(sets: Array<BroadcastSet<unknown>>, refresh: () => unknown) {
+export function watchDisplayWhileViewed(
+  sets: Array<BroadcastSet<unknown>>, refresh: () => unknown
+) {
   let poll: ReturnType<typeof setInterval> | null = null
   function viewersChanged() {
     const viewed = sets.some(set => set.count > 0)
@@ -433,6 +435,7 @@ function watchDisplayWhileViewed(sets: Array<BroadcastSet<unknown>>, refresh: ()
     set.on('nonempty', viewersChanged)
     set.on('empty', viewersChanged)
   }
+  viewersChanged()
   return function stop() {
     if (poll) {
       clearInterval(poll)
