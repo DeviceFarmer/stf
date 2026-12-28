@@ -278,13 +278,13 @@ On a Mac, `stf local` also lists booted iOS simulators and USB-connected iPhones
 
 ![An iPhone simulator and an Android emulator in the same STF device list](doc/mac-ios-media/device-list.png)
 
-You'll need Xcode with its command line tools, since STF uses `xcrun simctl` for simulators and `xcrun devicectl` for iPhones. A small Swift helper for simulator input is compiled on first use.
+You'll need Xcode with its command line tools, since STF uses `xcrun simctl` for simulators and `xcrun devicectl` for iPhones. A small Swift helper for simulator input is compiled on first use and kept in `~/.stf-ios-mac`.
 
 A USB iPhone also needs:
 
 - iOS 17 or later, with the Mac trusted on the phone and Developer Mode turned on
 - the phone unlocked, and its developer disk image mounted (opening the device in Xcode does this)
-- Python 3: on first use, STF creates `tools/ios-mac/.venv` and installs [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) there for touch, buttons, rotation and logs
+- Python 3: on first use, STF creates a Python environment in `~/.stf-ios-mac` and installs [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) there for touch, buttons, rotation and logs
 
 What each kind of device supports:
 
