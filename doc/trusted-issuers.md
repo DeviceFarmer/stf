@@ -105,8 +105,12 @@ The `api` unit reads the files one time, when it starts.
   match its schema.
 - If the files are correct, the unit logs each issuer and its audience:
   `Accepting ID tokens from trusted issuers: https://gitlab.example.com (audience "https://stf.example.org"), ...`
-- STF does not connect to the issuers when it starts. If an issuer is not available, STF starts
-  as usual.
+- STF does not connect to the issuers when it starts. It connects to an issuer for the first time
+  when the first ID token from that issuer arrives, which can be a long time after the start.
+  Until then, nothing has tested the connection: not the name in DNS, the network, the TLS
+  certificate or the issuer's documents. **Thus a log without errors after a start does not show
+  that ID tokens work**, and neither does the `Accepting ID tokens` line. To test an issuer, run a
+  job that sends an ID token to STF, and look for `ID token accepted from <issuer>` in the log.
 - If you change the files, restart the `api` unit.
 - Also restart the `api` unit if an issuer moves its key list to a new URL. This URL is the
   `jwks_uri` in the issuer's discovery document. STF reads this URL one time for each issuer. It
@@ -271,9 +275,17 @@ GitLab's documentation says that users can change it. Use `emailClaim` with `use
 one of these cases:
 
 - GitLab confirms email addresses. GitLab.com requires confirmation. On a self-managed instance,
-  the administrators choose the setting in **Admin > Settings > General > Sign-up restrictions >
-  Email confirmation settings**. Check what your instance does when a user changes their email,
-  not only when a user signs up.
+  the administrators choose **Off**, **Soft** or **Hard** for **Email confirmation settings**, in
+  **Admin > Settings > General > New user account restrictions** (**Sign-up restrictions** in
+  older versions):
+  - **Off** is the default, and does not prevent impersonation. GitLab marks the address of each
+    new user as verified, but does not check it. Thus "Verified" in the Admin area does not show
+    that the user owns the address.
+  - **Soft** prevents impersonation of the STF user only because, with this setting, current
+    versions of GitLab prevent unverified users from running pipelines.
+  - **Hard** does not let users sign in before they confirm their address.
+
+  Check what your instance does when a user changes their email, not only when a user signs up.
 - The emails come from your identity provider, and users cannot change them. For example, GitLab
   always copies the name and email from LDAP. GitLab's LDAP documentation says that you should use
   LDAP only if users cannot change their own `mail` attribute on the LDAP server.
@@ -554,8 +566,8 @@ If a request to an issuer fails, STF waits 30 seconds before it connects to that
 These rules apply until a request succeeds:
 
 - STF accepts ID tokens signed with a fresh key, as usual.
-- If the issuer does not answer (no answer, a timeout, HTTP 429 or HTTP 5xx), STF continues to
-  use stale keys, with two limits:
+- If the issuer does not answer (no answer, a timeout, a TLS error such as an untrusted
+  certificate, HTTP 429 or HTTP 5xx), STF continues to use stale keys, with two limits:
   - only for 1 hour after the first failed request, and
   - only while the keys are less than 24 hours old.
 
@@ -644,6 +656,9 @@ STF logs these lines:
 
 ### Common problems
 
+- **No errors in the log after a start, but ID tokens do not work**: STF does not connect to an
+  issuer until the first ID token from that issuer arrives, which can be a long time after the
+  start. See [When STF reads the files](#when-stf-reads-the-files).
 - **All ID tokens get 401 `audience`**: The job requested a different audience, or more than one.
   For GitHub, make sure that the request includes `&audience=...`. For GitLab, make sure that
   `aud` in `id_tokens` is only the configured audience.
@@ -659,14 +674,19 @@ STF logs these lines:
 - **503, with `issuer_unusable` errors in the log**: Check the issuer URL. Then check the document
   at `<issuer>/.well-known/openid-configuration`. Its `issuer` field must be the same URL, and its
   `jwks_uri` must start with `https://`. STF does not follow redirects.
-- **All ID tokens get 503 `issuer_unreachable`, with a certificate error in the log**: for
+- **ID tokens get 503 `issuer_unreachable`, with a certificate error in the log**: for
   example `unable to get local issuer certificate` or `self-signed certificate in certificate
   chain`. A private CA signed the issuer's certificate. Node.js does not use the system's CA
   store by default, so adding the CA there makes curl work, but not STF. Set
   `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` for the `api` unit. `stf local` passes it to all its
   units. In Docker, mount the CA file into the container and set the variable there. If Node
-  cannot read the file, it writes a warning that starts with `Ignoring extra certs from` and
-  goes on without the CA. Make sure that the account that runs STF can read the file.
+  cannot read the file, it writes a warning that contains `Ignoring extra certs from` and goes on
+  without the CA. Make sure that the account that runs STF can read the file.
+
+  STF treats a certificate error like an issuer that does not answer. It continues to use the
+  keys that it has, within the limits in
+  [When STF cannot get the keys](#when-stf-cannot-get-the-keys). Thus the error can be in the log
+  while STF still accepts ID tokens.
 
 ## Security checklist
 
