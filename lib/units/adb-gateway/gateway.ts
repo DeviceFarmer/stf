@@ -234,19 +234,24 @@ export function createGateway(options: GatewayOptions) {
   let refusalWindowStart = -Infinity
   let refusals = 0
 
-  function logRefusal(serial: string, error: AdbServiceError) {
+  function logRefusal(serial: string, error: Error) {
     const now = performance.now()
     if (now - refusalWindowStart >= REFUSAL_LOG_WINDOW_MS) {
       if (refusals > REFUSAL_LOG_LIMIT) {
-        log.warn('Did not log %d more refused ADB services', refusals - REFUSAL_LOG_LIMIT)
+        log.warn('Did not log %d more refusals', refusals - REFUSAL_LOG_LIMIT)
       }
       refusalWindowStart = now
       refusals = 0
     }
     if (++refusals <= REFUSAL_LOG_LIMIT) {
-      log.warn('%s to "%s", refused service "%s": %s'
-      , error.streamOnly ? 'Closing a stream of the ADB tunnel' : 'Closing the ADB tunnel'
-      , serial, error.service, error.message)
+      if (error instanceof AdbServiceError) {
+        log.warn('%s to "%s", refused service "%s": %s'
+        , error.streamOnly ? 'Closing a stream of the ADB tunnel' : 'Closing the ADB tunnel'
+        , serial, error.service, error.message)
+      }
+      else {
+        log.warn('Closing the ADB tunnel to "%s": %s', serial, error.message)
+      }
     }
   }
 
@@ -699,9 +704,7 @@ export function createGateway(options: GatewayOptions) {
         stream.on('error', () => closeSession(current))
         guard.on('refused', error => logRefusal(current.target.serial, error))
         guard.on('error', error => {
-          if (error instanceof AdbServiceError) {
-            logRefusal(current.target.serial, error)
-          }
+          logRefusal(current.target.serial, error)
           closeSession(current)
         })
         stream.pipe(guard).pipe(tcp)

@@ -64,12 +64,15 @@ function checkHeader(header: Buffer, maxPayload: number): {command: string, leng
       }
       break
     case 'OPEN':
-      if (!arg0 || arg1 !== 0 || length < 2) {
+      // With adb's delayed_ack feature, the second argument is how many bytes the device may send
+      // before the first OKAY.
+      if (!arg0 || length < 2) {
         throw new Error('Invalid ADB service open packet')
       }
       break
     case 'OKAY':
-      if (!arg0 || !arg1 || length !== 0) {
+      // With delayed_ack, it says in 4 bytes how much more the device may send.
+      if (!arg0 || !arg1 || (length !== 0 && length !== 4)) {
         throw new Error('Invalid ADB acknowledgement packet')
       }
       break
