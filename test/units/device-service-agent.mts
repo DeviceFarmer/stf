@@ -1,4 +1,4 @@
-import {PassThrough} from 'node:stream'
+import {PassThrough, Readable} from 'node:stream'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
@@ -293,7 +293,7 @@ describe('Device service plugin agent connection', function() {
     })
 
     async function rotation(options = {}) {
-      const {plugin, sockets, handlers} = await setup(options)
+      const {plugin, sockets, handlers, deviceShell} = await setup(options)
       clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
       // [rotation, lock] of every request the agent got
       async function requests(written = sockets['localabstract:stfagent']!.at(-1)!.written) {
@@ -310,7 +310,7 @@ describe('Device service plugin agent connection', function() {
       }
       const rotate = (degrees: number) =>
         handlers.get(wire.RotateMessage.$code)!('channel', new wire.RotateMessage(degrees))
-      return {plugin, requests, rotate, sockets}
+      return {plugin, requests, rotate, sockets, deviceShell}
     }
 
     it('locks the new rotation and unlocks it only a while later', async function() {
@@ -381,6 +381,19 @@ describe('Device service plugin agent connection', function() {
 
     it('sends only the last rotation after a relaunch of the agent', async function() {
       expect(await afterRelaunch([0, 180])).to.eql([[180, true], [180, false]])
+    })
+
+    it('checks whether the settings are back only after the unlock', async function() {
+      const {plugin, deviceShell} = await rotation()
+      deviceShell.callsFake(() => Promise.resolve(Readable.from([Buffer.from('ok\n')])))
+      plugin.thawRotation(90)
+      const cleared = plugin.clearRotationBaseline(
+        {auto: true, rotation: 90}, new AbortController().signal)
+      await clock.tickAsync(199)
+      expect(deviceShell.callCount).to.equal(0)
+      await clock.tickAsync(1)
+      await cleared
+      expect(deviceShell.callCount).to.equal(1)
     })
 
     it('waits for the unlock of the last rotation', async function() {
