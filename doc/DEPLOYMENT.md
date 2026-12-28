@@ -721,9 +721,12 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf storage-temp --port 3000 \
+    --api-url http://stf-api.internal:3700 \
     --save-dir /data
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
+
+`--api-url` is an STF API address the unit can reach. It asks the API who wants to install an app from a URL, and downloads it only for users who are signed in and for access tokens. Without the option, installing from a URL is off and answers 501; uploading a file still works. A file that cannot be an app, because it is not a ZIP archive like every APK, is refused. The 3.12.0 image and older ones do not know this option.
 
 ### `stf-triproxy-app.service`
 
@@ -1002,6 +1005,7 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf storage-s3 --port 3000 \
+    --api-url http://stf-api.internal:3700 \
     --bucket YOUR_S3_BUCKET_NAME_HERE \
     --profile YOUR_AWS_CREDENTIALS_PROFILE \
     --endpoint YOUR_BUCKET_ENDPOING_HERE

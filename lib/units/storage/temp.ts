@@ -17,7 +17,7 @@ import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
 import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
 import {setFileHeaders} from './headers.js'
-import download from '../../util/download.js'
+import {NotAnAppError, downloadApp, requireUser} from './from-url.js'
 import bundletool from '../../util/bundletool.js'
 
 var require = createRequire(import.meta.url)
@@ -32,6 +32,7 @@ interface TempStorageOptions {
   bundletoolPath: string
   keystore: Parameters<typeof bundletool>[0]['keystore']
   cacheDir?: string
+  apiUrl?: string | undefined
 }
 
 export default function(options: TempStorageOptions) {
@@ -51,13 +52,11 @@ export default function(options: TempStorageOptions) {
     log.info('Cleaning up inactive resource "%s"', id)
   })
 
-  app.post('/s/download/:plugin', bodyParser.json(), requtil.validators.tempUrlValidator, function(
-    req: express.Request
-  , res: express.Response
-  ) {
+  app.post('/s/download/:plugin', requireUser(options.apiUrl, log), bodyParser.json()
+  , requtil.validators.tempUrlValidator, function(req: express.Request, res: express.Response) {
     requtil.validate(req)
       .then(function() {
-        return download(req.body.url, {
+        return downloadApp(req.body.url, {
           dir: options.cacheDir
         })
       })
@@ -88,6 +87,11 @@ export default function(options: TempStorageOptions) {
           })
       })
       .catch(function(err) {
+        if (err instanceof NotAnAppError) {
+          res.status(400)
+            .json({success: false, error: 'InvalidDownload', description: err.message})
+          return
+        }
         if (!(err instanceof requtil.ValidationError)) {
           throw err
         }

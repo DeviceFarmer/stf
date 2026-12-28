@@ -13,6 +13,7 @@ import {Readable} from 'node:stream'
 import {buffer} from 'node:stream/consumers'
 
 import {expect} from 'chai'
+import express from 'express'
 import type * as Formidable from 'formidable'
 import sinon from 'sinon'
 import s3sdk from '@aws-sdk/client-s3'
@@ -21,6 +22,7 @@ import ApkReader from '@devicefarmer/adbkit-apkreader'
 import requtil from '../../lib/util/requtil.js'
 import Storage from '../../lib/util/storage.js'
 import deviceStorageSyrup from '../../lib/units/device/support/storage.js'
+import {requireUser} from '../../lib/units/storage/from-url.js'
 import readApkManifest from '../../lib/units/storage/plugins/apk/task/manifest.js'
 import getImage from '../../lib/units/storage/plugins/image/task/get.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
@@ -69,7 +71,9 @@ function closeServer(server: http.Server) {
 
     var directory: string, server: http.Server, origin: string, storage: Storage
       , sandbox: sinon.SinonSandbox, converted: sinon.SinonStub, send: sinon.SinonStub
+      , api: http.Server, apiStatus: number, asked: http.IncomingMessage[]
     var bytes = Buffer.from([0, 255, 42, 13, 10])
+    var app = Buffer.from('PK\x03\x04 the rest of an app')
     var contentType = 'application/vnd.android.package-archive'
 
     before(async function() {
@@ -115,6 +119,14 @@ function closeServer(server: http.Server) {
         default: converted
       })
 
+      api = http.createServer(function(req, res) {
+        asked.push(req)
+        res.writeHead(apiStatus).end('{}')
+      })
+      await new Promise<void>(function(resolve) {
+        api.listen(0, '127.0.0.1', resolve)
+      })
+
       var createServer = http.createServer
       var capture = sandbox.stub(http, 'createServer').callsFake(function(app) {
         server = onLoopback(createServer.call(http, app))
@@ -131,6 +143,7 @@ function closeServer(server: http.Server) {
         , cacheDir: directory
         , region: 'us-east-1'
         , bucket: 'multipart-test'
+        , apiUrl: 'http://127.0.0.1:' + (api.address() as AddressInfo).port
         })
       }
       finally {
@@ -144,7 +157,13 @@ function closeServer(server: http.Server) {
       origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
     })
 
+    beforeEach(function() {
+      apiStatus = 200
+      asked = []
+    })
+
     after(async function() {
+      await closeServer(api)
       if (server) {
         await closeServer(server)
       }
@@ -576,7 +595,7 @@ function closeServer(server: http.Server) {
 
       it('should remove a downloaded file that S3 refuses', async function() {
         var source = http.createServer(function(req, res) {
-          res.end(bytes)
+          res.end(app)
         })
         await new Promise<void>(function(resolve) {
           source.listen(0, '127.0.0.1', resolve)
@@ -609,9 +628,9 @@ function closeServer(server: http.Server) {
       })
     }
 
-    it('should store a file downloaded from a URL', async function() {
+    it('should store an app downloaded from a URL', async function() {
       var source = http.createServer(function(req, res) {
-        res.end(bytes)
+        res.end(app)
       })
       await new Promise<void>(function(resolve) {
         source.listen(0, '127.0.0.1', resolve)
@@ -623,7 +642,7 @@ function closeServer(server: http.Server) {
         expect(response.status).to.equal(201)
         var resource = (await response.json() as {resource: Resource}).resource
         expect(resource.name).to.equal(crypto.createHash('md5').update(url).digest('hex'))
-        expect(await read(resource)).to.deep.equal(bytes)
+        expect(await read(resource)).to.deep.equal(app)
         if (backend === 's3') {
           await expectNoNewFiles(before)
         }
@@ -633,6 +652,59 @@ function closeServer(server: http.Server) {
           source.close(resolve)
         })
       }
+    })
+
+    // What a download answers, and how often its source was asked
+    async function downloadBody(body: string | Buffer, headers = {}) {
+      var hits = 0
+      var source = http.createServer(function(req, res) {
+        hits++
+        res.end(body)
+      })
+      await new Promise<void>(function(resolve) {
+        source.listen(0, '127.0.0.1', resolve)
+      })
+      try {
+        var response = await fetch(origin + '/s/download/apk', {
+          method: 'POST'
+        , headers: {'Content-Type': 'application/json', ...headers}
+        , body: JSON.stringify({
+            url: 'http://127.0.0.1:' + (source.address() as AddressInfo).port + '/app.apk'
+          })
+        })
+        var error = (await response.json() as {error?: string}).error
+        return {status: response.status, error, hits}
+      }
+      finally {
+        await closeServer(source)
+      }
+    }
+
+    const notApps = ['<html>a page</html>', 'PK', '']
+    notApps.forEach(function(body) {
+      it('should refuse and remove "' + body + '" from a URL', async function() {
+        var before = await fs.readdir(directory)
+        expect(await downloadBody(body))
+          .to.eql({status: 400, error: 'InvalidDownload', hits: 1})
+        await expectNoNewFiles(before)
+      })
+    })
+
+    it('should ask the API who wants a download', async function() {
+      expect((await downloadBody(app, {Cookie: 'ssid=me', Authorization: 'Bearer token'})).status)
+        .to.equal(201)
+      expect(asked.map(req => [req.url, req.headers.cookie, req.headers.authorization]))
+        .to.eql([['/api/v1/user', 'ssid=me', 'Bearer token']])
+    })
+
+    const refusals = [
+      [401, 401, 'Unauthorized'], [403, 401, 'Unauthorized'], [500, 503, 'ServiceUnavailable']
+    ] as const
+    refusals.forEach(function([status, answer, error]) {
+      it('should not download when the API answers ' + status, async function() {
+        apiStatus = status
+        expect(await downloadBody(app)).to.eql({status: answer, error, hits: 0})
+      })
     })
 
     it('should reject a download without a URL', async function() {
@@ -677,6 +749,31 @@ function closeServer(server: http.Server) {
         expect(await read((await response.json() as UploadResult).resources.file))
           .to.deep.equal(bytes)
       })
+    }
+  })
+})
+
+describe('storage without an API to ask', function() {
+  it('should refuse a download from a URL and say what is missing', async function() {
+    var warnings: string[] = []
+    var log = {warn: (message: string) => warnings.push(message)}
+    var app = express()
+    app.post('/s/download/apk', requireUser('', log as never), function(req, res) {
+      res.sendStatus(201)
+    })
+    var server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    try {
+      var response = await fetch(
+        'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/s/download/apk'
+      , {method: 'POST', headers: {Authorization: 'Bearer token'}}
+      )
+      expect(response.status).to.equal(501)
+      expect((await response.json() as {description: string}).description).to.include('--api-url')
+      expect(warnings).to.have.length(1)
+    }
+    finally {
+      await closeServer(server)
     }
   })
 })

@@ -12,6 +12,11 @@ var builder = function(yargs: Argv) {
   return yargs
     .env('STF_STORAGE_S3')
     .strict()
+    .option('api-url', {
+      describe: 'URL of the API unit. It is asked whether the user who wants to install an ' +
+        'app from a URL is signed in. Without it, installing from a URL is off.'
+    , type: 'string'
+    })
     .option('bucket', {
       describe: 'S3 bucket name.'
     , type: 'string'
@@ -59,6 +64,7 @@ var builder = function(yargs: Argv) {
 var handler = function(argv: CommandArgv<typeof builder>) {
   return require('../../units/storage/s3.js').default({
     port: argv.port
+  , apiUrl: argv.apiUrl
   , profile: argv.profile
   , bucket: argv.bucket
   , endpoint: argv.endpoint

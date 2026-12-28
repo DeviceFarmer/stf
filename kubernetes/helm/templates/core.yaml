@@ -1,6 +1,6 @@
 {{- $r := . -}}
 {{- $n := dict -}}
-{{- range $c := list "triproxy-app" "triproxy-dev" "storage" -}}
+{{- range $c := list "triproxy-app" "triproxy-dev" "storage" "api" -}}
 {{- $_ := set $n $c (include "stf.name" (dict "root" $r "component" $c)) -}}
 {{- end -}}
 {{- $pushApp := printf "tcp://%s:%v" (get $n "triproxy-app") .Values.messaging.app.pull -}}
@@ -19,7 +19,7 @@
   "app" (list "app" "--auth-url" (printf "%s/auth/%s/" .Values.publicOrigin $authPath) "--websocket-url" (printf "%s/" .Values.publicOrigin))
   "api" (list "api" "--storage-url" $storage "--connect-push" $pushApp "--connect-sub" $subApp "--connect-push-dev" $pushDev "--connect-sub-dev" $subDev)
   "websocket" (list "websocket" "--storage-url" $storage "--connect-push" $pushApp "--connect-sub" $subApp)
-  "storage" (list "storage-temp" "--save-dir" "/data" "--max-file-size" (printf "%.0f" (float64 .Values.storage.maxFileSize)))
+  "storage" (list "storage-temp" "--api-url" (printf "http://%s:%v" (get $n "api") .Values.ports.http) "--save-dir" "/data" "--max-file-size" (printf "%.0f" (float64 .Values.storage.maxFileSize)))
   "storage-image" (list "storage-plugin-image" "--storage-url" $storage)
   "storage-apk" (list "storage-plugin-apk" "--storage-url" $storage)
  -}}

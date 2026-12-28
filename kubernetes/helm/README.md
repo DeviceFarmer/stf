@@ -89,7 +89,7 @@ Keep installation values in an environment-specific file outside the STF checkou
 | Values | Purpose |
 | --- | --- |
 | `publicOrigin` | Complete browser-facing HTTP(S) origin, without a path or trailing slash |
-| `image.repository`, `image.tag`, `image.digest` | STF server image; a digest takes precedence over the tag |
+| `image.repository`, `image.tag`, `image.digest` | STF server image; a digest takes precedence over the tag. The storage unit of this chart does not start with images up to 3.12.0 |
 | `imagePullSecrets` | Existing registry pull credentials in the release namespace |
 | `session.existingSecret`, `session.key` | Existing session key; the default key name is `SECRET` |
 | `auth.type` | `mock`, `ldap` or `oauth2` |

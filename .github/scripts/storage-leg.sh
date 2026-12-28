@@ -170,8 +170,16 @@ roundtrip() {
   fi
 }
 
+# The storage units ask the API who wants a download. This one lets everybody in.
+note "starting a stand-in for the API on 7201"
+nohup node -e "require('http').createServer((req, res) => res.end('{}')).listen(7201, '127.0.0.1')" \
+  > "$LOG_DIR/storage-api.log" 2>&1 &
+echo $! > "$LOG_DIR/storage-api.pid"
+bash .github/scripts/wait-for-port.sh 7201 60 storage-api
+
 note "starting storage-temp on 7202"
 nohup node lib/cli/index.js storage-temp --port 7202 \
+  --api-url http://127.0.0.1:7201 \
   > "$LOG_DIR/storage-temp.log" 2>&1 &
 echo $! > "$LOG_DIR/storage-temp.pid"
 bash .github/scripts/wait-for-port.sh 7202 60 storage-temp
@@ -185,6 +193,7 @@ bash .github/scripts/wait-for-port.sh 7203 60 storage-plugin-apk-temp
 
 note "starting storage-s3 on 7204"
 nohup node lib/cli/index.js storage-s3 --port 7204 \
+  --api-url http://127.0.0.1:7201 \
   --bucket "$BUCKET" --endpoint "$S3_ENDPOINT" --profile stfci \
   --force-path-style \
   > "$LOG_DIR/storage-s3.log" 2>&1 &
@@ -201,7 +210,7 @@ bash .github/scripts/wait-for-port.sh 7205 60 storage-plugin-apk-s3
 roundtrip "storage-temp" 7202 7203
 roundtrip "storage-s3" 7204 7205
 
-for p in storage-temp apk-temp storage-s3 apk-s3 apk-http; do
+for p in storage-api storage-temp apk-temp storage-s3 apk-s3 apk-http; do
   if [ -f "$LOG_DIR/$p.pid" ]; then
     kill "$(cat "$LOG_DIR/$p.pid")" 2>/dev/null || true
   fi
