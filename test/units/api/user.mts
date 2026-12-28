@@ -6,7 +6,10 @@ import type {Response} from 'express'
 import sinon from 'sinon'
 import ZSchema from 'z-schema'
 import type {AddUserDeviceBody, ApiRequest} from '../../../lib/types/units-api.js'
-import {iosScreenWakeFailed} from '../../../lib/util/automation-lease.js'
+import {iosAutomationCaptureTimeoutMs, iosScreenWakeFailed}
+  from '../../../lib/util/automation-lease.js'
+import {IosBridge} from '../../../lib/units/ios-provider/bridge.js'
+import type {PrototypeClient} from '../../../lib/units/ios-provider/client.js'
 import wire from '../../../lib/wire/index.js'
 import wireutil from '../../../lib/wire/util.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
@@ -18,6 +21,7 @@ const yaml = require('js-yaml') as {
 
 const captureDevice = {serial: 'phone', platform: 'iOS', channel: 'ios:phone'}
 const captureOwner = new wire.OwnerMessage('runner@example.test', 'Runner', 'runner')
+let platform = captureDevice.platform
 let unlocks = 0
 let waitForLock = () => Promise.resolve()
 let lookupReceipt = () => Promise.resolve(false)
@@ -31,7 +35,7 @@ const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url),
   , async lockDeviceByCurrent() {
       await waitForLock()
       return lockRefused ? {replaced: 0, locked: true} :
-        {replaced: 1, changes: [{new_val: {...captureDevice}}]}
+        {replaced: 1, changes: [{new_val: {...captureDevice, platform}}]}
     }
   , unlockDevice() {
       unlocks++
@@ -170,6 +174,7 @@ describe('API user controller', function() {
   const userResponseSchema = spec.definitions.UserResponse
 
   afterEach(() => {
+    platform = captureDevice.platform
     waitForLock = () => Promise.resolve()
     lookupReceipt = () => Promise.resolve(false)
     lockRefused = false
@@ -227,11 +232,12 @@ describe('API user controller', function() {
       const reservation = beginReservation(request as Parameters<typeof beginReservation>[0])
       const [deviceChannel, message] = await reservation.sent
       assert.equal(deviceChannel, captureDevice.channel)
-      const group = wire.GroupMessage.decode(wire.Envelope.decode(message).message)
+      const envelope = wire.Envelope.decode(message)
+      const group = wire.GroupMessage.decode(envelope.message)
       assert.equal(group.usage, expected)
       assert.equal(group.leaseId, null)
       assert.equal(group.screenLifecycle, null)
-      assert.equal(reservation.subscriptions.size, 0)
+      assert.deepEqual([...reservation.subscriptions], [envelope.channel])
 
       // A same-user join in the other mode belongs to a concurrent reservation.
       reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner
@@ -240,6 +246,68 @@ describe('API user controller', function() {
       reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner, expected))
       assert.equal(reservation.responses[0]?.status, 200)
       reservation.assertClean()
+    })
+  }
+
+  it('asks an Android device for no reply', async() => {
+    platform = 'Android'
+    const reservation = beginReservation({body: {serial: 'phone', usage: 'manual'}})
+    const [, message] = await reservation.sent
+    assert.equal(wire.Envelope.decode(message).channel, null)
+    assert.equal(reservation.subscriptions.size, 0)
+    reservation.reply(wireutil.global, new wire.JoinGroupMessage('phone', captureOwner))
+    assert.equal(reservation.responses[0]?.status, 200)
+    reservation.assertClean()
+  })
+
+  // The API and the iOS provider together: only the phone and the message bus are fakes
+  for (const usage of ['manual', 'automation'] as const) {
+    it(`answers at once if a phone needs its passcode, ${usage} usage`, async() => {
+      const timeouts = sinon.spy(AbortSignal, 'timeout')
+      // Only the header of the screenshot is read, for the size of the screen
+      const png = Buffer.alloc(24)
+      png.write('89504e470d0a1a0a', 'hex')
+      png.writeUInt32BE(1290, 16)
+      png.writeUInt32BE(2796, 20)
+      const client = {
+        device: async() => ({udid: 'phone', state: 'ready', generation: 1, instance: 'one'
+          , coreDevice: true, ios: {reason: 'ready', locked: true}
+          , info: {ProductType: 'iPhone17,4', ProductVersion: '27.0.1'}})
+      , request: async(path: string) => path === '/screenshot' ?
+          new globalThis.Response(png) : globalThis.Response.json({locked: true})
+      } as unknown as PrototypeClient
+      const reservation = beginReservation({body: {serial: 'phone', usage}})
+      const bridge = new IosBridge({serial: 'phone', name: 'test', marketName: async() => null
+        , screenUrl: 'wss://stf/screen', storageUrl: 'http://127.0.0.1:1', groupTimeout: 900
+        , autoScreenSleep: true} as unknown as ConstructorParameters<typeof IosBridge>[0]
+      , client, (channel, data) => {
+        const {message} = wire.Envelope.decode(data)
+        if (channel === envelope?.channel) {
+          reservation.reply(channel, wire.TransactionDoneMessage.decode(message))
+        }
+      }, () => {}, () => {})
+      let envelope: ReturnType<typeof wire.Envelope.decode> | undefined
+      try {
+        const [, data] = await reservation.sent
+        envelope = wire.Envelope.decode(data)
+        await bridge.poll()
+        bridge.handle(bridge.solo
+        , Buffer.from(wireutil.envelope(new wire.DeviceRegisteredMessage('phone'))))
+        bridge.handle(bridge.channel, data)
+        for (let i = 0; i < 100 && !reservation.responses.length; i++) {
+          await new Promise(resolve => setTimeout(resolve, 10))
+        }
+        assert.deepEqual(reservation.responses, [{status: 409, body: {success: false
+          , code: iosScreenWakeFailed, description: 'iPhone screen could not be unlocked'}}])
+        assert.equal(bridge.owner, null)
+        // The provider must not take the phone after the API has given up
+        assert.ok(timeouts.calledWith(iosAutomationCaptureTimeoutMs - 2000))
+        reservation.assertClean()
+      }
+      finally {
+        timeouts.restore()
+        reservation.close()
+      }
     })
   }
 

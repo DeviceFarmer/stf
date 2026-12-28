@@ -865,7 +865,7 @@ describe('Linux iOS integration', function() {
       }
     })
 
-  it('returns a definite refusal when a passcode blocks a managed capture', async() => {
+  it('returns a definite refusal when a passcode blocks a capture', async() => {
     const f = await fixture({autoScreenSleep: true})
     f.requirePasscode()
     await f.bridge.poll()
@@ -877,7 +877,7 @@ describe('Linux iOS integration', function() {
     assert.equal(f.bridge.owner, null)
     const manual = await f.transact(new wire.GroupMessage(owner, 900000, []))
     assert.equal(manual.success, false)
-    assert.equal(manual.data, 'iPhone requires a physical unlock')
+    assert.equal(manual.data, 'ios_screen_wake_failed')
     assert.deepEqual(f.requests.map(request => request.path), ['/unlock', '/unlock'])
     assert.ok(f.sent.every(item => item.envelope.type !== wire.JoinGroupMessage.$code))
   })

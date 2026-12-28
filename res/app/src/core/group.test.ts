@@ -145,6 +145,12 @@ describe('refused invitations', () => {
     await expect(inviteDevice(device)).rejects.toThrow('Device is under maintenance')
   })
 
+  it('explains that the screen of an iPhone could not be unlocked', async() => {
+    calls.transaction.mockReturnValue({channel: 'tx.test'
+      , promise: Promise.reject(new (TransactionError as any)('ios_screen_wake_failed'))})
+    await expect(inviteDevice(device)).rejects.toThrow('iPhone screen could not be unlocked')
+  })
+
   it('keeps the generic message for other refusals', async() => {
     calls.transaction.mockReturnValue({channel: 'tx.test'
       , promise: Promise.reject(new (TransactionError as any)('Device access denied'))})

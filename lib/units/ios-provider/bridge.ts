@@ -4,7 +4,7 @@ import wirerouter from '../../wire/router.js'
 import grouputil from '../../util/grouputil.js'
 import {
   AutomationLease, iosAutomationCaptureTimeoutMs, iosScreenLifecycleCaptureTimeoutMs
-, isAutomationLeaseTimeout
+, iosScreenWakeFailed, isAutomationLeaseTimeout
 } from '../../util/automation-lease.js'
 import {randomInt, randomUUID} from 'node:crypto'
 import {TouchGesture} from '../../wire/touch-gesture.js'
@@ -122,15 +122,13 @@ export class IosBridge {
         }
       })
       .on(wire.GroupMessage, (channel, message) => {
-        const managed = message.usage === 'automation' && Boolean(message.leaseId) &&
-          channel !== this.channel
         const captureTimeout = message.screenLifecycle ? iosScreenLifecycleCaptureTimeoutMs :
           iosAutomationCaptureTimeoutMs
-        // Count time spent behind an idle lock against the caller's capture deadline. API
-        // reservations arrive as plain envelopes on the device channel, including manual ones,
-        // and their caller gives up after the capture timeout.
-        const deadline = options.autoScreenSleep &&
-          (message.usage === 'automation' || String(channel) === this.channel) ?
+        // Count time spent behind an idle lock against the caller's capture deadline. The API gives
+        // up after the capture timeout, also for manual reservations. Its reply channels start with
+        // txn_, those of a page with tx. and an older API sends plain envelopes.
+        const deadline = options.autoScreenSleep && (message.usage === 'automation' ||
+          String(channel) === this.channel || String(channel).startsWith('txn_')) ?
           AbortSignal.timeout(captureTimeout - 2000) : undefined
         this.transaction(String(channel), async() => {
           await grouputil.match({serial: options.serial}, message.requirements)
@@ -140,7 +138,7 @@ export class IosBridge {
               message.screenLifecycle, deadline)
             return {owner: this.owner}
           })
-        }, managed)
+        })
       })
       .on(wire.AutomationLeaseMessage, (channel, message) => {
         this.transaction(String(channel), async() => {
@@ -665,12 +663,12 @@ export class IosBridge {
     return result
   }
 
-  private transaction(channel: string, operation: () => Promise<unknown>, managedCapture = false) {
+  private transaction(channel: string, operation: () => Promise<unknown>) {
     const reply = wireutil.reply(this.options.serial)
     operation().then(
       body => this.send(channel, reply.okay('success', body))
-    , error => this.send(channel, reply.fail(managedCapture && error instanceof ScreenWakeError ?
-      'ios_screen_wake_failed' : (error as Error).message))
+    , error => this.send(channel, reply.fail(error instanceof ScreenWakeError ?
+      iosScreenWakeFailed : (error as Error).message))
     )
   }
 

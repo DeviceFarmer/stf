@@ -356,7 +356,10 @@ function ControlSession() {
     'using' :
     device?.state
   const latestDevice = useEffectEvent(() => device)
-  const leaveToDeviceList = useEffectEvent(() => navigate('/', {replace: true}))
+  const leaveToDeviceList = useEffectEvent((reason: unknown) => {
+    notifyFailure(reason, t('Error'))
+    navigate('/', {replace: true})
+  })
   const watch = useEffectEvent(() => {
     if (!watchMode) {
       setSearchParams((current) => {
@@ -408,9 +411,9 @@ function ControlSession() {
           setSetting('lastUsedDevice', target.serial)
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (active) {
-          leaveToDeviceList()
+          leaveToDeviceList(err)
         }
       })
     return () => {

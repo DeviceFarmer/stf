@@ -338,7 +338,9 @@ The first reservation after the provider or iOS runtime reconnects explicitly
 wakes the phone because WDA can report a stale lock state. If wake fails before
 capture, the Coordinator releases the allocation. An exact-serial request
 reports `ios_screen_wake_failed`. A pool request can try other matching devices
-until its original queue deadline.
+until its original queue deadline. Other reservations through the API answer 409
+with the code `ios_screen_wake_failed`, and the STF page says that the screen
+could not be unlocked.
 
 The provider locks the screen 30 seconds after a manual reservation or
 Coordinator lease ends, or after an unowned phone registers on startup or
