@@ -72,6 +72,17 @@ storage backend and are discarded when its container is replaced. Stop the stack
 with `docker compose down`; add `--volumes` only when you intend to erase the
 database.
 
+Before you upgrade, stop the stack and save a copy of the database:
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps -v "$PWD:/backup" rethinkdb \
+  tar czf /backup/rethinkdb-data.tgz -C /data .
+```
+
+To restore it into an empty volume, run the same command with
+`tar xzf /backup/rethinkdb-data.tgz -C /data` before you start the stack.
+
 ### Production settings
 
 A production setup usually needs real authentication, TLS, persistent adb keys
@@ -160,8 +171,9 @@ one for one, apart from `rethinkdb-proxy-28015` (the ambassador), which Compose
 doesn't need. When moving an existing installation:
 
 - Mount the existing RethinkDB data directory instead of the `rethinkdb-data`
-  volume (`volumes: !override` with `- /srv/rethinkdb:/data`), and keep the
-  RethinkDB image version it was written with. Never run an older version on it.
+  volume (`volumes: !override` with `- /srv/rethinkdb:/data`). If RethinkDB 2.3
+  wrote it, see [the upgrade notes](../../doc/DEPLOYMENT.md#upgrading-from-rethinkdb-23)
+  first. Never run an older RethinkDB version on it.
 - Keep the old session secret as `STF_SECRET`, so existing logins keep working.
 - Set `STF_ADMIN_NAME` and `STF_ADMIN_EMAIL` to the owner of the existing root
   group, as stored in the database's `groups` table; `stf migrate` creates a new

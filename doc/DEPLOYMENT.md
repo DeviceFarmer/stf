@@ -108,21 +108,21 @@ ExecStop=/usr/bin/docker exec %p adb kill-server
 
 As mentioned before, you only need this unit if you do not have an existing RethinkDB cluster. This configuration is provided as an example, and will get you going, but is not very robust or secure.
 
-If you need to expand your RethinkDB cluster beyond one server you may encounter problems that you'll have to solve by yourself, we're not going to help with that. There are many ways to configure the unit, this is just one possibility! Note that if you end up not using `--net host`, you will then have to give `rethinkdb` the `--canonical-address` option with the server's real IP, and expose the necessary ports somehow.
+If you need to expand your RethinkDB cluster beyond one server you may encounter problems that you'll have to solve by yourself, we're not going to help with that. There are many ways to configure the unit, this is just one possibility! Note that if you end up not using `--net host`, you will then have to give `rethinkdb` the `--canonical-address` option with the server's real IP, and expose the necessary ports somehow. The unit below only opens the driver port (28015) to the network; a cluster also needs `--bind-cluster all`. Without `--net host`, the admin page also needs `--bind-http all` and `-p 127.0.0.1:8080:8080`.
 
 You will also have to:
 
 1. Modify the `--cache-size` as you please. It limits the amount of memory RethinkDB uses and is given in megabytes, but is not an absolute limit! Real usage can be slightly higher.
 
-2. Update the version number in `rethinkdb:2.3` for the latest release. We don't use `rethinkdb:latest` here because then you might occasionally have to manually rebuild your indexes after an update and not even realize it, bringing the whole system effectively down.
+2. Check whether there is a newer release than `rethinkdb:2.4.4-bookworm-slim`. We don't use `rethinkdb:latest` here because then you might occasionally have to manually rebuild your indexes after an update and not even realize it, bringing the whole system effectively down.
 
-3. The `AUTHKEY` environment variable is only for convenience when linking. So, the first time you set things up, you will have to access http://DB_SERVER_IP:8080 after starting the unit and run the following command:
+3. The `AUTHKEY` environment variable is only for convenience when linking. So, the first time you set things up, you will have to open the admin page after starting the unit and run the command below. The page has no login and only listens on the database server itself, so from another machine use a tunnel such as `ssh -L 8080:127.0.0.1:8080 DB_SERVER_IP` and open http://127.0.0.1:8080.
 ```javascript
 r.db('rethinkdb').table('users').get('admin').update({password:'yourBrandNewKey'})
 ```
-OR, you can initialize rethinkdb with an initial key before starting the unit:
+OR, you can initialize rethinkdb with an initial key before starting the unit. The command keeps running, so stop it with Ctrl+C once it prints `Server ready`:
 ```bash
-docker run --rm -v /srv/rethinkdb:/data rethinkdb:2.3 rethinkdb --initial-password yourBrandNewKey
+docker run --rm -v /srv/rethinkdb:/data rethinkdb:2.4.4-bookworm-slim rethinkdb --initial-password yourBrandNewKey
 ```
 
 More information can be found [here](https://rethinkdb.com/docs/security/). You will then need to replace `YOUR_RETHINKDB_AUTH_KEY_HERE_IF_ANY` in the the rest of the units with the real authentication key.
@@ -139,7 +139,7 @@ Requires=docker.service
 EnvironmentFile=/etc/environment
 TimeoutStartSec=0
 Restart=always
-ExecStartPre=/usr/bin/docker pull rethinkdb:2.3
+ExecStartPre=/usr/bin/docker pull rethinkdb:2.4.4-bookworm-slim
 ExecStartPre=-/usr/bin/docker kill %p
 ExecStartPre=-/usr/bin/docker rm %p
 ExecStartPre=/bin/mkdir -p /srv/rethinkdb
@@ -149,12 +149,23 @@ ExecStart=/usr/bin/docker run --rm \
   -v /srv/rethinkdb:/data \
   -e "AUTHKEY=YOUR_RETHINKDB_AUTH_KEY_HERE_IF_ANY" \
   --net host \
-  rethinkdb:2.3 \
-  rethinkdb --bind all \
+  rethinkdb:2.4.4-bookworm-slim \
+  rethinkdb --bind-driver all \
     --cache-size 8192 \
     --no-update-check
 ExecStop=-/usr/bin/docker stop -t 10 %p
 ```
+
+#### Upgrading from RethinkDB 2.3
+
+Earlier versions of this guide used `rethinkdb:2.3`. RethinkDB 2.4 converts its data on the first start, and going back to 2.3 with converted data isn't supported, so make a copy first:
+
+1. Stop all STF units, then `rethinkdb.service`.
+2. Copy the data directory, for example `cp -a /srv/rethinkdb /srv/rethinkdb-2.3`. To go back, put this copy in place and use the old image again.
+3. Change both places in the unit that name the image, run `systemctl daemon-reload` and start `rethinkdb.service`. In a cluster, stop all servers and upgrade them together, because 2.3 and 2.4 can't be mixed.
+4. Run `stf migrate`, then start the other units.
+
+If the admin page reports outdated indexes afterwards, they keep working. You can rebuild them with `rethinkdb index-rebuild`, which needs the RethinkDB Python driver; the image doesn't include it. The [RethinkDB migration guide](https://rethinkdb.com/docs/migration/) has the details.
 
 ### `rethinkdb-proxy-28015.service`
 

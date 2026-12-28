@@ -37,7 +37,7 @@ x-messaging-ready: &messaging-ready
 
 services:
   rethinkdb:
-    image: rethinkdb:2.4.2
+    image: rethinkdb:2.4.4-bookworm-slim
     restart: ${STF_RESTART_POLICY:-unless-stopped}
     volumes:
       - rethinkdb-data:/data
