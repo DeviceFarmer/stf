@@ -3258,6 +3258,12 @@ msgstr "Vous (ou quelqu'un d'autre) avez exclu le Terminal."
 msgid "iPhone controls"
 msgstr "Contrôles de l'iPhone"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "État de l'iPhone"
