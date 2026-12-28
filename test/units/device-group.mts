@@ -659,7 +659,7 @@ describe('Device group plugin', function() {
       const context = setup(true)
       const owner = new wire.OwnerMessage('operator@example.test', 'Operator', 'local')
       if (managed) {
-        context.plugin.manageManualRotation()
+        context.plugin.manageManualRotation(async() => {})
       }
       const cleanup = sinon.stub().resolves()
       context.plugin.beforeLeave(cleanup)
@@ -821,7 +821,7 @@ describe('Device group plugin', function() {
 
     it('leaves the rotation of a managed foldable to its own handling', async function() {
       const context = setup(true, {lockRotation: true, rotation: autoOff})
-      context.plugin.manageManualRotation()
+      context.plugin.manageManualRotation(async() => {})
       await session(context)
       expect(context.service.getRotationState.callCount).to.equal(0)
       expect(context.service.freezeRotation.callCount).to.equal(0)
@@ -839,7 +839,7 @@ describe('Device group plugin', function() {
 
     it('does not thaw a foldable after automation without a screen reset', async function() {
       const context = setup(false, {lockRotation: true, rotation: autoOff})
-      context.plugin.manageManualRotation()
+      context.plugin.manageManualRotation(async() => {})
       await context.plugin.join(owner(), 1000, 'automation', 'id', 'lease-1')
       await context.plugin.leave('automatic_timeout')
       expect(context.service.freezeRotation.callCount).to.equal(0)
@@ -1049,8 +1049,10 @@ describe('Device group plugin', function() {
       expect(none.service.thawRotation.callCount).to.equal(0)
 
       const foldable = setup(true, {savedRotation: autoOn})
-      foldable.plugin.manageManualRotation()
+      const restore = sinon.stub().resolves()
+      foldable.plugin.manageManualRotation(restore)
       await foldable.plugin.restoreRotation()
+      expect(restore.callCount).to.equal(1)
       expect(foldable.service.thawRotation.callCount).to.equal(0)
     })
 

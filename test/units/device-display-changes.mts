@@ -40,7 +40,8 @@ describe('Device display changes', function() {
     })
     const published: Reading[] = []
     const viewers = new BroadcastSet<object>()
-    await displayChangesPlugin.invoke({serial: 'phone'}, display, {supported: foldable}, group, {
+    const posture = Object.assign(new EventEmitter(), {supported: foldable})
+    await displayChangesPlugin.invoke({serial: 'phone'}, display, posture, group, {
       getDisplay: async() => {
         state.reads++
         if (state.fails) {
@@ -52,7 +53,7 @@ describe('Device display changes', function() {
       }
     }, {publishIdentity: () => published.push({...display.properties})}
     , {broadcastSet: viewers, h264: {set: new BroadcastSet()}})
-    return {state, display, published, group, viewers
+    return {state, display, published, group, viewers, posture
     , async join() {
         const ready = beforeJoin()
         await clock.tickAsync(2000)
@@ -61,6 +62,16 @@ describe('Device display changes', function() {
       }
     }
   }
+
+  it('publishes the size when the posture is put back without a session', async function() {
+    const f = await connect(true, folded)
+    await clock.tickAsync(2000)
+    assert.equal(f.published.at(-1)!.width, 1080)
+    f.state.real = open
+    f.posture.emit('change', 'sensor')
+    await clock.tickAsync(2000)
+    assert.equal(f.published.at(-1)!.width, 2208)
+  })
 
   it('publishes another size once', async function() {
     const f = await connect()

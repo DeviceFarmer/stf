@@ -614,8 +614,9 @@ export default syrup.serial()
         try {
           const out = await withTimeout(
             adb.shell(options.serial, ['wm', 'size']).then(adb.util.readAll), 5000)
-          const panel = /Physical size: (\d+)x(\d+)/.exec(out.toString())
-          if (panel) {
+          const sizes = out.toString()
+          const panel = /Physical size: (\d+)x(\d+)/.exec(sizes)
+          if (panel && sizes.includes('Override size:')) {
             return {width: Number(panel[1]), height: Number(panel[2])}
           }
         }
