@@ -67,10 +67,15 @@ function liveSettingsPatterns(state: RotationState) {
 // The restore goes through the agent, which does not confirm it. Removes the baseline once the
 // live settings match it, waiting up to 2 seconds; otherwise the next session uses it again.
 // Prints "ok" once there is no baseline left (adb shell does not report exit codes).
+// Turning auto-rotate on makes Android save the rotation it has in memory, which can still be the
+// one from before the restore, so the saved one is written again.
 export function clearRotationBaselineCommand(state: RotationState) {
+  const repair = state.auto ? 'case "$(settings get system accelerometer_rotation)" in ' +
+    `1) settings put system user_rotation ${degrees.indexOf(state.rotation)};; esac; ` : ''
   return `[ -f ${rotationBaselinePath} ] || { echo ok; exit; }; i=0; while [ $i -lt 10 ]; do ` +
     `case "$(echo $(${liveSettingsCommand}))" in ${liveSettingsPatterns(state)}) ` +
-    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; sleep 0.2; i=$((i+1)); done; ` +
+    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; ${repair}` +
+    'sleep 0.2; i=$((i+1)); done; ' +
     'echo the settings did not come back'
 }
 

@@ -647,6 +647,8 @@ export default syrup.serial()
     }
 
     plugin.clearRotationBaseline = async function(state, signal) {
+      // The settings can match for a moment before the restore has changed them
+      await plugin.waitForRotation()
       const output = await rotationShell(clearRotationBaselineCommand(state), signal)
       if (output.trim() !== 'ok') {
         throw new Error(output.trim() || 'Unable to remove the saved rotation settings')
