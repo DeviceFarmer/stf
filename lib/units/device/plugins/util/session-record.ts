@@ -1,4 +1,5 @@
 import {withTimeout} from '../../../../util/timeout.js'
+import {checkDeviceSettings, type DeviceSettings} from './device-settings.js'
 
 // What the cleanup has to know about a session if the device worker does not live to see its end.
 // The provider keeps it, and gives it to the next worker of the device. A copy is kept on the device,
@@ -13,6 +14,8 @@ export interface SessionRecord {
   packages: string[]
   pids: number[] | null
   tmpEntries: string[] | null
+  // Only with --cleanup-restore-settings. An older version left it out.
+  settings?: DeviceSettings | null
   // Whether adbd ran as root without anybody asking for it
   rootByDefault: boolean
   // Whether the cleanup is done, and only root may be left to remove
@@ -171,7 +174,9 @@ export function parseSession(output: string): SessionRecord | null {
       record.restorableUntil !== null && typeof record.restorableUntil !== 'number') {
     throw new InvalidSessionError('The session saved on the device is damaged')
   }
-  return {...record, unroots: 0, unavailable: false}
+  return {
+    ...record, settings: checkDeviceSettings(record.settings), unroots: 0, unavailable: false
+  }
 }
 
 export class InvalidSessionError extends Error {}

@@ -22,6 +22,8 @@ import {
 , type SessionMessage
 , type SessionRecord
 } from '../../lib/units/device/plugins/util/session-record.js'
+import {READ_SETTINGS_COMMAND} from '../../lib/units/device/plugins/util/device-settings.js'
+import lifecycle from '../../lib/util/lifecycle.js'
 import wire from '../../lib/wire/index.js'
 
 const TMP = '/data/local/tmp'
@@ -44,6 +46,7 @@ function setup() {
   , packages: ['com.android.settings', 'com.left']
   , files: [`${TMP}/minitouch`, `${TMP}/left`]
   , pids: [518, 700]
+  , proxy: 'null', proxyWorks: true, size: ''
   , events: [] as string[]
     // The copy of the session
   , copy: null as string | null
@@ -54,7 +57,7 @@ function setup() {
       device: 'fixture\nserial', bootId: BOOT, owner: 'a@example.test'
     , packages: ['com.android.settings'], pids: [518], tmpEntries: [`${TMP}/minitouch`]
     , rootByDefault: false, cleaned: false, unroots: 0, unavailable: false
-    , restorableUntil: null
+    , restorableUntil: null, settings: null
     } as SessionRecord | null
   }
   const run = (cmd: string) => {
@@ -89,6 +92,16 @@ function setup() {
       const label = cmd === PS_LABEL_COMMAND
       return [label ? 'PID PPID USER LABEL NAME' : 'PID PPID USER NAME', ...device.pids.map((pid) =>
         `${pid} 1 shell ${label ? 'u:r:shell:s0 ' : ''}${pid === 518 ? 'adbd' : 'sh'}`)].join('\n')
+    }
+    if (cmd === READ_SETTINGS_COMMAND) {
+      return `http_proxy=${device.proxy}\nPhysical size: 1080x2400\n` +
+        (device.size && `Override size: ${device.size}\n`)
+    }
+    if (cmd === 'wm size reset') {
+      device.size = ''
+    }
+    if (cmd.startsWith('settings put global http_proxy ') && device.proxyWorks) {
+      device.proxy = cmd.split("'")[1]!
     }
     if (cmd.startsWith('kill ')) {
       device.pids = device.pids.filter((pid) => !cmd.includes(String(pid)))
@@ -126,10 +139,12 @@ function setup() {
   }
 
   // Loads the plugins the way a new worker does
-  async function connect(beforeCleanup: (gate: SessionGate) => void = () => {}) {
+  async function connect(
+    beforeCleanup: (gate: SessionGate) => void = () => {}, cleanupRestoreSettings = false
+  ) {
     const options = {
       serial: 'fixture', cleanup: true, cleanupFolder: [], screenReset: true
-    , cleanupDisableBluetooth: false, cleanupBluetoothBonds: false
+    , cleanupDisableBluetooth: false, cleanupBluetoothBonds: false, cleanupRestoreSettings
     }
     const gate = await gatePlugin.invoke(options, adb) as SessionGate
     beforeCleanup(gate)
@@ -169,7 +184,8 @@ function setup() {
       }
     })
     await cleanupPlugin.invoke(options, adb, {pkg: 'stf'}, group
-    , {pressKey: (key: string) => device.events.push(key), setClipboard: async() => {}}
+    , {pressKey: (key: string) => device.events.push(key), setClipboard: async() => {}
+      , getRingerMode: () => Promise.reject(new Error('No answer'))}
     , {stop: async() => {}}, {running: () => []}, gate, router, {
         send: ([, message]: [unknown, Buffer]) => {
           const envelope = wire.Envelope.decode(message)
@@ -235,6 +251,102 @@ describe('a session that was cut off', () => {
     assert.equal(context.provider.record, null)
     assert.equal(await group.join('b@example.test'), true)
     assert.equal(context.provider.record!.owner, 'b@example.test')
+  })
+
+  it('gets the settings from before it put back, also when it was given back', async() => {
+    for (const restored of [false, true]) {
+      const next = setup()
+      context = next
+      next.provider.record!.settings = {proxy: ':0'}
+      next.device.proxy = '1.2.3.4:80'
+      const {gate, group} = await next.connect(() => {}, true)
+      if (restored) {
+        assert.equal(await group.join('a@example.test', true), true)
+        assert.equal(next.device.proxy, '1.2.3.4:80')
+        await group.leave()
+      }
+      await until(() => gate.state === 'open' && !gate.record)
+      assert.equal(next.device.proxy, ':0')
+    }
+  })
+
+  it('starts the worker again when its screen size was put back after the start', async() => {
+    const fatal = sinon.stub(lifecycle, 'fatal')
+    cleanupTimings.refusalMs = 5
+    try {
+      for (const restored of [false, true]) {
+        const next = setup()
+        context = next
+        fatal.resetHistory()
+        next.provider.record!.settings = {size: 'reset'}
+        next.device.size = '720x1280'
+        // Of two tries only the first finds another size
+        let tries = 0
+        next.adb.getPackages = async() => {
+          return !restored && !tries++ ? [] : next.device.packages.slice()
+        }
+        const {gate, group} = await next.connect(() => {}, true)
+        if (restored) {
+          assert.equal(await group.join('a@example.test', true), true)
+          await group.leave()
+        }
+        await until(() => fatal.called)
+        assert.equal(gate.state, 'closed')
+        assert.equal(next.device.size, '')
+        assert.equal(next.provider.record!.cleaned, true)
+        const worker = await next.connect(() => {}, true)
+        await until(() => worker.gate.state === 'open')
+        assert.equal(next.provider.record, null)
+        // It started with the right size, whatever its sessions do
+        await worker.group.join('b@example.test')
+        next.device.size = '720x1280'
+        await worker.group.leave()
+        await wait(20)
+        assert.equal(next.device.size, '')
+        assert.equal(fatal.callCount, 1)
+      }
+    }
+    finally {
+      fatal.restore()
+    }
+  })
+
+  it('does not take a setting that could not be put back for the one of the device', async() => {
+    context.provider.record = null
+    const {group} = await context.connect(() => {}, true)
+    await group.join('a@example.test')
+    // With root left, so that the next worker takes over
+    Object.assign(context.device, {
+      proxy: '1.2.3.4:80', proxyWorks: false, prop: '1', uid: 0, unrootWorks: false
+    })
+    await group.leave()
+    await until(() => Boolean(context.provider.record?.cleaned))
+    assert.deepEqual(context.provider.record!.settings, {proxy: ':0'})
+    Object.assign(context.device, {prop: '0', uid: 2000})
+    const next = await context.connect(() => {}, true)
+    await until(() => next.gate.state === 'open')
+    await next.group.join('b@example.test')
+    assert.equal(context.provider.record!.settings!.proxy, ':0')
+    context.device.proxyWorks = true
+    await next.group.leave()
+    assert.equal(context.device.proxy, ':0')
+  })
+
+  it('saves the settings for the cleanup only with --cleanup-restore-settings', async() => {
+    for (const option of [true, false]) {
+      const next = setup()
+      context = next
+      next.provider.record = null
+      next.device.proxy = '192.0.2.1:3128'
+      const {group} = await next.connect(() => {}, option)
+      await group.join('a@example.test')
+      const settings = option ? {proxy: '192.0.2.1:3128', size: 'reset'} : null
+      assert.deepEqual(next.provider.record!.settings, settings)
+      assert.deepEqual(parseSession(`${next.device.copy}\n--\n`)!.settings, settings)
+      next.device.proxy = '1.2.3.4:80'
+      await group.leave()
+      assert.equal(next.device.proxy, option ? '192.0.2.1:3128' : '1.2.3.4:80')
+    }
   })
 
   it('goes on when it is given back, and is cleaned up at its end', async() => {

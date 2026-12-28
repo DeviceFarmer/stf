@@ -46,6 +46,13 @@ describe('stf local provider args', function() {
     expect(providerSerials(['--no-screen-reset'])).to.deep.equal([])
   })
 
+  it('should pass --cleanup-restore-settings through, which is off by default', function() {
+    expect(providerArgv(['emulator-5554']).cleanupRestoreSettings).to.equal(false)
+    const argv = providerArgv(['emulator-5554', '--cleanup-restore-settings'])
+    expect(argv.serial).to.deep.equal(['emulator-5554'])
+    expect(argv.cleanupRestoreSettings).to.equal(true)
+  })
+
   it('should pass the screen codec and scrcpy-server through', function() {
     const argv = providerArgv([
       'emulator-5554', '--screen-codec', 'jpeg', '--scrcpy-server', '/opt/scrcpy-server'
