@@ -10,6 +10,7 @@ import sys
 import threading
 
 from pymobiledevice3.remote.core_device import screen_stream
+from pymobiledevice3.remote.core_device.device_info import DeviceInfoService
 from pymobiledevice3.remote.core_device.display_service import DisplayService
 from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService
 
@@ -17,6 +18,10 @@ from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscove
 MAX_TOUCH_BYTES = 1024
 MEDIA_DRAIN_SECONDS = 20
 HID_OPEN_SECONDS = 5
+DISPLAY_INFO_SECONDS = 5
+DISPLAY_CHECK_SECONDS = 1
+DISPLAY_RETRY_SECONDS = 5
+MAIN_DISPLAY = {"displayId": 1}
 
 
 class StreamReady(asyncio.Event):
@@ -33,10 +38,12 @@ class StreamReady(asyncio.Event):
 
 
 class ScreenServer(screen_stream.ScreenStreamServer):
-    def __init__(self, rsd, reservation, password, stop):
+    def __init__(self, rsd, reservation, password, stop, display=MAIN_DISPLAY):
         super().__init__(
-            rsd, http_port=reservation.getsockname()[1], password=password, audio_default_on=False
+            rsd, http_port=reservation.getsockname()[1], password=password, audio_default_on=False,
+            display_id=display["displayId"],
         )
+        self.display = display
         self.reservation = reservation
         self.stop_requested = stop
         self._hid_queue = asyncio.Queue(maxsize=8)
@@ -83,6 +90,29 @@ class ScreenServer(screen_stream.ScreenStreamServer):
             raise
         return service
 
+    def touch_service(self):
+        display = self.display
+
+        class DisplayTouchService(screen_stream.UniversalHIDServiceService):
+            touchscreen = None
+
+            async def connect(self):
+                await super().connect()
+                # Each display of a foldable has a touchscreen of its own.
+                if display["displayId"] != MAIN_DISPLAY["displayId"]:
+                    services = (await self.list_connected_services())["connectedServices"]
+                    self.touchscreen = next(
+                        service["_ServiceID"] for service in services
+                        if service.get("displayUUID") == display["uniqueId"]
+                    )
+
+            async def send_touchscreen(self, state, x, y, **options):
+                if self.touchscreen is not None:
+                    options["service_id"] = self.touchscreen
+                await super().send_touchscreen(state, x, y, **options)
+
+        return DisplayTouchService
+
     async def cancel_input(self):
         task = self.input_task
         if task and not task.done() and task is not asyncio.current_task():
@@ -111,11 +141,14 @@ class ScreenServer(screen_stream.ScreenStreamServer):
         # local transports. Override only its dependency in this one-server
         # process; wait_for_media_expiry() stops only this worker's streams.
         original_display_service = screen_stream.DisplayService
+        original_touch_service = screen_stream.UniversalHIDServiceService
+        screen_stream.UniversalHIDServiceService = self.touch_service()
         screen_stream.DisplayService = LocalDisplayService
         try:
             await super().serve()
         finally:
             screen_stream.DisplayService = original_display_service
+            screen_stream.UniversalHIDServiceService = original_touch_service
             await self.cancel_input()
             if not upstream_cleanup:
                 # Startup can be cancelled before serve() installs its
@@ -232,6 +265,36 @@ async def dispatch_touches(server, commands, stop):
             stop.set()
 
 
+async def active_display(info):
+    reply = await asyncio.wait_for(info.get_display_info(), DISPLAY_INFO_SECONDS)
+    # None is active while the screen is off.
+    return next((display for display in reply["displays"] if display.get("active")), None)
+
+
+async def read_active_display(rsd):
+    async with DeviceInfoService(rsd) as info:
+        return await active_display(info)
+
+
+async def stop_when_display_changes(rsd, current, stop):
+    # The other display of a foldable has another size, so it needs a stream of
+    # its own: end this session, and the viewer connects again.
+    reported = False
+    while not stop.is_set():
+        try:
+            async with DeviceInfoService(rsd) as info:
+                while not stop.is_set():
+                    await asyncio.sleep(DISPLAY_CHECK_SECONDS)
+                    display = await active_display(info)
+                    if display and display["displayId"] != current["displayId"]:
+                        stop.set()
+        except Exception:
+            if not reported:
+                reported = True
+                logging.warning("Could not check the active display, trying again", exc_info=True)
+            await asyncio.sleep(DISPLAY_RETRY_SECONDS)
+
+
 async def serve(config, stop, commands):
     async with RemoteServiceDiscoveryService((config["address"], config["rsdPort"])) as rsd:
         if rsd.udid != config["udid"]:
@@ -242,13 +305,22 @@ async def serve(config, stop, commands):
             raise RuntimeError("iPhone already has a CoreDevice media session")
         if stop.is_set():
             return
+        display = None
+        try:
+            display = await asyncio.wait_for(read_active_display(rsd), DISPLAY_INFO_SECONDS)
+        except Exception:
+            logging.warning("Could not read the active display", exc_info=True)
+        display = display or MAIN_DISPLAY
+        if stop.is_set():
+            return
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
-            server = ScreenServer(rsd, reservation, config["password"], stop)
+            server = ScreenServer(rsd, reservation, config["password"], stop, display)
             print(reservation.getsockname()[1], flush=True)
             task = asyncio.create_task(server.serve())
             touches = asyncio.create_task(dispatch_touches(server, commands, stop))
             stopped = asyncio.create_task(stop.wait())
+            watch = asyncio.create_task(stop_when_display_changes(rsd, display, stop))
             try:
                 done, _ = await asyncio.wait((task, stopped), return_when=asyncio.FIRST_COMPLETED)
                 if task in done:
@@ -262,6 +334,8 @@ async def serve(config, stop, commands):
             finally:
                 stopped.cancel()
                 touches.cancel()
+                watch.cancel()
+                await asyncio.wait((watch,), timeout=2)
                 with contextlib.suppress(asyncio.CancelledError):
                     await touches
                 if not task.done():
