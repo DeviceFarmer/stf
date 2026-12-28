@@ -1366,6 +1366,8 @@ msgstr "更多关于 ADB Keys"
 msgid "More about Access Tokens"
 msgstr "关于身份验证凭证"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "静音"
@@ -1676,6 +1678,15 @@ msgstr "位置"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "平台"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -2233,6 +2244,11 @@ msgstr "Socket 连接丢失"
 msgid "Someone stole your device."
 msgstr "设备被他人占用。"
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特殊按钮"
@@ -2674,6 +2690,10 @@ msgstr "屏幕已停止，例如因为此标签页在后台。在此之前的录
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
 msgstr "模拟器未返回 UI 层级。请重试。"
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"
