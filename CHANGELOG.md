@@ -2,6 +2,33 @@
 
 ## 3.12.0 (2026-12-28)
 
+### Highlights
+
+**New**
+
+* Android screens are streamed as H.264 where the browser and the device support it (#1251), and can be recorded to an MP4 file (#1337, #1405). `--screen-codec jpeg` keeps the old stream.
+* Usage history per user, with a page in the settings and totals (#1242, #1325, #1401).
+* An authenticated ADB gateway, also for Docker Compose and Helm (#1193, #1245, #1338, #1340).
+* REST calls for screenshots, the UI elements, touch, text and keys (#1402, #1411, #1414).
+* Device maintenance mode (#1234), file upload to the device storage (#1232) and scrolling with the mouse wheel (#1279).
+* `stf local` on macOS works with iOS simulators and USB iPhones (#1284).
+* SAML 2.0 login supports Microsoft Entra ID (#1241).
+
+**Better**
+
+* Devices are cleaned up and given back after a crashed worker or provider (#1353, #1373, #1419), and requests, installs and shell commands end with the session.
+* STFService 3.0.1, adbkit 4.3.0, and new minicap, minitouch and device database (#1392, #1393, #1429).
+* The storage units send a content policy with stored files (#1432).
+* Translations are up to date in all 12 languages (#1430).
+
+**Before you upgrade**
+
+* Run `stf migrate` as usual: the usage history needs it.
+* The HipChat notifier (`stf notify-hipchat`) is gone, as the service is (#1265).
+* OpenID 2.0 login (`auth-openid`) is deprecated. Use `auth-oauth2` instead (#1347).
+
+### All changes
+
 * build(deps): bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1207
 * feat(adb): add an authenticated ADB gateway by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1193
 * build(deps): bump ws from 8.22.0 to 8.23.0 in /tools/adb-tunnel by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1208
