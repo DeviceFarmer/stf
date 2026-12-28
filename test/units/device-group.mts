@@ -1119,7 +1119,7 @@ describe('Device group plugin', function() {
       expect(clearRotationBaselineCommand({auto: true, rotation: 90})).to.contain("in '1 1')")
     })
 
-    describe('removing the saved copy', function() {
+    describe('the saved copy', function() {
       // They start processes, which can take seconds on a busy machine
       this.timeout(30000)
 
@@ -1144,6 +1144,19 @@ describe('Device group plugin', function() {
         const output = execFileSync('sh', ['-c', command]).toString().trim()
         return {output, left: fs.existsSync(baseline)}
       }
+
+      it('saves the copy to storage, also on devices without fsync', function() {
+        const baseline = path.join(dir, 'baseline')
+        const synced = path.join(dir, 'synced')
+        const command = persistRotationBaselineCommand({auto: true, rotation: 90})
+          .replaceAll(rotationBaselinePath, baseline)
+        for (const fsync of [`cat "$1" > ${synced}`, 'return 127']) {
+          const output = execFileSync('sh', ['-c', `fsync() { ${fsync}; }; ${command}`])
+          expect(output.toString()).to.equal('ok\n')
+          expect(fs.readFileSync(baseline, 'utf8')).to.equal('1 1\n')
+        }
+        expect(fs.readFileSync(synced, 'utf8')).to.equal('1 1\n')
+      })
 
       for (const [state, live] of [
         [{auto: true, rotation: 0}, ['1', 'null']]

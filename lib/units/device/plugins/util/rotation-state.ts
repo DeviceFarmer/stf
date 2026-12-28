@@ -49,10 +49,12 @@ export function formatRotationSettings(state: RotationState) {
   return `${state.auto ? 1 : 0} ${degrees.indexOf(state.rotation)}`
 }
 
-// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline.
+// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline. Until
+// the new file is in storage, a device that loses power loses it. Older devices have no fsync.
 export function persistRotationBaselineCommand(state: RotationState) {
   return `echo '${formatRotationSettings(state)}' > ${rotationBaselinePath}.tmp && ` +
-    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && echo ok`
+    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && ` +
+    `{ fsync ${rotationBaselinePath} >/dev/null 2>&1; echo ok; }`
 }
 
 // The live settings that match a saved state, as the shell prints them on one line. An unset
