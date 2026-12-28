@@ -2,6 +2,7 @@ import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/reac
 import {MemoryRouter, useLocation} from 'react-router'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {ApiError} from '@/core/api'
+import {appState} from '@/core/app-state'
 import {canViewDevice, enhanceDevice} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
@@ -216,6 +217,50 @@ describe('ADB device ownership', () => {
     })))
     expect(actions.confirm).not.toHaveBeenCalled()
     expect(actions.kick).not.toHaveBeenCalled()
+  })
+})
+
+describe('device kept while its worker restarts', () => {
+  const claim = {owner: null, usage: null, claimed: true, claimedByYou: true, claimExpiresAt: Date.now() + 60000}
+  const held = {usage: null, status: 4, owner: {email: 'me@example.test', reservationId: 'reservation'}} as Partial<Device>
+  const user = appState.user
+  beforeEach(() => {
+    appState.user = {...user, email: 'me@example.test'}
+  })
+  afterEach(() => {
+    appState.user = user
+  })
+
+  it.each([
+    ['kept for this user', {...claim, ready: false}]
+    , ['kept while it is absent', {...claim, present: false}]
+    , ['held without a worker', held]
+  ] as [string, Partial<Device>][])('gives up a device %s', async(_name, overrides) => {
+    const device = phone(overrides)
+    setup(device)
+    fireEvent.click(screen.getByRole('button', {name: 'Stop Using'}))
+    await waitFor(() => expect(actions.release).toHaveBeenCalledExactlyOnceWith(device))
+    expect(actions.kick).not.toHaveBeenCalled()
+    expect(actions.invite).not.toHaveBeenCalled()
+  })
+
+  it('lets this user take a kept device that is ready', async() => {
+    const device = phone(claim)
+    setup(device)
+    fireEvent.click(screen.getByRole('button', {name: 'Use'}))
+    await waitFor(() => expect(actions.invite).toHaveBeenCalledExactlyOnceWith(device))
+    expect(actions.release).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['kept for somebody else', {...claim, status: 4, claimedByYou: false}]
+    , ['not kept anymore', {...claim, status: 4, claimExpiresAt: Date.now() - 1}]
+    , ['held by somebody else', {...held, owner: {email: 'other@example.test', reservationId: 'r'}}]
+  ] as [string, Partial<Device>][])('offers nothing for a device %s', (_name, overrides) => {
+    setup(phone(overrides))
+    expect(screen.queryByRole('button', {name: 'Stop Using'})).toBeNull()
+    fireEvent.click(screen.getByRole('button', {name: 'Connected'}))
+    expect(actions.release).not.toHaveBeenCalled()
   })
 })
 

@@ -68,3 +68,14 @@ describe('WDA diagnostics on device cards', () => {
     expect(badge.getAttribute('aria-expanded')).toBe('false')
   })
 })
+
+it('offers Stop Using on the card of a device that is kept for this user', () => {
+  const kept = enhanceDevice({serial: 'phone', present: true, status: 3, ready: false, owner: null
+    , claimed: true, claimedByYou: true, claimExpiresAt: Date.now() + 60000} as Device)
+  const actions = {adminMode: false, open: vi.fn(), status: vi.fn(), stop: vi.fn()}
+  render(<MantineProvider env='test'>
+    <DeviceIconsView devices={[kept]} actions={actions} activeAdbReservations={new Map()} />
+  </MantineProvider>)
+  fireEvent.click(screen.getByRole('button', {name: 'Stop Using'}))
+  expect(actions.status).toHaveBeenCalledWith(expect.anything(), kept, false)
+})

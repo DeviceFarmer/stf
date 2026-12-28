@@ -2,7 +2,7 @@ import {useMemo, type MouseEvent} from 'react'
 import {useNavigate} from 'react-router'
 import {canStopAdbTunnel} from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
-import {isAutomated} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
 import {inviteDevice, kickDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
 import {useTranslation} from '@/core/i18n'
@@ -30,6 +30,11 @@ export function canStartUsing(device: Device): boolean {
 export function canStopAutomation(device: Device): boolean {
   return currentUser.privilege === 'admin' && !device.automationLeaseId &&
     device.state === 'automation' && isAutomated(device)
+}
+
+/** Kept for the current user until its next worker is ready. From then on they can take it with Use. */
+export function canStopKept(device: Device): boolean {
+  return canReleaseWithoutWorker(device) && !canStartUsing(device)
 }
 
 export function useDeviceActions(): DeviceActions {
@@ -126,7 +131,7 @@ export function useDeviceActions(): DeviceActions {
         return undefined
       }
       , status(event, device, adbActive = false) {
-        if (canStopAdbTunnel(device, adbActive)) {
+        if (canStopAdbTunnel(device, adbActive) || canStopKept(device)) {
           event.preventDefault()
           return releaseDevice(device).catch(fail)
         }
