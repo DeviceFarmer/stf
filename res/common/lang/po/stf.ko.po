@@ -3122,6 +3122,12 @@ msgstr "당신(혹은 다른 누군가)이 단말기를 사용 종료 하였습�
 msgid "iPhone controls"
 msgstr "iPhone 제어"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhone 상태"
