@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
+import {setTimeout as delay} from 'node:timers/promises'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {AppiumSource} from './appium.mts'
@@ -213,8 +214,8 @@ export class MacIosRuntime {
     }
   }
 
-  // Captures are upright, as the screen stream promises STF; their shape gives the rotation STF
-  // needs to turn touches back to the portrait panel.
+  // Captures are upright, as the screen stream promises STF. It needs their rotation to turn
+  // touches back to the portrait panel: an iPhone tells it, a simulator's follows from the shape.
   async screenshot(format: 'png' | 'jpeg') {
     const base = path.join(os.tmpdir(), `stf-mac-${this.udid}-${randomUUID()}`)
     const files = [base + '.png', base + '.jpg']
@@ -228,21 +229,58 @@ export class MacIosRuntime {
         image = await fs.readFile(file)
       }
       else {
-        await run('xcrun', [
-          'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid, '--destination', files[0]!
-        ], 20000)
-        image = await fs.readFile(files[0]!)
+        image = await this.captureActiveDisplay(files[0]!)
         if (format === 'jpeg') {
-          this.frameRotation(imageSize(image))
           await run('sips', ['-s', 'format', 'jpeg', files[0]!, '--out', files[1]!], 15000)
           return await fs.readFile(files[1]!)
         }
+        return image
       }
       this.frameRotation(imageSize(image))
       return image
     }
     finally {
       await Promise.all(files.map(file => fs.rm(file, {force: true})))
+    }
+  }
+
+  // A foldable has a display on each side, and only one of them is on.
+  private async captureActiveDisplay(file: string) {
+    let display = await this.activeDisplay()
+    for (let attempt = 0; ; attempt++) {
+      await run('xcrun', [
+        'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid
+      , ...(display ? ['--display-unique-id', display.id] : []), '--destination', file
+      ], 20000)
+      const image = await fs.readFile(file)
+      const now = await this.activeDisplay()
+      if (!now) {
+        this.frameRotation(imageSize(image))
+        return image
+      }
+      // Turned or folded during the capture: the image may still be from before.
+      if (now.id === display?.id && now.rotation === display.rotation || attempt === 2) {
+        this.rotation = now.rotation
+        return image
+      }
+      display = now
+    }
+  }
+
+  // Null if the phone does not say it soon, so that a lost helper does not stop the picture
+  private async activeDisplay() {
+    const timeout = new AbortController()
+    try {
+      return await Promise.race([
+        realHid.run({op: 'display'}).then(reply => JSON.parse(reply) as {id: string, rotation: number})
+      , delay(3000, null, {signal: timeout.signal})
+      ])
+    }
+    catch {
+      return null
+    }
+    finally {
+      timeout.abort()
     }
   }
 
