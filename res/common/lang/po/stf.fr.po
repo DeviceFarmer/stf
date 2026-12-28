@@ -1397,6 +1397,8 @@ msgstr "En savoir plus sur les Clefs ADB"
 msgid "More about Access Tokens"
 msgstr "En savoir plus sur les Jetons d'Accès"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "Muet"
@@ -1711,6 +1713,15 @@ msgstr "Place"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "Plateforme"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -2292,6 +2303,11 @@ msgstr "La connexion au Socket a été perdue"
 msgid "Someone stole your device."
 msgstr "Quelqu'un a volé votre terminal."
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "Touches spéciales"
@@ -2804,6 +2820,10 @@ msgstr ""
 msgid "The simulator did not return its UI hierarchy. Try again."
 msgstr ""
 "Le simulateur n'a pas renvoyé la hiérarchie de l'interface. Réessayez."
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"

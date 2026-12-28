@@ -1368,6 +1368,8 @@ msgstr "좀 더 자세하게 ADB 키에 대해서 확인하기"
 msgid "More about Access Tokens"
 msgstr "액세스 토큰에 대해 자세히 알아보기"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "음소거"
@@ -1679,6 +1681,15 @@ msgstr "위치"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "플랫폼"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -2241,6 +2252,11 @@ msgstr "소켓 연결이 끊겼습니다"
 msgid "Someone stole your device."
 msgstr "다른 사용자가 단말기를 가로챘습니다."
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "특수 키"
@@ -2687,6 +2703,10 @@ msgstr "이 탭이 백그라운드에 있는 등의 이유로 화면이 중지�
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "The simulator did not return its UI hierarchy. Try again."
 msgstr "시뮬레이터가 UI 계층 구조를 반환하지 않았습니다. 다시 시도하세요."
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
 
 #: res/app/src/features/settings/usage/usage-stats.ts
 msgid "The start must be before the end"
