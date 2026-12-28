@@ -2,30 +2,23 @@ import {spawn, spawnSync, type ChildProcessWithoutNullStreams} from 'node:child_
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {builtOnce} from './built.mts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const source = path.join(root, 'native/sim-hid.swift')
-const helper = path.join(root, 'native/sim-hid')
 
 function ensureHelper() {
-  if (fs.existsSync(helper) && fs.statSync(helper).mtimeMs >= fs.statSync(source).mtimeMs) {
-    return helper
-  }
-  // Link to a file of our own and rename it into place, so runtimes that start together never
-  // run or overwrite each other's half-written binary.
-  const output = `${helper}.${process.pid}.tmp`
-  const result = spawnSync('swiftc', [
-    '-O', source, '-o', output, '-framework', 'Foundation', '-framework', 'IOKit'
-  ], {
-    encoding: 'utf8'
+  return builtOnce('sim-hid', fs.readFileSync(source), output => {
+    const result = spawnSync('swiftc', [
+      '-O', source, '-o', output, '-framework', 'Foundation', '-framework', 'IOKit'
+    ], {
+      encoding: 'utf8'
+    })
+    if (result.status !== 0) {
+      throw new Error(result.stderr || 'Unable to compile simulator HID helper')
+    }
+    fs.chmodSync(output, 0o755)
   })
-  if (result.status !== 0) {
-    fs.rmSync(output, {force: true})
-    throw new Error(result.stderr || 'Unable to compile simulator HID helper')
-  }
-  fs.chmodSync(output, 0o755)
-  fs.renameSync(output, helper)
-  return helper
 }
 
 class HidBridge {

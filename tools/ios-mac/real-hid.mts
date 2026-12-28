@@ -1,31 +1,26 @@
 import {spawn, spawnSync, type ChildProcessWithoutNullStreams} from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {builtOnce} from './built.mts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
-const venvPython = path.join(root, '.venv/bin/python')
 const script = path.join(root, 'coredevice_hid.py')
 const requirement = 'pymobiledevice3==11.32.0'
-// Written only after pip succeeds, so a failed or interrupted install runs again next time.
-const installed = path.join(root, '.venv', '.stf-installed-' + requirement)
 
 export function ensurePython() {
-  if (fs.existsSync(installed)) {
-    return venvPython
-  }
-  if (!fs.existsSync(venvPython)) {
-    const created = spawnSync('python3', ['-m', 'venv', path.join(root, '.venv')], {encoding: 'utf8'})
+  const python = 'bin/python'
+  const folder = builtOnce('python', requirement, output => {
+    const created = spawnSync('python3', ['-m', 'venv', output], {encoding: 'utf8'})
     if (created.status !== 0) {
       throw new Error(created.stderr || 'Unable to create the iOS CoreDevice Python environment')
     }
-  }
-  const pip = spawnSync(venvPython, ['-m', 'pip', 'install', requirement], {encoding: 'utf8'})
-  if (pip.status !== 0) {
-    throw new Error(pip.stderr || 'Unable to install pymobiledevice3 for iPhone control')
-  }
-  fs.writeFileSync(installed, '')
-  return venvPython
+    const pip = spawnSync(path.join(output, python), ['-m', 'pip', 'install', requirement]
+    , {encoding: 'utf8'})
+    if (pip.status !== 0) {
+      throw new Error(pip.stderr || 'Unable to install pymobiledevice3 for iPhone control')
+    }
+  }, python)
+  return path.join(folder, python)
 }
 
 class RealHidBridge {
