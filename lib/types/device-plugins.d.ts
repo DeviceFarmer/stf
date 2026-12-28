@@ -281,8 +281,9 @@ export interface GroupPlugin extends EventEmitter<GroupEvents> {
   , join: {owner: OwnerMessage, restored: boolean}
   ) => PromiseLike<void>): void
   beforeLeave(handler: (owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>): void
-  manageManualRotation(): void
-  // Puts back the rotation settings that a session which was cut off left saved on the device
+  // The handler puts back what a session which was cut off left
+  manageManualRotation(restore: () => Promise<void>): void
+  // Puts back the rotation (and on foldables the posture) from before a session which was cut off
   restoreRotation(): Promise<void>
   join(
     newGroup: OwnerMessage

@@ -48,7 +48,7 @@ export default syrup.serial()
   .define(function(
     _options: DevicePluginOptions
   , display: AndroidDisplayRegistry
-  , foldablePosture: Pick<FoldablePosture, 'supported'>
+  , foldablePosture: Pick<FoldablePosture, 'supported' | 'on'>
   , group: GroupPlugin
   , service: ServicePlugin
   , solo: SoloPlugin
@@ -144,6 +144,8 @@ export default syrup.serial()
         checkFromNow()
       }
     })
+    // Also when the cleanup puts back the posture of a session that was cut off
+    foldablePosture.on('change', checkFromNow)
     lifecycle.observe(stop)
     // The start may have put back a posture that an earlier worker left, after the display was read
     check()
