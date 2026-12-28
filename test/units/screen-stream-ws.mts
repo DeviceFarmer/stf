@@ -501,6 +501,21 @@ describe('Foldable capture recovery', function() {
     })
   }
 
+  it('sends a frame that arrived during a posture hold when the hold ends', async function() {
+    const context = await setup([target.width])
+    const ws = context.subscribe()
+    await context.nextFrame(ws)
+
+    context.producer.beginPostureTransition()
+    context.pushFrames(2)
+    await delay(20)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1])])
+    context.producer.endPostureTransition()
+    await delay(20)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1]), Buffer.from([2])])
+    expect(context.captures()).to.equal(1)
+  })
+
   it('drops two mismatched captures and publishes the matching frame', async function() {
     const context = await setup([1812, 1812, target.width])
     const ws = context.subscribe()
