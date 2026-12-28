@@ -1102,3 +1102,44 @@ describe('display polling with H.264 viewers', function() {
     ws.terminate()
   })
 })
+
+describe('sound over the screen WebSocket', function() {
+  const producer = {banner: null, updateProjection() {}}
+  function connect(audio?: unknown) {
+    const ws = new MockWebSocket()
+    handleScreenConnection(ws as unknown as WebSocket, new BroadcastSet<ScreenClient>(), producer
+    , 60000, undefined, audio as never)
+    return ws
+  }
+
+  it('is offered on connect only when it is available', function() {
+    for (const audio of [undefined, {available: () => false, leave() {}}]) {
+      const ws = connect(audio)
+      expect(ws.sent).to.eql([])
+      ws.terminate()
+    }
+    const ws = connect({available: () => true, leave() {}})
+    expect(ws.sent).to.eql(['audio available'])
+    ws.terminate()
+  })
+
+  it('joins, confirms, and leaves when the socket closes', function() {
+    const audio = {
+      available: () => true, join: sinon.spy(), confirm: sinon.spy(), leave: sinon.spy()
+    }
+    const ws = connect(audio)
+    ws.emit('message', 'audio mp3')
+    expect(audio.join.called).to.equal(false)
+    ws.emit('message', 'audio raw')
+    const [id, listener] = audio.join.firstCall.args
+    expect(listener.codec).to.equal('raw')
+    listener.start('raw')
+    listener.packet(Buffer.from('pcm'))
+    listener.unavailable()
+    expect(ws.sent.map(String)).to.eql(['audio available', 'audio raw', 'pcm', 'audio unavailable'])
+    ws.emit('message', 'audio ack')
+    expect(audio.confirm.args).to.eql([[id]])
+    ws.terminate()
+    expect(audio.leave.args).to.eql([[id]])
+  })
+})

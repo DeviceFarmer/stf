@@ -114,6 +114,7 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   const onAndroidDisplay = vi.fn()
   const onAndroidInputReady = vi.fn()
   const onAndroidCodec = vi.fn()
+  const onAndroidAudio = vi.fn()
   const screen: ScreenGeometry = {rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}}
   const positioner = document.createElement('div')
   const stream = startScreenStream({url: 'wss://stf.test/screen', root
@@ -121,11 +122,12 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
     , screen
     , wdaScreen
     , getDevice: () => device, isShown: shown, canControl, onDisplayError, onFirstFrame
-    , onInputReady, onWdaInputReady, onStatusChange, onAndroidDisplay, onAndroidInputReady, onAndroidCodec})
+    , onInputReady, onWdaInputReady, onStatusChange, onAndroidDisplay, onAndroidInputReady, onAndroidCodec
+    , onAndroidAudio})
   return {
     device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, onStatusChange
   , canControl, onDisplayError, onFirstFrame, onInputReady, onWdaInputReady, onAndroidDisplay
-  , onAndroidInputReady, onAndroidCodec, screen, positioner
+  , onAndroidInputReady, onAndroidCodec, onAndroidAudio, screen, positioner
   }
 }
 
@@ -1487,6 +1489,17 @@ describe('Android H.264 video', () => {
     replacement.open()
     await vi.advanceTimersByTimeAsync(0)
     expect(replacement.sent.filter(message => !message.startsWith('size '))).toEqual(['h264', 'on'])
+    stream.stop()
+  })
+
+  it('reports sound while the connection that offered it is open', async() => {
+    const {stream, onAndroidAudio} = await h264Fixture()
+    const socket = Socket.instances[0]!
+    expect(onAndroidAudio).not.toHaveBeenCalled()
+    socket.message('audio available')
+    expect(onAndroidAudio).toHaveBeenLastCalledWith(true)
+    socket.onclose!()
+    expect(onAndroidAudio).toHaveBeenLastCalledWith(false)
     stream.stop()
   })
 

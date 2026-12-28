@@ -55,6 +55,11 @@ describe('stf local provider args', function() {
     expect(argv.scrcpyServer).to.equal('/opt/scrcpy-server')
   })
 
+  it('should offer the sound of devices only when asked to', function() {
+    expect(providerArgv(['emulator-5554']).deviceAudio).to.equal(false)
+    expect(providerArgv(['emulator-5554', '--device-audio']).deviceAudio).to.equal(true)
+  })
+
   it('should default to auto codec without a scrcpy-server', function() {
     const saved = process.env.STF_SCRCPY_SERVER
     delete process.env.STF_SCRCPY_SERVER

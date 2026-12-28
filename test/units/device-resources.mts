@@ -415,6 +415,21 @@ describe('device resources', function() {
         expect(steps.slice(2)).to.eql([PUSH])
       })
 
+      it('should be available for the sound of the device when the screen is only JPEG'
+      , async function() {
+        const scrcpy = await load('scrcpy'
+        , {scrcpyServer: jar, screenCodec: 'jpeg', deviceAudio: true})
+        expect(scrcpy.available).to.equal(true)
+      })
+
+      it('should not be pushed for sound before Android 12', async function() {
+        sdkLevel = 30
+        const scrcpy = await load('scrcpy'
+        , {scrcpyServer: jar, screenCodec: 'jpeg', deviceAudio: true})
+        expect(scrcpy.available).to.equal(false)
+        expect(steps).to.eql([])
+      })
+
       it('should fail to start when the missing jar cannot be pushed again', async function() {
         const scrcpy = await load('scrcpy', {scrcpyServer: jar})
         device.stat.rejects(new Error('ENOENT'))

@@ -51,7 +51,7 @@ describe('H.264 log', () => {
   , 'scrcpy-server says: "[server] ERROR: The server version (3.3.4) does not match ' +
       'the client (4.0)"'
   , 'scrcpy-server failed (1/3): video socket ended'
-  , 'scrcpy-server failed (1/3): scrcpy video stream unavailable (codec id 0)'
+  , 'scrcpy-server failed (1/3): scrcpy stream unavailable (codec id 0)'
   , 'H.264 screen unavailable: no frame within 6 s of start'
   , 'scrcpy-server jar "/tmp/a.jar" has sha256 1, expected 2; H.264 screen unavailable'
   , 'Unable to install scrcpy-server: Pushing "/tmp/a.jar" timed out after 30000 ms'

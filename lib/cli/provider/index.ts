@@ -155,6 +155,13 @@ var builder = function(yargs: Argv) {
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
     })
+    .option('device-audio', {
+      describe: 'Let viewers listen to the media sound of Android 12+ devices in the ' +
+        'browser. Needs the scrcpy-server jar. The speaker of the device is silent ' +
+        'while somebody listens.'
+    , type: 'boolean'
+    , default: false
+    })
     .option('screen-codec', {
       describe: 'The codec of the Android screen stream: auto (default) uses ' +
         'H.264 from scrcpy-server where the browser and device support it ' +
@@ -341,6 +348,7 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       .concat(argv.connectPush.reduce<CliArg[]>(function(all, val) {
         return all.concat(['--connect-push', val])
       }, []))
+      .concat(argv.deviceAudio ? ['--device-audio'] : [])
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
       .concat(typeof argv.screenH264KeyframeInterval === 'number' ?
         ['--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval] : [])

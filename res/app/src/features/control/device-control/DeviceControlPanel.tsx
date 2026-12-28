@@ -16,8 +16,10 @@ import {DeviceContextMenu} from './DeviceContextMenu'
 import {DeviceControlKey} from './DeviceControlKey'
 import {DeviceToolbar} from './DeviceToolbar'
 import {RecordButton} from './RecordButton'
+import {SoundButton} from './SoundButton'
 import {installDroppedFiles} from './install-file'
 import {useControlHotkeys} from './use-control-hotkeys'
+import {useDeviceAudio} from './use-device-audio'
 import {useDeviceActions} from './use-device-actions'
 import {useScreenRecording} from './use-screen-recording'
 import {useStandaloneWindow} from './use-standalone-window'
@@ -48,6 +50,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   const foldSwitchRef = useRef<FoldSwitchScreen>(null)
   const ios = device.platform === 'iOS'
   const recording = useScreenRecording(device.serial)
+  const sound = useDeviceAudio(device)
   const isRecording = recording.state !== 'idle'
   const posturePending = postureRequest?.control === control
   const postureReady = androidInputRevision === androidDisplay?.selected.revision
@@ -205,13 +208,15 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
       onFoldSwitchInterrupted={finishPostureRequest}
       foldSwitchRef={foldSwitchRef}
       onAndroidCodecChange={recording.setCodec}
+      onAndroidAudioChange={sound.setOffered}
       recordingRef={recording.screenRef}
     />
   )
 
   const stage = (
     <DeviceContextMenu device={device} control={control} rotationActions={actions}
-      onStopUsing={() => actions.stopUsing(device)} recording={standalone && !ios ? recording : undefined}>
+      onStopUsing={() => actions.stopUsing(device)} recording={standalone && !ios ? recording : undefined}
+      sound={standalone ? sound : undefined}>
       <div
         className={`${classes.stage} ${ios ? classes.iosStage : ''} ${dragOver ? `${classes.dragover} dragover` : ''}`}
         onDragOver={onDragOver}
@@ -254,6 +259,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         actions={actions}
         readOnly={control.readOnly}
         showScreen={showScreen}
+        soundButton={<SoundButton sound={sound} />}
         recordButton={!ios && <RecordButton recording={recording} />}
         postureButtons={postureButtons}
         onToggleScreen={() => setShowScreen((value) => !value)}

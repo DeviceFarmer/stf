@@ -27,6 +27,7 @@ export interface DeviceOptions {
   screenH264BitRate: number
   screenH264MaxFps: number
   screenH264KeyframeInterval?: number
+  deviceAudio?: boolean
   screenAccessApiUrl?: string | undefined
   screenAccessOrigin?: string | undefined
   screenPingInterval: number
