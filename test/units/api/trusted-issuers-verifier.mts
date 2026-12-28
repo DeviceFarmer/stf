@@ -869,10 +869,58 @@ describe('api/trusted-issuers/verifier', function() {
   })
 
   describe('unknown key with keys already cached', () => {
-    it('answers 401 without fetching while jose is in its cool-down after a success', async() => {
+    it('answers 503 without fetching soon after a fetch, as the key may be new', async() => {
+      const v = verifier()
+      const unknown = await sign(gitlabClaims, {kid: 'unknown'})
+      await v.verify(await sign(gitlabClaims))
+
+      await unavailable(v.verify(unknown), 30,
+        /: no key for this token in the key list fetched 0s ago; .* at most once in 30 s$/,
+        'last_fetch_too_recent')
+      clock += 12_500
+      await unavailable(v.verify(unknown), 18, /fetched 12s ago/, 'last_fetch_too_recent')
+      assert.equal(count(jwksKey(GITLAB)), 1)
+
+      // Cached keys still work, and the issuer isn't reported as failing.
+      assert.equal((await v.verify(await sign(gitlabClaims))).keys.stale, false)
+      assertLogged(WARNING, /refused with 503 \(last_fetch_too_recent\) for .* Retry-After: 30 s/)
+      assert.ok(!logs.some(entry => /unreachable|unusable|recovered/.test(entry.message)))
+    })
+
+    it('answers 503 soon after a fetch for a new key, then accepts it', async() => {
       const v = verifier()
       await v.verify(await sign(gitlabClaims))
-      await rejects(v.verify(await sign(gitlabClaims, {kid: 'unknown'})), 'no_matching_key')
+      const rotated = await makeKey('RS256', 'rsa-2')
+      handlers.set(jwksKey(GITLAB), json(jwksOf(rsa, rotated)))
+      const token = await sign(gitlabClaims, {key: rotated})
+      await unavailable(v.verify(token), 30, null, 'last_fetch_too_recent')
+
+      // jose measures its cool-down with Date.now, not with the injected clock.
+      const realNow = Date.now
+      Date.now = () => realNow() + JWKS_COOLDOWN_MS
+      try {
+        clock += JWKS_COOLDOWN_MS
+        assert.equal((await v.verify(token)).email, 'Alice@Example.com')
+      }
+      finally {
+        Date.now = realNow
+      }
+      assert.equal(count(jwksKey(GITLAB)), 2)
+    })
+
+    it('answers 401 when the fetch made for the token itself has no matching key', async() => {
+      const v = verifier()
+      const unknown = await sign(gitlabClaims, {kid: 'unknown'})
+      await rejects(v.verify(unknown), 'no_matching_key')
+      // A repeat can't fetch again yet, so STF can't tell.
+      await unavailable(v.verify(unknown), 30, null, 'last_fetch_too_recent')
+      assert.equal(count(jwksKey(GITLAB)), 1)
+    })
+
+    it('answers 401 to all requests that shared the fetch', async() => {
+      const v = verifier()
+      const unknown = await sign(gitlabClaims, {kid: 'unknown'})
+      await Promise.all([1, 2, 3].map(() => rejects(v.verify(unknown), 'no_matching_key')))
       assert.equal(count(jwksKey(GITLAB)), 1)
     })
 

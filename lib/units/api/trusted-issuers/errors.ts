@@ -28,12 +28,15 @@ export type RejectCode =
 // operation tagged "admin" (the handler's existing admin check, which already gives 403).
 export type ForbiddenCode = 'access_token_route' | 'admin_operation'
 
-// 503: the issuer's keys are needed but can't be used.
+// 503: STF can't check the token now, because it needs keys from the issuer that it doesn't have
+// or may not use.
 export type UnavailableCode =
   | 'issuer_unreachable'
   | 'issuer_unusable'
   | 'grace_expired'
   | 'keys_too_old'
+  // The issuer answers, but STF has no key for the token and may not fetch the keys again yet
+  | 'last_fetch_too_recent'
 
 // A token failed a check or could not be mapped to a user. Always answered with 401.
 // `reason` is for the log only: it never goes back to the client. Any value from the token in
@@ -54,7 +57,8 @@ export class TokenRejectedError extends Error {
   }
 }
 
-// The issuer's keys are needed but STF could not get them, or may not use the ones it has.
+// The issuer's keys are needed but STF could not get them, may not use the ones it has, or may
+// not fetch them again yet.
 // Answered with 503 and a Retry-After header.
 export class IssuerUnavailableError extends Error {
   readonly code: UnavailableCode

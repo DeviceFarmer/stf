@@ -3,7 +3,10 @@
 // Nothing is fetched at startup. On first use of an issuer, STF fetches its OpenID discovery
 // document, checks it, and hands the key list URL (jwks_uri) to jose's createRemoteJWKSet.
 // jose caches the key list, fetches it again once it is JWKS_CACHE_MAX_AGE_MS old, and also
-// when a token names a key it doesn't have (at most once per JWKS_COOLDOWN_MS).
+// when a token names a key it doesn't have (at most once per JWKS_COOLDOWN_MS). Until it may
+// fetch again, STF can't tell a made-up key from one the issuer has just started to use, so
+// such a token gets IssuerUnavailableError (503). It is rejected (401) only when a fetch made
+// for it, or for a concurrent request, has no key for it.
 //
 // A failed fetch is one of two kinds:
 // - an outage: no answer (network error or timeout), or HTTP 429 or 5xx.
@@ -43,8 +46,8 @@ export const FETCH_TIMEOUT_MS = 5_000
 export const FAILURE_WAIT_MS = 30_000
 // How long a key list is used before jose fetches it again (jose's default).
 export const JWKS_CACHE_MAX_AGE_MS = 10 * 60_000
-// After a successful key list fetch, how long a token naming an unknown key is rejected
-// without fetching the list again (jose's default).
+// After a successful key list fetch, how long a token naming an unknown key gets 503 without
+// fetching the list again (jose's default).
 export const JWKS_COOLDOWN_MS = 30_000
 // During an outage, how long after the first failed fetch stale keys may still be used.
 export const STALE_KEYS_GRACE_MS = 60 * 60_000
@@ -87,6 +90,8 @@ interface IssuerState {
   failingSince: number
   // When the key list was last fetched successfully. 0 if never.
   fetchedAt: number
+  // How many times it was fetched successfully.
+  fetches: number
   // Whether the last state change logged was a failure.
   loggedFailing: boolean
   // When a failure was last logged as a state change.
@@ -201,6 +206,7 @@ export class IssuerKeys {
       const jwks = await this.discover(state)
 
       if (!this.waiting(state)) {
+        const fetches = state.fetches
         try {
           const key = await jwks(header, token)
           use.stale = false
@@ -208,10 +214,13 @@ export class IssuerKeys {
           return key
         }
         catch (err) {
-          // Unless a key list fetch made for this token (or a concurrent one) just failed,
-          // the key list was fetched (now, or recently enough that jose didn't fetch it again)
-          // and has no key for this token, or the key doesn't fit it.
+          // Unless a key list fetch made for this token (or a concurrent one) just failed, the
+          // key list has no key for this token, or the key doesn't fit it. If the list wasn't
+          // fetched for this token, it was fetched too recently for jose to fetch it again.
           if (!this.waiting(state)) {
+            if (err instanceof errors.JWKSNoMatchingKey && state.fetches === fetches) {
+              throw this.tooRecent(state)
+            }
             throw err
           }
         }
@@ -228,6 +237,7 @@ export class IssuerKeys {
       , waitUntil: 0
       , failingSince: 0
       , fetchedAt: 0
+      , fetches: 0
       , loggedFailing: false
       , failureLoggedAt: -Infinity
       , unloggedChanges: 0
@@ -308,6 +318,7 @@ export class IssuerKeys {
     state.failingSince = 0
     state.limitLogged = false
     state.fetchedAt = now
+    state.fetches++
   }
 
   private unlogged(state: IssuerState) {
@@ -368,6 +379,15 @@ export class IssuerKeys {
       'issuer_unusable' :
       'issuer_unreachable'
     return new IssuerUnavailableError(code || defaultCode, state.issuer, retryAfter, reason)
+  }
+
+  // The issuer isn't failing, but its key list can't be fetched again yet.
+  private tooRecent(state: IssuerState) {
+    const now = this.now()
+    return new IssuerUnavailableError('last_fetch_too_recent', state.issuer
+    , Math.max(1, seconds(state.fetchedAt + this.jwksCooldownMs - now))
+    , `no key for this token in the key list fetched ${formatAge(now - state.fetchedAt)} ago; ` +
+      `STF fetches the list for an unknown key at most once in ${seconds(this.jwksCooldownMs)} s`)
   }
 
   // Called while a fetch is failing: finds the token's key among the keys already cached,
