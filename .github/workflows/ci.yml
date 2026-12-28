@@ -121,6 +121,22 @@ jobs:
           test -f res/build/entry/authmock.entry.js
           du -sh res/build
 
+      # Node does not run TypeScript below node_modules, so what works in a checkout can fail
+      # once installed from npm. Without arguments each tool only complains about them.
+      - name: Start the iOS tools from the npm package
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/npm/node_modules/@devicefarmer/stf"
+          mkdir -p "$package"
+          npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP"/devicefarmer-stf-*.tgz --strip-components=1 -C "$package"
+          tools=$(grep -rhoE --include='*.js' 'tools/ios-[a-z]+/[a-z]+\.m[jt]s' "$package/lib" | sort -u)
+          for tool in $tools; do
+            echo "$tool"
+            { node "$package/$tool" 2>&1 || true; } | tee "$RUNNER_TEMP/tool.log"
+            grep -qe '--udid' -e 'Use namespace' "$RUNNER_TEMP/tool.log"
+          done
+
       - name: Upload front-end bundle
         uses: actions/upload-artifact@v7
         with:
