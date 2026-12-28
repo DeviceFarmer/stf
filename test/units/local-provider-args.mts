@@ -168,9 +168,11 @@ describe('stf local port check', function() {
   })
 
   it('should find two options with the same port, and leave the ports free', async function() {
-    const port = await listen()
-    servers[0]!.close()
-    await once(servers.pop()!, 'close')
+    // Below the range the system picks port 0 from, or one of the other options could get this port
+    let port = 20000
+    while ((await busyPorts('--port', port)).length) {
+      port++
+    }
     expect(await busyPorts('--app-port', port, '--auth-port', port)).to.have.length(1)
     expect(await busyPorts('--app-port', port)).to.deep.equal([])
   })
