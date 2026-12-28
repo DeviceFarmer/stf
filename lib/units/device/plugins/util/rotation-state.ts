@@ -49,10 +49,12 @@ export function formatRotationSettings(state: RotationState) {
   return `${state.auto ? 1 : 0} ${degrees.indexOf(state.rotation)}`
 }
 
-// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline.
+// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline. Until
+// the new file is in storage, a device that loses power loses it. Older devices have no fsync.
 export function persistRotationBaselineCommand(state: RotationState) {
   return `echo '${formatRotationSettings(state)}' > ${rotationBaselinePath}.tmp && ` +
-    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && echo ok`
+    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && ` +
+    `{ fsync ${rotationBaselinePath} >/dev/null 2>&1; echo ok; }`
 }
 
 // The live settings that match a saved state, as the shell prints them on one line. An unset
@@ -65,10 +67,15 @@ function liveSettingsPatterns(state: RotationState) {
 // The restore goes through the agent, which does not confirm it. Removes the baseline once the
 // live settings match it, waiting up to 2 seconds; otherwise the next session uses it again.
 // Prints "ok" once there is no baseline left (adb shell does not report exit codes).
+// Turning auto-rotate on makes Android save the rotation it has in memory, which can still be the
+// one from before the restore, so the saved one is written again.
 export function clearRotationBaselineCommand(state: RotationState) {
+  const repair = state.auto ? 'case "$(settings get system accelerometer_rotation)" in ' +
+    `1) settings put system user_rotation ${degrees.indexOf(state.rotation)};; esac; ` : ''
   return `[ -f ${rotationBaselinePath} ] || { echo ok; exit; }; i=0; while [ $i -lt 10 ]; do ` +
     `case "$(echo $(${liveSettingsCommand}))" in ${liveSettingsPatterns(state)}) ` +
-    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; sleep 0.2; i=$((i+1)); done; ` +
+    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; ${repair}` +
+    'sleep 0.2; i=$((i+1)); done; ' +
     'echo the settings did not come back'
 }
 

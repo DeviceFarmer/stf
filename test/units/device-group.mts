@@ -1121,7 +1121,7 @@ describe('Device group plugin', function() {
       expect(clearRotationBaselineCommand({auto: true, rotation: 90})).to.contain("in '1 1')")
     })
 
-    describe('removing the saved copy', function() {
+    describe('the saved copy', function() {
       // They start processes, which can take seconds on a busy machine
       this.timeout(30000)
 
@@ -1135,17 +1135,47 @@ describe('Device group plugin', function() {
         fs.rmSync(dir, {recursive: true, force: true})
       })
 
-      // Runs the command against a fake `settings` that prints the given live values
-      function clear(state: RotationState, live: [string, string]) {
+      // Runs the command against a fake `settings` that prints the given live values. What it is
+      // told to save counts only if the values can be changed.
+      function clear(state: RotationState, live: [string, string], writable = false) {
         const baseline = path.join(dir, 'baseline')
         fs.writeFileSync(baseline, `${formatRotationSettings(state)}\n`)
-        const fake = `settings() { case "$3" in accelerometer_rotation) echo ${live[0]};; ` +
-          `*) echo ${live[1]};; esac; }; sleep() { :; }; `
+        const fake = `user=${live[1]}; settings() { case "$1 $3" in ` +
+          `"put user_rotation") ${writable ? 'user=$4' : ':'};; ` +
+          `"get accelerometer_rotation") echo ${live[0]};; "get user_rotation") echo $user;; ` +
+          'esac; }; sleep() { :; }; '
         const command = fake +
           clearRotationBaselineCommand(state).replaceAll(rotationBaselinePath, baseline)
         const output = execFileSync('sh', ['-c', command]).toString().trim()
         return {output, left: fs.existsSync(baseline)}
       }
+
+      it('saves the copy to storage, also on devices without fsync', function() {
+        const baseline = path.join(dir, 'baseline')
+        const synced = path.join(dir, 'synced')
+        const command = persistRotationBaselineCommand({auto: true, rotation: 90})
+          .replaceAll(rotationBaselinePath, baseline)
+        for (const fsync of [`cat "$1" > ${synced}`, 'return 127']) {
+          const output = execFileSync('sh', ['-c', `fsync() { ${fsync}; }; ${command}`])
+          expect(output.toString()).to.equal('ok\n')
+          expect(fs.readFileSync(baseline, 'utf8')).to.equal('1 1\n')
+        }
+        expect(fs.readFileSync(synced, 'utf8')).to.equal('1 1\n')
+      })
+
+      it('writes the locked rotation again if Android saved another one with auto-rotate on',
+        function() {
+          expect(clear({auto: true, rotation: 0}, ['1', '1'], true))
+            .to.eql({output: 'ok', left: false})
+          expect(clear({auto: true, rotation: 270}, ['1', 'null'], true))
+            .to.eql({output: 'ok', left: false})
+        })
+
+      it('writes nothing while the auto-rotate setting is not back', function() {
+        const missing = {output: 'the settings did not come back', left: true}
+        expect(clear({auto: true, rotation: 0}, ['0', '1'], true)).to.eql(missing)
+        expect(clear({auto: false, rotation: 0}, ['0', '1'], true)).to.eql(missing)
+      })
 
       for (const [state, live] of [
         [{auto: true, rotation: 0}, ['1', 'null']]
