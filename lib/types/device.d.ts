@@ -45,6 +45,7 @@ export interface DeviceOptions {
   cleanup: boolean
   cleanupDisableBluetooth: boolean
   cleanupBluetoothBonds: boolean
+  cleanupRestoreSettings: boolean
   cleanupFolder: string[]
   screenReset: boolean
 }

@@ -57,6 +57,7 @@ export interface DevicePluginOptions {
   cleanupFolder: string[]
   cleanupDisableBluetooth: boolean
   cleanupBluetoothBonds: boolean
+  cleanupRestoreSettings: boolean
   muteMaster: 'always' | 'inuse' | 'never'
   heartbeatInterval: number
   screenGrabber: string

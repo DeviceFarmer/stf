@@ -58,6 +58,12 @@ import {
 , shellQuote
 , type DeviceProcess
 } from './util/leftovers.js'
+import {
+  checkDeviceSettings
+, readDeviceSettings
+, restoreDeviceSettings
+, type DeviceSettings
+} from './util/device-settings.js'
 import {sessionPath, type SessionRecord} from './util/session-record.js'
 
 const TMP_FOLDER = '/data/local/tmp'
@@ -91,9 +97,14 @@ export const cleanupTimings = {
   // Listing what is on the device takes about a second. A slow device next to many others on a busy
   // host can need many times that, so only one that takes this long counts as not answering.
 , baselineMs: 60000
+  // The settings are not worth such a wait, so without an answer they are not put back. An API
+  // client waits 5 seconds for the join.
+, settingsMs: 3000
+  // Changing Wi-Fi can take 10 seconds. The other steps of the cleanup need time too.
+, settingsRestoreMs: 20000
   // How long a new session waits for its copy on the device.
 , copyWaitMs: 2000
-  // How long the refusal of a join gets to go out before the device worker ends.
+  // How long the last messages get to go out before the device worker ends.
 , refusalMs: 1000
 }
 
@@ -310,6 +321,27 @@ export default syrup.serial()
         })
     }
 
+    // The settings before the current session, if they are to be put back
+    let settings: DeviceSettings | null = null
+    // Those that did not come back after the last one, which must not pass for the device's own. The
+    // record of a session that is cleaned up holds only these.
+    let unrestored: DeviceSettings = gate.record?.cleaned && gate.record.settings || {}
+
+    async function readSettings() {
+      settings = null
+      if (!options.cleanupRestoreSettings) {
+        return
+      }
+      try {
+        const live = await withTimeout(
+          readDeviceSettings(readShell, service), cleanupTimings.settingsMs)
+        settings = {...checkDeviceSettings(live), ...unrestored}
+      }
+      catch (err) {
+        log.warn('Unable to read the device settings, so they will not be put back', err)
+      }
+    }
+
     function takeOverBaseline() {
       var taken = baseline
       baselineRun++
@@ -372,6 +404,30 @@ export default syrup.serial()
           }
           log.info('Cleanup Bluetooth bonds')
           return service.cleanBluetoothBonds()
+        }
+
+        // Whether this worker may have started with a screen size or density that is gone now
+        let displayRestored = false
+
+        function restoreShell(command: string) {
+          displayRestored ||= cutOff !== null && command.startsWith('wm ')
+          return readShell(command)
+        }
+
+        async function restoreSettings(saved: DeviceSettings, signal: AbortSignal) {
+          unrestored = saved
+          const {changed, errors, left} = await restoreDeviceSettings(
+            options.serial, saved, restoreShell, service, signal)
+          if (changed.length) {
+            log.info('Put back the device settings: %s', changed.join(', '))
+          }
+          for (const err of errors) {
+            log.warn('Unable to put back a device setting', err)
+          }
+          unrestored = left
+          if (Object.keys(left).length) {
+            log.warn('Device settings that did not come back: %j', left)
+          }
         }
 
         plugin.cleanFolders = async function(signal) {
@@ -463,6 +519,7 @@ export default syrup.serial()
           , packages: initialPackages
           , pids: baseline.pids && Array.from(baseline.pids)
           , tmpEntries: baseline.tmpEntries && Array.from(baseline.tmpEntries)
+          , settings
           , rootByDefault: gate.rootByDefault
           , cleaned: false
           , unroots: 0
@@ -482,7 +539,8 @@ export default syrup.serial()
             return
           }
           try {
-            await withTimeout(takeBaseline(), cleanupTimings.baselineMs)
+            await withTimeout(
+              Promise.all([takeBaseline(), readSettings()]), cleanupTimings.baselineMs)
           }
           catch (err) {
             // The cleanup would not know what to remove, and the session could not use the device
@@ -546,6 +604,17 @@ export default syrup.serial()
         // nobody gets it, also if that takes somebody to look after it.
         async function handBack(cleaned: boolean) {
           gate.state = 'closed'
+          const cleanedRecord = () => ({
+            ...(gate.record ?? makeRecord('')), cleaned, ...(cleaned && {settings: unrestored})
+          })
+          if (cleaned && displayRestored) {
+            log.important('Starting the worker again, as the screen has another size now')
+            report(false)
+            await gate.save(cleanedRecord())
+            await delay(cleanupTimings.refusalMs)
+            lifecycle.fatal()
+            return
+          }
           for (;;) {
             const {remove} = await withTimeout(readAdbRoot(), 10000).catch(function(err) {
               log.warn('Unable to check whether adbd runs as root', err)
@@ -562,7 +631,7 @@ export default syrup.serial()
             }
             // Every time, as the provider also reports the device when adb sees a change
             report(false)
-            const record = {...(gate.record ?? makeRecord('')), cleaned}
+            const record = cleanedRecord()
             if (remove && record.unroots < cleanupTimings.maxUnroots) {
               log.important('Switching adbd back from root')
               gate.save({...record, unroots: record.unroots + 1})
@@ -586,7 +655,7 @@ export default syrup.serial()
             return
           }
           released = false
-          if (rootLeft !== false) {
+          if (rootLeft !== false || displayRestored) {
             handBack(complete).catch(log.error.bind(log))
           }
           // Otherwise the next worker does the rest, if this one ends before the next session
@@ -601,6 +670,7 @@ export default syrup.serial()
         // Resolves when done, or when the time is up
         function cleanUp(signal: AbortSignal) {
           var taken = takeOverBaseline()
+          const savedSettings = options.cleanupRestoreSettings && gate.record?.settings
           rootLeft = null
           complete = false
           var packagesRemoved = false
@@ -665,6 +735,13 @@ export default syrup.serial()
 
           var steps: Array<() => PromiseLike<unknown>> = [
             killLeftovers
+          , function() {
+              return savedSettings ? withTimeout(
+                restoreSettings(savedSettings, AbortSignal.any([
+                  stop, AbortSignal.timeout(cleanupTimings.settingsRestoreMs)
+                ])), cleanupTimings.settingsRestoreMs
+              ) : Promise.resolve()
+            }
           , function() {
               // Android 10 and later only keep the service from reading the clipboard
               return service.setClipboard('', stop)

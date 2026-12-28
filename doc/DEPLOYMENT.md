@@ -481,6 +481,16 @@ If the provider loses its connection to ADB, it connects again, and devices that
 
 While somebody uses a device, `/data/local/tmp/stf-session-v1` on the device lists the apps, files and processes that were there before. If the provider or its host goes down in that time, the next provider uses the list to clean up before anybody else gets the device, also if the device moved to another provider. Apps that you installed by hand in between are removed as well. To keep them, delete the file before you connect the device to STF again. A provider that has been running all the time knows the list without the file, so restart it as well. With `--no-cleanup`, the provider deletes the file and leaves the device as it is.
 
+By default, settings that a user changed stay for the next one, except for the rotation. Add `--cleanup-restore-settings` to put these back to what they were before the session:
+
+- Wi-Fi and airplane mode (airplane mode only on Android 11 and later). STF leaves both alone on devices that `adb` reaches over the network, as it could lose them.
+- the HTTP proxy set with `adb shell settings put global http_proxy`
+- the ringer mode
+- the font size (only on Android 7 and later)
+- the screen size and density set with `adb shell wm`
+
+STF reads the settings each time somebody gets the device, and puts them back when the device is released, or cleaned up after its worker or the provider ended. It can't tell who changed a setting: what an operator changes on a device while somebody uses it is undone as well. Make such changes while nobody uses the device. Other settings, such as mobile data and the language, stay as they are.
+
 The name of the provider shows up in the device list, making it easier to see where the physical devices are located. In this configuration the name is set to the hostname.
 
 This is a template unit, meaning that you'll need to start it with an instance identifier. In this example configuration the identifier is used to specify the provider ID, which can then be matched against in the [nginx](http://nginx.org/) configuration later on. The ID should be unique and persistent. This is only one way to set things up, you may choose to do things differently if it seems sketchy.

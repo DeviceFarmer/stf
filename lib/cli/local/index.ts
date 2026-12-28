@@ -149,6 +149,15 @@ var builder = function(yargs: Argv) {
     , type: 'boolean'
     , default: false
     })
+    .option('cleanup-restore-settings', {
+      describe: 'Whether to put some device settings back during cleanup to what they were ' +
+        'before the session: Wi-Fi, airplane mode (Android 11 and later), HTTP proxy, ringer ' +
+        'mode, font size (Android 7 and later), and screen size and density. Also undoes what ' +
+        'an operator changed on the device while somebody used it. Wi-Fi and airplane mode are ' +
+        'left alone on devices connected over the network.'
+    , type: 'boolean'
+    , default: false
+    })
     .option('cleanup-folder', {
       describe: 'Whether to remove pre-defined folder during cleanup. ' +
         'eg. "--cleanup-folder /data/local /tmp"'
@@ -383,6 +392,7 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     .concat(!argv.cleanup ? ['--no-cleanup'] : [])
     .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
     .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])
+    .concat(argv.cleanupRestoreSettings ? ['--cleanup-restore-settings'] : [])
     .concat(argv.cleanupFolder.length ?
       ['--cleanup-folder' as CliArg].concat(argv.cleanupFolder) : [])
     .concat(!argv.screenReset ? ['--no-screen-reset'] : [])
