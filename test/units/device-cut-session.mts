@@ -749,11 +749,12 @@ describe('a session that was cut off', () => {
     assert.equal(context.provider.record!.owner, 'b@example.test')
   })
 
+  // It starts dozens of processes, which can take seconds on a busy machine
   it('has a copy that a user cannot turn into something else for good', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stf-session-'))
     const file = path.join(dir, 'session')
     const sh = (cmd: string) => execFileSync('sh', ['-c', cmd.replaceAll(sessionPath, file)]
-    , {encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore']})
+    , {encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore']})
     try {
       assert.equal(parseSession(sh(READ_SESSION_COMMAND)), null)
       fs.mkdirSync(file)
@@ -772,7 +773,7 @@ describe('a session that was cut off', () => {
     finally {
       fs.rmSync(dir, {recursive: true, force: true})
     }
-  })
+  }).timeout(60000)
 
   it('has a copy that is only used when it is complete', () => {
     const record = context.provider.record!

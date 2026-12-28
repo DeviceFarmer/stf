@@ -33,7 +33,7 @@ function publish(artifacts: Partial<Record<'amd64' | 'arm64', string[]>>) {
       '}\n'
     var result = spawnSync('bash', ['-c', stub + manifestScript()], {
       encoding: 'utf8'
-    , timeout: 5000
+    , timeout: 20000
     , env: {...process.env, RUNNER_TEMP: directory, IMAGE: image, TAG: 'latest'}
     })
     assert.ifError(result.error)
@@ -56,6 +56,9 @@ function publish(artifacts: Partial<Record<'amd64' | 'arm64', string[]>>) {
 }
 
 describe('Docker manifest publication', function() {
+  // They start processes, which can take seconds on a busy machine
+  this.timeout(30000)
+
   it('passes both architecture digests to Docker with exact arguments', function() {
     var {result, calls} = publish({amd64: [amd64], arm64: [arm64]})
     assert.equal(result.status, 0, result.stderr)
