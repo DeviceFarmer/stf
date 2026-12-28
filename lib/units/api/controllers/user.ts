@@ -336,7 +336,7 @@ async function captureUserDevice(
         }
 
         const adbReservationId = usage === 'adb' ? uuid.v4() : null
-        const responseChannel = adbReservationId || (device.platform === 'iOS' && leaseId) ?
+        const responseChannel = adbReservationId || device.platform === 'iOS' ?
           'txn_' + uuid.v4() : null
 
         // Stop waiting if the provider has not acknowledged the reservation.

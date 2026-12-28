@@ -4,12 +4,14 @@ import {appState} from './app-state'
 import {createTransaction, TransactionError} from './transaction'
 import type {Device} from './devices/types'
 import {isAutomated, isClaimedByYou, leftByItself} from './devices/enhance'
-import {translate} from './i18n'
+import {gettext, translate} from './i18n'
 
 // The websocket's refusal of an invite for a device kept for someone else (CLAIMED_FOR_OTHER)
 const claimedForOther = 'Device is kept for its previous user'
 // ...and of one an administrator put into maintenance (UNDER_MAINTENANCE)
 const underMaintenance = 'Device is under maintenance'
+// The refusal of an iPhone provider with --auto-screen-sleep (iosScreenWakeFailed)
+const iosScreenWakeFailed = 'ios_screen_wake_failed'
 
 // How long a release can still be reported after its device went away. The API waits as long.
 const absentReleaseTimeoutMs = 15000
@@ -17,6 +19,7 @@ const absentReleaseTimeoutMs = 15000
 const refusals: Record<string, string> = {
   [claimedForOther]: 'Device is kept for its previous user while it restarts. Try again in two minutes.'
   , [underMaintenance]: 'Device is under maintenance'
+  , [iosScreenWakeFailed]: gettext('iPhone screen could not be unlocked. If it needs a passcode, unlock it by hand.')
 }
 
 function request(action: 'group.invite' | 'group.kick', device: Device): Promise<Device> {
@@ -37,7 +40,7 @@ function request(action: 'group.invite' | 'group.kick', device: Device): Promise
         if (error.code === translate('Device was disconnected')) {
           throw error
         }
-        throw new Error(Object.hasOwn(refusals, error.code) ? refusals[error.code] :
+        throw new Error(Object.hasOwn(refusals, error.code) ? translate(refusals[error.code]!) :
           'Device refused to join the group')
       }
       throw error

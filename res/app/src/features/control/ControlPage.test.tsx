@@ -772,11 +772,13 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.notify).toHaveBeenCalledOnce()
     expect(home().disabled).toBe(true)
   })
-  it('leaves to the device list when the initial manual invite fails', async() => {
+  it('leaves to the device list and says why when the initial manual invite fails', async() => {
     state.device = phone({platform, owner: null, usage: null})
-    state.invite.mockRejectedValueOnce(new Error('Device refused to join'))
+    const error = new Error('Device refused to join')
+    state.invite.mockRejectedValueOnce(error)
     await render('/control/phone')
     expect(location()).toBe('/')
+    expect(state.notify).toHaveBeenCalledExactlyOnceWith(error, 'Error')
   })
   it('recovers manual control and remounts the screen stream after an STF server restart', async() => {
     const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
