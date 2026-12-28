@@ -201,8 +201,6 @@ export default function DeviceListPage() {
               value={view}
               onChange={(value) => {
                 setActiveTabs({icons: value === 'icons', details: value === 'details'})
-                // Focus Search here rather than on mount: the list also mounts on the way back from a device (#1246).
-                searchRef.current?.focus()
               }}
               data={[
                 {
