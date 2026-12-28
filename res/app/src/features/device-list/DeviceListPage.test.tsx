@@ -35,18 +35,16 @@ function renderPage(reducedMotion = false, env: 'default' | 'test' = 'test') {
   return render(<MantineProvider env={env}><MemoryRouter><DeviceListPage /></MemoryRouter></MantineProvider>)
 }
 
-it('leaves focus alone when the list opens and moves it to Search when the user switches views', () => {
+it('never moves the focus to Search on its own', () => {
   renderPage()
-  const search = screen.getByPlaceholderText('Search')
   expect(document.activeElement).toBe(document.body)
 
-  const details = screen.getByRole('radio', {name: 'Details'})
-  fireEvent.click(details)
-  expect(document.activeElement).toBe(search)
-
-  act(() => details.focus())
-  fireEvent.click(screen.getByRole('radio', {name: 'Devices'}))
-  expect(document.activeElement).toBe(search)
+  for (const name of ['Details', 'Devices']) {
+    const view = screen.getByRole('radio', {name})
+    act(() => view.focus())
+    fireEvent.click(view)
+    expect(document.activeElement).toBe(view)
+  }
 })
 
 it('reveals Customize in the same slot to the left of Search when switching views', () => {
