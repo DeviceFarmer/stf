@@ -6,7 +6,7 @@
 
 **New**
 
-* Android screens are streamed as H.264 where the browser and the device support it (#1251), and can be recorded to an MP4 file (#1337, #1405). `--screen-codec jpeg` keeps the old stream.
+* Android screens can be streamed as H.264 (#1251) once you add the scrcpy-server jar, see `doc/android-h264-screen.md`. They can then also be recorded to an MP4 file (#1337, #1405).
 * Usage history per user, with a page in the settings and totals (#1242, #1325, #1401).
 * An authenticated ADB gateway, also for Docker Compose and Helm (#1193, #1245, #1338, #1340).
 * REST calls for screenshots, the UI elements, touch, text and keys (#1402, #1411, #1414).
