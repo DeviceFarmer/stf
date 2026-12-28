@@ -240,7 +240,7 @@ Example config entry:
     "allOf": [
       { "claim": "project_path", "pathPrefix": ["mycompany", "partner-lab/device-tests"] },
       { "claim": "user_access_level", "equals": ["developer", "maintainer", "owner"] },
-      { "claim": "pipeline_source", "equals": ["web", "push", "merge_request_event"] }
+      { "claim": "pipeline_source", "equals": ["web", "push"] }
     ]
   },
   "user": { "emailClaim": "user_email" }
@@ -292,6 +292,28 @@ one of these cases:
 
 In all other cases, use a user table with the `user_id` claim. `user_id` is a number that never
 changes.
+
+### Choose the `pipeline_source` values carefully
+
+List only the values that you want to allow. Do not list `merge_request_event` unless you turn off
+pipelines for forks, as described below. The reasons are:
+
+- A person outside your project can open a merge request from a fork. By default, a member of your
+  project can then run a pipeline for it in your project, with **Run pipeline** in the merge
+  request.
+- That pipeline uses the code and the `.gitlab-ci.yml` file of the fork, but it runs as the member
+  who started it. Thus the ID token contains the `user_id` and `user_email` of the member.
+- The user mapping controls which STF user an ID token maps to. It does not control which code
+  runs. So code from an outside person can run as one of your STF users.
+- In older versions of GitLab, the `project_path` and `namespace_id` in this ID token are those of
+  your project, so conditions on them do not stop it. In current versions, they are those of the
+  fork. Then the conditions stop a fork in another namespace, but not a fork in a namespace that
+  you trust.
+
+If you need `merge_request_event`, first turn off the project setting
+`ci_allow_fork_pipelines_to_run_in_parent_project`, in each project that your conditions allow. It
+is on by default. It is not in the GitLab UI: a Maintainer changes it with GitLab's
+[projects API](https://docs.gitlab.com/api/projects/). A Maintainer can also turn it on again.
 
 ### Path conditions on GitLab
 
