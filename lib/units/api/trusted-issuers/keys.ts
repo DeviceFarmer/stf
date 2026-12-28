@@ -20,7 +20,9 @@
 //
 // Logging (see log.ts): an issuer becoming unreachable or unusable (at most once per
 // STATE_CHANGE_INTERVAL_MS), a limit ending, and recovery are logged once each, as state
-// changes. Other failed fetches get one line each, which the wait limits.
+// changes. Other failed fetches get one line each, which the wait limits. A failed fetch is a
+// warning while cached keys may still be used during an outage. It is an error when there are
+// none, as every token from the issuer then gets 503, and after any unusable answer.
 
 import {createLocalJWKSet, createRemoteJWKSet, customFetch, errors} from 'jose'
 import type {
@@ -267,7 +269,7 @@ export class IssuerKeys {
     state.failure = {kind, reason}
     state.failingSince = state.failingSince || now
 
-    const level = kind === 'unusable' ? 'error' : 'warn'
+    const level = kind === 'outage' && this.hasKeysToUse(state, now) ? 'warn' : 'error'
     const description = kind === 'unusable' ? 'unusable' : 'unreachable'
     const retry = `Retrying in ${seconds(FAILURE_WAIT_MS)} s`
     const changed = previous !== kind
@@ -323,6 +325,11 @@ export class IssuerKeys {
     const stale = Math.min(
       state.failingSince + STALE_KEYS_GRACE_MS, state.fetchedAt + STALE_KEYS_MAX_AGE_MS)
     return Math.max(fresh, stale)
+  }
+
+  // Whether there are cached keys that may still be used, while the issuer is failing.
+  private hasKeysToUse(state: IssuerState, now: number) {
+    return Boolean(state.jwks && state.fetchedAt) && this.keysUsableUntil(state) > now
   }
 
   private limitText(state: IssuerState, limit: 'grace' | 'age', end: number) {

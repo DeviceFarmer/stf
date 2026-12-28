@@ -606,12 +606,14 @@ STF logs these lines:
   Example: in one minute, 4 ID tokens get 401 `not_in_table`. STF logs the first refusal. With
   the next request after the minute, STF writes
   `Trusted issuer summary for https://gitlab.example.com: since <time>: 401 not_in_table x3`.
-- **Issuer state**: STF logs these changes, with the reason and the state of the keys in the
-  cache:
-  - The issuer becomes unreachable (warning) or unusable (error).
-  - STF stops using the keys in the cache because the 1-hour grace period or the 24-hour age
-    limit has ended (error).
-  - The issuer becomes available again (info).
+- **Issuer state**: STF logs a line when a request to the issuer fails, when it stops using the
+  keys in the cache, and when the issuer becomes available again:
+  - Warning: STF cannot reach the issuer, but it has keys in the cache that it can still use.
+  - Error: STF cannot reach the issuer and has no keys that it can use, so all ID tokens from
+    the issuer get 503. Either the 1-hour grace period or the 24-hour age limit has ended, or
+    STF has no keys for the issuer, for example after a restart.
+  - Error: The issuer answers with something that STF cannot use.
+  - Info: The issuer is available again.
 
 ### Reason codes
 
