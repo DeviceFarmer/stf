@@ -3217,6 +3217,12 @@ msgstr "Urządzenie zostało wyrzucone przez Ciebie (lub kogoś innego)."
 msgid "iPhone controls"
 msgstr "Sterowanie iPhone'em"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "Stan iPhone'a"
