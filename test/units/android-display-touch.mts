@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {nativeTouchPoint} from '../../lib/units/device/plugins/touch/display-geometry.js'
 import {AndroidDisplayTouch} from '../../lib/units/device/plugins/touch/display-input.js'
 import type {AndroidDisplayTarget} from '../../lib/types/android-display.js'
 
@@ -12,7 +13,7 @@ type SendInput = (args: string[], signal: AbortSignal) => Promise<string>
 
 const completed: SendInput = async() => ''
 
-function fixture(initial: AndroidDisplayTarget, run = completed) {
+function fixture(initial: AndroidDisplayTarget, run = completed, foldable = true) {
   const primaryEvents: string[] = []
   const calls: string[][] = []
   const errors: Error[] = []
@@ -28,7 +29,7 @@ function fixture(initial: AndroidDisplayTarget, run = completed) {
     , touchCommit: () => primaryEvents.push('commit')
     , touchReset: () => primaryEvents.push('reset')
     , touchFinish: held => primaryEvents.push('finish ' + [...held].join(','))
-  }, primary, () => target, async(args, signal) => {
+  }, foldable ? primary : null, () => target, async(args, signal) => {
     calls.push(args)
     return run(args, signal)
   }, error => errors.push(error), () => now)
@@ -389,4 +390,54 @@ describe('Android primary display input', function() {
       assert.deepEqual(f.errors, [])
     })
   }
+})
+
+describe('Touch after "wm size"', function() {
+  it('stays with the native backend on a device that does not fold', function() {
+    const f = fixture(primary, completed, false)
+    f.switchTo(folded)
+    f.primaryEvents.length = 0
+    f.start()
+    f.down()
+    f.up()
+    f.stop()
+    assert.deepEqual(f.primaryEvents.slice(0, 4), ['down', 'commit', 'up', 'commit'])
+    assert.deepEqual([f.calls, f.errors], [[], []])
+  })
+
+  const range = {width: 1080, height: 2340}
+  const wide = {width: 972, height: 1404}
+
+  it('changes nothing while the size is the one from the start', function() {
+    const point = {x: 0.123, y: 0.987}
+    assert.equal(nativeTouchPoint(point, {...range, rotation: 90}, range, 'agent'), point)
+  })
+
+  // MinitouchAgent.calculateCoordsForScreen, with the size STFService started with
+  const turn = (x: number, y: number, rotation: number) => ({
+    '0': [x, y], '90': [y, range.width - x], '180': [range.width - x, range.height - y]
+  , '270': [range.height - y, x]
+  })[rotation]!
+
+  for (const [rotation, expected] of [
+    [0, [0.2 * 972, 0.8 * 1404]]
+  , [90, [0.8 * 1404, 0.8 * 972]]
+  , [180, [0.8 * 972, 0.2 * 1404]]
+  , [270, [0.2 * 1404, 0.2 * 972]]
+  ] as const) {
+    it(`lands where STFService turns it to at ${rotation} degrees`, function() {
+      const {x, y} = nativeTouchPoint({x: 0.2, y: 0.8}, {...wide, rotation}, range, 'agent')
+      const landed = turn(x * range.width, y * range.height, rotation)
+      expected.forEach((value, axis) => assert.ok(Math.abs(landed[axis]! - value) < 0.001))
+    })
+  }
+
+  it('leaves out the bars around the screen on a touch panel', function() {
+    // 1080x1560 of the panel are used, with 390 above and below
+    const top = nativeTouchPoint({x: 0, y: 0}, {...wide, rotation: 0}, range, 'panel')
+    assert.ok(Math.abs(top.x) < 1e-9 && Math.abs(top.y * range.height - 390) < 0.001)
+    const same = nativeTouchPoint({x: 0.2, y: 0.8}, {width: 720, height: 1560, rotation: 0}
+      , range, 'panel')
+    assert.ok(Math.abs(same.x - 0.2) < 1e-9 && Math.abs(same.y - 0.8) < 1e-9)
+  })
 })

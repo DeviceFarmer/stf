@@ -83,7 +83,8 @@ export class AndroidDisplayTouch {
 
   constructor(
     private readonly primary: PrimaryInput
-  , private readonly initialPrimarySize: NaturalDisplaySize
+  // Null if the primary input follows every size of the screen
+  , private readonly initialPrimarySize: NaturalDisplaySize | null
   , private readonly getTarget: () => AndroidDisplayTarget | null
   , private readonly runInput: (args: string[], signal: AbortSignal) => Promise<string>
   , private readonly report: (error: Error) => void
@@ -240,7 +241,8 @@ export class AndroidDisplayTouch {
   }
 
   private useNativeTouch(target: AndroidDisplayTarget | null): boolean {
-    return !!target && !requiresDisplayInput(target, this.initialPrimarySize)
+    return !!target && (!this.initialPrimarySize ||
+      !requiresDisplayInput(target, this.initialPrimarySize))
   }
 
   private abortGesture() {

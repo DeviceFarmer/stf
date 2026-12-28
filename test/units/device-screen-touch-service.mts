@@ -143,12 +143,12 @@ describe('Screen and touch services on the device', function() {
 
   function startTouch(
     {state, adb}: ReturnType<typeof service>, router: unknown = new EventEmitter()
-  , group = new EventEmitter()
+  , group = new EventEmitter(), posture = {supported: true}
+  , display = Object.assign(new EventEmitter(), {properties: target, target})
   ) {
-    const display = Object.assign(new EventEmitter(), {properties: target, target})
     return (touchPlugin as any).invoke({serial: 'test'}, adb, router
     , {run: () => state.run()}, {get: (_flag: string, value: string) => value}
-    , group, display)
+    , group, display, posture)
   }
 
   async function startScreen({state, adb}: ReturnType<typeof service>, grabber = 'minicap-apk') {
@@ -185,6 +185,23 @@ describe('Screen and touch services on the device', function() {
       expect(device.state.sockets[1]!.written).to.contain('d 1 10 20 255\nc\n')
       expect(device.state.sockets[0]!.written).not.to.contain('d 1 ')
       sinon.assert.notCalled(fatal)
+    })
+
+    it('knows the panel when "wm size" is in effect at the start', async function() {
+      const device = service('minitouch')
+      device.adb.util.readAll = async() =>
+        Buffer.from('Physical size: 1000x2000\nOverride size: 1000x1000\n')
+      device.state.kill = async() => {}
+      const override = {...target, width: 1000, height: 1000}
+      const display = Object.assign(new EventEmitter(), {properties: override, target: override})
+      const touch = await startTouch(device, undefined, undefined, {supported: false}, display)
+      // The square picture is in the middle half of the panel
+      touch.tap({contact: 0, x: 0.5, y: 0, pressure: 1})
+      expect(device.state.sockets[0]!.written).to.contain('d 0 50 50 255\n')
+      // After "wm size reset", it fills the panel
+      display.target = {...target, width: 1000, height: 2000}
+      touch.tap({contact: 0, x: 0.5, y: 0, pressure: 1})
+      expect(device.state.sockets[0]!.written).to.contain('d 0 50 0 255\n')
     })
 
     it('takes no gestures of the owner once the release begins', async function() {

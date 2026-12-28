@@ -295,6 +295,11 @@ export class AndroidDisplayRegistry extends EventEmitter.EventEmitter<AndroidDis
     this.update({...this.geometry, rotation})
   }
 
+  // For a screen that only changes with "wm size"
+  updateSize(size: {width: number, height: number}): void {
+    this.update({...this.geometry, width: size.width, height: size.height})
+  }
+
   private update(geometry: DisplayGeometry): void {
     const previous = this.geometry
     const {width, height, rotation} = geometry

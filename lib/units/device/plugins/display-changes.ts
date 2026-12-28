@@ -14,10 +14,13 @@ import foldablePostureSyrup, {type FoldablePosture} from './foldable-posture.js'
 import groupSyrup from './group.js'
 import serviceSyrup from './service.js'
 import soloSyrup from './solo.js'
+import streamSyrup, {watchDisplayWhileViewed} from './screen/stream.js'
 import displaySyrup, {
   normalizeDisplayProperties
 , type AndroidDisplayRegistry
 } from './util/display.js'
+
+type ScreenStream = typeof streamSyrup extends syrup.Syrup<infer T> ? T : never
 
 const checkIntervalMs = 2000
 const confirmDelayMs = 200
@@ -37,14 +40,15 @@ const sameDisplay = (left: Display, right: Display) =>
 
 // Android reports rotations, but not that a foldable switched to its other screen. So this asks
 // at the start, before, during and right after a session, and publishes the identity again if the display is
-// another one. Other devices only change with "wm size". Their screen stream and touches keep the
-// size from the start, so their record does too.
+// another one. Other devices only change with "wm size", so they are only asked before and after a
+// session, and while somebody watches the screen.
 export default syrup.serial()
   .dependency(displaySyrup)
   .dependency(foldablePostureSyrup)
   .dependency(groupSyrup)
   .dependency(serviceSyrup)
   .dependency(soloSyrup)
+  .dependency(streamSyrup)
   .define(function(
     _options: DevicePluginOptions
   , display: AndroidDisplayRegistry
@@ -52,10 +56,8 @@ export default syrup.serial()
   , group: GroupPlugin
   , service: ServicePlugin
   , solo: SoloPlugin
+  , stream: Pick<ScreenStream, 'broadcastSet' | 'h264'>
   ) {
-    if (!foldablePosture.supported) {
-      return
-    }
     const log = logger.createLogger('device:plugins:display-changes')
     let published = {...display.properties}
     let checking: Promise<void> | null = null
@@ -84,7 +86,12 @@ export default syrup.serial()
         return
       }
       if (!sameSize(current, display.target)) {
-        await display.refresh()
+        if (foldablePosture.supported) {
+          await display.refresh()
+        }
+        else {
+          display.updateSize(current)
+        }
         if (!sameSize(current, display.target) || display.isTransitioning) {
           return
         }
@@ -131,8 +138,12 @@ export default syrup.serial()
       .catch(err => log.warn('Unable to check the display before a session: %s', err)))
     group.on('join', () => {
       stop()
-      timer = setInterval(check, checkIntervalMs)
+      if (foldablePosture.supported) {
+        timer = setInterval(check, checkIntervalMs)
+      }
     })
+    const stopWatching = foldablePosture.supported ? () => {} :
+      watchDisplayWhileViewed([stream.broadcastSet, stream.h264.set], check)
     group.on('leave', () => {
       stop()
       // The release puts a foldable back to its real posture
@@ -145,6 +156,7 @@ export default syrup.serial()
       }
     })
     lifecycle.observe(stop)
+    lifecycle.observe(stopWatching)
     // The start may have put back a posture that an earlier worker left, after the display was read
     check()
   })

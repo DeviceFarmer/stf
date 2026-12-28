@@ -5,6 +5,7 @@ import sinon from 'sinon'
 
 import displayChangesPlugin from '../../lib/units/device/plugins/display-changes.js'
 import {AndroidDisplayRegistry} from '../../lib/units/device/plugins/util/display.js'
+import BroadcastSet from '../../lib/units/device/plugins/screen/util/broadcastset.js'
 import lifecycle from '../../lib/util/lifecycle.js'
 
 const open = {id: 0, width: 2208, height: 1840, xdpi: 420, ydpi: 420, fps: 60, density: 2.625
@@ -38,6 +39,7 @@ describe('Device display changes', function() {
       }
     })
     const published: Reading[] = []
+    const viewers = new BroadcastSet<object>()
     await displayChangesPlugin.invoke({serial: 'phone'}, display, {supported: foldable}, group, {
       getDisplay: async() => {
         state.reads++
@@ -48,8 +50,9 @@ describe('Device display changes', function() {
         await state.wait
         return reading
       }
-    }, {publishIdentity: () => published.push({...display.properties})})
-    return {state, display, published, group
+    }, {publishIdentity: () => published.push({...display.properties})}
+    , {broadcastSet: viewers, h264: {set: new BroadcastSet()}})
+    return {state, display, published, group, viewers
     , async join() {
         const ready = beforeJoin()
         await clock.tickAsync(2000)
@@ -73,12 +76,35 @@ describe('Device display changes', function() {
     assert.equal(f.published.length, 2)
   })
 
-  it('leaves a device alone that does not fold', async function() {
-    const f = await connect(false)
-    f.group.emit('join', {})
-    f.state.real = folded
-    await clock.tickAsync(10_000)
-    assert.deepEqual([f.state.reads, f.published], [0, []])
+  describe('of a device that does not fold', function() {
+    it('are only looked for around a session if nobody watches', async function() {
+      const f = await connect(false)
+      f.state.real = folded
+      await f.join()
+      assert.deepEqual([f.published.length, f.display.target.width], [1, 1080])
+      const {reads} = f.state
+      f.state.real = open
+      await clock.tickAsync(20_000)
+      assert.equal(f.state.reads, reads)
+      f.group.emit('leave', {})
+      await clock.tickAsync(3000)
+      assert.deepEqual([f.published.length, f.display.target.width], [2, 2208])
+    })
+
+    it('are found while somebody watches', async function() {
+      const f = await connect(false)
+      await f.join()
+      f.viewers.insert('viewer', {})
+      f.state.real = folded
+      await clock.tickAsync(3000)
+      assert.deepEqual([f.published.length, f.display.target.width], [1, 1080])
+      // It takes the size of the service. The shell command for foldables is not used
+      assert.equal(f.state.refreshes, 0)
+      f.viewers.remove('viewer')
+      const {reads} = f.state
+      await clock.tickAsync(20_000)
+      assert.equal(f.state.reads, reads)
+    })
   })
 
   it('leaves the rotation and the refresh rate alone', async function() {
