@@ -413,7 +413,7 @@ unit specs on 22.18.0 and 24 as well.
 For the Playwright suite you need a running `stf local`:
 
 ```bash
-docker run -d --name rethinkdb -p 28015:28015 rethinkdb:2.4.2
+docker run -d --name rethinkdb -p 28015:28015 rethinkdb:2.4.4-bookworm-slim
 # optional, for the H.264 screen
 export STF_SCRCPY_SERVER="$HOME/.cache/scrcpy-server/scrcpy-server.jar"
 bash .github/scripts/fetch-scrcpy-server.sh "$STF_SCRCPY_SERVER"

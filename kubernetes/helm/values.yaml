@@ -33,7 +33,7 @@ bootstrap:
   adminEmail: ""
 database:
   bundled: true
-  image: rethinkdb:2.4.2
+  image: rethinkdb:2.4.4-bookworm-slim
   name: stf
   external:
     host: ""

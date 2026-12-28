@@ -369,7 +369,7 @@ jobs:
     timeout-minutes: 40
     services:
       rethinkdb:
-        image: rethinkdb:2.4.2
+        image: rethinkdb:2.4.4-bookworm-slim
         ports:
           - 28015:28015
     steps:
@@ -568,7 +568,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     services:
       rethinkdb:
-        image: rethinkdb:2.4.2
+        image: rethinkdb:2.4.4-bookworm-slim
         ports:
           - 28015:28015
     steps:
