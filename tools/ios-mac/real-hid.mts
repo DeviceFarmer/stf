@@ -10,6 +10,7 @@ const requirement = 'pymobiledevice3==11.32.0'
 export function ensurePython() {
   const python = 'bin/python'
   const folder = builtOnce('python', requirement, output => {
+    process.stdout.write(`Installing ${requirement} for iPhones. This happens once and can take a minute.\n`)
     const created = spawnSync('python3', ['-m', 'venv', output], {encoding: 'utf8'})
     if (created.status !== 0) {
       throw new Error(created.stderr || 'Unable to create the iOS CoreDevice Python environment')
@@ -26,8 +27,8 @@ export function ensurePython() {
 class RealHidBridge {
   private proc: ChildProcessWithoutNullStreams | null = null
   private buffer = ''
-  private pending: Array<{resolve: () => void, reject: (error: Error) => void}> = []
-  private chain = Promise.resolve()
+  private pending: Array<{resolve: (reply: string) => void, reject: (error: Error) => void}> = []
+  private chain: Promise<unknown> = Promise.resolve()
   private udid = ''
   private ready: Promise<void> | null = null
   private started = false
@@ -38,6 +39,7 @@ class RealHidBridge {
     return this.run({op: 'ping'})
   }
 
+  // Resolves to what the helper adds to its "ok", if anything
   run(command: Record<string, unknown>) {
     const next = this.chain.then(() => this.send(command))
     this.chain = next.catch(() => undefined)
@@ -102,8 +104,8 @@ class RealHidBridge {
         else {
           const waiter = this.pending.shift()
           if (waiter) {
-            if (line === 'ok') {
-              waiter.resolve()
+            if (/^ok( |$)/.test(line)) {
+              waiter.resolve(line.slice(3))
             }
             else {
               waiter.reject(new Error(line.replace(/^error\s*/, '') || 'iPhone input failed'))
@@ -139,7 +141,7 @@ class RealHidBridge {
     if (!proc) {
       throw new Error('CoreDevice HID helper is not running')
     }
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<string>((resolve, reject) => {
       this.pending.push({resolve, reject})
       proc.stdin.write(JSON.stringify(command) + '\n', error => {
         if (error) {
