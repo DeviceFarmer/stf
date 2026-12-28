@@ -313,7 +313,7 @@ describe('a session that was cut off', () => {
 
   it('does not take a setting that could not be put back for the one of the device', async() => {
     context.provider.record = null
-    const {group} = await context.connect(() => {}, true)
+    const {gate, group} = await context.connect(() => {}, true)
     await group.join('a@example.test')
     // With root left, so that the next worker takes over
     Object.assign(context.device, {
@@ -321,8 +321,12 @@ describe('a session that was cut off', () => {
     })
     await group.leave()
     await until(() => Boolean(context.provider.record?.cleaned))
-    assert.deepEqual(context.provider.record!.settings, {proxy: ':0'})
+    const left = structuredClone(context.provider.record as SessionRecord | null)
+    assert.deepEqual(left!.settings, {proxy: ':0'})
     Object.assign(context.device, {prop: '0', uid: 2000})
+    // The first worker still runs here, and must not clear the record of the next one
+    await until(() => gate.state === 'open')
+    context.provider.record = left
     const next = await context.connect(() => {}, true)
     await until(() => next.gate.state === 'open')
     await next.group.join('b@example.test')
