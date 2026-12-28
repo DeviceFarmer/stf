@@ -3209,6 +3209,12 @@ msgstr "Siz (veya bir başkası) cihazı serbest bıraktınız."
 msgid "iPhone controls"
 msgstr "iPhone kontrolleri"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhone durumu"

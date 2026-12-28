@@ -3109,6 +3109,12 @@ msgstr "你 (或別人) 把裝置踢掉了."
 msgid "iPhone controls"
 msgstr "iPhone 控制"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhone 狀態"

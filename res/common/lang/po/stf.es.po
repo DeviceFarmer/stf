@@ -3243,6 +3243,12 @@ msgstr "Tú (u otra persona) has expulsado el dispositivo."
 msgid "iPhone controls"
 msgstr "Controles del iPhone"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "Estado del iPhone"
