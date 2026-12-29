@@ -322,6 +322,51 @@ describe('Device service plugin agent connection', function() {
       expect(await requests()).to.eql([[90, true], [90, false]])
     })
 
+    // What the device answers when asked for its rotation
+    const answers = (deviceShell: sinon.SinonStub, index: string) => deviceShell.callsFake(
+      () => Promise.resolve(Readable.from([Buffer.from(`${index}\n`)])))
+
+    it('locks once more for longer when the old rotation came back', async function() {
+      const {plugin, deviceShell, requests, rotate} = await rotation()
+      answers(deviceShell, '0')
+      rotate(90)
+      await clock.tickAsync(200 + 300)
+      expect(await requests()).to.eql([[90, true], [90, false], [90, true]])
+      await clock.tickAsync(799)
+      expect(await requests()).to.have.length(3)
+      await clock.tickAsync(1)
+      await plugin.waitForRotation()
+      expect(await requests()).to.eql([[90, true], [90, false], [90, true], [90, false]])
+      expect(deviceShell.callCount).to.equal(1)
+    })
+
+    async function expectOneLock(index: string) {
+      const {plugin, deviceShell, requests, rotate} = await rotation()
+      answers(deviceShell, index)
+      rotate(90)
+      await clock.tickAsync(500)
+      await plugin.waitForRotation()
+      expect(await requests()).to.eql([[90, true], [90, false]])
+    }
+
+    it('does not lock again when the rotation was kept', () => expectOneLock('1'))
+
+    it('does not lock again when the rotation is not known', () => expectOneLock('null'))
+
+    it('does not lock an old rotation again when a newer one came', async function() {
+      const {deviceShell, requests, rotate} = await rotation()
+      let answer!: (stream: Readable) => void
+      deviceShell.onFirstCall().returns(new Promise(resolve => {
+        answer = resolve
+      }))
+      rotate(90)
+      await clock.tickAsync(500)
+      rotate(0)
+      answer(Readable.from([Buffer.from('0\n')]))
+      await clock.tickAsync(5000)
+      expect(await requests()).to.eql([[90, true], [90, false], [0, true], [0, false]])
+    })
+
     it('unlocks once, at the last rotation, when another one comes meanwhile', async function() {
       const {requests, rotate} = await rotation()
       rotate(90)
@@ -368,7 +413,7 @@ describe('Device service plugin agent connection', function() {
       await clock.tickAsync(1000)
       expect(done).to.equal(false)
       release()
-      await clock.tickAsync(200)
+      await clock.tickAsync(200 + 300)
       await waiting
       expect(agents).to.have.length(2)
       expect(await requests(agents[0]!.written)).to.eql([[90, true]])
@@ -391,9 +436,10 @@ describe('Device service plugin agent connection', function() {
         {auto: true, rotation: 90}, new AbortController().signal)
       await clock.tickAsync(199)
       expect(deviceShell.callCount).to.equal(0)
-      await clock.tickAsync(1)
+      await clock.tickAsync(1 + 300)
       await cleared
-      expect(deviceShell.callCount).to.equal(1)
+      // The check of the rotation, then the settings
+      expect(deviceShell.callCount).to.equal(2)
     })
 
     it('waits for the unlock of the last rotation', async function() {
@@ -407,7 +453,7 @@ describe('Device service plugin agent connection', function() {
       plugin.thawRotation()
       await clock.tickAsync(199)
       expect(done).to.equal(false)
-      await clock.tickAsync(1)
+      await clock.tickAsync(1 + 300)
       await waiting
       expect(await requests()).to.eql([[90, true], [0, true], [0, false]])
     })
