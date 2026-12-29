@@ -28,7 +28,7 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
       <Menu.Target>
         <UnstyledButton className={`${classes.deviceName} stf-vnc-device-name unselectable`} title={device.enhancedName}>
           <DeviceImage w={36} h={24} className={classes.deviceImage} src={device.enhancedImage24} alt='' />
-          <Text size='sm' fw={600} truncate className='device-name-text'>{device.enhancedName}</Text>
+          <Text size='sm' fw={600} maw='18rem' truncate className='device-name-text'>{device.enhancedName}</Text>
           <AdbTunnelBadge device={device} active={matchesAdbReservation(device, activeAdbReservations)} />
           {hasGroup && <IconChevronDown size={14} className='caret' />}
         </UnstyledButton>
@@ -94,7 +94,7 @@ export function DeviceToolbar({
 
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
-      <div className={classes.deviceTools} role='group' aria-label={t('Control')} tabIndex={0}>
+      <div className={classes.deviceTools} role='group' aria-label={t('Control')}>
         <DeviceNameMenu device={device} actions={actions} />
         {canRotate && <>
         <ActionIcon.Group>

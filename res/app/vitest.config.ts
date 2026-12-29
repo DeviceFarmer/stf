@@ -12,7 +12,7 @@ export default defineConfig({
   }
   , test: {
     environment: 'jsdom'
-    , css: {include: [/(DeviceList|DeviceControlPanel)\.module\.css$/]}
+    , css: {include: [/(DeviceList|ControlPage|DeviceControlPanel)\.module\.css$/]}
     , include: ['src/**/*.test.{ts,tsx}']
   }
 })

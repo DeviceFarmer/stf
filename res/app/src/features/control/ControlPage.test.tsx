@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   , listeners: new Set<() => void>()
   , reloadListeners: new Set<() => void>()
   , connected: true, socketListeners: new Set<() => void>()
-  , mountCount: 0
+  , basicMode: true, mountCount: 0
   , lastJoined: undefined as Device | undefined
 }))
 vi.mock('@/core/devices/store', async() => {
@@ -57,7 +57,12 @@ vi.mock('@/core/user', () => ({currentUser: state.user}))
 vi.mock('@/ui/modals', () => ({openConfirm: state.confirm}))
 vi.mock('../device-list/standalone-session', () => ({reportStandaloneSession: state.report}))
 vi.mock('@/core/settings', () => ({setSetting: vi.fn(), useSetting: () => ['dashboard', vi.fn()]}))
-vi.mock('@/ui/modes', () => ({basicMode: true, useStandalone: () => state.standalone}))
+vi.mock('@/ui/modes', () => ({
+  get basicMode() {
+    return state.basicMode
+  }
+  , useStandalone: () => state.standalone
+}))
 vi.mock('@/ui/page-title', () => ({usePageTitle: vi.fn()}))
 vi.mock('@/ui/notify', () => ({notifyFailure: state.notify}))
 vi.mock('@/core/control', () => ({createControl: (joined: Device, _channel: string, readOnly: () => boolean) => {
@@ -68,6 +73,7 @@ vi.mock('@/core/control', () => ({createControl: (joined: Device, _channel: stri
     }
   }
 }}))
+vi.mock('./panes/info/InfoPane', () => ({default: () => null}))
 vi.mock('./device-control/DeviceControlPanel', async() => {
   const {useEffect} = await import('react')
   function MockDeviceControlPanel({control}: {control: Control}) {
@@ -112,6 +118,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.kick.mockReset().mockResolvedValue(undefined)
     state.notify.mockReset()
     state.standalone = false
+    state.basicMode = true
     state.connected = true
     appState.user = state.user as typeof appState.user
     state.user.privilege = 'user'
@@ -154,6 +161,42 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     root = createRoot(host)
     await render(path)
   }
+  it('bounds a dragged split by the full toolbar and keeps the tabs reachable on narrow screens', async() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    })
+    state.basicMode = false
+    await render()
+    const divider = host.querySelector<HTMLElement>('[role="separator"]')!
+    const screen = divider.previousElementSibling as HTMLElement
+    const tabs = divider.nextElementSibling!
+    expect(getComputedStyle(screen).minWidth).toBe('max-content')
+    expect(getComputedStyle(screen).flexShrink).toBe('1')
+    expect(getComputedStyle(tabs).flexShrink).toBe('0')
+    expect(getComputedStyle(divider.parentElement!).overflowX).toBe('auto')
+
+    // jsdom has no layout engine. Exercise the pointer coordinates independently of the CSS bounds.
+    vi.spyOn(screen, 'getBoundingClientRect').mockReturnValue(new DOMRect(-80, 0, 620, 800))
+    divider.setPointerCapture = vi.fn()
+    divider.hasPointerCapture = vi.fn().mockReturnValue(true)
+    const drag = (clientX: number) => act(() => {
+      divider.dispatchEvent(new PointerEvent('pointermove', {bubbles: true, pointerId: 1, clientX}))
+    })
+    await act(() => {
+      divider.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerId: 1, clientX: 540}))
+    })
+    expect(divider.setPointerCapture).toHaveBeenCalledWith(1)
+    await drag(560)
+    expect(screen.style.flexBasis).toBe('640px')
+    await drag(10)
+    expect(getComputedStyle(screen).minWidth).toBe('max-content')
+    divider.hasPointerCapture = vi.fn().mockReturnValue(false)
+    const released = screen.style.flexBasis
+    await drag(700)
+    expect(screen.style.flexBasis).toBe(released)
+  })
   it('shows the Logs pane for iOS only when the iPhone streams logs', () => {
     const ids = (device: Device) => panesFor(device).map(pane => pane.id)
     expect(ids(phone({platform})).includes('logs')).toBe(platform === 'Android')

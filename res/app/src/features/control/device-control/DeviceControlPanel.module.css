@@ -20,28 +20,24 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
+  min-width: max(240px, 15rem);
   height: max(46px, 2.875rem);
   padding: 0 8px 0 6px;
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
   border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
 }
 
-/* Keep the screen height stable. Only the device tools scroll in a narrow pane. */
 .deviceTools {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   align-self: stretch;
   gap: 6px;
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 0 auto;
   padding-inline: 4px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
 }
 
-.deviceTools > :not(.deviceName),
+.deviceTools > *,
 .rightButtons {
   flex: 0 0 auto;
 }
@@ -51,14 +47,11 @@
 }
 
 .deviceName {
-  /* Only the label can shrink. Keep the thumbnail, ADB badge and menu arrow intact. */
   display: grid;
   grid-auto-flow: column;
-  grid-template-columns: max-content minmax(0, 1fr);
   grid-auto-columns: max-content;
   align-items: center;
   gap: 8px;
-  min-width: min-content;
   margin-inline-end: auto;
   padding: 4px 8px 4px 4px;
   border-radius: var(--mantine-radius-md);
@@ -113,6 +106,8 @@
 }
 
 .contextArea {
+  /* The streamed canvas must not set the minimum width of the device pane. */
+  contain: inline-size;
   flex: 1 1 auto;
   display: flex;
   min-height: 0;

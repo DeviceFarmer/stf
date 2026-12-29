@@ -4,6 +4,7 @@ import {MemoryRouter} from 'react-router'
 import {fireEvent, screen} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Control} from '@/core/control'
+import * as adbTunnels from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
 import type {FoldablePostureMode} from '../../../../../../lib/types/android-display'
@@ -89,11 +90,12 @@ describe('Foldable posture controls', () => {
     await act(async() => root.unmount())
     host.remove()
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
   async function render(readOnly = false, platform = 'Android', standalone = false) {
-    const owner = {email: 'operator@example.test'}
+    const owner = {email: 'operator@example.test', reservationId: 'session'}
     const device: Device = {
       platform, serial: 'foldable', channel: 'foldable-channel', present: true, ready: true, status: 3
       , state: 'using', using: true, owner, group: {id: 'group', name: 'Group', owner}
@@ -155,7 +157,8 @@ describe('Foldable posture controls', () => {
     expect((await screen.findByRole('tooltip')).textContent).toBe(label)
   })
 
-  it('scrolls only the device tools and keeps recording and session controls in one row', async() => {
+  it('keeps the name, device tools and session actions together without scrolling', async() => {
+    vi.spyOn(adbTunnels, 'useActiveAdbTunnels').mockReturnValue(new Map([['foldable', 'session']]))
     await render()
     await publish('unfolded')
     const stop = toolbarButton('Stop Using')
@@ -168,10 +171,15 @@ describe('Foldable posture controls', () => {
     expect(getComputedStyle(toolbar).display).toBe('flex')
     expect(getComputedStyle(toolbar).flexWrap).toBe('nowrap')
     expect(getComputedStyle(tools).flexWrap).toBe('nowrap')
-    expect(getComputedStyle(tools).flexShrink).toBe('1')
-    expect(getComputedStyle(tools).minWidth).toBe('0px')
-    expect(getComputedStyle(tools).overflowX).toBe('auto')
-    expect(tools.tabIndex).toBe(0)
+    expect(getComputedStyle(tools).flexShrink).toBe('0')
+    expect(getComputedStyle(tools).overflowX).not.toMatch(/auto|scroll|hidden|clip/)
+    expect(tools.hasAttribute('tabindex')).toBe(false)
+    const name = tools.querySelector('.stf-vnc-device-name')!
+    expect(getComputedStyle(name).flexShrink).toBe('0')
+    expect(name.querySelector('img')).not.toBeNull()
+    expect(name.querySelector('.device-name-text')?.textContent).toBe('Galaxy Z Fold4 with a long name')
+    expect(name.textContent).toContain('ADB')
+    expect(getComputedStyle(host.querySelector('.stf-device-context-menu')!).contain).toBe('inline-size')
     expect(getComputedStyle(postureGroup()!).flexShrink).toBe('0')
     expect(session.style.getPropertyValue('--group-wrap')).toBe('nowrap')
     expect(getComputedStyle(session).flexShrink).toBe('0')
