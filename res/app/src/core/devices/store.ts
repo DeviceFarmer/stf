@@ -301,6 +301,8 @@ const reloadListeners = new Set<() => void>()
 // A reconnect may reload several trackers at different times and retry failed reads.
 // Give them one identity, including requests queued while the socket is down.
 let connectionId = 0
+// A reload also supersedes initial requests started while the socket was down.
+let loadGeneration = 0
 
 export function getTrackerConnectionId(): number {
   return connectionId
@@ -315,6 +317,7 @@ export function onTrackersReloaded(listener: () => void): () => void {
 
 export async function reloadTrackers(isFinalAttempt = false): Promise<boolean> {
   const connection = connectionId
+  loadGeneration++
   const results = await Promise.all(Array.from(shared.values(), (entry) =>
     entry.load()
       .then((devices) => {
@@ -426,20 +429,20 @@ function acquire(
       , keepAlive
       , ready: Promise.resolve()
     }
+    const generation = loadGeneration
+    const isCurrent = () => generation === loadGeneration && !hasDisconnected
     created.ready = load()
       .then((devices) => {
-        // A reconnect may have already replaced the initial request's snapshot.
-        if (!created.loaded) {
+        if (isCurrent()) {
           devices.forEach((device) => tracker.add(device))
+          created.loaded = true
         }
       })
       .catch((error) => {
-        if (!created.loaded) {
+        if (isCurrent()) {
           created.error = error
+          created.loaded = true
         }
-      })
-      .finally(() => {
-        created.loaded = true
       })
     entry = created
     shared.set(key, entry)
@@ -497,7 +500,7 @@ function useTracker(
     setLoading(!acquired.loaded)
     let active = true
     acquired.ready.then(() => {
-      if (active) {
+      if (active && acquired.loaded) {
         setLoading(false)
       }
     })

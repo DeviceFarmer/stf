@@ -808,6 +808,157 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await act(async() => latest.accept(original))
     expect(state.mountCount).toBe(mounts + 1)
   })
+  it('cancels the previous recovery on every new connection and on leaving the page', async() => {
+    await holdAsUser()
+    const signals: AbortSignal[] = []
+    state.invite.mockImplementation((_target: Device, signal: AbortSignal) => {
+      signals.push(signal)
+      return new Promise(() => {})
+    })
+    for (let i = 0; i < 4; i++) {
+      await act(async() => reconnectSocket())
+      expect(signals.filter(signal => !signal.aborted)).toHaveLength(1)
+    }
+    await act(async() => root.render(null))
+    expect(signals).toHaveLength(4)
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+  })
+  it('retries once after a second outage interrupts a restore of the same reservation', async() => {
+    const original = await holdAsUser()
+    const mounts = state.mountCount
+    const old = delayInvite()
+    for (let i = 0; i < 2; i++) {
+      state.device = owned({status: 4, likelyLeaveReason: 'status_change'})
+      await render()
+      if (i === 1) {
+        state.invite.mockResolvedValueOnce(original)
+      }
+      state.device = owned({likelyLeaveReason: 'status_change'})
+      await render()
+    }
+    await act(async() => old.accept(original))
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.mountCount).toBe(mounts + 1)
+    expect(retryButton()).toBeUndefined()
+  })
+  it.each(['socket first', 'device first', 'reply first'])(
+    'continues an interrupted recovery when a new worker returns free (%s)', async(order) => {
+      if (order === 'device first') {
+        await lose(owned({present: false, ready: false, owner: null}))
+      }
+      else {
+        await holdAsUser()
+      }
+      const old = delayInvite()
+      if (order === 'device first') {
+        state.connectionId++
+        state.device = owned()
+        await render()
+        await act(async() => state.reloadListeners.forEach(listener => listener()))
+      }
+      else {
+        await act(async() => reconnectSocket())
+      }
+      if (order === 'reply first') {
+        await act(async() => old.accept(owned({owner: {email: state.user.email, reservationId: 'r2'}})))
+      }
+      state.device = owned({ready: false, owner: null})
+      await render()
+      await act(async() => old.refuse())
+      const restored = owned({channel: 'new-channel', owner: {email: state.user.email, reservationId: 'r3'}})
+      state.invite.mockResolvedValueOnce(restored)
+      state.device = phone({platform, usage: null, channel: 'new-channel', owner: null})
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(3)
+      expect(state.lastJoined?.channel).toBe(restored.channel)
+      expect(retryButton()).toBeUndefined()
+    })
+  it.each(['ungroup_request', 'owner_change', 'automatic_timeout'])(
+    'does not resume a session ended offline by %s', async(reason) => {
+      await holdAsUser()
+      delayInvite()
+      await act(async() => reconnectSocket())
+      state.device = owned({status: 4, likelyLeaveReason: 'status_change'})
+      await render()
+      const owner = reason === 'owner_change' ? {email: 'other@example.test', reservationId: 'r2'} : null
+      state.device = owned({status: 4, owner, likelyLeaveReason: reason})
+      await render()
+      state.device = phone({platform, usage: null, owner: null, channel: 'new', likelyLeaveReason: 'status_change'})
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(2)
+    })
+  it('does not retake a reboot claim released while reconnecting', async() => {
+    await holdAsUser()
+    delayInvite()
+    await act(async() => reconnectSocket())
+    state.device = owned({ready: false, owner: null, ...claim})
+    await render()
+    state.device = owned({ready: false, owner: null, claimed: false, claimedByYou: false})
+    await render()
+    state.device = phone({platform, usage: null, owner: null, channel: 'new'})
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
+  it('does not adopt a newer reservation on an unidentifiable reply', async() => {
+    state.standalone = true
+    await holdAsUser()
+    const old = delayInvite()
+    await act(async() => reconnectSocket())
+    const next = owned({owner: {email: state.user.email, reservationId: 'other-tab'}})
+    state.device = next
+    await render()
+    const mounts = state.mountCount
+    await act(async() => old.accept(owned({owner: {email: state.user.email}})))
+    expect(state.report).toHaveBeenLastCalledWith(next, false)
+    expect(state.mountCount).toBe(mounts)
+  })
+  it('accepts a matching recovery reply when the tracker sees the next lease first', async() => {
+    state.standalone = true
+    await holdAsUser()
+    const old = delayInvite()
+    await act(async() => reconnectSocket())
+    const next = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+    state.device = next
+    await render()
+    expect(state.report).toHaveBeenLastCalledWith(next, false)
+    await act(async() => old.accept(next))
+    expect(state.report).toHaveBeenLastCalledWith(next, true)
+    expect(state.lastJoined?.owner?.reservationId).toBe('r2')
+  })
+  it.each(['r2', 'other-tab'])('waits for the tracker to confirm the new popup reservation (%s)', async(id) => {
+    state.standalone = true
+    const original = await holdAsUser()
+    const next = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+    const mounts = state.mountCount
+    state.invite.mockResolvedValueOnce(next)
+    await act(async() => reconnectSocket())
+    expect(state.report).toHaveBeenLastCalledWith(original, true)
+    expect(state.mountCount).toBe(mounts)
+    state.report.mockClear()
+    state.device = owned({owner: {email: state.user.email, reservationId: id}})
+    await render()
+    const confirmed = id === 'r2'
+    expect(state.report).toHaveBeenCalledExactlyOnceWith(state.device, confirmed)
+    expect(state.mountCount).toBe(mounts + Number(confirmed))
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
+  it('keeps the lost session retry available when navigating back from Watch', async() => {
+    const router = createMemoryRouter([{path: '/control/:serial', element: <ControlPage />}]
+      , {initialEntries: ['/control/phone']})
+    state.device = owned()
+    state.invite.mockResolvedValueOnce(state.device)
+    await act(async() => root.render(<AuthProviders><RouterProvider router={router} /></AuthProviders>))
+    state.device = owned({owner: null, likelyLeaveReason: 'ungroup_request'})
+    await act(async() => state.listeners.forEach(listener => listener()))
+    expect(retryButton()).toBeDefined()
+    await act(async() => router.navigate('/control/phone?mode=watch'))
+    expect(useButton()).toBeDefined()
+    expect(retryButton()).toBeUndefined()
+    await act(async() => router.navigate(-1))
+    expect(retryButton()).toBeDefined()
+    expect(home().disabled).toBe(true)
+    expect(state.invite).toHaveBeenCalledTimes(1)
+  })
   it('can recover again when the device goes away but keeps its reservation', async() => {
     const original = await holdAsUser()
     state.invite.mockResolvedValue(original)
@@ -1042,7 +1193,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await render()
 
     expect(state.invite).toHaveBeenCalledTimes(2)
-    expect(state.invite).toHaveBeenLastCalledWith(expect.objectContaining({channel: 'rebooted-device-channel'}))
+    expect(state.invite).toHaveBeenLastCalledWith(expect.objectContaining({channel: 'rebooted-device-channel'}), expect.any(AbortSignal))
     expect(document.body.textContent).not.toContain('Someone stole your device.')
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(home().disabled).toBe(false)

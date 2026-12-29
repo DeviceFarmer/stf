@@ -204,6 +204,44 @@ describe('shared device trackers', () => {
     single.unmount()
   })
 
+  it.each(['success', 'failure'])('ignores an initial %s while the reconnect load is pending', async(outcome) => {
+    failNextLoad = outcome === 'failure'
+    const single = renderHook(() => useDevice('a'))
+    let finish!: () => void
+    const get = vi.spyOn(api, 'get').mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({device: {serial: 'a', channel: 'new'}})
+    }))
+    try {
+      act(() => {
+        fire('disconnect', undefined)
+        fire('connect', undefined)
+      })
+      await advance(50)
+      expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
+      finish()
+      await advance(50)
+      expect(single.result.current.device?.channel).toBe('new')
+      expect(single.result.current.loading).toBe(false)
+    }
+    finally {
+      get.mockRestore()
+      single.unmount()
+    }
+  })
+
+  it('keeps loading if the initial request fails before the socket reconnects', async() => {
+    failNextLoad = true
+    const single = renderHook(() => useDevice('a'))
+    act(() => fire('disconnect', undefined))
+    await advance(50)
+    expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
+    act(() => fire('connect', undefined))
+    await advance(50)
+    expect(single.result.current.device?.serial).toBe('a')
+    expect(single.result.current.loading).toBe(false)
+    single.unmount()
+  })
+
   it.each(['success', 'failure'])('ignores a late initial %s after the tracker reloads', async(outcome) => {
     let finish!: () => void
     const get = vi.spyOn(api, 'get').mockImplementationOnce(() => new Promise((resolve, reject) => {
@@ -286,21 +324,22 @@ describe('shared device trackers', () => {
     single.unmount()
   })
 
-  it('warns when reload retry attempts are exhausted', async() => {
+  it('waits for the final error when a tracker opens during a disconnect and all retries fail', async() => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const single = renderHook(() => useDevice('a'))
-    await advance(50)
-    requests.length = 0
-    failAllLoads = true
-
     act(() => fire('disconnect', undefined))
+    const single = renderHook(() => useDevice('a'))
+    failAllLoads = true
     act(() => fire('connect', undefined))
+    await advance(50)
+    expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
 
     // 10 attempts, each up to 1200ms
     for (let i = 0; i < 11; i++) {
       await advance(1300)
     }
 
+    expect(single.result.current.loading).toBe(false)
+    expect(single.result.current.error).toEqual(new Error('500 Server Error'))
     expect(consoleWarn).toHaveBeenCalledWith(
       expect.stringContaining('Exhausted all retries attempting to reload device trackers')
     )

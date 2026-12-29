@@ -76,7 +76,12 @@ export function useRebootRestore({
       return undefined
     }
     if (hasDevice) {
-      if (!devicePresent || deviceStatus !== 3 || !deviceReady || deviceClaimedByYou) {
+      const unavailable = !devicePresent || deviceStatus !== 3 || !deviceReady
+      if (unavailable) {
+        // A second outage invalidates an in-flight restore even on the same worker.
+        attemptedRestore.current = null
+      }
+      if (unavailable || deviceClaimedByYou) {
         freeWindowExpired.current = false
         lostToDeparture.current = true
       }
