@@ -71,8 +71,8 @@ export default syrup.serial()
     ): Promise<PhoneProperties> {
       log.info('Fetching phone info')
       return service.getProperties(names).then(async function(properties: PhoneProperties) {
-        // Newer Android wants a permission that the service doesn't have to read the network type,
-        // and answers with an error or UNKNOWN. Everyone can read the property.
+        // Android 10 to 12 want a permission that the service doesn't have to read the network type,
+        // and answer with an error or UNKNOWN. Everyone can read the property.
         if (!properties.network || properties.network === 'UNKNOWN') {
           const network = readNetworkType(await readProperties())
           if (network) {
