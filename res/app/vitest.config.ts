@@ -12,6 +12,7 @@ export default defineConfig({
   }
   , test: {
     environment: 'jsdom'
+    , css: {include: [/DeviceList\.module\.css$/]}
     , include: ['src/**/*.test.{ts,tsx}']
   }
 })
