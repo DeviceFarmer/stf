@@ -1,5 +1,47 @@
 # Changelog
 
+## 3.13.0 (2026-12-29)
+
+* chore(deps): Bump node-forge from 1.4.4 to 1.5.0 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1444
+* feat: play the media sound of Android devices in the browser by @koral-- in https://github.com/DeviceFarmer/stf/pull/1447
+* fix(ios): start compiled iOS tools so that they run from the npm package by @koral-- in https://github.com/DeviceFarmer/stf/pull/1446
+* fix(ui): keep the focus when switching between Devices and Details by @koral-- in https://github.com/DeviceFarmer/stf/pull/1445
+* feat(device): add an option to put device settings back on release by @koral-- in https://github.com/DeviceFarmer/stf/pull/1442
+* fix(device): follow the screen size after "wm size" by @koral-- in https://github.com/DeviceFarmer/stf/pull/1441
+* fix(device): keep posture and rotation of a foldable for its owner by @koral-- in https://github.com/DeviceFarmer/stf/pull/1440
+* fix(device): keep the saved rotation when a device loses power by @koral-- in https://github.com/DeviceFarmer/stf/pull/1439
+* fix(device): put the saved rotation back exactly with auto-rotate on by @koral-- in https://github.com/DeviceFarmer/stf/pull/1437
+* test: make two unit tests independent of the machine they run on by @koral-- in https://github.com/DeviceFarmer/stf/pull/1438
+* fix(ui): offer Stop Using in the device list for a kept device by @koral-- in https://github.com/DeviceFarmer/stf/pull/1436
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1449
+* fix(ios): answer every reservation early when the screen stays locked by @koral-- in https://github.com/DeviceFarmer/stf/pull/1435
+* test: give slow unit test setup and shell tests enough time by @koral-- in https://github.com/DeviceFarmer/stf/pull/1450
+* fix(ios): keep what is built on first use on a Mac in the home folder by @koral-- in https://github.com/DeviceFarmer/stf/pull/1451
+* chore: update the RethinkDB image to 2.4.4 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1452
+* fix: keep a frame that comes while a foldable changes its posture by @koral-- in https://github.com/DeviceFarmer/stf/pull/1454
+* Updates for project STF by @transifex-integration[bot] in https://github.com/DeviceFarmer/stf/pull/1453
+* fix(ios): show the real battery of an iPhone on a Mac by @koral-- in https://github.com/DeviceFarmer/stf/pull/1455
+* fix(ios): stream and control the active screen of a foldable iPhone by @koral-- in https://github.com/DeviceFarmer/stf/pull/1457
+* fix(ios): show and control the active screen of a foldable iPhone on a Mac by @koral-- in https://github.com/DeviceFarmer/stf/pull/1456
+* test: let the first worker finish before the next one takes over by @koral-- in https://github.com/DeviceFarmer/stf/pull/1458
+* chore(deps): Bump the npm-minor-and-patch group with 3 updates by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1459
+* docs: explain black screens of protected windows by @koral-- in https://github.com/DeviceFarmer/stf/pull/1460
+* feat(api): accept OIDC ID tokens from trusted issuers by @amazingmo in https://github.com/DeviceFarmer/stf/pull/1448
+* build(deps): update npm packages by @koral-- in https://github.com/DeviceFarmer/stf/pull/1463
+* fix(device): try again when a rotation from the page is lost by @koral-- in https://github.com/DeviceFarmer/stf/pull/1464
+* feat(catalog): illustrate CMF Phone 2 Pro, Redmi Note 10 Pro and Nexus 4 by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1461
+* build(deps): update STFService to 3.1.0 and minitouch to 1.3.5 by @koral-- in https://github.com/DeviceFarmer/stf/pull/1465
+* fix(provider): refresh silent ADB device subscriptions by @mdub1na in https://github.com/DeviceFarmer/stf/pull/1462
+* fix(provider): ignore the status of a device from its previous provider by @koral-- in https://github.com/DeviceFarmer/stf/pull/1466
+* fix(storage): download only apps from a URL, for signed-in users by @koral-- in https://github.com/DeviceFarmer/stf/pull/1467
+* feat: support adb reverse through the ADB gateway by @koral-- in https://github.com/DeviceFarmer/stf/pull/1468
+
+### New Contributors
+
+* @amazingmo made their first contribution in https://github.com/DeviceFarmer/stf/pull/1448
+
+**Full Changelog**: https://github.com/DeviceFarmer/stf/compare/v3.12.0...v3.13.0
+
 ## 3.12.0 (2026-12-28)
 
 ### Highlights
