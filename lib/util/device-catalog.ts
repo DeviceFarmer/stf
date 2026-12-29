@@ -42,12 +42,12 @@ export const deviceCatalog: CatalogDevice[] = [
   }
 , {
     platform: 'android', manufacturers: ['nothing'], models: ['a001']
-  , products: ['galaga'], name: 'CMF Phone 2 Pro', image: 'cmf-phone-2-pro-v1.webp'
+  , products: ['galaga'], name: 'CMF Phone 2 Pro', image: 'cmf-phone-2-pro-v2.webp'
   }
 , {
     platform: 'android', manufacturers: ['xiaomi', 'redmi'], models: ['m2101k6g']
   , products: ['sweet', 'lineage_sweet']
-  , name: 'Redmi Note 10 Pro', image: 'redmi-note-10-pro-v1.webp'
+  , name: 'Redmi Note 10 Pro', image: 'redmi-note-10-pro-v2.webp'
   }
 , {
     platform: 'android', manufacturers: ['lge'], models: ['nexus 4']

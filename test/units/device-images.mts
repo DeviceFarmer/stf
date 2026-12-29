@@ -26,8 +26,8 @@ describe('device catalogue images', function() {
     , ['Android', 'Xiaomi', 'Mi A2', 'Mi A2', 'mi-a2-v2.webp']
     , ['Android', 'Xiaomi', '23124RA7EO', 'Redmi Note 13', 'redmi-note-13-v2.webp']
     , ['Android', 'HUAWEI', 'CTR-L81', 'Huawei nova 12i', 'huawei-nova-12i-v2.webp']
-    , ['Android', 'NOTHING', 'A001', 'CMF Phone 2 Pro', 'cmf-phone-2-pro-v1.webp']
-    , ['Android', 'XIAOMI', 'M2101K6G', 'Redmi Note 10 Pro', 'redmi-note-10-pro-v1.webp']
+    , ['Android', 'NOTHING', 'A001', 'CMF Phone 2 Pro', 'cmf-phone-2-pro-v2.webp']
+    , ['Android', 'XIAOMI', 'M2101K6G', 'Redmi Note 10 Pro', 'redmi-note-10-pro-v2.webp']
     , ['Android', 'LGE', 'Nexus 4', 'Nexus 4', 'nexus-4-v1.webp']
     ]
     for (const [platform, manufacturer, model, name, image] of inventory) {
@@ -50,9 +50,9 @@ describe('device catalogue images', function() {
     assert.equal(enrich(huawei).image, 'huawei-nova-12i-v2.webp')
     assert.equal(enrich(redmi).image, 'redmi-note-13-v2.webp')
     for (const [manufacturer, product, image] of [
-      ['Nothing', 'Galaga', 'cmf-phone-2-pro-v1.webp']
-    , ['Redmi', 'sweet', 'redmi-note-10-pro-v1.webp']
-    , ['Xiaomi', 'lineage_sweet', 'redmi-note-10-pro-v1.webp']
+      ['Nothing', 'Galaga', 'cmf-phone-2-pro-v2.webp']
+    , ['Redmi', 'sweet', 'redmi-note-10-pro-v2.webp']
+    , ['Xiaomi', 'lineage_sweet', 'redmi-note-10-pro-v2.webp']
     , ['LGE', 'occam', 'nexus-4-v1.webp']
     ] as const) {
       assert.equal(enrich({platform: 'Android', manufacturer, product}).image, image)
