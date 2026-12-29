@@ -150,6 +150,9 @@
         },
         "adbImage": {
           "type": "string"
+        },
+        "providerImage": {
+          "$ref": "#/definitions/imageOverride"
         }
       },
       "additionalProperties": false
@@ -617,56 +620,7 @@
           "maximum": 300
         },
         "image": {
-          "type": "object",
-          "properties": {
-            "repository": {
-              "type": "string",
-              "minLength": 1
-            },
-            "tag": {
-              "type": "string",
-              "minLength": 1
-            },
-            "digest": {
-              "type": "string",
-              "pattern": "^(sha256:[a-f0-9]{64})?$"
-            },
-            "pullPolicy": {
-              "enum": [
-                "Always",
-                "IfNotPresent",
-                "Never"
-              ]
-            }
-          },
-          "additionalProperties": false,
-          "anyOf": [
-            {
-              "maxProperties": 0
-            },
-            {
-              "required": [
-                "repository"
-              ],
-              "anyOf": [
-                {
-                  "required": [
-                    "tag"
-                  ]
-                },
-                {
-                  "required": [
-                    "digest"
-                  ],
-                  "properties": {
-                    "digest": {
-                      "minLength": 1
-                    }
-                  }
-                }
-              ]
-            }
-          ]
+          "$ref": "#/definitions/imageOverride"
         },
         "stfApiUrl": {
           "type": "string",
@@ -907,6 +861,58 @@
     }
   },
   "definitions": {
+    "imageOverride": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^(sha256:[a-f0-9]{64})?$"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "maxProperties": 0
+        },
+        {
+          "required": [
+            "repository"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "tag"
+              ]
+            },
+            {
+              "required": [
+                "digest"
+              ],
+              "properties": {
+                "digest": {
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
     "networkPolicyPeer": {
       "type": "object",
       "minProperties": 1,

@@ -477,6 +477,44 @@ class ChartTest(unittest.TestCase):
         self.assertIn({'name': 'RETHINKDB_PORT_28015_TCP', 'value': 'tcp://db.example:28015'}, env)
         self.assertTrue(any(e['name'] == 'RETHINKDB_ENV_AUTHKEY' and 'secretKeyRef' in e['valueFrom'] for e in env))
 
+    def test_android_provider_image_only_changes_provider_containers(self):
+        values = adb_gateway([
+            {'name': 'usb', 'nodeSelector': {'kubernetes.io/hostname': 'usb-a'}},
+            {'name': 'remote', 'externalAdb': {'host': 'adb'}, 'extraArgs': ['--screen-codec=jpeg']}])
+        digest = 'sha256:' + 'a' * 64
+        values['image'] = {'repository': 'example.invalid/stf', 'digest': digest, 'pullPolicy': 'Always'}
+        expected = render(values)
+        # A provider tag must not inherit the main image's digest. Everything else,
+        # including ADB, the gateway, migration Job and init containers, stays the same.
+        for name in ['stf-android-usb', 'stf-android-remote']:
+            pod = obj(expected, 'Deployment', name)['spec']['template']['spec']
+            provider = pod['containers'][0]
+            self.assertEqual(provider['image'], 'example.invalid/stf@' + digest)
+            self.assertEqual(provider['imagePullPolicy'], 'Always')
+            provider['image'] = 'example.invalid/stf-scrcpy:test'
+        values['android']['providerImage'] = {'repository': 'example.invalid/stf-scrcpy', 'tag': 'test'}
+        self.assertEqual(render(values), expected)
+
+    def test_android_provider_image_accepts_a_digest_and_its_own_pull_policy(self):
+        android = {'providers': [{'name': 'a', 'externalAdb': {'host': 'adb'}}]}
+        digest = 'sha256:' + 'b' * 64
+        for extra in [{}, {'tag': 'ignored'}]:
+            android['providerImage'] = {'repository': 'example.invalid/stf', 'digest': digest,
+                                        'pullPolicy': 'Never', **extra}
+            items = render({'android': android})
+            pod = obj(items, 'Deployment', 'stf-android-a')['spec']['template']['spec']
+            self.assertEqual(pod['containers'][0]['image'], 'example.invalid/stf@' + digest)
+            self.assertEqual(pod['containers'][0]['imagePullPolicy'], 'Never')
+            self.assertEqual(pod['initContainers'][0]['image'], DEFAULT_IMAGE)
+            self.assertEqual(pod['initContainers'][0]['imagePullPolicy'], 'IfNotPresent')
+
+    def test_android_provider_image_rejects_incomplete_or_invalid_overrides(self):
+        for image in [{'tag': 'alone'}, {'repository': 'stf'}, {'repository': 'stf', 'digest': ''},
+                      {'repository': 'stf', 'digest': 'sha256:bad'},
+                      {'repository': 'stf', 'tag': 'test', 'pullPolicy': 'Sometimes'}]:
+            with self.subTest(image=image):
+                render({'android': {'providerImage': image}}, failure='providerImage')
+
     def test_android_pools_reuse_ports_without_service_or_usb_aliasing(self):
         providers = [{'name': 'a', 'capacity': 2, 'nodeSelector': {'kubernetes.io/hostname': 'usb-a'}},
                      {'name': 'b', 'capacity': 2, 'nodeSelector': {'kubernetes.io/hostname': 'usb-b'}}]

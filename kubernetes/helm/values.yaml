@@ -157,6 +157,9 @@ adbGateway:
     limits: {cpu: '1', memory: 512Mi}
 android:
   adbImage: devicefarmer/adb:latest
+  # For all Android providers, e.g. an STF build with scrcpy-server for H.264.
+  # Empty inherits image. An override needs repository and tag or digest.
+  providerImage: {}
   # Only STF users who may see a device open its screen; it closes when the owner changes.
   screenAccess: true
   # One entry per USB host/ADB pool. No USB access is enabled by default.
