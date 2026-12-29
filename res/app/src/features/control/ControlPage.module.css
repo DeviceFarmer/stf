@@ -7,7 +7,8 @@
 
 .screen {
   flex: 0 0 auto;
-  min-width: 240px;
+  /* The fixed session controls grow with the user's font size. */
+  min-width: max(240px, 15rem);
   height: 100%;
   overflow: hidden;
   background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));

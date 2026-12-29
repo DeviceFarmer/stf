@@ -188,8 +188,9 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
               aria-label={label}
               aria-pressed={selected}
               data-pending={posturePending && !selected && postureRequest?.mode === mode ? true : undefined}
-              disabled={control.readOnly || posturePending || !postureReady || actions.rotationDisabled}
-              onClick={() => setFoldablePosture(mode)}
+              disabled={!control.readOnly && (posturePending || !postureReady || actions.rotationDisabled)}
+              {...(control.readOnly ? {'data-disabled': true, 'aria-disabled': true} : {})}
+              onClick={control.readOnly ? undefined : () => setFoldablePosture(mode)}
             >
               <Icon size={16} aria-hidden='true' />
             </ActionIcon>

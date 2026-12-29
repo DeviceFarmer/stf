@@ -26,7 +26,7 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
   return (
     <Menu position='bottom-start' width={280} shadow='md' disabled={!hasGroup} withinPortal>
       <Menu.Target>
-        <UnstyledButton className={`${classes.deviceName} stf-vnc-device-name unselectable`}>
+        <UnstyledButton className={`${classes.deviceName} stf-vnc-device-name unselectable`} title={device.enhancedName}>
           <DeviceImage w={36} h={24} className={classes.deviceImage} src={device.enhancedImage24} alt='' />
           <Text size='sm' fw={600} truncate className='device-name-text'>{device.enhancedName}</Text>
           <AdbTunnelBadge device={device} active={matchesAdbReservation(device, activeAdbReservations)} />
@@ -94,7 +94,7 @@ export function DeviceToolbar({
 
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
-      <Group gap={6} justify='flex-end' className={classes.deviceTools}>
+      <div className={classes.deviceTools} role='group' aria-label={t('Control')} tabIndex={0}>
         <DeviceNameMenu device={device} actions={actions} />
         {canRotate && <>
         <ActionIcon.Group>
@@ -150,9 +150,9 @@ export function DeviceToolbar({
         {postureButtons}
         </>}
         {soundButton}
-        {recordButton}
-      </Group>
+      </div>
       <Group gap={6} wrap='nowrap' className={`${classes.rightButtons} stf-vnc-right-buttons`}>
+        {recordButton}
         {canRotate && <Divider orientation='vertical' />}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
