@@ -198,6 +198,36 @@ describe('device group request deadlines', () => {
     expect(socket.listenerCount('device.released')).toBe(0)
   })
 
+  it.each(['old', undefined])('accepts a confirmed release just before the deadline (reservation %s)', async(reservationId) => {
+    setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
+    const button = screen.getByRole('button', {name: 'Stop Using'})
+    fireEvent.click(button)
+    await advance(64500)
+    socket.emit('device.remove', {data: {serial: phone.serial, present: false}})
+    await advance(300)
+    socket.emit('device.released', {serial: phone.serial, reservationId})
+    await advance(200)
+    expect(button.hasAttribute('data-loading')).toBe(false)
+    expect(notify).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(socket.listenerCount('device.released')).toBe(0)
+  })
+
+  it('ignores a different reservation even if the worker has gone away', async() => {
+    setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
+    const button = screen.getByRole('button', {name: 'Stop Using'})
+    fireEvent.click(button)
+    socket.emit('device.remove', {data: {serial: phone.serial, present: false}})
+    socket.emit('device.released', {serial: phone.serial, reservationId: 'other'})
+    socket.emit('device.change', {data: {serial: phone.serial, owner: null, likelyLeaveReason: 'ungroup_request'}})
+    await advance(1200)
+    expect(button.hasAttribute('data-loading')).toBe(true)
+    socket.emit('device.released', {serial: phone.serial, reservationId: 'old'})
+    await advance(0)
+    expect(button.hasAttribute('data-loading')).toBe(false)
+    expect(notify).not.toHaveBeenCalled()
+  })
+
   it('accepts a normal Android release after a full minute of cleanup', async() => {
     setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
     const button = screen.getByRole('button', {name: 'Stop Using'})

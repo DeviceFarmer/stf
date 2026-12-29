@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import sinon from 'sinon'
 import {CLAIMED_FOR_OTHER, UNDER_MAINTENANCE, createDevicePacketGuard}
   from '../../lib/units/websocket/ios-access.js'
+import type {AuthorizedInput} from '../../lib/units/websocket/ios-access.js'
 import {DevicePacketAccess, isDeviceCommand, requiresOwner}
   from '../../lib/units/websocket/device-access.js'
 import {isValidSerial} from '../../lib/units/websocket/access.js'
 import type {DeviceAccess} from '../../lib/units/websocket/access.js'
 
-function fixture(platform = 'Android', delay = 0, options = {}) {
+function fixture(platform = 'Android', delay: number | (() => Promise<void>) = 0, options = {}) {
   let device: DeviceAccess = {serial: 'PHONE', platform
     , channel: platform === 'iOS' ? 'ios:PHONE' : 'private-channel'
     , present: true, ready: true, group: {id: 'shared'}
@@ -17,7 +18,10 @@ function fixture(platform = 'Android', delay = 0, options = {}) {
   const load = async() => {
     lookups++
     const snapshot = structuredClone(device)
-    if (delay) {
+    if (typeof delay === 'function') {
+      await delay()
+    }
+    else if (delay) {
       await new Promise(resolve => setTimeout(resolve, delay))
     }
     if (fail) {
@@ -77,6 +81,61 @@ describe('manual device packet authorization', function() {
         assert.equal(f.lookups(), 2)
         assert.equal(f.resets(), 0)
         assert.deepEqual(f.cancelled, [])
+      }
+      finally {
+        clock.restore()
+      }
+    })
+
+    for (const event of ['group.kick', 'input.type']) {
+      it(`keeps the new ${platform} reservation on ${event} after tx.cleanup`, async function() {
+        const clock = sinon.useFakeTimers()
+        try {
+          const reads: Array<() => void> = []
+          const inputs: AuthorizedInput[] = []
+          const f = fixture(platform, () => new Promise(resolve => reads.push(resolve)), {
+            onAuthorizedInput: (_packet: unknown, scope: AuthorizedInput) => inputs.push(scope)
+          })
+          f.update({owner: null})
+          const first = f.dispatch('group.invite', 'tx.closed')
+          await clock.tickAsync(1000)
+          f.guard(['tx.cleanup', 'tx.closed'], assert.ifError)
+          assert.equal((await first)?.message, 'Transaction closed')
+
+          f.update({owner: {email: f.user.email, reservationId: 'second'}})
+          f.access.joined('PHONE', null, f.device().owner)
+          const current = event === 'input.type' ? f.dispatch(event) :
+            new Promise<Error | undefined>(resolve =>
+              f.guard([event, f.channel, 'tx.second', {reservationId: 'second'}], resolve))
+          await clock.tickAsync(1000) // The closed lookup times out.
+          reads[1]!() // The join has persisted, invalidating the snapshot.
+          await clock.tickAsync(0)
+          reads[2]!()
+          reads[0]!() // The closed lookup returns a stale, unowned row.
+          assert.ifError(await current)
+          assert.deepEqual(inputs.map(scope => scope.reservationId),
+            event === 'input.type' ? ['second'] : [])
+          assert.deepEqual(f.cancelled, [])
+        }
+        finally {
+          clock.restore()
+        }
+      })
+    }
+
+    it(`keeps the original ${platform} queue deadline after tx.cleanup`, async function() {
+      const clock = sinon.useFakeTimers()
+      try {
+        const f = fixture(platform, 30, {lookupTimeoutMs: 20})
+        const first = f.dispatch('group.invite', 'tx.closed')
+        await clock.tickAsync(10)
+        f.guard(['tx.cleanup', 'tx.closed'], assert.ifError)
+        assert.equal((await first)?.message, 'Transaction closed')
+        const next = f.dispatch('group.kick', 'tx.next')
+        await clock.tickAsync(19)
+        assert.deepEqual(f.cancelled, [])
+        await clock.tickAsync(1)
+        assert.equal((await next)?.message, 'Device access lookup timed out')
       }
       finally {
         clock.restore()

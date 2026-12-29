@@ -33,7 +33,7 @@ import {canReleaseWithoutWorker, hasControlAccess, isAutomated, leftByItself, li
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
-import {gettext, useTranslation} from '@/core/i18n'
+import {gettext, translate, useTranslation} from '@/core/i18n'
 import {setSetting, useSetting} from '@/core/settings'
 import {useSocketConnected} from '@/core/socket'
 import {basicMode, useStandalone} from '@/ui/modes'
@@ -278,6 +278,8 @@ function sameOwner(device: Device, joined: Device | null): boolean {
   return Boolean(device.owner && joined?.owner && device.owner.email === joined.owner.email)
 }
 
+const initialConnectTimeoutMs = 20000
+
 function ControlSession() {
   const {serial} = useParams()
   const navigate = useNavigate()
@@ -287,6 +289,7 @@ function ControlSession() {
   const {t} = useTranslation()
   const standalone = useStandalone()
   const {device, loading, error} = useDevice(serial)
+  const connected = useSocketConnected()
   const currentDevice = useRef(device)
   useLayoutEffect(() => {
     currentDevice.current = device
@@ -323,6 +326,10 @@ function ControlSession() {
   const observedManual = useRef<string | null>(null)
   const previousState = useRef<string | null>(null)
   const loadedSerial = device?.serial
+  // Only wait before sending the first invite. A later socket change must not restart it.
+  const connectDeadline = useRef<number | null>(null)
+  const [initialInviteStarted, setInitialInviteStarted] = useState(false)
+  const waitingForSocket = !connected && !initialInviteStarted
   // An administrator controlling someone else's Busy device has a session to lose just like a user
   // who holds theirs: it reads as Using while the same owner holds it. Losing one's own device to
   // someone else, or the owner changing under an admin session, still reads as Busy.
@@ -376,10 +383,22 @@ function ControlSession() {
       setJoined(target)
       return
     }
-    let active = true
-    inviteDevice(target)
+    const onTimeout = () => leaveToDeviceList(new Error(translate('Device was disconnected')))
+    // On wake the socket can connect before the suspended timer fires.
+    if (connectDeadline.current !== null && Date.now() >= connectDeadline.current) {
+      onTimeout()
+      return
+    }
+    if (waitingForSocket) {
+      connectDeadline.current ??= Date.now() + initialConnectTimeoutMs
+      const timer = setTimeout(onTimeout, connectDeadline.current - Date.now())
+      return () => clearTimeout(timer)
+    }
+    setInitialInviteStarted(true)
+    const controller = new AbortController()
+    inviteDevice(target, controller.signal)
       .then((accepted) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setAdminHeld(false)
           setJoined(target)
           setAcceptedManual(manualSession(accepted))
@@ -387,14 +406,12 @@ function ControlSession() {
         }
       })
       .catch((err) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           leaveToDeviceList(err)
         }
       })
-    return () => {
-      active = false
-    }
-  }, [loadedSerial, joined, watchMode])
+    return () => controller.abort()
+  }, [loadedSerial, joined, watchMode, waitingForSocket])
 
   useEffect(() => {
     if (automated) {

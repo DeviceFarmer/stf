@@ -62,8 +62,13 @@ async function timeoutMessage(device: Pick<Device, 'serial' | 'channel'>): Promi
   return translate('The request timed out. Refresh the device list to check the reservation before trying again.')
 }
 
+interface RequestOptions {
+  signal?: AbortSignal | undefined
+  releasedBefore?: (deadline: number) => boolean
+}
+
 function request(
-  action: 'group.invite' | 'group.kick', device: Device, signal?: AbortSignal
+  action: 'group.invite' | 'group.kick', device: Device, {signal, releasedBefore}: RequestOptions = {}
 ): Promise<Device> {
   // Android may spend a minute preparing or cleaning up a session. Include the
   // baseline copy on entry and match releaseTimeout() in the API on exit.
@@ -93,7 +98,11 @@ function request(
     socket.sendBuffer.splice(queued, 1)
     tx.cancel(notSent)
   }
-  async function timedOut(): Promise<never> {
+  async function timedOut(): Promise<Device> {
+    // The deadline can beat the one-second wait for a departing worker's last reply.
+    if (releasedBefore?.(deadline) && tx.workerGone()) {
+      return device
+    }
     throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
   }
   return tx.promise
@@ -131,7 +140,7 @@ export function inviteDevice(device: Device, signal?: AbortSignal): Promise<Devi
   if (isAutomated(device) || !device.usable) {
     return Promise.reject(new Error('Device is not usable'))
   }
-  return request('group.invite', device, signal)
+  return request('group.invite', device, {signal})
 }
 
 export function kickDevice(device: Device, force = false): Promise<Device> {
@@ -144,22 +153,34 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
   const release = new Promise<void>((resolve) => {
     released = resolve
   })
-  const deviceReleased = ({serial}: {serial: string}) => {
+  const originalReservation = device.owner?.reservationId
+  let releasedAt: number | undefined
+  let sawRelease = false
+  function confirmRelease() {
+    releasedAt ??= Date.now()
+    released()
+  }
+  const deviceReleased = ({serial, reservationId}: {serial: string, reservationId?: string}) => {
     if (serial === device.serial) {
-      released()
+      sawRelease = true
+      if (!reservationId || !originalReservation || reservationId === originalReservation) {
+        confirmRelease()
+      }
     }
   }
   // An older websocket unit only sends this, and not after it reported the device absent
   const deviceChange = ({data}: {data: Partial<Device>}) => {
-    if (data.serial === device.serial && data.owner === null && data.likelyLeaveReason &&
+    if (!sawRelease && data.serial === device.serial && data.owner === null && data.likelyLeaveReason &&
         !leftByItself(data.likelyLeaveReason)) {
-      released()
+      confirmRelease()
     }
   }
   socket.on('device.released', deviceReleased)
   socket.on('device.change', deviceChange)
   let timer: ReturnType<typeof setTimeout> | undefined
-  return request('group.kick', device)
+  return request('group.kick', device, {
+    releasedBefore: deadline => releasedAt !== undefined && releasedAt < deadline
+  })
     .catch((error) => {
       if (!(error instanceof TransactionError)) {
         throw error

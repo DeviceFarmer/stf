@@ -154,9 +154,16 @@ export function createDevicePacketGuard(
     let ownReservationId: string | null = null
     const current = (value: number | undefined) => typeof value === 'undefined' ||
       !devicePolicy?.current || devicePolicy.current(channel, value)
-    const loadOnce: LoadDevice = serial => {
+    const loaderFor = (entry: PendingPacket): LoadDevice => serial => {
+      if (entry.done) {
+        return Promise.resolve(null)
+      }
       if (!snapshots.has(serial)) {
         snapshots.set(serial, Promise.resolve().then(() => load(serial)).then(loaded => {
+          // A closed transaction's read can outlive its timeout and the next lookup.
+          if (entry.done) {
+            return null
+          }
           const device = loaded && devicePolicy?.snapshot ?
               devicePolicy.snapshot(loaded) : loaded
           if (device) {
@@ -200,6 +207,7 @@ export function createDevicePacketGuard(
           snapshotExpires = Infinity
         }
         validatedAt = checkpoint
+        const loadOnce = loaderFor(entry)
         const authorize = async(): Promise<string | null> => {
           try {
             if ((devicePolicy?.matches(event) && !await devicePolicy.allows(
