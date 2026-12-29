@@ -8,13 +8,15 @@ const CLIENT_COMMANDS = new Set(['CNXN', 'AUTH', 'OPEN', 'OKAY', 'WRTE', 'CLSE']
 // for them, but they are no reason to end the user's other streams.
 const UNSUPPORTED_SERVICES =
   /^(?:tcpip|usb|dev|dev-raw|backup|restore|disable-verity|enable-verity):/
-// The requests of `adb reverse`, with the same limits as in adbkit.
+// The requests of `adb reverse` that adbkit handles. It must never see one that it would pass on to
+// the device.
 const REVERSE_SERVICE = new RegExp('^reverse:(?:list-forward|killforward-all' +
   '|killforward:[^;\\s\\p{Cc}]{1,1024}' +
-  '|forward:(?:norebind:)?[^;\\s\\p{Cc}]{1,1024};[^;*\\p{Cc}][^;\\p{Cc}]*)$', 'u')
+  '|forward:(?:norebind:)?[^;\\s\\p{Cc}]{1,1024}' +
+  ';[^;*\\p{Cc}\\p{Zl}\\p{Zp}][^;\\p{Cc}\\p{Zl}\\p{Zp}]*)$', 'u')
 // No adbd knows it, so the device closes the stream as it does for any unknown service.
 const REFUSED_SERVICE = Buffer.from('stf-refused:\0')
-const utf8 = new TextDecoder('utf-8', {fatal: true})
+const utf8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true})
 
 export interface AdbGuardOptions {
   maxPayload?: number

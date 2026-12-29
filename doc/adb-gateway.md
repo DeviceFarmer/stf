@@ -27,7 +27,7 @@ The gateway lets developers use farm devices with their own Android Debug Bridge
 
 Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer, debugging and `adb reverse` work through the tunnel.
 
-With `adb reverse`, apps on the device can connect to a server on your computer, for example `adb reverse tcp:8081 tcp:8081` for a development server. The forwards are removed when the tunnel ends. It needs a provider that uses an ADB server on its own host. If `--adb-host` points to another host, as in Docker Compose and the Helm chart, `adb reverse` fails with `adb reverse needs an adb server on the same host as the bridge`.
+With `adb reverse`, apps on the device can connect to a server on your computer, for example `adb reverse tcp:8081 tcp:8081` for a development server. The forwards are removed when the tunnel ends. The providers need STF 3.13.0 or newer, so update them before the gateway. It also needs a provider that uses an ADB server on its own host. If `--adb-host` points to another host, as in Docker Compose and the Helm chart, `adb reverse` fails with `adb reverse needs an adb server on the same host as the bridge`.
 
 ## Install the CLI
 

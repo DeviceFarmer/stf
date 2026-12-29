@@ -127,6 +127,8 @@ describe('ADB device tunnel guard', () => {
     , 'abb_exec:package'
     , ' shell:echo test'
     , 'unknown:service'
+    , '\uFEFFreverse:list-forward'
+    , '\uFEFFhost:devices'
   ]
   for (const service of forbidden) {
     it(`rejects forbidden or unsupported service ${service}`, async() => {
@@ -154,6 +156,10 @@ describe('ADB device tunnel guard', () => {
       , 'reverse:forward:tcp:12345'
       , 'reverse:forward:tcp:12345;tcp:54321;tcp:5555'
       , 'reverse:forward:tcp:12345;*'
+      , 'reverse:forward:tcp:12345;tcp:54321\u2028'
+      , 'reverse:forward:tcp:12345;tcp:54321\n'
+      , 'reverse:forward:tcp:12345 ;tcp:54321'
+      , `reverse:forward:localabstract:${'a'.repeat(1011)};tcp:54321`
       , 'reverse:killforward:'
       , 'tcpip:5555'
       , 'usb:'
