@@ -38,7 +38,8 @@ import type {
 
 import {IssuerUnavailableError} from './errors.js'
 import type {UnavailableCode} from './errors.js'
-import {formatAge, safe, STATE_CHANGE_INTERVAL_MS, TrustedIssuerLog} from './log.js'
+import {formatAge, safe} from './format.js'
+import {STATE_CHANGE_INTERVAL_MS, TrustedIssuerLog} from './log.js'
 
 // Time allowed for each request to an issuer.
 export const FETCH_TIMEOUT_MS = 5_000

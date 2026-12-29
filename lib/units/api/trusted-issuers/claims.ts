@@ -5,7 +5,7 @@ import type {JWTPayload} from 'jose'
 
 import type {Condition, UserMapping} from './config.js'
 import {TokenRejectedError} from './errors.js'
-import {safe} from './log.js'
+import {safe} from './format.js'
 
 // Lower-cases the ASCII letters A-Z only. toLowerCase() is not used because it maps some
 // non-ASCII characters (such as the Kelvin sign, U+212A) to ASCII letters.

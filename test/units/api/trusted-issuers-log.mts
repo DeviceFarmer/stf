@@ -3,12 +3,10 @@ import assert from 'node:assert/strict'
 import sinon from 'sinon'
 
 import logger from '../../../lib/util/logger.js'
+import {formatAge, MAX_LOGGED_LENGTH, safe} from '../../../lib/units/api/trusted-issuers/format.js'
 import {
   AUDIT_MEMORY_SIZE
 , auditKey
-, formatAge
-, MAX_LOGGED_LENGTH
-, safe
 , STATE_CHANGE_INTERVAL_MS
 , SUMMARY_INTERVAL_MS
 , TrustedIssuerLog

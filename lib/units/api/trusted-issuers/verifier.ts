@@ -7,15 +7,10 @@ import {checkConditions, mapUserEmail} from './claims.js'
 import type {IssuerConfig, TrustedIssuersConfig} from './config.js'
 import {IssuerUnavailableError, TokenRejectedError} from './errors.js'
 import type {ForbiddenCode, RejectCode} from './errors.js'
+import {formatClaims, safe} from './format.js'
 import {IssuerKeys} from './keys.js'
 import type {IssuerKeysOptions, KeyUse} from './keys.js'
-import {
-  auditKey
-, formatClaims
-, safe
-, TrustedIssuerLog
-, UNKNOWN_ISSUER_BUCKET
-} from './log.js'
+import {auditKey, TrustedIssuerLog, UNKNOWN_ISSUER_BUCKET} from './log.js'
 import type {AcceptedToken} from './log.js'
 
 // Signature algorithms accepted for trusted-issuer ID tokens.
