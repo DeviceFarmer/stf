@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   , listeners: new Set<() => void>()
   , reloadListeners: new Set<() => void>()
   , connected: true, socketListeners: new Set<() => void>()
-  , basicMode: true, mountCount: 0
+  , connectionId: 0, basicMode: true, mountCount: 0
   , lastJoined: undefined as Device | undefined
 }))
 vi.mock('@/core/devices/store', async() => {
@@ -29,6 +29,7 @@ vi.mock('@/core/devices/store', async() => {
     }
     , () => state.device
   ), loading: false})
+    , getTrackerConnectionId: () => state.connectionId
     , useUserDevices: () => ({devices: []})
     , onTrackersReloaded: (listener: () => void) => {
       state.reloadListeners.add(listener)
@@ -125,6 +126,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.release.mockReset().mockResolvedValue(undefined)
     state.confirm.mockReset().mockResolvedValue(true)
     state.report.mockReset()
+    state.connectionId = 0
     state.mountCount = 0
     state.device = phone({platform})
     host = document.createElement('div')
@@ -710,6 +712,148 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.invite).toHaveBeenCalledTimes(1)
     return owned
   }
+  function reconnectSocket() {
+    state.connectionId++
+    state.reloadListeners.forEach(listener => listener())
+  }
+  function delayInvite() {
+    let accept!: (device: Device) => void
+    let refuse!: () => void
+    state.invite.mockReturnValueOnce(new Promise<Device>((resolve, reject) => {
+      accept = resolve
+      refuse = () => reject(new Error('Device is not responding'))
+    }))
+    return {accept, refuse}
+  }
+  it('sends one recovery invite when a reboot and a socket reload coincide', async() => {
+    const restored = {...await holdAsUser(), channel: 'next-channel'}
+    state.invite.mockRejectedValueOnce(new Error('Device is not responding'))
+    await act(async() => {
+      state.device = restored
+      state.listeners.forEach(listener => listener())
+      reconnectSocket()
+    })
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.device = {...restored}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.invite.mockResolvedValueOnce(restored)
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.lastJoined?.channel).toBe(restored.channel)
+  })
+  it.each(['success', 'failure', 'still pending'])(
+    'shares recovery when the phone reloads before the list (%s)', async(result) => {
+      await lose(owned({present: false, ready: false, owner: null}))
+      const attempt = delayInvite()
+      state.connectionId++
+      state.device = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(2)
+      if (result === 'success') {
+        await act(async() => attempt.accept(state.device!))
+      }
+      else if (result === 'failure') {
+        await act(async() => attempt.refuse())
+      }
+      await act(async() => state.reloadListeners.forEach(listener => listener()))
+      if (result === 'still pending') {
+        await act(async() => attempt.refuse())
+      }
+      expect(state.invite).toHaveBeenCalledTimes(2)
+    }
+  )
+  it('offers a manual retry for a failed recovery while the original reservation remains live', async() => {
+    const original = await holdAsUser()
+    state.invite.mockRejectedValueOnce(new Error('Device is not responding'))
+    await act(async() => reconnectSocket())
+    state.device = {...original}
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(retryButton().disabled).toBe(false)
+    state.invite.mockResolvedValueOnce(original)
+    await act(async() => retryButton().click())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(retryButton()).toBeUndefined()
+  })
+  it('ignores telemetry and late ownership after a refusal but still recovers a second reboot', async() => {
+    await lose(owned({ready: false, owner: null}))
+    await act(async() => reconnectSocket())
+    state.invite.mockRejectedValueOnce(new Error('Device is not responding'))
+    state.device = phone({platform, usage: null, owner: null})
+    await render()
+    state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
+    await render()
+    state.device = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    state.device = owned({ready: false, owner: null})
+    await render()
+    state.device = owned({owner: {email: state.user.email, reservationId: 'r3'}})
+    state.invite.mockResolvedValueOnce(state.device)
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(state.lastJoined?.owner?.reservationId).toBe('r3')
+  })
+  it('recovers on a new socket without waiting for a lost reply from the old one', async() => {
+    const original = await holdAsUser()
+    const old = delayInvite()
+    await act(async() => reconnectSocket())
+    const latest = delayInvite()
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    const mounts = state.mountCount
+    await act(async() => old.accept(original))
+    expect(state.mountCount).toBe(mounts)
+    await act(async() => latest.accept(original))
+    expect(state.mountCount).toBe(mounts + 1)
+  })
+  it('can recover again when the device goes away but keeps its reservation', async() => {
+    const original = await holdAsUser()
+    state.invite.mockResolvedValue(original)
+    await act(async() => reconnectSocket())
+    state.device = owned({ready: false})
+    await render()
+    state.device = original
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(retryButton()).toBeUndefined()
+  })
+  it.each(['success', 'failure'])('ignores a late %s after the same user takes a new reservation', async(result) => {
+    const original = await holdAsUser()
+    const old = delayInvite()
+    await act(async() => reconnectSocket())
+    state.device = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+    await render()
+    const mounts = state.mountCount
+    await act(async() => result === 'success' ? old.accept(original) : old.refuse())
+    expect(state.mountCount).toBe(mounts)
+    expect(retryButton()).toBeUndefined()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
+  it.each(['success', 'failure'])('ignores a late recovery %s in Watch', async(result) => {
+    const original = await holdAsUser()
+    const old = delayInvite()
+    await act(async() => reconnectSocket())
+    await act(async() => host.querySelector<HTMLButtonElement>('[data-testid="watch-same-device"]')!.click())
+    const mounts = state.mountCount
+    await act(async() => result === 'success' ? old.accept(original) : old.refuse())
+    expect(home().disabled).toBe(true)
+    expect(retryButton()).toBeUndefined()
+    expect(state.mountCount).toBe(mounts)
+    expect(state.notify).not.toHaveBeenCalled()
+  })
+  it('clears the retry dialog when entering Watch and taking control again', async() => {
+    await holdAsUser()
+    state.invite.mockRejectedValueOnce(new Error('Device is not responding'))
+    await act(async() => reconnectSocket())
+    expect(retryButton()).toBeDefined()
+    await act(async() => host.querySelector<HTMLButtonElement>('[data-testid="watch-same-device"]')!.click())
+    expect(retryButton()).toBeUndefined()
+    await act(async() => useButton().click())
+    expect(home().disabled).toBe(false)
+    expect(retryButton()).toBeUndefined()
+  })
   // Finding 1: `using` is false while the device is not ready, though the user still owns it
   it('takes a user\'s device back after a provider restart seen through a websocket reconnect', async() => {
     const owned = await holdAsUser()
@@ -1256,7 +1400,27 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       expect(stopButton()).toBeUndefined()
     }
   })
-  it('offers no Stop Using in a dialog that stayed open until this page only watches', async() => {
+  it('ignores a pending recovery after Stop Using even if the page stays mounted', async() => {
+    const router = createMemoryRouter([{path: '/control/:serial', element: <ControlPage />}]
+      , {initialEntries: ['/control/phone']})
+    router.getBlocker('leave', () => true)
+    state.device = owned()
+    state.invite.mockResolvedValueOnce(state.device)
+    await act(async() => root.render(<AuthProviders><RouterProvider router={router} /></AuthProviders>))
+    state.device = owned({status: 4, owner: null, ...claim})
+    await act(async() => state.listeners.forEach(listener => listener()))
+    const old = delayInvite()
+    state.device = owned({channel: 'next-channel', owner: {email: state.user.email, reservationId: 'r2'}})
+    await act(async() => state.listeners.forEach(listener => listener()))
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    const mounts = state.mountCount
+    await act(async() => stopButton()!.click())
+    expect(state.kick).toHaveBeenCalledExactlyOnceWith(state.device)
+    await act(async() => old.accept(state.device!))
+    expect(home()).toBeTruthy()
+    expect(state.mountCount).toBe(mounts)
+  })
+  it('closes the lost dialog when automation switches the page to Watch', async() => {
     await lose(owned({owner: null, likelyLeaveReason: 'ungroup_request'}))
     state.device = phone({platform})
     await render()
@@ -1264,6 +1428,26 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await render()
     expect(location()).toBe('/control/phone?mode=watch')
     expect(stopButton()).toBeUndefined()
+    expect(retryButton()).toBeUndefined()
+  })
+  it('does not queue a recovery on a disconnected socket when the phone comes back', async() => {
+    await lose(owned({present: false, ready: false, owner: null}))
+    await act(async() => {
+      state.connected = false
+      state.socketListeners.forEach(listener => listener())
+    })
+    state.device = owned({channel: 'next-channel'})
+    await render()
+    expect(retryButton().disabled).toBe(true)
+    expect(state.invite).toHaveBeenCalledTimes(1)
+    state.invite.mockResolvedValueOnce(state.device)
+    await act(async() => {
+      state.connected = true
+      state.socketListeners.forEach(listener => listener())
+    })
+    await act(async() => reconnectSocket())
+    expect(state.invite).toHaveBeenCalledTimes(2)
+    expect(retryButton()).toBeUndefined()
   })
   it('hides Stop Using while the browser has no connection to the server', async() => {
     await lose(owned({owner: null, status: 4, ...claim}))

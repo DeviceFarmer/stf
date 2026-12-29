@@ -298,6 +298,13 @@ export const releaseGracePeriod = 10000
 const shared = new Map<string, SharedTracker>()
 
 const reloadListeners = new Set<() => void>()
+// A reconnect may reload several trackers at different times and retry failed reads.
+// Give them one identity, including requests queued while the socket is down.
+let connectionId = 0
+
+export function getTrackerConnectionId(): number {
+  return connectionId
+}
 
 export function onTrackersReloaded(listener: () => void): () => void {
   reloadListeners.add(listener)
@@ -307,23 +314,28 @@ export function onTrackersReloaded(listener: () => void): () => void {
 }
 
 export async function reloadTrackers(isFinalAttempt = false): Promise<boolean> {
+  const connection = connectionId
   const results = await Promise.all(Array.from(shared.values(), (entry) =>
     entry.load()
       .then((devices) => {
+        if (connection !== connectionId) {
+          return false
+        }
         entry.error = null
         entry.loaded = true
         entry.tracker.reset(devices)
         return true
       })
       .catch((err) => {
-        if (isFinalAttempt) {
+        if (isFinalAttempt && connection === connectionId) {
           entry.error = err
+          entry.loaded = true
           entry.tracker.reset([])
         }
         return false
       })
   ))
-  const ok = results.every(Boolean)
+  const ok = connection === connectionId && results.every(Boolean)
   if (ok) {
     reloadListeners.forEach((listener) => {
       try {
@@ -350,10 +362,11 @@ function clearReloadRetry(): void {
 
 function reloadWithRetry(attemptsLeft = 10): void {
   clearReloadRetry()
+  const connection = connectionId
   const isFinal = attemptsLeft <= 1
   reloadTrackers(isFinal)
     .then((ok) => {
-      if (!ok) {
+      if (!ok && connection === connectionId) {
         if (attemptsLeft > 1 && !hasDisconnected) {
           const jitter = (Math.random() - 0.5) * 400
           const delay = Math.round(1000 + jitter)
@@ -372,6 +385,7 @@ function reloadWithRetry(attemptsLeft = 10): void {
 }
 
 onSocket('disconnect', () => {
+  connectionId++
   hasDisconnected = true
   clearReloadRetry()
 })
@@ -414,10 +428,15 @@ function acquire(
     }
     created.ready = load()
       .then((devices) => {
-        devices.forEach((device) => tracker.add(device))
+        // A reconnect may have already replaced the initial request's snapshot.
+        if (!created.loaded) {
+          devices.forEach((device) => tracker.add(device))
+        }
       })
       .catch((error) => {
-        created.error = error
+        if (!created.loaded) {
+          created.error = error
+        }
       })
       .finally(() => {
         created.loaded = true
@@ -493,7 +512,7 @@ function useTracker(
     , entry ? entry.tracker.getSnapshot : () => emptyDevices
   )
 
-  return {devices, loading: !entry || loading, error: entry?.error ?? null}
+  return {devices, loading: !entry || (loading && !entry.loaded), error: entry?.error ?? null}
 }
 
 export function useDevices(): TrackedDevices {

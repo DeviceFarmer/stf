@@ -28,7 +28,7 @@ import {
   , IconSitemap
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
-import {onTrackersReloaded, useDevice} from '@/core/devices/store'
+import {getTrackerConnectionId, onTrackersReloaded, useDevice} from '@/core/devices/store'
 import {canReleaseWithoutWorker, hasControlAccess, isAutomated, leftByItself, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
@@ -152,7 +152,7 @@ function DeviceLostModal({device, control, reconnecting, onReconnect, onStop, on
           <Button
             leftSection={<IconRefresh size={16} />}
             loading={Boolean(reconnecting)}
-            disabled={!(device.usable || device.adminAccess) || isAutomated(device)}
+            disabled={!connected || !(device.usable || device.adminAccess) || isAutomated(device)}
             onClick={onReconnect}
           >
             {t('Try to reconnect')}
@@ -287,16 +287,16 @@ function ControlSession() {
   const {t} = useTranslation()
   const standalone = useStandalone()
   const {device, loading, error} = useDevice(serial)
+  const connected = useSocketConnected()
   const currentDevice = useRef(device)
-  useLayoutEffect(() => {
-    currentDevice.current = device
-  }, [device])
   const [joined, setJoined] = useState<Device | null>(null)
   const [lost, setLost] = useState(false)
   const [reconnecting, setReconnecting] = useState(false)
   const [sessionEpoch, setSessionEpoch] = useState(0)
   const [recoveryEpoch, setRecoveryEpoch] = useState(0)
   const needsSocketRecovery = useRef(false)
+  // The phone may reload before the list, or both may trigger recovery in the same commit.
+  const recovery = useRef<{connection: number, channel: string, reservationId: string | undefined} | null>(null)
   // This tab controls someone else's device as an administrator, without holding it. Such a
   // session is only ever rebound, never turned into an invite that would claim the device, and it
   // ends for good when it is lost.
@@ -316,6 +316,24 @@ function ControlSession() {
   const silentRecovery = useRef(true)
   const automated = Boolean(device && isAutomated(device))
   const watching = watchMode || automated
+  useLayoutEffect(() => {
+    currentDevice.current = device
+    const attempt = recovery.current
+    if (!attempt) {
+      return
+    }
+    if (watching || !isOnline(device) || attempt.channel !== device.channel ||
+        (attempt.reservationId && attempt.reservationId !== device.owner?.reservationId) ||
+        (device.owner && !isMine(device))) {
+      recovery.current = null
+      setReconnecting(false)
+    }
+    else {
+      // An invite sent while free may succeed even when its reply is lost. Count the
+      // resulting ownership as the same attempt, but allow a later reboot reservation.
+      attempt.reservationId = device.owner?.reservationId
+    }
+  }, [device, watching])
   const [observedAutomation, setObservedAutomation] = useState(false)
   const [takingControl, setTakingControl] = useState(false)
   const [releasing, setReleasing] = useState(false)
@@ -413,6 +431,7 @@ function ControlSession() {
       setObservedAutomation(false)
     }
     else {
+      setLost(false)
       setAcceptedManual(null)
     }
   }, [watching])
@@ -470,6 +489,7 @@ function ControlSession() {
     sessionLost.current = false
     silentRecovery.current = true
     needsSocketRecovery.current = false
+    recovery.current = null
     // previousState is kept: the device was Busy all along, and the owner letting go of it later
     // must still end this session
     setJoined(target)
@@ -480,7 +500,7 @@ function ControlSession() {
   /** Returns whether it did anything. Silent: only ever recover what this tab still held. */
   function reconnectSession(silent = false): boolean {
     const target = currentDevice.current
-    if (!target || reconnecting || watching || isAutomated(target) ||
+    if (!connected || !target || reconnecting || watching || isAutomated(target) ||
         (silent && !silentRecovery.current)) {
       return false
     }
@@ -495,23 +515,36 @@ function ControlSession() {
     if (!target.usable || (silent && adminHeldRef.current && !isMine(target))) {
       return false
     }
+    const connection = getTrackerConnectionId()
+    const reservationId = target.owner?.reservationId
+    const previous = recovery.current
+    needsSocketRecovery.current = false
+    if (silent && previous?.connection === connection && previous.channel === target.channel &&
+        previous.reservationId === reservationId) {
+      return false
+    }
+    const attempt = {connection, channel: target.channel, reservationId}
+    recovery.current = attempt
+    const stillCurrent = () => sessionActive.current && recovery.current === attempt &&
+      getTrackerConnectionId() === connection
     setReconnecting(true)
     inviteDevice(target)
       .then((accepted) => {
-        if (!sessionActive.current) {
+        if (!stillCurrent()) {
           return
         }
         const current = currentDevice.current
         if (!current || current.serial !== target.serial || current.channel !== target.channel ||
             !current.present || current.status !== 3 || !current.ready ||
-            isAutomated(current) || (current.owner && !isMine(current))) {
+            isAutomated(current) || (current.owner && !isMine(current)) ||
+            (current.owner?.reservationId && accepted?.owner?.reservationId &&
+              current.owner.reservationId !== accepted.owner.reservationId)) {
           return
         }
         const resolved = accepted?.owner ? {...current, owner: accepted.owner} : current
         setAdminHeld(false)
         sessionLost.current = false
         silentRecovery.current = true
-        needsSocketRecovery.current = false
         previousState.current = null
         setAcceptedManual(manualSession(resolved))
         setJoined(resolved)
@@ -520,12 +553,20 @@ function ControlSession() {
         setSetting('lastUsedDevice', resolved.serial)
       })
       .catch((err) => {
-        if (sessionActive.current && !silent) {
+        if (!stillCurrent()) {
+          return
+        }
+        if (!silent) {
           notifyFailure(err, t('Error'))
+        }
+        else if (!sessionLost.current && reservationId && currentDevice.current?.using) {
+          // A socket outage need not change Using, so there may be no dialog to retry from.
+          sessionLost.current = true
+          setLost(true)
         }
       })
       .finally(() => {
-        if (sessionActive.current) {
+        if (sessionActive.current && recovery.current === attempt) {
           setReconnecting(false)
         }
       })
@@ -535,9 +576,12 @@ function ControlSession() {
   const autoReconnect = useEffectEvent(() => reconnectSession(true))
 
   useEffect(() => onTrackersReloaded(() => {
-    if (!joined) {
+    if (!joined || recovery.current?.connection === getTrackerConnectionId()) {
       return
     }
+    // The old socket may never answer. Its invite must not block or replace the new one.
+    recovery.current = null
+    setReconnecting(false)
     needsSocketRecovery.current = true
     setRecoveryEpoch((epoch) => epoch + 1)
   }), [joined])
@@ -775,7 +819,7 @@ function ControlSession() {
           </Box> :
           <ControlWorkspace key={sessionEpoch} device={device} control={control} />}
       </Box>
-      {lost && (
+      {lost && !watching && (
         <DeviceLostModal
           device={device}
           control={control}
@@ -784,6 +828,8 @@ function ControlSession() {
           onStop={() => {
             // This page can outlive the click for a moment: it must not take the device back
             silentRecovery.current = false
+            recovery.current = null
+            setReconnecting(false)
             setLost(false)
           }}
           onLeave={() => {
