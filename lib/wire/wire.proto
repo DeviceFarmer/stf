@@ -419,6 +419,8 @@ message DeviceStatusMessage {
   required string serial = 1;
   required DeviceStatus status = 2;
   required double statusTimeStamp = 3;
+  // The provider instance that introduced the device. Missing when a device worker reports.
+  optional string providerChannel = 4;
 }
 
 message DeviceDisplayMessage {

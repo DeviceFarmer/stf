@@ -318,6 +318,9 @@ describe('Provider', function() {
       procs[0]!.emit('exit', null, 'SIGKILL')
       await wait(600)
       expect(statuses()).to.deep.equal([CONNECTING])
+      // The processor ignores it when another provider has the device by now
+      expect(sent(wire.DeviceStatusMessage)[0]!.providerChannel)
+        .to.equal(sent(wire.DeviceIntroductionMessage)[0]!.provider.channel)
       procs[1]!.emit('exit', 1, null)
       await wait(1100)
       expect(statuses()).to.deep.equal([CONNECTING, CONNECTING])

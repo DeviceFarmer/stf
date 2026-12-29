@@ -207,7 +207,9 @@ interface DbApi {
     serial: string
   , reservationId?: string | null
   ): Promise<r.WriteResult>
-  saveDeviceStatus(serial: string, status: number, statusTimeStamp: number): Promise<r.WriteResult>
+  saveDeviceStatus(
+    serial: string, status: number, statusTimeStamp: number, providerChannel?: string | null
+  ): Promise<r.WriteResult>
   setDeviceIosStatus(serial: string, status: IosDeviceStatus): Promise<r.WriteResult>
   setDeviceOwner(
     serial: string, owner: DeviceOwner, usage?: string | null, automationLeaseId?: string | null
@@ -1907,27 +1909,14 @@ dbapi.unsetDeviceConnectUrl = function(serial, reservationId) {
   return updateRemoteConnect(serial, reservationId, {remoteConnectUrl: null, remoteConnect: false})
 }
 
-dbapi.saveDeviceStatus = function(serial, status, statusTimeStamp) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    status:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , status
-      , r.row('status')
-      )
-  , statusChangedAt:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , r.now()
-      , r.row('statusChangedAt')
-      )
-  , statusTimeStamp:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , statusTimeStamp
-      , r.row('statusTimeStamp')
-      )
-  }))
+dbapi.saveDeviceStatus = function(serial, status, statusTimeStamp, providerChannel = null) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(
+    function(device: r.Expression<DeviceDocument>) {
+      const newer = r.expr(statusTimeStamp).gt(device('statusTimeStamp'))
+      const current = providerChannel === null ? newer :
+        newer.and(device('provider')('channel').default(null).eq(providerChannel))
+      return r.branch(current, {status, statusTimeStamp, statusChangedAt: r.now()}, {})
+    }))
 }
 
 function sameReservation(current: DeviceOwner | null | undefined, owner: DeviceOwner) {

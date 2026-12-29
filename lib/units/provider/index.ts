@@ -243,6 +243,7 @@ export default function(options: ProviderOptions) {
             device.id
           , currentStatus()
           , timeutil.now('nano')
+          , solo
           ))
         ])
       }

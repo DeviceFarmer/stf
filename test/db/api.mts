@@ -48,6 +48,7 @@ var MAKE_ARRAY = 2
 var VAR = 10
 var EQ = 17
 var NE = 18
+var GT = 21
 var APPEND = 29
 var MERGE = 35
 var FILTER = 39
@@ -111,6 +112,7 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
     }
   case EQ: return evalTerm(args[0], vars) === evalTerm(args[1], vars)
   case NE: return evalTerm(args[0], vars) !== evalTerm(args[1], vars)
+  case GT: return evalTerm(args[0], vars) > evalTerm(args[1], vars)
   case AND: return args.every((arg: any) => evalTerm(arg, vars) === true)
   case OR: return args.some((arg: any) => evalTerm(arg, vars) === true)
   case BRANCH:
@@ -155,6 +157,25 @@ describe('dbapi device presence', function() {
       dbapi.setDeviceAbsent('serial')
       expect(lastUpdate.present).to.equal(false)
       expect(lastUpdate).to.not.have.property('ready')
+    })
+  })
+
+  describe('saveDeviceStatus', function() {
+    const device = {provider: {channel: 'new'}, statusTimeStamp: 5}
+    const saved = {status: 3, statusTimeStamp: 6, statusChangedAt: NOW}
+
+    it('takes a newer status from the current provider only', async() => {
+      await dbapi.saveDeviceStatus('serial', 3, 6, 'new')
+      expect(evalUpdate(lastUpdate, device)).to.deep.equal(saved)
+      expect(evalUpdate(lastUpdate, {...device, statusTimeStamp: 6})).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {...device, provider: {channel: 'other'}})).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {statusTimeStamp: 5})).to.deep.equal({})
+    })
+
+    it('takes a newer status without a provider', async() => {
+      await dbapi.saveDeviceStatus('serial', 3, 6, null)
+      expect(evalUpdate(lastUpdate, device)).to.deep.equal(saved)
+      expect(evalUpdate(lastUpdate, {...device, statusTimeStamp: 6})).to.deep.equal({})
     })
   })
 

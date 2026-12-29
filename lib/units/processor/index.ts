@@ -397,7 +397,12 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
       appDealer.send([channel, data])
     })
     .on(wire.DeviceStatusMessage, function(channel, message, data) {
-      dbapi.saveDeviceStatus(message.serial, message.status, message.statusTimeStamp)
+      // The previous provider of a moved phone may still restart its worker. Only a provider that
+      // really has the phone gets it online.
+      const channelToCheck = message.status === wire.DeviceStatus.ONLINE ? null :
+        message.providerChannel
+      dbapi.saveDeviceStatus(message.serial, message.status, message.statusTimeStamp
+      , channelToCheck)
         .then(checkWritten)
         .then(function(stats) {
           if (stats.replaced) {
