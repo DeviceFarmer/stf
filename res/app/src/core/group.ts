@@ -23,8 +23,12 @@ const refusals: Record<string, string> = {
   , [iosScreenWakeFailed]: gettext('iPhone screen could not be unlocked. If it needs a passcode, unlock it by hand.')
 }
 
-function request(action: 'group.invite' | 'group.kick', device: Device): Promise<Device> {
+function request(
+  action: 'group.invite' | 'group.kick', device: Device, signal?: AbortSignal
+): Promise<Device> {
   const tx = createTransaction(device)
+  const cancel = () => tx.cancel('Invite cancelled')
+  signal?.addEventListener('abort', cancel, {once: true})
   emit(action, device.channel, tx.channel, {
     requirements: {
       serial: {
@@ -46,13 +50,17 @@ function request(action: 'group.invite' | 'group.kick', device: Device): Promise
       }
       throw error
     })
+    .finally(() => signal?.removeEventListener('abort', cancel))
 }
 
-export function inviteDevice(device: Device): Promise<Device> {
+export function inviteDevice(device: Device, signal?: AbortSignal): Promise<Device> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason)
+  }
   if (isAutomated(device) || !device.usable) {
     return Promise.reject(new Error('Device is not usable'))
   }
-  return request('group.invite', device)
+  return request('group.invite', device, signal)
 }
 
 export function kickDevice(device: Device, force = false): Promise<Device> {

@@ -231,6 +231,7 @@ function listen(
 
 export interface SingleTransaction<S> {
   channel: string
+  cancel: (reason: string) => void
   result: TransactionResult<S>
   results: Array<TransactionResult<S>>
   promise: ProgressPromise<TransactionResult<S>>
@@ -264,13 +265,16 @@ export function createTransaction<S = any>(
     , cancel: (data) => pending.cancel(data)
   }, target as Partial<Device> | null)
 
+  function cancel(reason: string) {
+    pending.cancel({
+      source: String((target as {serial?: string})?.serial || ''), seq: 0
+      , success: false, data: reason
+    })
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   function startTimer() {
     clearTimeout(timer)
-    timer = timeoutMs ? setTimeout(() => pending.cancel({
-      source: String((target as {serial?: string})?.serial || ''), seq: 0
-      , success: false, data: timeoutReason
-    }), timeoutMs) : undefined
+    timer = timeoutMs ? setTimeout(cancel, timeoutMs, timeoutReason) : undefined
   }
   startTimer()
 
@@ -283,6 +287,7 @@ export function createTransaction<S = any>(
 
   return {
     channel
+    , cancel
     , result
     , results: [result]
     , promise: withProgress(promise, (listener) => {
