@@ -17,8 +17,7 @@
 .toolbar {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
   min-height: 44px;
   padding: 6px 8px 6px 10px;
@@ -26,11 +25,26 @@
   border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
 }
 
+/* Only the device tools can wrap. Keep Hide Screen and Stop Using together at the top. */
+.deviceTools {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rightButtons {
+  flex: 0 0 auto;
+  min-height: 32px;
+}
+
 .deviceName {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Reserve room for the thumbnail, ADB badge and menu arrow before wrapping tools. */
+  flex: 1 1 8rem;
   min-width: 0;
+  max-width: max-content;
+  margin-inline-end: auto;
   padding: 4px 8px 4px 4px;
   border-radius: var(--mantine-radius-md);
   color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-dark-0));
@@ -62,23 +76,13 @@
   color: var(--mantine-color-red-6);
 }
 
-.rightButtons {
-  flex: 0 0 auto;
-  /* Wrap in a narrow panel instead of pushing Stop Using out of it; the device image stays. */
-  max-width: calc(100% - 56px);
-}
-
-.rightButtonsWithPosture {
-  flex: 0 1 auto;
-}
-
 .postureButton {
   transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
 }
 
 .postureControls[aria-busy='true'] .postureButton[aria-pressed='true'] {
-  background-color: var(--button-bg, var(--mantine-primary-color-filled));
-  color: var(--button-color);
+  background-color: var(--ai-bg, var(--mantine-primary-color-filled));
+  color: var(--ai-color);
 }
 
 .postureButton[data-pending] {

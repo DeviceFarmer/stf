@@ -1,6 +1,7 @@
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {MemoryRouter} from 'react-router'
+import {fireEvent, screen} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
@@ -105,7 +106,7 @@ describe('Foldable posture controls', () => {
 
   const postureGroup = () => host.querySelector('[role="group"][aria-label="Foldable posture"]')
   const postureButton = (label: string) =>
-    Array.from(postureGroup()!.querySelectorAll('button')).find(button => button.textContent === label)!
+    postureGroup()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
   const toolbarButton = (label: string) =>
     host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
 
@@ -139,6 +140,36 @@ describe('Foldable posture controls', () => {
 
     await render(false, 'iOS')
     expect(postureGroup()).toBeNull()
+  })
+
+  it.each(['Fold', 'Unfold', 'Follow hinge'])('labels the compact %s icon and shows its tooltip', async(label) => {
+    await render()
+    await publish('sensor')
+    const button = postureButton(label)
+    expect(button.textContent).toBe('')
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    fireEvent.mouseEnter(button)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(label)
+  })
+
+  it('keeps Stop Using beside the screen toggle when foldable tools wrap', async() => {
+    await render()
+    await publish('unfolded')
+    const stop = toolbarButton('Stop Using')
+    const session = stop.parentElement!
+    const tools = postureGroup()!.parentElement!
+    expect(session.parentElement).toBe(tools.parentElement)
+    expect(session.style.getPropertyValue('--group-wrap')).toBe('nowrap')
+    expect(getComputedStyle(session).flexShrink).toBe('0')
+    expect(getComputedStyle(session.parentElement!).alignItems).toBe('flex-start')
+    expect(getComputedStyle(tools).minWidth).toBe('0px')
+    expect(tools.contains(toolbarButton('Record screen'))).toBe(true)
+    expect(stop.previousElementSibling).toBe(toolbarButton('Hide Screen'))
+
+    await act(async() => toolbarButton('Hide Screen').click())
+    expect(postureGroup()).toBeNull()
+    expect(stop.previousElementSibling).toBe(toolbarButton('Show Screen'))
+    expect(stop.disabled).toBe(false)
   })
 
   it('locks the posture controls until the confirmed panel finishes drawing', async() => {

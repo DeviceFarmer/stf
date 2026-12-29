@@ -1,10 +1,13 @@
 import {useCallback, useEffect, useRef, useState, type DragEvent} from 'react'
-import {Button} from '@mantine/core'
+import {ActionIcon, Tooltip} from '@mantine/core'
 import {
-  IconCircle
+  IconAngle
+  , IconCircle
   , IconMenu2
   , IconSquare
   , IconTriangle
+  , IconViewportNarrow
+  , IconViewportWide
 } from '@tabler/icons-react'
 import {useTranslation} from '@/core/i18n'
 import {notifyFailure} from '@/ui/notify'
@@ -167,33 +170,33 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     }
   }
 
-  const postureOptions: {mode: FoldablePostureMode, label: string}[] = [
-    {mode: 'folded', label: t('Fold')}
-    , {mode: 'unfolded', label: t('Unfold')}
-    , {mode: 'sensor', label: t('Follow hinge')}
-  ]
+  const postureOptions = [
+    {mode: 'folded', label: t('Fold'), Icon: IconViewportNarrow}
+    , {mode: 'unfolded', label: t('Unfold'), Icon: IconViewportWide}
+    , {mode: 'sensor', label: t('Follow hinge'), Icon: IconAngle}
+  ] as const
   const postureButtons = !ios && showScreen && androidDisplay?.posture && (
-    <div className={classes.postureControls} role='group' aria-label={t('Foldable posture')} aria-busy={posturePending}>
-      <Button.Group>
-        {postureOptions.map(({mode, label}) => {
-          const selected = mode === androidDisplay.posture
-          return (
-            <Button
-              key={mode}
+    <ActionIcon.Group className={classes.postureControls} aria-label={t('Foldable posture')} aria-busy={posturePending}>
+      {postureOptions.map(({mode, label, Icon}) => {
+        const selected = mode === androidDisplay.posture
+        return (
+          <Tooltip key={mode} label={label} position='bottom' events={{hover: true, focus: true, touch: true}}>
+            <ActionIcon
               className={classes.postureButton}
-              size='xs'
+              size='md'
               variant={selected ? 'filled' : 'default'}
+              aria-label={label}
               aria-pressed={selected}
               data-pending={posturePending && !selected && postureRequest?.mode === mode ? true : undefined}
               disabled={control.readOnly || posturePending || !postureReady || actions.rotationDisabled}
               onClick={() => setFoldablePosture(mode)}
             >
-              {label}
-            </Button>
-          )
-        })}
-      </Button.Group>
-    </div>
+              <Icon size={16} aria-hidden='true' />
+            </ActionIcon>
+          </Tooltip>
+        )
+      })}
+    </ActionIcon.Group>
   )
 
   const screen = (

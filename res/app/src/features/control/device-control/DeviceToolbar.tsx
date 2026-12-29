@@ -89,15 +89,14 @@ export function DeviceToolbar({
   const rotationSuffix = actions.rotation === null ? '' :
     ` (${t('Current rotation:')} ${actions.rotation}°)`
   const rotationDisabled = readOnly || actions.rotationDisabled
-  const rightButtons = postureButtons ? classes.rightButtonsWithPosture : classes.rightButtons
+  const canRotate = device.platform !== 'iOS' || device.ios?.rotatable
   const stopAdb = canStopAdbTunnel(device, matchesAdbReservation(device, actions.activeAdbReservations))
 
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
-      <DeviceNameMenu device={device} actions={actions} />
-      <Group gap={6} justify='flex-end'
-        className={`${rightButtons} stf-vnc-right-buttons`}>
-        {(device.platform !== 'iOS' || device.ios?.rotatable) && <>
+      <Group gap={6} justify='flex-end' className={classes.deviceTools}>
+        <DeviceNameMenu device={device} actions={actions} />
+        {canRotate && <>
         <ActionIcon.Group>
           <Tooltip label={`${t('Portrait')}${rotationSuffix}`} position='bottom'>
             <ActionIcon
@@ -149,10 +148,12 @@ export function DeviceToolbar({
           </Tooltip>
         </ActionIcon.Group>
         {postureButtons}
-        <Divider orientation='vertical' />
         </>}
         {soundButton}
         {recordButton}
+      </Group>
+      <Group gap={6} wrap='nowrap' className={`${classes.rightButtons} stf-vnc-right-buttons`}>
+        {canRotate && <Divider orientation='vertical' />}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
             size='md'
