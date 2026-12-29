@@ -49,6 +49,7 @@ var VAR = 10
 var EQ = 17
 var NE = 18
 var APPEND = 29
+var MERGE = 35
 var FILTER = 39
 var NTH = 45
 var BRANCH = 65
@@ -76,6 +77,7 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   // A JavaScript Date in a query
   case ISO8601: return new Date(args[0])
   case APPEND: return [...evalTerm(args[0], vars), evalTerm(args[1], vars)]
+  case MERGE: return {...evalTerm(args[0], vars), ...evalTerm(args[1], vars)}
   case FILTER: {
     var items = evalTerm(args[0], vars) as unknown[]
     var [[, [itemVar]], predicate] = args[1][1]
@@ -132,6 +134,23 @@ describe('dbapi device presence', function() {
   })
 
   describe('setDeviceAbsent', function() {
+    it('checks the provider in the same write as presence and the restore claim', async() => {
+      const current = {provider: {channel: 'new'}, owner: {email: 'owner@example.test'}}
+      await dbapi.setProviderDeviceAbsent('serial', 'old', true)
+      expect(evalUpdate(lastUpdate, current)).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {})).to.deep.equal({})
+      const change = evalUpdate(lastUpdate, {...current, provider: {channel: 'old'}})
+      expect(change.present).to.equal(false)
+      expect(change.restoreOwner.email).to.equal(current.owner.email)
+      expect(change).not.to.have.property('ready')
+    })
+
+    it('keeps auto restore off when the current provider reports a removal', async() => {
+      await dbapi.setProviderDeviceAbsent('serial', 'current', false)
+      expect(evalUpdate(lastUpdate, {provider: {channel: 'current'}}))
+        .to.deep.equal({present: false, presenceChangedAt: NOW})
+    })
+
     it('should not touch ready', function() {
       dbapi.setDeviceAbsent('serial')
       expect(lastUpdate.present).to.equal(false)

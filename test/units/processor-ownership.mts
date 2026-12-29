@@ -34,6 +34,7 @@ const releaseDeviceOwner = sinon.stub()
 const reserveDeviceOwner = sinon.stub()
 const requestDeviceRelease = sinon.stub()
 const setDeviceAbsent = sinon.stub()
+const setProviderDeviceAbsent = sinon.stub()
 const setDeviceReady = sinon.stub()
 const loadUser = sinon.stub()
 const clearDeviceRestoreOwner = sinon.stub()
@@ -47,7 +48,7 @@ const mocks = [
   }})
 , mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
     setDeviceOwner, releaseDeviceOwner, reserveDeviceOwner, requestDeviceRelease, setDeviceAbsent
-  , setDeviceReady
+  , setDeviceReady, setProviderDeviceAbsent
   , loadUser, clearDeviceRestoreOwner, loadDeviceBySerial, lookupUserByAdbFingerprint
   , lookupUserByVncAuthResponse, MultipleAdbKeyOwnersError
   }})
@@ -89,6 +90,7 @@ describe('processor ownership', function() {
     reserveDeviceOwner.reset()
     requestDeviceRelease.reset()
     setDeviceAbsent.reset()
+    setProviderDeviceAbsent.reset()
     setDeviceReady.reset()
     loadUser.reset()
     clearDeviceRestoreOwner.reset()
@@ -262,6 +264,25 @@ describe('processor ownership', function() {
 
     withoutRestore.device.emit('message', wireutil.global, absent)
     assert.equal(reserveDeviceOwner.callCount, 1)
+  })
+
+  it('only publishes an absence confirmed by the current provider write', async function() {
+    const processor = fixture(true)
+    const stale = wireutil.envelope(new wire.DeviceAbsentMessage('phone', 'previous'))
+    const current = wireutil.envelope(new wire.DeviceAbsentMessage('phone', 'current'))
+    setProviderDeviceAbsent.onFirstCall().resolves({errors: 0, applied: false})
+    setProviderDeviceAbsent.onSecondCall().resolves({errors: 1, applied: true, first_error: 'db'})
+    setProviderDeviceAbsent.onThirdCall().resolves({errors: 0, applied: true})
+    processor.device.emit('message', wireutil.global, stale)
+    processor.device.emit('message', wireutil.global, current)
+    await nextTurn()
+    assert.deepEqual(processor.app.packets, [])
+    assert.deepEqual(setProviderDeviceAbsent.firstCall.args, ['phone', 'previous', true])
+    assert.equal(reserveDeviceOwner.callCount, 0)
+    assert.equal(setDeviceAbsent.callCount, 0)
+    processor.device.emit('message', wireutil.global, current)
+    await nextTurn()
+    assert.deepEqual(processor.app.packets, [[wireutil.global, current]])
   })
 
   it('remembers a requested release for a device whose worker is gone', async() => {

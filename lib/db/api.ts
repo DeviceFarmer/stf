@@ -224,6 +224,9 @@ interface DbApi {
   dropRestoreClaim(serial: string, email: string): Promise<boolean>
   setDevicePresent(serial: string): Promise<r.WriteResult>
   setDeviceAbsent(serial: string): Promise<r.WriteResult>
+  setProviderDeviceAbsent(
+    serial: string, providerChannel: string, reserveOwner: boolean
+  ): Promise<DeviceOwnershipWriteResult>
   setDeviceAirplaneMode(serial: string, enabled: boolean): Promise<r.WriteResult>
   setDeviceBattery(serial: string, battery: DeviceBattery): Promise<r.WriteResult>
   setDeviceBrowser(serial: string, browser: DeviceBrowser): Promise<r.WriteResult>
@@ -2118,23 +2121,25 @@ dbapi.hasDeviceAutomationRelease = function(serial, email, leaseId) {
 // Snapshots the current owner so it can be handed back if the device returns before expiresAt.
 // Writing only, never clearing: a device that has already left fires this again when its old
 // worker retires, by which time the row is unowned and a clear would drop the live claim.
-dbapi.reserveDeviceOwner = function(serial) {
-  var expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
-
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(device) {
-    // A device in maintenance is not given back after a reboot, so it is not claimed either
-    return r.branch(
-      device('automationLeaseId').default(null).ne(null)
-        .or(device('maintenance').default(null).ne(null))
-        .or(isReleaseRequested(device))
-    , {restoreOwner: null}
-    , r.branch(
-        device('owner').default(null).eq(null)
-      , {}
-      , {restoreOwner: restoreOwnerSnapshot(device, expiresAt)}
-      )
+function ownerClaim(device: r.Expression<DeviceDocument>, expiresAt: number) {
+  // A device in maintenance is not given back after a reboot, so it is not claimed either
+  return r.branch(
+    device('automationLeaseId').default(null).ne(null)
+      .or(device('maintenance').default(null).ne(null))
+      .or(isReleaseRequested(device))
+  , {restoreOwner: null}
+  , r.branch(
+      device('owner').default(null).eq(null)
+    , {}
+    , {restoreOwner: restoreOwnerSnapshot(device, expiresAt)}
     )
-  }))
+  )
+}
+
+dbapi.reserveDeviceOwner = function(serial) {
+  const expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+  return db.run(r.table('devices').get<DeviceDocument>(serial)
+    .update(device => ownerClaim(device, expiresAt)))
 }
 
 // Remembers that a reservation is to end. A worker that is there ends it by itself, and refuses the
@@ -2190,6 +2195,25 @@ dbapi.setDeviceAbsent = function(serial) {
     present: false
   , presenceChangedAt: r.now()
   }))
+}
+
+// Check the channel in the update itself. A separate read would race a new introduction.
+dbapi.setProviderDeviceAbsent = function(serial, providerChannel, reserveOwner) {
+  const expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+  const absent = {present: false, presenceChangedAt: r.now()}
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return r.branch(
+      device('provider')('channel').default(null).eq(providerChannel)
+    , reserveOwner ? r.expr(absent).merge(ownerClaim(device, expiresAt)) : absent
+    , {}
+    )
+  }, {returnChanges: 'always'})).then(function(result) {
+    const applied = (result.changes || []).some(change =>
+      change.new_val?.provider?.channel === providerChannel)
+    return {...result, applied}
+  })
 }
 
 dbapi.setDeviceAirplaneMode = function(serial, enabled) {

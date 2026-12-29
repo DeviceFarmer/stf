@@ -1,8 +1,9 @@
-import EventEmitter from 'node:events'
+import EventEmitter, {once} from 'node:events'
 import net from 'node:net'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
+import {Client} from '@devicefarmer/adbkit'
 
 import adbutil from '../../lib/util/adbutil.js'
 import trackDevices, {type DeviceTracker} from '../../lib/units/provider/tracker.js'
@@ -85,9 +86,80 @@ describe('Provider device tracker', function() {
     next.emit('change', {id: 'same', type: 'device'})
     next.emit('remove', {id: 'new', type: 'device'})
     next.emit('add', {id: 'new', type: 'device'})
-    await clock.tickAsync(600000)
+    await clock.tickAsync(59999)
     expect(takeEvents()).to.eql(['change same device', 'remove new device', 'add new device'])
     expect(attempts).to.have.length(2)
+  })
+
+  it('should reconcile a silent tracker without interrupting unchanged devices', async function() {
+    const old = await connect({same: 'device', gone: 'device', changed: 'offline'})
+    takeEvents()
+    // The old TCP socket still looks connected but no longer delivers USB events.
+    await clock.tickAsync(60000)
+    expect(attempts).to.have.length(2)
+    const next = attempts[1]!.accept()
+    await clock.tickAsync(0)
+    next.emit('add', {id: 'same', type: 'device'})
+    next.emit('add', {id: 'changed', type: 'device'})
+    next.emit('add', {id: 'new', type: 'device'})
+    expect(old.end.callCount).to.equal(0)
+    expect(takeEvents()).to.eql([])
+    next.emit('changeSet')
+    expect(old.end.callCount).to.equal(1)
+    old.emit('end')
+    old.emit('remove', {id: 'same', type: 'device'})
+    expect(takeEvents()).to.eql(['change changed device', 'add new device', 'remove gone device'])
+
+    await clock.tickAsync(60000)
+    await connect({same: 'device', changed: 'device', new: 'device'})
+    expect(takeEvents()).to.eql([])
+    await clock.tickAsync(60000)
+    await connect({})
+    expect(takeEvents()).to.eql(['remove same device', 'remove changed device'
+    , 'remove new device'])
+  })
+
+  it('should keep tracking if a refresh fails, stalls or races a newer list', async function() {
+    const old = await connect({a: 'device'})
+    takeEvents()
+    await clock.tickAsync(59000)
+    old.emit('changeSet')
+    await clock.tickAsync(59000)
+    expect(attempts).to.have.length(1)
+    await clock.tickAsync(1000)
+    attempts[1]!.refuse('refused')
+    await clock.tickAsync(60000)
+    const stalled = attempts[2]!.accept()
+    await clock.tickAsync(10000)
+    expect(stalled.end.callCount).to.equal(1)
+    await clock.tickAsync(60000)
+    const late = attempts[3]!.accept()
+    await clock.tickAsync(0)
+    old.emit('add', {id: 'b', type: 'device'})
+    old.emit('changeSet')
+    late.emit('changeSet')
+    expect(late.end.callCount).to.equal(1)
+    expect(old.end.callCount).to.equal(0)
+    expect(takeEvents()).to.eql(['add b device'])
+  })
+
+  it('should cancel a refresh on disconnect and on shutdown', async function() {
+    const old = await connect({a: 'device'})
+    await clock.tickAsync(60000)
+    old.emit('end')
+    const late = attempts[1]!.accept()
+    await clock.tickAsync(500)
+    expect(late.end.callCount).to.equal(1)
+    expect(attempts).to.have.length(3)
+    const current = await connect({a: 'device'})
+    await clock.tickAsync(60000)
+    const pending = attempts[3]!.accept()
+    await clock.tickAsync(0)
+    tracker.end()
+    expect(current.end.callCount).to.equal(1)
+    expect(pending.end.callCount).to.equal(1)
+    expect(clock.countTimers()).to.equal(0)
+    expect(takeEvents()).to.eql(['add a device'])
   })
 
   it('should connect once again when a connection reports both an error and its end',
@@ -98,7 +170,7 @@ describe('Provider device tracker', function() {
       await clock.tickAsync(500)
       expect(attempts).to.have.length(2)
       await connect({})
-      await clock.tickAsync(60000)
+      await clock.tickAsync(59999)
       expect(attempts).to.have.length(2)
     }
   )
@@ -118,6 +190,24 @@ describe('Provider device tracker', function() {
     connection.emit('end')
     expect(await untilAttempt()).to.equal(500)
     expect(takeEvents()).to.eql([])
+  })
+
+  it('should reset the retry delay when refreshing a stable connection', async function() {
+    // Reach the maximum delay through several short-lived connections.
+    for (const wait of [500, 1000, 2000, 4000]) {
+      (await connect({a: 'device'})).emit('end')
+      expect(await untilAttempt()).to.equal(wait)
+    }
+    await connect({a: 'device'})
+    await clock.tickAsync(60000)
+    const refreshed = await connect({a: 'device'})
+    refreshed.emit('end')
+    // Two retries at the old maximum delay would remove the device after ten seconds.
+    expect(await untilAttempt()).to.equal(500)
+    attempts.at(-1)!.refuse('refused')
+    expect(await untilAttempt()).to.equal(1000)
+    await connect({a: 'device'})
+    expect(takeEvents()).to.eql(['add a device'])
   })
 
   it('should give up on an attempt that gets no answer', async function() {
@@ -229,6 +319,59 @@ describe('Provider device tracker', function() {
 })
 
 describe('Provider device tracker with adbkit', function() {
+  it('should release retired sockets even when ADB never closes its side', async function() {
+    const peers: net.Socket[] = []
+    const server = net.createServer({allowHalfOpen: true}, function(socket) {
+      peers.push(socket)
+      socket.once('data', () => socket.write('OKAY0009a\tdevice\n'))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const {port} = server.address() as net.AddressInfo
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const connections = sinon.spy(Client.prototype, 'connection')
+    const tracker = trackDevices(adbutil({adbHost: '127.0.0.1', adbPort: port}))
+    try {
+      await new Promise<void>(resolve => tracker.on('add', () => resolve()))
+      const old = await connections.firstCall.returnValue
+      const retired = once(peers[0]!, 'end')
+      await clock.tickAsync(60000)
+      await retired
+      expect(old.socket.destroyed).to.equal(true)
+      const current = await connections.lastCall.returnValue
+      expect(current.socket.destroyed).to.equal(false)
+      const stopped = once(peers[1]!, 'end')
+      tracker.end()
+      await stopped
+      expect(current.socket.destroyed).to.equal(true)
+    }
+    finally {
+      tracker.end()
+      connections.restore()
+      clock.restore()
+      peers.forEach(socket => socket.destroy())
+      server.close()
+    }
+  })
+
+  it('should close a socket still waiting for the ADB handshake on shutdown', async function() {
+    const server = net.createServer()
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const {port} = server.address() as net.AddressInfo
+    const accepted = once(server, 'connection')
+    const tracker = trackDevices(adbutil({adbHost: '127.0.0.1', adbPort: port}))
+    const [socket] = await accepted as [net.Socket]
+    try {
+      await once(socket, 'data')
+      const closed = once(socket, 'close')
+      tracker.end()
+      await closed
+    }
+    finally {
+      socket.destroy()
+      server.close()
+    }
+  })
+
   it('should follow the ADB server through ended and reset connections', async function() {
     this.timeout(10000)
     const lists = ['a\tdevice\nb\tdevice\n', 'a\tdevice\nc\tdevice\n', 'a\toffline\n']
