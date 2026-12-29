@@ -210,14 +210,16 @@
 }
 
 .tileMeta {
+  container-type: inline-size;
+  align-self: stretch;
+  margin-inline: calc(4px - var(--mantine-spacing-sm));
   min-height: 18px;
   margin-top: 4px;
 }
 
 .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 1px 6px;
   border-radius: var(--mantine-radius-xl);
   font-size: 11px;
@@ -225,6 +227,20 @@
   white-space: nowrap;
   color: var(--mantine-color-dimmed);
   background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.battery {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+@container (max-width: 154px) {
+  .chip {
+    padding-inline: 2px;
+    font-size: 10px;
+  }
 }
 
 .tileFooter > :first-child {
