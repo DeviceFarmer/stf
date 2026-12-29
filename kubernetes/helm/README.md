@@ -169,7 +169,26 @@ android:
 
 This changes only the `stf provider` containers in all Android pools, including those using external ADB. The ADB server, gateway and migration containers keep their own images. The default `--screen-codec=auto` uses H.264 on supported devices and browsers and falls back to JPEG.
 
-Set `repository` and either `tag` or `digest`. A digest takes precedence over a tag. Only `pullPolicy` defaults to the main image's policy when omitted. Leave `providerImage` empty (`{}`) to use the main STF image.
+By default, Android providers use the main STF image. For a separate image, set `repository` and either `tag` or `digest`. Only `pullPolicy` inherits from the main image when omitted.
+
+- Use a lowercase repository path, optionally prefixed by a registry host and port (for example, `registry.example.com:5000/team/stf`). Keep the URL scheme, tag and digest out of `repository`.
+- Tags can contain up to 128 ASCII letters, digits, underscores, dots or hyphens. The first character must be a letter, digit or underscore. A `sha256:` digest takes precedence over a tag.
+
+Helm merges maps across `-f` files. In a later file, `providerImage: {}` keeps earlier settings. Set it to `null` to restore the main image and its pull policy.
+
+```yaml
+android:
+  providerImage: null
+```
+
+To keep the provider repository and switch from a pinned digest to a tag, clear the digest in the same file as the new tag.
+
+```yaml
+android:
+  providerImage:
+    digest: ""
+    tag: YOUR_VERSION
+```
 
 ### iOS providers
 

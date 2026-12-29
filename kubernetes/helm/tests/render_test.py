@@ -10,12 +10,15 @@ import yaml
 CHART = Path(__file__).resolve().parents[1]
 HELM = os.environ.get('HELM', 'helm')
 
-def render(values=None, namespace='test-stf', release='stf', upgrade=False, failure=None):
+def render(values=None, namespace='test-stf', release='stf', upgrade=False, failure=None, overlays=()):
     config = {'session': {'existingSecret': 'stf-session'}}
     config.update(values or {})
-    with tempfile.NamedTemporaryFile('w', suffix='.json') as f:
-        json.dump(config, f); f.flush()
-        cmd = [HELM, 'template', release, str(CHART), '--namespace', namespace, '-f', f.name]
+    with tempfile.TemporaryDirectory() as tmp:
+        cmd = [HELM, 'template', release, str(CHART), '--namespace', namespace]
+        for i, layer in enumerate((config, *overlays)):
+            path = Path(tmp) / f'values-{i}.json'
+            path.write_text(json.dumps(layer))
+            cmd += ['-f', str(path)]
         if upgrade: cmd += ['--is-upgrade']
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     if failure:
@@ -507,6 +510,50 @@ class ChartTest(unittest.TestCase):
             self.assertEqual(pod['containers'][0]['imagePullPolicy'], 'Never')
             self.assertEqual(pod['initContainers'][0]['image'], DEFAULT_IMAGE)
             self.assertEqual(pod['initContainers'][0]['imagePullPolicy'], 'IfNotPresent')
+
+    def test_android_provider_image_reset_in_layered_values(self):
+        repository = 'registry.example.com/stf-scrcpy'
+        digest = 'sha256:' + 'b' * 64
+        pinned = repository + '@' + digest
+        values = {
+            'image': {'repository': 'example.invalid/stf', 'tag': 'main', 'pullPolicy': 'Always'},
+            'android': {
+                'providers': [{'name': 'a', 'externalAdb': {'host': 'adb'}}],
+                'providerImage': {'repository': repository, 'digest': digest, 'pullPolicy': 'Never'},
+            },
+        }
+        # Use separate -f files so Helm performs the merge, including null deletion.
+        for override, image, policy in [
+                ({}, pinned, 'Never'),
+                (None, 'example.invalid/stf:main', 'Always'),
+                ({'tag': 'next'}, pinned, 'Never'),
+                ({'tag': 'next', 'digest': ''}, repository + ':next', 'Never')]:
+            with self.subTest(override=override):
+                items = render(values, upgrade=True, overlays=[{'android': {'providerImage': override}}])
+                pod = obj(items, 'Deployment', 'stf-android-a')['spec']['template']['spec']
+                self.assertEqual(pod['containers'][0]['image'], image)
+                self.assertEqual(pod['containers'][0]['imagePullPolicy'], policy)
+
+    def test_android_provider_image_accepts_registry_ports_and_valid_tags(self):
+        for repository, tag in [('stf', 'v' * 128), ('localhost:5000/team/stf__android', 'v3.12.0-RC_1'),
+                                ('[2001:db8::1]:5000/stf', '_test')]:
+            with self.subTest(repository=repository, tag=tag):
+                android = {'providers': [{'name': 'a', 'externalAdb': {'host': 'adb'}}],
+                           'providerImage': {'repository': repository, 'tag': tag}}
+                items = render({'android': android})
+                pod = obj(items, 'Deployment', 'stf-android-a')['spec']['template']['spec']
+                self.assertEqual(pod['containers'][0]['image'], repository + ':' + tag)
+
+    def test_android_provider_image_rejects_malformed_references(self):
+        for repository in ['  ', 'my repo', 'https://example.test/stf', 'stf:old', 'team/stf@sha256:' + 'a' * 64,
+                           'registry.example.com:port/stf', '[abc]/stf', 'team//stf', 'team/STF', 'team/stf/']:
+            with self.subTest(repository=repository):
+                image = {'repository': repository, 'tag': 'test'}
+                render({'android': {'providerImage': image}}, failure='providerImage')
+        for tag in [' ', 'foo/bar', 'two words', '-test', '.test', 'v' * 129]:
+            with self.subTest(tag=tag):
+                image = {'repository': 'stf', 'tag': tag}
+                render({'android': {'providerImage': image}}, failure='providerImage')
 
     def test_android_provider_image_rejects_incomplete_or_invalid_overrides(self):
         for image in [{'tag': 'alone'}, {'repository': 'stf'}, {'repository': 'stf', 'digest': ''},

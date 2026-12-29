@@ -158,7 +158,8 @@ adbGateway:
 android:
   adbImage: devicefarmer/adb:latest
   # For all Android providers, e.g. an STF build with scrcpy-server for H.264.
-  # Empty inherits image. An override needs repository and tag or digest.
+  # Defaults to the main STF image. Set repository and tag or digest to override.
+  # In a later -f file, use null to reset the override or digest: "" to switch to a tag.
   providerImage: {}
   # Only STF users who may see a device open its screen; it closes when the owner changes.
   screenAccess: true
