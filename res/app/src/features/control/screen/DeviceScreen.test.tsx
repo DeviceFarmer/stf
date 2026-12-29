@@ -237,6 +237,28 @@ describe('screen availability notice', () => {
     expect(manual.touchDown).toHaveBeenCalledOnce()
   })
 
+  it('does not send a press on Retry to the Android device', async() => {
+    device.platform = 'Android'
+    const manual = {readOnly: false, gestureStart: vi.fn(), gestureStop: vi.fn()
+      , touchDown: vi.fn(), touchUp: vi.fn(), touchCommit: vi.fn(), touchReset: vi.fn()}
+    await render(true, manual as unknown as Control)
+    await act(async() => {
+      Socket.instances[0]!.open()
+      Socket.instances[0]!.frame('Android')
+    })
+    const down = (target: Element) => target.dispatchEvent(new MouseEvent('mousedown', {
+      clientX: 100, clientY: 100, bubbles: true, cancelable: true
+    }))
+    down(host.querySelector('.device-screen')!)
+    expect(manual.touchDown).toHaveBeenCalledOnce()
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    expect(manual.touchUp).toHaveBeenCalledOnce()
+
+    await act(async() => Socket.instances[0]!.close())
+    down(host.querySelector('[role="status"] button')!)
+    expect(manual.touchDown).toHaveBeenCalledOnce()
+  })
+
   it('lets a manual user control a locked iOS 26 screen after a JPEG frame and switches on upgrade', async() => {
     device = {...device, version: '26.0.1', ios: {locked: true} as NonNullable<Device['ios']>}
     const manual = {readOnly: false, gestureStart: vi.fn(), gestureStop: vi.fn()

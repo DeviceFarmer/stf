@@ -4,11 +4,11 @@
   </a>
 </p>
 
-<a name="destiny"></a>**Smartphone Test Farm (STF)** is a self-hosted platform for sharing real Android devices and iPhones. The phones stay in your lab while developers and testers reserve and control them from a web browser.
+<a name="destiny"></a>**Smartphone Test Farm (STF)** lets teams share Android devices and iPhones from a web browser. You host the farm and keep the phones in your lab. Developers and testers can reserve a phone, install an app and control it remotely. STF also works with Android emulators and iOS simulators.
 
 When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
 
-You can also watch an Appium test live. Once the test releases the phone, you can take control in the same browser tab.
+When a test reserves a phone through STF, you can watch the Appium session live. Once the test releases the phone, you can take control in the same browser tab.
 
 <p align="center">
   <a href="doc/automation-media/README.md#android">
@@ -23,10 +23,16 @@ You can also watch an Appium test live. Once the test releases the phone, you ca
 - [Resources](#resources)
 - [Quick start](#quick-start)
 - [Using a device](#using-a-device)
+  - [Android](#android) and [Remote ADB](#remote-adb)
+  - [iOS devices on macOS](#ios-devices-on-macos) and [iPhones on Linux](#iphones-on-linux)
+  - [Element inspector](#element-inspector)
+  - [Booking and automation](#booking-and-automation)
 - [Deployment](#deployment)
+  - [Upgrading](#upgrading) and [security](#security)
 - [Development](#development)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
+- [Support](#support)
 - [History](#history)
 - [License](#license)
 
@@ -41,6 +47,7 @@ stf/                         # Selected paths
 │   ├── db/                  # Database setup and queries
 │   └── wire/                # Messages exchanged by services
 ├── res/app/src/             # Web UI
+├── tools/                   # iOS runtimes and WebDriverAgent renewal
 ├── build.mts                # Compilation, translations and checks
 ├── test/                    # Backend and integration tests
 ├── docker-compose.yaml      # Services for a single host
@@ -53,6 +60,7 @@ stf/                         # Selected paths
 [![CI](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml)
 [![Docker pulls](https://img.shields.io/docker/pulls/devicefarmer/stf.svg)](https://hub.docker.com/r/devicefarmer/stf/)
 [![npm](https://img.shields.io/npm/v/@devicefarmer/stf)](https://www.npmjs.com/package/@devicefarmer/stf)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/koral--?style=flat&label=Sponsor)](https://github.com/sponsors/koral--)
 
 STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
 
@@ -62,10 +70,10 @@ STF routes commands from the web UI to device workers using ZeroMQ and Protocol 
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""></sub>&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""></sub>&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""></sub>&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Builds and signs WebDriverAgent (WDA) so a Linux provider can control iPhones. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Provides the tools to control iOS devices on macOS and sign WebDriverAgent (WDA) for Linux providers. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""></sub>&nbsp;Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""></sub>&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on device availability, providers and groups. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""></sub>&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on availability, Android battery health, providers and groups. |
 
 ## Resources
 
@@ -113,32 +121,77 @@ Run `docker compose down` to stop the farm and keep its database. Keep `.env` fo
 
 ### Android
 
-- **Control the screen.** Tap or drag on the live screen. On devices with multitouch support, hold **Alt** and drag to pinch or zoom. See [H.264 streaming and JPEG fallback](doc/android-h264-screen.md) and the [Android versions tested in CI](.github/android-matrix.json).
-- **Test an app.** Drop an APK onto the phone screen to install it. Open **Logs**, **Screenshots** or **File Explorer** to investigate a problem. In **Native** mode, run `getprop ro.product.model` in **Dashboard → Shell** to check the model. These steps work without root access.
+- **Control the screen.** Tap, drag or scroll with the mouse wheel. On devices with multitouch support, hold **Alt** and drag to pinch or zoom. See the [Android versions tested in CI](.github/android-matrix.json).
+- **Test an app.** Drop an APK onto the screen to install it. Upload test files in **File Explorer**, then check **Logs** and **Screenshots**. In **Native** mode, run `getprop ro.product.model` in **Dashboard → Shell** to check the model. These steps work without root access.
+- **Check connectivity.** Open **Info → Network** for the connection type, service state and operator when available. On a dual-SIM phone, STF reports the network type of the SIM used for data.
+- **Record a bug.** With [H.264 streaming](doc/android-h264-screen.md) on Android 5 or later, choose **Record screen** to [save a silent MP4](doc/android-h264-screen.md#recording). If the stream falls back to JPEG, you can still control the device.
+- **Listen to media.** On Android 12 or later, click the speaker above the screen. The provider needs [`--device-audio`](doc/device-audio.md) and the [scrcpy-server JAR](doc/android-h264-screen.md#providing-the-jar), even for JPEG. In a standalone window, the context menu offers **Play sound** and **Record screen**.
 - **Reach a development server.** In **Advanced → Port Forwarding**, map a port on the phone to a host and port the provider can reach.
 
 ### Remote ADB
 
-If you can reach the provider port, copy the `adb connect` command from **Dashboard → Remote debug**.
+If you can reach the provider port, copy the `adb connect` command from **Dashboard → Remote debug**. See the [Android and ADB demo](https://devicefarmer.github.io/).
 
-On farms with the [ADB gateway](doc/adb-gateway.md#install-the-cli), create an STF access token and register your public ADB key. The [stc CLI](https://github.com/DeviceFarmer/stc#connect-a-device) can reserve a free device and connect it to your local ADB over HTTPS. The **ADB** badge marks an active tunnel. The tunnel does not support `adb reverse`.
+The [ADB gateway](doc/adb-gateway.md) lets you connect over HTTPS without direct access to provider ports. [Install stc](doc/adb-gateway.md#install-the-cli), create an STF access token and register your public ADB key in **Settings → Keys → ADB Keys**. Replace the example address with yours and choose a serial from the list.
 
-Closing the tunnel leaves the reservation in place. Click **Stop Using** to release the phone. See the [Android and ADB demo](https://devicefarmer.github.io/).
+```sh
+stc auth login --server https://stf.example.org
+stc adb list
+stc adb connect DEVICE_SERIAL
+```
 
-### iPhone (experimental)
+The [stc CLI](https://github.com/DeviceFarmer/stc#connect-a-device) reserves a free phone and connects it to your local ADB. STF shows an **ADB** badge while the tunnel is open. **Ctrl+C** and the one-hour timeout close the tunnel but leave the phone reserved. Click **Stop Using** to release the phone and close any active tunnel.
 
-Follow the [iPhone setup guide](docker/ios/README.md) to sign WebDriverAgent (WDA) with Xcode on a Mac. The [Linux provider](doc/ios-provider.md) runs the session and can [install a signed IPA](doc/ios-media/README.md#signed-ipa-installation). Check [device health](doc/device-states.md#ios-devices) if the screen or controls are unavailable.
+To reach a server on your computer from the phone, use [`adb reverse`](doc/adb-gateway.md#how-a-tunnel-works). This requires an STF 3.13.0 or newer provider running on the same host as its ADB server. The default Compose and Helm deployments run ADB separately, so reverse forwarding is unavailable there.
+
+### iOS devices on macOS
+
+On a Mac, [`stf local`](#running) lists booted iOS simulators and USB iPhones alongside Android devices. This experimental feature runs on the Mac itself, outside Docker. Pass `--no-ios` to disable it.
+
+1. Install Xcode and its command line tools. Boot any simulators you want to use.
+2. For a USB iPhone, install Python 3 on the Mac. Use iOS 17 or later, enable Developer Mode, unlock the phone and trust the Mac. Open the device in Xcode to mount its developer disk image.
+3. Start `stf local`. Restart it to discover devices you connect or boot later.
+
+STF uses `simctl` for simulators and CoreDevice for iPhones. USB iPhones on macOS work without WDA. On first use, STF builds a Swift helper for simulator input and sets up [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) for iPhone input and logs as needed. Both live in `~/.stf-ios-mac`.
+
+On both [simulators and iPhones](doc/mac-ios-media/device-list.png), you can [tap, long press, swipe and type](doc/mac-ios-media/ios-control.png), use Home and Lock, install apps and reboot. Rotate the device to test [landscape layouts](doc/mac-ios-media/ios-landscape.png) or open [**Logs**](doc/mac-ios-media/ios-logs.png) to see the unified log with process names in the **Tag** column. Simulators also support shutdown and the [element inspector](#element-inspector).
+
+### iPhones on Linux
+
+The experimental [Linux USB provider](doc/ios-provider.md) requires WebDriverAgent signed on a Mac. Follow the [setup guide](docker/ios/README.md) to pair a phone and sign WDA. You can [install a signed IPA](doc/ios-media/README.md#signed-ipa-installation) and [renew WDA remotely](doc/ios-provider.md#remote-wda-renewal) while the phone stays on the Linux host.
+
+On both Linux and macOS, STF shows and controls the active screen of a foldable iPhone.
+
+### Element inspector
+
+Open **Inspector**, enable **Select element** and click an element on the live screen. STF highlights it in the UI tree without sending a tap to the device. Filter the tree, check how many elements each [Appium](https://appium.io/) locator matches and copy a locator for your test.
+
+- [Android](doc/mac-ios-media/android-inspector.png) uses `uiautomator dump` and needs no extra setup. It supports `id` and `-android uiautomator` locators.
+- [iOS simulators](doc/mac-ios-media/ios-inspector.png) support `-ios predicate string` and `-ios class chain` with Appium and the XCUITest driver. Physical iPhones do not support inspection.
+- Both support `accessibility id`, `xpath` and `class name`.
+
+For simulator inspection, install Appium and its driver on the Mac.
+
+```sh
+npm install -g appium
+appium driver install xcuitest
+```
+
+Set `STF_IOS_APPIUM` to the Appium executable if it is outside your `PATH`. STF starts Appium on first inspection and stops it with the device. The first capture can take a few minutes while WDA builds and starts.
 
 ### Booking and automation
 
-- [Groups and bookings (PDF)](doc/GroupFeature.pdf) control who can use which devices and when. Administrators can assign devices to teams and set booking quotas.
-- [Reserve a device by API](doc/API.md#post-userdevices) and release it in test cleanup, or let the [coordinator](doc/coordinator.md) manage leases for an external Appium Grid. Group members can [watch automated sessions](doc/automation-viewer.md) without taking control.
+- **Manage access.** Set [groups and booking quotas (PDF)](doc/GroupFeature.pdf). Open **Settings → Usage** for [session history and totals](doc/API.md#usage-history). Administrators can use the wrench on a device card to [put it in maintenance](doc/device-states.md#maintenance-maintenance). Only administrators can then use it, and only manually.
+- **Run a test.** [Reserve a device by API](doc/API.md#post-userdevices) and release it in cleanup, or let the [coordinator](doc/coordinator.md) manage leases for an external Appium Grid. An automation reservation lets group members [watch the test](doc/automation-viewer.md) without taking control.
+- **Script interactions.** Use the REST API to [take screenshots](doc/API.md#get-userdevicesserialscreenshot), [send input](doc/API.md#post-userdevicesserialinput) or [read the UI tree](doc/API.md#get-userdevicesserialuitree). Input support varies by platform. The UI tree is available on Android and iOS simulators.
+- **Connect an AI agent.** Follow the [MCP guide](doc/ai-agents.md) to use `mobile-mcp` over the Android ADB tunnel or `appium-mcp` with coordinator leases on Android and iOS.
 
 ## Deployment
 
 - [Docker Compose](docker/compose/README.md#production-settings) covers HTTPS, authentication, persistent keys and remote providers. Set `STF_PUBLIC_IP` to an address the browser can reach.
-- The [Helm chart](kubernetes/helm/README.md) starts without USB providers. Enable [USB providers](kubernetes/helm/README.md#usb-providers) and review the [upgrade procedure](kubernetes/helm/README.md#database-migration-and-upgrades) before changing images.
+- The [Helm chart](kubernetes/helm/README.md) requires Kubernetes 1.27+ and Helm 3+. Enable [USB providers](kubernetes/helm/README.md#usb-providers), the [Appium coordinator](kubernetes/helm/README.md#appium-coordinator) and the [ADB gateway](kubernetes/helm/README.md#adb-gateway) as needed.
 - For existing [systemd deployments](doc/DEPLOYMENT.md), see the [Compose migration notes](docker/compose/README.md#migrating-from-the-systemd-units).
+- For [Android devices connected over the network](doc/DEPLOYMENT.md#devices-connected-over-the-network), use your own ADB keys and restrict network access to the provider host. Disabling Wi-Fi on the phone can disconnect it from STF.
 - Use powered USB hubs that can deliver data and charge all connected phones at once. If several devices drop offline together, check the shared hub and the host controller's capacity.
 
 <details>
@@ -165,13 +218,24 @@ STF runs as an unprivileged user with read-only application files. Compile nativ
 
 </details>
 
+### Upgrading
+
+Read the [release notes](CHANGELOG.md) and back up RethinkDB before upgrading. Compose now uses RethinkDB 2.4.4. If you still run 2.3, [copy the data before conversion](doc/DEPLOYMENT.md#upgrading-from-rethinkdb-23).
+
+- Run [`stf migrate`](doc/DEPLOYMENT.md#upgrading-to-a-version-with-device-usage-history) before starting the new services. Compose and [Helm](kubernetes/helm/README.md#database-migration-and-upgrades) run the migration for you.
+- Use STF 3.13.0 or later with the current Compose file and chart. For a rolling upgrade, update processors first, then all providers, then the ADB gateway.
+- Installing apps from a URL requires authentication. In custom deployments, pass [`--api-url`](doc/DEPLOYMENT.md#stf-storage-tempservice) to `storage-temp` or `storage-s3`. Compose, Helm and `stf local` set it for you.
+
 ### Security
 
-Keep RethinkDB, ZeroMQ, provider ports and USB ADB servers on a [private network](kubernetes/helm/README.md#network-isolation). HTTPS at the proxy only protects traffic to that proxy. Before sharing a farm, configure [authentication](doc/DEPLOYMENT.md#stf-authservice), TLS and persistent ADB keys.
+Keep RethinkDB, ZeroMQ, provider ports and USB ADB servers on a [private network](kubernetes/helm/README.md#network-isolation). HTTPS at the proxy only protects traffic to that proxy. Before sharing a farm, configure [authentication](doc/DEPLOYMENT.md#stf-authservice), TLS and [your own persistent ADB keys](docker/compose/README.md#production-settings).
+
+- **User sign-in.** For OpenID Connect, use [`stf auth-oauth2`](doc/DEPLOYMENT.md#option-b-oauth-20). The old OpenID 2.0 login is deprecated. For Microsoft Entra ID, see the [SAML settings](doc/DEPLOYMENT.md#option-d-saml-20).
+- **CI jobs.** Configure [trusted issuers](doc/trusted-issuers.md) to let GitHub Actions or GitLab CI call the API with short-lived OIDC ID tokens. Each token maps to an existing non-admin STF user.
 
 For HTTPS, proxy the Android screen WebSocket over WSS on the same host as STF. Set the provider's [`--screen-access-origin`](doc/DEPLOYMENT.md#screen-access) to the exact public origin, such as `https://stf.example.org`. Set `--screen-access-api-url` to an STF API address reachable from the provider.
 
-Use dedicated test devices and test accounts. Releasing a device can leave apps, files and signed-in accounts available to the next user.
+Use dedicated test devices and accounts. On Android, [`--cleanup-restore-settings`](doc/DEPLOYMENT.md#stf-providerservice) restores selected settings such as font size and display density on release. Other settings, files and signed-in accounts can remain accessible to the next user.
 
 ## Development
 
@@ -202,6 +266,8 @@ After updating the checkout, rerun `npm ci`. If `res/build` exists, run `npm run
 
 To use the published package with the same native dependencies, run `npm install -g @devicefarmer/stf` followed by `stf local`.
 
+To try the [ADB gateway locally](doc/adb-gateway.md#run-the-gateway-with-stf-local), run `stf local --adb-gateway`. On macOS, connect your [iOS devices](#ios-devices-on-macos) before starting STF.
+
 <details>
 <summary>Administrator and root group settings</summary>
 
@@ -231,7 +297,19 @@ Check the migration logs before restarting. `npm run local` also runs migrations
 - **Missing** — check USB debugging, power and the data cable. If several phones disappear together, check their shared hub and USB controller.
 - **Listed as `device`** — check the provider logs (`docker compose logs provider` for Compose) and the [device state guide](doc/device-states.md).
 
-**iPhone.** Check [pairing, WDA signing and recovery](doc/ios-provider.md#health-signing-and-recovery).
+If ADB reports the phone but STF missed a reconnect, the [Android provider](doc/DEPLOYMENT.md#stf-providerservice) refreshes a silent device list after about a minute. Check the provider's ADB server if the list stays stale.
+
+**iPhone.** On macOS, unlock the phone, check it in Xcode and restart [`stf local`](#ios-devices-on-macos). On Linux, check [device health](doc/device-states.md#ios-devices), [pairing and WDA signing](doc/ios-provider.md#health-signing-and-recovery).
+
+### A device stays busy after a disconnect
+
+With [`--auto-restore-owner`](doc/device-states.md#device-fields), STF can hold a disconnected device for its previous user for up to two minutes. If you see **Stop Using** in the disconnect dialog, click it to release the device early.
+
+If an Appium session failed to start and the coordinator still holds the device, follow the [operator recovery procedure](doc/coordinator.md#release-a-device-after-an-unresolved-session).
+
+### Why is the screen black in some apps?
+
+On Android 12 and later, windows protected by `FLAG_SECURE` appear black in STF. This is common on login, payment and video screens. Android 11 and older may still show them. If you own the app, you can disable the flag in a test build.
 
 ### The device works but shows a generic thumbnail
 
@@ -267,6 +345,10 @@ Translate in [Transifex](https://explore.transifex.com/devicefarmer/stf-main/). 
 - After merging translations, run `node build.mts translate-contributors` to refresh the credits.
 - For a manual sync, maintainers can run `node build.mts translate` with the Transifex CLI and `TX_TOKEN`. This extracts and pushes the source strings, overwrites local translations with the latest catalogs, compiles them and updates the credits.
 - To add a language, register its Transifex code in [langs.json](res/common/lang/langs.json) and download its catalog with `tx pull -l <lang>`.
+
+## Support
+
+You can support ongoing STF maintenance through [GitHub Sponsors](https://github.com/sponsors/koral--).
 
 ## History
 

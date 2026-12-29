@@ -26,6 +26,9 @@ describe('device catalogue images', function() {
     , ['Android', 'Xiaomi', 'Mi A2', 'Mi A2', 'mi-a2-v2.webp']
     , ['Android', 'Xiaomi', '23124RA7EO', 'Redmi Note 13', 'redmi-note-13-v2.webp']
     , ['Android', 'HUAWEI', 'CTR-L81', 'Huawei nova 12i', 'huawei-nova-12i-v2.webp']
+    , ['Android', 'NOTHING', 'A001', 'CMF Phone 2 Pro', 'cmf-phone-2-pro-v2.webp']
+    , ['Android', 'XIAOMI', 'M2101K6G', 'Redmi Note 10 Pro', 'redmi-note-10-pro-v2.webp']
+    , ['Android', 'LGE', 'Nexus 4', 'Nexus 4', 'nexus-4-v1.webp']
     ]
     for (const [platform, manufacturer, model, name, image] of inventory) {
       const device = {platform: platform!, manufacturer: manufacturer!, model: model!
@@ -46,6 +49,14 @@ describe('device catalogue images', function() {
     const redmi = {platform: 'Android', manufacturer: 'Xiaomi', product: 'sapphiren'}
     assert.equal(enrich(huawei).image, 'huawei-nova-12i-v2.webp')
     assert.equal(enrich(redmi).image, 'redmi-note-13-v2.webp')
+    for (const [manufacturer, product, image] of [
+      ['Nothing', 'Galaga', 'cmf-phone-2-pro-v2.webp']
+    , ['Redmi', 'sweet', 'redmi-note-10-pro-v2.webp']
+    , ['Xiaomi', 'lineage_sweet', 'redmi-note-10-pro-v2.webp']
+    , ['LGE', 'occam', 'nexus-4-v1.webp']
+    ] as const) {
+      assert.equal(enrich({platform: 'Android', manufacturer, product}).image, image)
+    }
     for (const device of [
       {platform: 'iOS', manufacturer: 'samsung', model: 'SM-A556E'}
     , {platform: 'Android', manufacturer: 'Other', model: 'SM-A556E'}
@@ -53,6 +64,48 @@ describe('device catalogue images', function() {
     ]) {
       assert.equal(enrich(device).image, fallbackDeviceImage)
     }
+  })
+
+  it('prefers the exact model over a conflicting product alias', function() {
+    const redmi = {platform: 'Android', manufacturer: 'Xiaomi'}
+    const pro = enrich({...redmi, model: 'M2101K6G', product: 'sapphiren'})
+    assert.equal(pro.name, 'Redmi Note 10 Pro')
+    assert.equal(pro.image, 'redmi-note-10-pro-v2.webp')
+
+    for (const product of ['sweet', 'lineage_sweet']) {
+      const max = enrich({...redmi, model: 'M2101K6I', product})
+      assert.equal(max.name, 'Redmi Note 10 Pro Max')
+      assert.equal(max.marketName, max.name)
+      assert.equal(max.image, 'M2101K6I.svg')
+    }
+    assert.equal(enrich({...redmi, model: 'unlisted', product: 'lineage_sweet'}).image,
+      'redmi-note-10-pro-v2.webp')
+  })
+
+  it('recognizes CMF and LG manufacturer aliases and the mako codename', function() {
+    for (const manufacturer of ['CMF', 'CMF by Nothing']) {
+      assert.equal(enrich({manufacturer, model: 'A001'}).image, 'cmf-phone-2-pro-v2.webp')
+    }
+    for (const manufacturer of ['LG', 'LG Electronics', 'LGE']) {
+      assert.equal(enrich({manufacturer, model: 'Nexus 4'}).image, 'nexus-4-v1.webp')
+      assert.equal(enrich({manufacturer, product: 'mako'}).image, 'nexus-4-v1.webp')
+    }
+    assert.equal(enrich({manufacturer: 'Other', product: 'mako'}).image, fallbackDeviceImage)
+  })
+
+  it('preserves custom artwork and updates generated images of a known model', function() {
+    const cmf = {manufacturer: 'Nothing', model: 'A001'}
+    for (const image of ['custom.webp', 'my-phone-v1.webp', 'custom.svg?w=360'
+    , 'cmf-phone-2-pro-v3.webp']) {
+      const device = enrich({...cmf, image})
+      assert.equal(device.name, 'CMF Phone 2 Pro')
+      assert.equal(device.image, image)
+    }
+    for (const image of [fallbackDeviceImage, 'A001.svg?w=1080', 'cmf-phone-2-pro-v1.webp']) {
+      assert.equal(enrich({...cmf, image}).image, 'cmf-phone-2-pro-v2.webp')
+    }
+    const iphone = {platform: 'iOS', manufacturer: 'Apple', model: 'iPhone17,4'}
+    assert.equal(enrich({...iphone, image: 'iOS.jpg?w=1290'}).image, 'iphone-16-plus-v2.webp')
   })
 
   it('preserves legacy entries and falls back for unknown devices', function() {

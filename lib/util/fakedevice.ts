@@ -70,7 +70,7 @@ var generate = function(wantedModel?: string) {
     .then(function() {
       return dbapi.setDeviceAbsent(serial)
     })
-    .return(serial)
+    .then(() => serial)
 }
 
 export default {generate}

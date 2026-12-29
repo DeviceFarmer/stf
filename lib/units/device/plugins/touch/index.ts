@@ -4,7 +4,6 @@
 
 import util from 'util'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 import split from 'split'
 import EventEmitter from 'eventemitter3'
@@ -19,6 +18,7 @@ import type {GroupPlugin} from '../../../../types/device-plugins.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
+import {TimeoutError, delay, openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import streamutil from '../../../../util/streamutil.js'
 import type {Duplex} from 'stream'
 import adbSyrup from '../../support/adb.js'
@@ -26,6 +26,8 @@ import routerSyrup from '../../support/router.js'
 import minitouchSyrup from '../../resources/minitouch.js'
 import flagsSyrup from '../util/flags.js'
 import displaySyrup, {type AndroidDisplayRegistry} from '../util/display.js'
+import foldablePostureSyrup, {type FoldablePosture} from '../foldable-posture.js'
+import {nativeTouchPoint, type NaturalDisplaySize} from './display-geometry.js'
 
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
 type Router = ReturnType<typeof import('../../../../wire/router.js').default>
@@ -49,6 +51,7 @@ export default syrup.serial()
   .dependency(flagsSyrup)
   .dependency(groupSyrup)
   .dependency(displaySyrup)
+  .dependency(foldablePostureSyrup)
   .define(function(
     options: TouchOptions
   , adb: Adb
@@ -57,6 +60,7 @@ export default syrup.serial()
   , flags: Flags
   , group: GroupPlugin
   , display: AndroidDisplayRegistry
+  , foldablePosture: Pick<FoldablePosture, 'supported'>
   ) {
     var log = logger.createLogger('device:plugins:touch')
 
@@ -84,6 +88,12 @@ export default syrup.serial()
       y: (point: TouchPoint) => number
     }
 
+    interface TouchConfig {
+      origin: TouchOrigin
+      // The size the touch screen covers
+      panel: NaturalDisplaySize
+    }
+
     class TouchConsumer extends EventEmitter.EventEmitter<TouchConsumerEvents> {
       static STATE_STOPPED = 1
       static STATE_STARTING = 2
@@ -96,7 +106,7 @@ export default syrup.serial()
       declare output: RiskyStream | null
       declare socket: RiskyStream | null
       declare banner: Awaited<ReturnType<TouchConsumer['_readBanner']>> | null
-      declare touchConfig: {origin: TouchOrigin}
+      declare touchConfig: TouchConfig
       declare starter: Promise<boolean | void>
       declare failCounter: FailCounter
       declare failed: boolean
@@ -104,7 +114,10 @@ export default syrup.serial()
       declare writeQueue: Array<(this: TouchConsumer) => unknown>
       private readonly protocol: TouchProtocol
 
-      constructor(config: {origin: TouchOrigin}) {
+      // Whether minitouch found no touch screen it may use, and passes the touches to STFService
+      private usesAgent = false
+
+      constructor(config: TouchConfig) {
         super()
         this.actionQueue = []
         this.runningState = TouchConsumer.STATE_STOPPED
@@ -134,11 +147,20 @@ export default syrup.serial()
         }
       }
 
+      _place(point: TouchPoint) {
+        const {origin, panel} = this.touchConfig
+        const {maxX, maxY} = this.banner!
+        const place = this.usesAgent ?
+          nativeTouchPoint(point, display.target
+          , {width: Number(maxX), height: Number(maxY)}, 'agent') :
+          nativeTouchPoint(point, display.target, panel, 'panel')
+        return {x: Math.floor(origin.x(place) * maxX), y: Math.floor(origin.y(place) * maxY)}
+      }
+
       touchDown(point: TouchContactPoint) {
         this._queueWrite(function(this: TouchConsumer) {
           this.protocol.down(point.contact, {
-            x: Math.floor(this.touchConfig.origin.x(point) * this.banner!.maxX)
-          , y: Math.floor(this.touchConfig.origin.y(point) * this.banner!.maxY)
+            ...this._place(point)
           , pressure: Math.floor((point.pressure || 0.5) * this.banner!.maxPressure)
           })
         })
@@ -147,8 +169,7 @@ export default syrup.serial()
       touchMove(point: TouchContactPoint) {
         this._queueWrite(function(this: TouchConsumer) {
           this.protocol.move(point.contact, {
-            x: Math.floor(this.touchConfig.origin.x(point) * this.banner!.maxX)
-          , y: Math.floor(this.touchConfig.origin.y(point) * this.banner!.maxY)
+            ...this._place(point)
           , pressure: Math.floor((point.pressure || 0.5) * this.banner!.maxPressure)
           })
         })
@@ -204,38 +225,25 @@ export default syrup.serial()
         case TouchConsumer.STATE_STOPPED:
           if (this.desiredState.next() === TouchConsumer.STATE_STARTED) {
             this.runningState = TouchConsumer.STATE_STARTING
-            this.starter = this._startService().bind(this)
-              .then(function(this: TouchConsumer, out) {
-                this.output = new RiskyStream(out)
-                  .on('unexpectedEnd', this._outputEnded.bind(this))
-                return this._readOutput(this.output.stream)
-              })
-              .then(function(this: TouchConsumer) {
-                return this._connectService()
-              })
-              .then(function(this: TouchConsumer, socket) {
-                this.socket = new RiskyStream(socket)
-                  .on('unexpectedEnd', this._socketEnded.bind(this))
-                return this._readBanner(this.socket.stream)
-              })
-              .then(function(this: TouchConsumer, banner) {
+            this.starter = this._openService()
+              .then(banner => {
                 this.banner = banner
                 return this._readUnexpected(this.socket!.stream)
               })
-              .then(function(this: TouchConsumer) {
+              .then(() => {
                 this._processWriteQueue()
               })
-              .then(function(this: TouchConsumer) {
+              .then(() => {
                 this.runningState = TouchConsumer.STATE_STARTED
                 this.emit('start')
               })
-              .catch(function(this: TouchConsumer, err) {
-                return this._stop().finally(function(this: TouchConsumer) {
+              .catch(err => {
+                return this._stop().finally(() => {
                   this.failCounter.inc()
                   this.emit('error', err)
                 })
               })
-              .finally(function(this: TouchConsumer) {
+              .finally(() => {
                 this._ensureState()
               })
           }
@@ -246,7 +254,7 @@ export default syrup.serial()
         case TouchConsumer.STATE_STARTED:
           if (this.desiredState.next() === TouchConsumer.STATE_STOPPED) {
             this.runningState = TouchConsumer.STATE_STOPPING
-            this._stop().finally(function(this: TouchConsumer) {
+            this._stop().finally(() => {
               this._ensureState()
             })
           }
@@ -308,12 +316,11 @@ export default syrup.serial()
 
       _startService() {
         log.info('Launching touch service')
-        return minitouch.run()
-          .timeout(10000)
+        return openWithTimeout(minitouch.run(), 10000)
       }
 
       _readOutput(out: Duplex) {
-        out.pipe(split()).on('data', function(line: string) {
+        out.pipe(split()).on('data', (line: string) => {
           var trimmed = line.toString().trim()
 
           if (trimmed === '') {
@@ -326,44 +333,83 @@ export default syrup.serial()
             return
           }
 
+          if (trimmed === 'using Android InputManager') {
+            this.usesAgent = true
+          }
+
           log.info('minitouch says: "%s"', line)
         })
       }
 
       _connectService() {
-        function tryConnect(times: number, delay: number): Promise<Duplex> {
-          return adb.openLocal(options.serial, 'localabstract:minitouch')
-            .timeout(10000)
-            .then(function(out) {
-              return out
-            })
-            .catch(function(err) {
-              if (/closed/.test(err.message) && times > 1) {
-                return Promise.delay(delay)
-                  .then(function() {
-                    return tryConnect(times - 1, delay * 2)
-                  })
-              }
-              return Promise.reject(err)
-            })
-        }
         log.info('Connecting to minitouch service')
+        return openWithTimeout(
+          adb.openLocal(options.serial, 'localabstract:minitouch'), 10000)
+      }
+
+      // A minitouch that was just killed can still accept a connection, which then ends without a
+      // banner. It also keeps its address until it is gone, and a new minitouch that starts before
+      // that exits. Try again in both cases, and launch minitouch again if it has exited.
+      async _openService() {
         // SH-03G can be very slow to start sometimes. Make sure we try long
         // enough.
-        return tryConnect(7, 100)
+        for (let times = 7, wait = 100; ; --times, wait *= 2) {
+          try {
+            if (!this.output || this.output.ended) {
+              const output = new RiskyStream(await this._startService())
+              output.stream.on('error', err => {
+                log.warn('Shell keeping minitouch running failed: %s', err.message)
+                // minitouch itself may still be alive, so this does not count as ended
+                if (!output.expectingEnd && !output.ended) {
+                  output.emit('unexpectedEnd')
+                }
+              })
+              this.output = output
+              this._readOutput(output.stream)
+            }
+            const socket = new RiskyStream(await this._connectService())
+            socket.stream.on('error', err => {
+              log.warn('Connection to minitouch failed: %s', err.message)
+              // A connection that was reset gets no 'end'
+              if (!socket.ended) {
+                socket.endListener()
+              }
+            })
+            this.socket = socket
+            const banner = await this._readBanner(this.socket.stream)
+            if (this.output.ended || this.socket.ended) {
+              throw new Error('Connection to minitouch closed right after the banner')
+            }
+            this.output.on('unexpectedEnd', this._outputEnded.bind(this))
+            this.socket.on('unexpectedEnd', this._socketEnded.bind(this))
+            return banner
+          }
+          catch (err) {
+            const nobodyListens = /closed/.test((err as Error).message)
+            const retry = err instanceof adb.Parser.PrematureEOFError || nobodyListens ||
+              (err as NodeJS.ErrnoException).code === 'ECONNRESET'
+            if (!retry || times <= 1 || lifecycle.ending) {
+              throw err
+            }
+            if (nobodyListens && this.output?.stream.destroyed) {
+              // The shell was reset, and minitouch ended with it
+              this.output = null
+            }
+            this.socket?.stream.destroy()
+            this.socket = null
+          }
+          await delay(wait)
+        }
       }
 
       _stop() {
-        return this._disconnectService(this.socket).bind(this)
-          .timeout(2000)
-          .then(function(this: TouchConsumer) {
-            return this._stopService(this.output).timeout(10000)
-          })
-          .then(function(this: TouchConsumer) {
+        return withTimeout(this._disconnectService(this.socket), 2000)
+          .then(() => withTimeout(this._stopService(this.output), 10000))
+          .then(() => {
             this.runningState = TouchConsumer.STATE_STOPPED
             this.emit('stop')
           })
-          .catch(function(this: TouchConsumer, err) {
+          .catch(err => {
             // In practice we _should_ never get here due to _stopService()
             // being quite aggressive. But if we do, well... assume it
             // stopped anyway for now.
@@ -371,7 +417,7 @@ export default syrup.serial()
             this.emit('error', err)
             this.emit('stop')
           })
-          .finally(function(this: TouchConsumer) {
+          .finally(() => {
             this.output = null
             this.socket = null
             this.banner = null
@@ -405,7 +451,7 @@ export default syrup.serial()
         log.info('Stopping minitouch service')
 
         if (!output || output.ended) {
-          return Promise.resolve(true)
+          return Promise.resolve()
         }
 
         var pid = this.banner ? this.banner.pid : -1
@@ -421,13 +467,12 @@ export default syrup.serial()
           }[signal]
 
           log.info('Sending %s to minitouch', signal)
-          return Promise.all([
-              output!.waitForEnd()
-            , adb.shell(options.serial, ['kill', signum, pid])
-                .then(adb.util.readAll)
-                .return(true)
-            ])
-            .timeout(2000)
+          return withTimeout(Promise.all([
+            // A shell connection that was reset gets no 'end'
+            output!.stream.destroyed || output!.waitForEnd()
+          , adb.shell(options.serial, ['kill', signum, pid])
+              .then(adb.util.readAll)
+          ]), 2000)
         }
 
         function kindKill() {
@@ -441,12 +486,16 @@ export default syrup.serial()
         function forceEnd() {
           log.info('Ending minitouch I/O as a last resort')
           output!.end()
-          return Promise.resolve(true)
         }
 
         return kindKill()
-          .catch(Promise.TimeoutError, forceKill)
-          .catch(forceEnd)
+          .catch(function(err) {
+            if (err instanceof TimeoutError) {
+              return forceKill()
+            }
+            throw err
+          })
+          .then(function() {}, forceEnd)
       }
 
       _readBanner(socket: Duplex) {
@@ -516,11 +565,12 @@ export default syrup.serial()
             })
         }
 
-        return Promise.resolve(readVersion())
-          .then(readLimits)
-          .then(readPid)
-          .return(banner)
-          .timeout(2000)
+        return withTimeout(
+          readVersion()
+            .then(readLimits)
+            .then(readPid)
+            .then(() => banner)
+        , 2000)
       }
 
       _readUnexpected(socket: Duplex) {
@@ -546,12 +596,38 @@ export default syrup.serial()
         this.writeQueue = []
       }
 
+      // Forgets the touches that wait for minitouch. Fingers it has already pressed stay known.
+      dropQueue() {
+        this.writeQueue = []
+      }
+
       _write(chunk: string) {
         this.socket!.stream.write(chunk)
       }
     }
 
-    function startConsumer() {
+    const {width, height} = display.properties
+
+    // The screen may have started with a size of "wm size" already
+    async function readPanel(): Promise<NaturalDisplaySize> {
+      if (!foldablePosture.supported) {
+        try {
+          const out = await withTimeout(
+            adb.shell(options.serial, ['wm', 'size']).then(adb.util.readAll), 5000)
+          const sizes = out.toString()
+          const panel = /Physical size: (\d+)x(\d+)/.exec(sizes)
+          if (panel && sizes.includes('Override size:')) {
+            return {width: Number(panel[1]), height: Number(panel[2])}
+          }
+        }
+        catch (err) {
+          log.warn('Unable to read the size of the panel: %s', (err as Error).message)
+        }
+      }
+      return {width, height}
+    }
+
+    function startConsumer(panel: NaturalDisplaySize) {
       var touchConsumer = new TouchConsumer({
         // Usually the touch origin is the same as the display's origin,
         // but sometimes it might not be.
@@ -582,6 +658,7 @@ export default syrup.serial()
           }
           return origins[origin] || origins['top left']!
         })(flags.get('forceTouchOrigin', 'top left'))
+      , panel
       })
 
       var startListener: () => void, errorListener: (err: Error) => void
@@ -601,10 +678,10 @@ export default syrup.serial()
       })
     }
 
-    const {width, height} = display.properties
-    return startConsumer()
+    return readPanel().then(startConsumer)
       .then(function(touchConsumer) {
-        const input = new AndroidDisplayTouch(touchConsumer, {width, height},
+        const input = new AndroidDisplayTouch(touchConsumer
+        , foldablePosture.supported ? {width, height} : null,
           () => display.isTransitioning ? null : display.target,
           async(args, signal) => {
             const commandSignal = AbortSignal.any([signal, AbortSignal.timeout(3000)])
@@ -619,11 +696,20 @@ export default syrup.serial()
           }, error => log.warn(error.message))
         input.setOwner(null)
         group.on('join', owner => input.setOwner(owner.reservationId || null))
-        group.on('leave', () => input.setOwner(null))
+        group.on('leaving', () => {
+          // They must not reach the device once it is released
+          touchConsumer.dropQueue()
+          input.setOwner(null)
+        })
         display.on('change', () => input.displayChanged())
         display.on('transition', () => input.displayChanged())
 
         touchConsumer.on('error', function(err) {
+          if (lifecycle.ending) {
+            // Let the shutdown finish
+            log.warn('Touch consumer had an error', err.message)
+            return
+          }
           log.fatal('Touch consumer had an error', err.stack)
           lifecycle.fatal()
         })

@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useSyncExternalStore} from 'react'
 import {appState} from '../app-state'
 import {currentUser} from '../user'
 import type {Device} from './types'
@@ -42,47 +42,79 @@ async function loadActiveReservations(signal: AbortSignal): Promise<ReadonlyMap<
   return reservations
 }
 
+// All components share one poller, which runs while any of them is mounted and the page is visible.
+const listeners = new Set<() => void>()
+let reservations = empty
+// The latest request, set as long as polling goes on
+let request: AbortController | undefined
+let nextPoll: number | undefined
+
+function setReservations(latest: ReadonlyMap<string, string>) {
+  if (reservations.size === latest.size &&
+      Array.from(latest).every(([serial, reservationId]) => reservations.get(serial) === reservationId)) {
+    return
+  }
+  reservations = latest
+  listeners.forEach((listener) => listener())
+}
+
+async function poll() {
+  const controller = new AbortController()
+  request = controller
+  const timeout = window.setTimeout(() => controller.abort(), requestTimeout)
+  let latest = empty
+  try {
+    latest = await loadActiveReservations(controller.signal)
+  }
+  catch {
+    // A failed poll cannot establish that an earlier tunnel is still active.
+  }
+  finally {
+    window.clearTimeout(timeout)
+  }
+  // Polling stopped meanwhile, and may have been started again
+  if (request !== controller) {
+    return
+  }
+  setReservations(latest)
+  nextPoll = window.setTimeout(poll, pollInterval)
+}
+
+// Without polls nothing establishes that a tunnel is still active, so none is shown
+function stop() {
+  window.clearTimeout(nextPoll)
+  request?.abort()
+  request = undefined
+  setReservations(empty)
+}
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    stop()
+  }
+  else if (!request) {
+    poll()
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  if (listeners.size === 1) {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    onVisibilityChange()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      stop()
+    }
+  }
+}
+
+const subscribeDisabled = () => () => {}
+
 export function useActiveAdbTunnels(): ReadonlyMap<string, string> {
   const enabled = appState.config.adbTunnelStatusEnabled === true
-  const [reservations, setReservations] = useState(empty)
-
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    let disposed = false
-    let request: AbortController | undefined
-    let nextPoll: number | undefined
-
-    async function poll() {
-      const controller = new AbortController()
-      request = controller
-      const timeout = window.setTimeout(() => controller.abort(), requestTimeout)
-      let latest = empty
-      try {
-        latest = await loadActiveReservations(controller.signal)
-      }
-      catch {
-        // A failed poll cannot establish that an earlier tunnel is still active.
-      }
-      finally {
-        window.clearTimeout(timeout)
-      }
-      if (!disposed) {
-        setReservations(current => current.size === latest.size &&
-          Array.from(latest).every(([serial, reservationId]) => current.get(serial) === reservationId) ?
-          current : latest)
-        nextPoll = window.setTimeout(poll, pollInterval)
-      }
-    }
-
-    poll()
-    return () => {
-      disposed = true
-      window.clearTimeout(nextPoll)
-      request?.abort()
-    }
-  }, [enabled])
-
-  return enabled ? reservations : empty
+  return useSyncExternalStore(enabled ? subscribe : subscribeDisabled, () => enabled ? reservations : empty)
 }

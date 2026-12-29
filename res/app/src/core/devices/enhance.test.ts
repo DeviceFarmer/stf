@@ -1,6 +1,9 @@
 import {afterEach, describe, expect, it} from 'vitest'
 import {appState} from '../app-state'
-import {canViewDevice, computeState, enhanceDevice, hasControlAccess, setDeviceImage, userProfileUrl} from './enhance'
+import {
+  canReleaseWithoutWorker, canViewDevice, computeState, enhanceDevice, hasControlAccess, isNetworkSerial
+  , setDeviceImage, userProfileUrl
+} from './enhance'
 import type {Device} from './types'
 
 function device(overrides: Partial<Device>): Device {
@@ -25,6 +28,31 @@ describe('enhanceDevice', () => {
     expect(computeState(device({owner: {email: 'x'}}))).toBe('busy')
     expect(computeState(device({owner: {email: 'x'}, using: true}))).toBe('using')
     expect(computeState(device({owner: {email: 'x'}, using: true, usage: 'automation'}))).toBe('automation')
+  })
+
+  it('lets only its owner release a device that waits for its next worker', () => {
+    const {user} = appState
+    appState.user = {email: 'me@example.com', privilege: 'admin'} as typeof appState.user
+    const waiting = {status: 4, owner: {email: 'me@example.com', reservationId: 'r'}}
+    const can = (overrides: object) => canReleaseWithoutWorker(enhanceDevice(device({...waiting, ...overrides})))
+    try {
+      expect(can({})).toBe(true)
+      for (const other of [{status: 3}, {status: 1}, {present: false}, {ready: false}, {platform: 'iOS'}
+        , {usage: 'automation'}, {owner: null}, {owner: {email: 'me@example.com'}}, {channel: undefined}
+        , {owner: {email: 'other@example.com', reservationId: 'r'}}]) {
+        expect(can(other), JSON.stringify(other)).toBe(false)
+      }
+      // Kept for its owner after an orderly end of the worker or during a reboot
+      const kept = {owner: null, claimedByYou: true, claimExpiresAt: Date.now() + 60000}
+      expect(can(kept)).toBe(true)
+      expect(can({...kept, present: false, ready: false})).toBe(true)
+      expect(can({...kept, claimedByYou: false})).toBe(false)
+      expect(can({...kept, claimExpiresAt: Date.now() - 1})).toBe(false)
+      expect(can({...kept, owner: {email: 'other@example.com', reservationId: 'r'}})).toBe(false)
+    }
+    finally {
+      appState.user = user
+    }
   })
 
   // A device back from a reboot is ready and unowned before its previous user gets it back
@@ -189,5 +217,18 @@ describe('enhanceDevice', () => {
 
   it('links non email owners to the user page', () => {
     expect(userProfileUrl('someone')).toBe('/#/user/someone')
+  })
+})
+
+describe('isNetworkSerial', () => {
+  it.each([
+    '192.0.2.1:5555', 'localhost:5555', '[2001:db8::1]:5555'
+  , 'adb-0A1B2C3D-x1Y2z3._adb-tls-connect._tcp', 'adb-0A1B2C3D-x1Y2z3 (2)._adb-tls-connect._tcp.'
+  ])('knows %s as a network address', (serial) => {
+    expect(isNetworkSerial(serial)).toBe(true)
+  })
+
+  it.each(['emulator-5554', '0A1B2C3D', '00008140-0001'])('does not take %s for one', (serial) => {
+    expect(isNetworkSerial(serial)).toBe(false)
   })
 })

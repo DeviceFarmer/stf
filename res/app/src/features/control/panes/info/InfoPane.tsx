@@ -14,8 +14,8 @@ import {
   , IconPhone
   , IconPhoto
 } from '@tabler/icons-react'
-import {displayDensities, humanizedBool, networkTypes} from '@/core/devices/enhance'
-import type {Device} from '@/core/devices/types'
+import {displayDensities, humanizedBool, networkServiceStates, networkTypes} from '@/core/devices/enhance'
+import type {Device, DeviceNetwork} from '@/core/devices/types'
 import {gettext, translate, useTranslation} from '@/core/i18n'
 import {DeviceImage, deviceImageUrl} from '@/ui/DeviceImage'
 import {notifyFailure} from '@/ui/notify'
@@ -36,10 +36,6 @@ interface InfoSection {
   color: MantineColor
   rows: InfoRow[]
   actions?: ReactNode
-}
-
-const networkSubTypes: Record<string, string> = {
-  mobile_wifi: gettext('WiFi')
 }
 
 function present(value: unknown): boolean {
@@ -68,8 +64,28 @@ function translatedLookup(table: Record<string, string>, key?: string | null): s
   if (!present(key)) {
     return '-'
   }
-  const msgid = table[key as string]
+  // Android reports the network type in capitals, as WIFI or MOBILE_MMS
+  const msgid = table[String(key).toLowerCase()]
   return msgid ? translate(msgid) : String(key)
+}
+
+// STFService sends these only for devices with telephony, so they are left out until they are known
+function phoneNetworkRows(network?: DeviceNetwork): InfoRow[] {
+  const rows: InfoRow[] = []
+  const state = networkServiceStates[network?.state || '']
+  if (state) {
+    rows.push({label: gettext('Service State'), value: translate(state)})
+  }
+  if (network?.operator) {
+    rows.push({label: gettext('Operator'), value: network.operator})
+  }
+  if (typeof network?.manual === 'boolean') {
+    rows.push({
+      label: gettext('Operator Selection')
+      , value: translate(network.manual ? gettext('Manual') : gettext('Automatic'))
+    })
+  }
+  return rows
 }
 
 function density(value?: number): string {
@@ -250,7 +266,8 @@ export default function InfoPane({device, control}: PaneProps) {
         , {label: gettext('Using Fallback'), value: humanizedBool(network?.failover)}
         , {label: gettext('Roaming'), value: humanizedBool(network?.roaming)}
         , {label: gettext('Type'), value: translatedLookup(networkTypes, network?.type)}
-        , {label: gettext('Sub Type'), value: translatedLookup(networkSubTypes, network?.subtype)}
+        , {label: gettext('Sub Type'), value: plain(network?.subtype)}
+        , ...phoneNetworkRows(network)
       ]
     }
     , {

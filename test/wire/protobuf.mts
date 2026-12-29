@@ -135,6 +135,7 @@ var pbjs5MessageType: Record<string, number> = {
 , UserChangeMessage: 1206
 , DeviceChangeMessage: 1207
 , DeviceMaintenanceMessage: 1208
+, DeviceClaimDroppedMessage: 1209
 }
 
 var pbjs5Encodings = [
@@ -786,7 +787,8 @@ describe('wire protobuf', function() {
         , IosShakeMessage: 99, IosUnlockMessage: 100
         , IosLockMessage: 101, IosPowerMessage: 102
         , AdbKeyRejectedMessage: 103, FoldablePostureMessage: 104
-        , FileSystemPushMessage: 105
+        , FileSystemPushMessage: 105, IosSourceMessage: 106
+        , DeviceLogcatEndedMessage: 107
         , AutomationLeaseMessage: 1300})
     })
 

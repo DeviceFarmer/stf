@@ -29,3 +29,37 @@ updates:
   - dependency-name: express-validator
     versions:
     - 6.9.2
+  # webpack 5.114.0 and 5.114.1 build without errors, but the sign-in page
+  # renders blank. Skip the 5.114 line; 5.115 and later still get a pull request.
+  - dependency-name: webpack
+    versions:
+    - 5.114.x
+# What the Coordinator workflow runs against. A pull request that touches this
+# directory starts that workflow, which is the test of the new versions.
+- package-ecosystem: npm
+  directory: "/.github/scripts/appium-grid"
+  schedule:
+    interval: weekly
+  # One pull request, because Appium and its driver share a lockfile and have to fit
+  # each other.
+  groups:
+    appium:
+      patterns:
+      - "*"
+- package-ecosystem: docker
+  directory: "/.github/scripts/appium-grid"
+  schedule:
+    interval: weekly
+# The end-to-end tests. CI runs them for every pull request, and picks the browser
+# that belongs to the installed Playwright.
+- package-ecosystem: npm
+  directory: "/test/playwright"
+  schedule:
+    interval: weekly
+  # There is no lockfile here, so raise the version in package.json even when it
+  # already allows the new one. The CI cache depends on that file.
+  versioning-strategy: increase
+  groups:
+    playwright:
+      patterns:
+      - "*"

@@ -15,7 +15,7 @@ msgstr "(만료일 - 시작일)은 클래스 기간 이하여야 합니다"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "A folder with this name already exists."
-msgstr ""
+msgstr "같은 이름의 폴더가 이미 있습니다."
 
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
@@ -137,9 +137,17 @@ msgstr "알림 메시지 활성화"
 msgid "Alert message level"
 msgstr "알림 메시지 수준"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr "모든 단말기"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr "모든 사용자"
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
-msgstr ""
+msgstr "이 단말기에 stc ADB 터널이 열려 있습니다"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
@@ -171,9 +179,35 @@ msgstr "앱 업로드"
 msgid "App switch"
 msgstr "앱 전환"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium could not start WebDriverAgent on the simulator. Check the provider "
+"log."
+msgstr "Appium이 시뮬레이터에서 WebDriverAgent를 시작하지 못했습니다. 프로바이더 로그를 확인하세요."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Appium could not start on the provider. Check the provider log."
+msgstr "프로바이더에서 Appium을 시작하지 못했습니다. 프로바이더 로그를 확인하세요."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium is not installed on the provider. Run \"npm install -g appium\" and "
+"\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+"프로바이더에 Appium이 설치되어 있지 않습니다. \"npm install -g appium\"과 \"appium driver "
+"install xcuitest\"를 실행한 다음 STF를 다시 시작하세요."
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
+msgstr "적용"
+
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "앱스"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr "Wi-Fi를 비활성화하시겠습니까?"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
@@ -184,6 +218,10 @@ msgstr "단말기를 재부팅한 후 계속 사용하시겠습니까?"
 msgid "Are you sure you want to reboot this device?"
 msgstr "단말기를 재부팅 하시겠습니까?"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Attributes"
+msgstr "속성"
+
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "자동 스크롤"
@@ -192,6 +230,10 @@ msgstr "자동 스크롤"
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
 msgstr "자동화 중"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr "자동"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
@@ -309,6 +351,14 @@ msgstr "카메라"
 msgid "Cancel"
 msgstr "취소"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Capture the UI hierarchy to browse elements and copy their locators."
+msgstr "UI 계층 구조를 캡처하면 요소를 탐색하고 로케이터를 복사할 수 있습니다."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Captured {{time}}"
+msgstr "캡처 시각: {{time}}"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
@@ -353,9 +403,13 @@ msgstr "페어링된 블루투스 기기 삭제"
 msgid "Clear"
 msgstr "지우기"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Click an element on the device screen to select it"
+msgstr "단말기 화면에서 요소를 클릭하여 선택하세요"
+
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
-msgstr ""
+msgstr "클릭하면 유지 관리를 종료합니다"
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -434,7 +488,7 @@ msgstr "클립보드에 복사"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Copying the file to the device timed out."
-msgstr ""
+msgstr "단말기로 파일을 복사하는 시간이 초과되었습니다."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
@@ -470,6 +524,10 @@ msgstr "심각"
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "현재 회전:"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr "기간 직접 지정"
 
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
@@ -527,6 +585,14 @@ msgstr "사용자 지정 이메일 주소 구분자를 정의합니다"
 msgid "Define your own alert message"
 msgstr "사용자 지정 알림 메시지를 정의합니다"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr "삭제된 사용자"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr "삭제된 사용자"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "밀도"
@@ -542,6 +608,8 @@ msgstr "개발자 옵션"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "단말기"
@@ -596,9 +664,15 @@ msgstr "단말기 연결 상태"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "단말기 선택"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr "단말기 사용 현황"
+
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "연결이 끊어졌습니다"
@@ -611,6 +685,7 @@ msgstr "시간초과로 인해 단말기 사용이 종료되었습니다."
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "단말기 리스트"
@@ -620,8 +695,8 @@ msgid "Disable Bluetooth"
 msgstr "블루투스 비활성화"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "WiFi 비활성화"
+msgid "Disable Wi-Fi"
+msgstr "Wi-Fi 비활성화"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -635,6 +710,10 @@ msgstr "연결 끊김"
 msgid "Display"
 msgstr "화면"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr "CSV 다운로드"
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "다운로드중..."
@@ -645,7 +724,7 @@ msgstr "업로드 할 파일을 올려놓으세요"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Drop files on the list to upload them to this folder."
-msgstr ""
+msgstr "파일을 목록에 끌어다 놓으면 이 폴더에 업로드됩니다."
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
@@ -653,6 +732,7 @@ msgstr "더미"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "기간"
@@ -661,8 +741,13 @@ msgstr "기간"
 msgid "E-mail"
 msgstr "이메일"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Elements this locator finds on the current screen"
+msgstr "이 로케이터가 현재 화면에서 찾은 요소"
+
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -673,6 +758,10 @@ msgstr "이메일"
 msgid "Email address separator"
 msgstr "이메일 주소 구분자"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr "긴급 통화만 가능"
+
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "블루투스 활성화"
@@ -682,8 +771,8 @@ msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr "iPhone의 설정 > 개인정보 보호 및 보안에서 개발자 모드를 켜세요."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "WiFi 활성화"
+msgid "Enable Wi-Fi"
+msgstr "Wi-Fi 활성화"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -701,9 +790,17 @@ msgstr "사용자 제거 시 확인 활성화/비활성화"
 msgid "Encrypted"
 msgstr "암호화"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr "종료"
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
-msgstr ""
+msgstr "유지 관리 종료"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
+msgstr "두 날짜를 모두 입력하세요"
 
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -743,7 +840,7 @@ msgstr "파일을 다운로드 할 수 없습니다"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to upload {{name}}"
-msgstr ""
+msgstr "{{name}} 업로드 실패"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
@@ -760,6 +857,14 @@ msgstr "파일 탐색기"
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "File Name"
 msgstr "파일 이름"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter by type, id, text…"
+msgstr "유형, ID, 텍스트로 필터링…"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter elements"
+msgstr "요소 필터링"
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -788,7 +893,7 @@ msgstr "폴더블 상태"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Folders cannot be uploaded. Select the files inside them instead."
-msgstr ""
+msgstr "폴더는 업로드할 수 없습니다. 대신 폴더 안의 파일을 선택하세요."
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -801,6 +906,10 @@ msgstr "사용 가능한 저장 공간"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "속도"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr "시작일"
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1001,6 +1110,10 @@ msgid ""
 "before UI automation can start."
 msgstr "iPhone에서 암호를 요구하면 입력하세요. 재시작 후에는 UI 자동화를 시작하기 전에 iOS에서 암호가 필요합니다."
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr "서비스 중"
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "비활성"
@@ -1016,6 +1129,18 @@ msgstr "단말기 정보"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "정보"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspect screen"
+msgstr "화면 검사"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspecting is available on iOS simulators only."
+msgstr "검사는 iOS 시뮬레이터에서만 사용할 수 있습니다."
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Inspector"
+msgstr "인스펙터"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
@@ -1079,6 +1204,22 @@ msgstr "가로"
 msgid "Language"
 msgstr "언어"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr "지난 24시간"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr "지난 30일"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr "지난 7일"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr "지난 90일"
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "액티비티 실행"
@@ -1089,7 +1230,7 @@ msgstr "앱 실행중..."
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
-msgstr ""
+msgstr "모든 사용자가 {{device}}을(를) 다시 사용하도록 하시겠습니까?"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
@@ -1110,6 +1251,10 @@ msgstr "로컬 설정"
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "위치"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Locators"
+msgstr "로케이터"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1139,11 +1284,11 @@ msgstr "유지 관리"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Maintenance for {{device}}"
-msgstr ""
+msgstr "{{device}} 유지 관리"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
-msgstr ""
+msgstr "유지 관리: {{reason}} ({{name}}, {{since}})"
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1157,6 +1302,10 @@ msgstr "앱 관리"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "매너 모드"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr "수동"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1219,9 +1368,15 @@ msgstr "좀 더 자세하게 ADB 키에 대해서 확인하기"
 msgid "More about Access Tokens"
 msgstr "액세스 토큰에 대해 자세히 알아보기"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "음소거"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr "내 세션"
 
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1229,6 +1384,7 @@ msgstr "음소거"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1261,6 +1417,7 @@ msgid "No ADB keys"
 msgstr "등록된 ADB 키가 없습니다"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "단말기가 없습니다"
 
@@ -1273,6 +1430,7 @@ msgstr "그룹이 없습니다"
 msgid "No Ports Forwarded"
 msgstr "포트 포워딩 설정이 없습니다"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "사용자가 없습니다"
@@ -1307,6 +1465,10 @@ msgstr "단말기 화면이 없습니다"
 msgid "No devices connected"
 msgstr "연결된 단말기가 없습니다"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "No elements match the filter."
+msgstr "필터와 일치하는 요소가 없습니다."
+
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
 msgstr "그룹 단말기가 없습니다"
@@ -1337,11 +1499,16 @@ msgstr "결과 없음"
 msgid "No screenshots taken"
 msgstr "저장된 스크린샷이 없습니다"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr "이 기간에 세션이 없습니다"
+
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
 msgstr ""
+"유지 관리가 끝날 때까지 관리자만 단말기를 사용할 수 있습니다. 지금 사용 중인 사람은 사용을 종료할 때까지 계속 사용할 수 있습니다."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1360,6 +1527,10 @@ msgstr "찾을 수 없음"
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "메모"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr "녹화된 내용이 없습니다."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1415,8 +1586,20 @@ msgid "OpenGL ES version"
 msgstr "OpenGL ES 버전"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr "통신사"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr "통신사 선택"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "화면 방향"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr "서비스 불가"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1462,6 +1645,10 @@ msgstr "보류 중"
 msgid "Pending groups"
 msgstr "보류 중인 그룹"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr "기간"
+
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
 msgstr "권한"
@@ -1494,6 +1681,15 @@ msgstr "위치"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "플랫폼"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -1598,6 +1794,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr "무선 꺼짐"
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1633,7 +1833,7 @@ msgstr "이 사용자를 삭제하시겠습니까?"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "사유"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1642,6 +1842,28 @@ msgstr "최근 앱"
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
 msgstr "재연결 중..."
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr "화면 녹화"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr "화면이 표시되면 녹화할 수 있습니다."
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr "녹화하려면 H.264 화면이 필요합니다. 이 화면은 JPEG로 전송됩니다."
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr "녹화 중지됨"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Refresh"
+msgstr "새로 고침"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1717,11 +1939,11 @@ msgstr "이 클래스에서는 반복 횟수가 0보다 커야 합니다"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "바꾸기"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "파일을 바꾸시겠습니까?"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -1815,6 +2037,21 @@ msgstr "SDK"
 msgid "SIM"
 msgstr "SIM"
 
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid ""
+"STF reaches this device over the network. After the restart it may stay "
+"unavailable until someone sets up its connection again."
+msgstr ""
+"STF는 네트워크를 통해 이 단말기에 연결합니다. 다시 시작한 후 누군가 연결을 다시 설정할 때까지 사용하지 못할 수 있습니다."
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid ""
+"STF reaches this device over the network. Without Wi-Fi it may become "
+"unavailable until someone enables Wi-Fi on the device again."
+msgstr ""
+"STF는 네트워크를 통해 이 단말기에 연결합니다. Wi-Fi가 없으면 누군가 단말기에서 Wi-Fi를 다시 활성화할 때까지 사용하지 못할 "
+"수 있습니다."
+
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
 msgstr "로그 형식 예시"
@@ -1880,18 +2117,42 @@ msgstr "실제 iPhone용으로 유효한 IPA를 선택하세요."
 msgid "Select all"
 msgstr "모두 선택"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Select an element in the tree, or use Select element and click the device "
+"screen."
+msgstr "트리에서 요소를 선택하거나 '요소 선택'을 사용하여 단말기 화면을 클릭하세요."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Select element"
+msgstr "요소 선택"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "일련 번호"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "서버 에러. 로그를 확인하세요"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr "서비스 상태"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr "세션 선택"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr "세션"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -1923,11 +2184,24 @@ msgstr "이 단말기와 일치하는 WDA 프로파일이 여러 개 있습니�
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
-msgstr ""
+msgstr "이름이 같은 파일이 여러 개 있습니다: {{names}}. 하나씩 업로드하세요."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "휴대폰 흔들기"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr "기간 대비 비율"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
+"기간 대비 비율은 낮과 밤을 포함한 전체 기간 중 단말기가 사용된 시간의 비율입니다. 단말기가 오프라인이었던 시간은 기록되지 않으며 "
+"사용하지 않은 것으로 계산됩니다."
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -1978,6 +2252,11 @@ msgstr "소켓 연결이 끊겼습니다"
 msgid "Someone stole your device."
 msgstr "다른 사용자가 단말기를 가로챘습니다."
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "특수 키"
@@ -1987,12 +2266,13 @@ msgid "Standard"
 msgstr "표준"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "시작"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "유지 관리 시작"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2015,6 +2295,10 @@ msgstr "시작일이 만료일과 같거나 이후입니다"
 msgid "Status"
 msgstr "상태"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr "진행 중"
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2026,12 +2310,22 @@ msgid "Stop Automation"
 msgstr "자동화 중지"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
 #: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "사용 종료"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr "녹화 중지"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr "녹화를 중지하고 동영상 저장"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2077,6 +2371,12 @@ msgstr "온도"
 msgid "Text"
 msgstr "텍스트"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr "CSV 파일에는 기간을 벗어난 부분을 포함하여 각 세션의 전체 시간이 들어 있습니다."
+
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
 msgstr "IPA가 1 GiB 제한을 초과합니다."
@@ -2119,10 +2419,6 @@ msgstr "앱은 설치되었지만 열 수 없습니다. iPhone에서 앱을 열�
 msgid "The app was not found on the iPhone after installation."
 msgstr "설치 후 iPhone에서 앱을 찾을 수 없습니다."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "현재 화면은 보안 화면으로 설정되어 있어 원격으로 볼 수 없습니다."
-
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
 msgstr "지금은 단말기 사용을 종료할 수 없습니다."
@@ -2137,11 +2433,17 @@ msgstr "확인하는 동안 단말기 사용자가 바뀌었습니다. 단말기
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "단말기가 업로드된 파일을 다운로드할 수 없습니다. 다시 업로드하세요."
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr "단말기 목록을 불러오지 못해 세션이 없는 단말기는 여기에 표시되지 않습니다"
+
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
-msgstr ""
+msgstr "단말기가 응답하지 않습니다. 해당 프로바이더가 파일 업로드를 지원하지 않는 STF 버전을 실행 중일 수 있습니다."
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2153,11 +2455,17 @@ msgstr "기존 패키지를 삭제 할 수 없습니다."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "이 위치에 파일을 저장할 수 없습니다."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
-msgstr ""
+msgstr "파일이 저장소에서 허용하는 크기보다 큽니다."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"The first inspection of a simulator starts WebDriverAgent through Appium, "
+"which can take a minute or more."
+msgstr "시뮬레이터를 처음 검사할 때는 Appium을 통해 WebDriverAgent를 시작하므로 1분 이상 걸릴 수 있습니다."
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2366,9 +2674,17 @@ msgstr "전달된 경로가 파일이 아니거나 예상된 '.apk' 확장자로
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "AndroidManifest.xml 파일을 가져올 수 없습니다."
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr "기간은 최대 {{days}}일입니다"
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "프로비저닝 프로파일이 만료되었습니다. IPA에 다시 서명하세요."
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr "크기 제한에 도달하여 녹화가 저장되었습니다."
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2377,6 +2693,28 @@ msgstr "요청된 공용 사용자가 존재하지 않습니다."
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "일정은 그룹이 보류 중일 때만 변경할 수 있습니다"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr "이 탭이 백그라운드에 있는 등의 이유로 화면이 중지되었습니다. 그때까지의 녹화는 저장되었습니다."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr "시뮬레이터가 UI 계층 구조를 반환하지 않았습니다. 다시 시도하세요."
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr "시작은 종료보다 앞서야 합니다"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
+msgstr "시작은 과거여야 합니다"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2401,7 +2739,7 @@ msgstr "테스트가 완료되었습니다. 단말기를 조작하려면 제어�
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
-msgstr ""
+msgstr "업로드가 중단되었습니다. 파일이 저장소에서 허용하는 크기보다 클 수 있습니다."
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2413,7 +2751,7 @@ msgstr "iPhone의 여유 공간이 부족합니다."
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "다음 파일은 {{dir}}에 이미 있으며 새 파일로 바뀝니다: {{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2440,6 +2778,11 @@ msgstr "이 iPhone은 프로비저닝 프로파일에 포함되어 있지 않습
 msgid "Time"
 msgstr "시간"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr "기간 내 사용 시간"
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "팁:"
@@ -2447,6 +2790,10 @@ msgstr "팁:"
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "제목"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr "종료일"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2484,6 +2831,10 @@ msgstr "다시 연결"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "유형"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "UI hierarchy"
+msgstr "UI 계층 구조"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2539,19 +2890,19 @@ msgstr "이 iPhone용으로 서명된 IPA를 업로드하세요. STF는 앱에 �
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "업로드 실패"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "이 폴더에 파일 업로드"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "{{name}} 업로드 중"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "{{name}} 업로드 중({{index}}/{{total}})"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2562,12 +2913,17 @@ msgstr "업로드중..."
 msgid "Usable Devices"
 msgstr "사용 가능한 단말기"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr "사용 현황"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "사용"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "사용자"
@@ -2577,6 +2933,7 @@ msgid "User list"
 msgstr "사용자 목록"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "사용자 선택"
@@ -2588,6 +2945,7 @@ msgstr "사용자 이름"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "사용자"
 
@@ -2689,12 +3047,15 @@ msgstr "WebDriverAgent를 다시 시작하는 중입니다. 단말기 잠금 해
 msgid "Weekly"
 msgstr "매주"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr "표시할 세션의 사용자"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
@@ -2761,9 +3122,23 @@ msgstr "당신(혹은 다른 누군가)이 단말기를 사용 종료 하였습�
 msgid "iPhone controls"
 msgstr "iPhone 제어"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhone 상태"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "unique"
+msgstr "고유함"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "{{count}} matches"
+msgstr "{{count}}개 일치"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -2776,6 +3151,8 @@ msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
+"{{name}} 님이 이 단말기의 유지 관리를 시작했습니다: {{reason}}. 계속 사용할 수 있지만, 사용을 종료하거나 단말기가 "
+"다시 시작되면 관리자만 사용할 수 있습니다."
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"

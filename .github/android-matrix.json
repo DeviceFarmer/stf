@@ -33,7 +33,11 @@
     "37.2 is published only on the dev SDK channel, hence its channel key.",
     "--channel is cumulative, so the stable legs are unaffected. The 37.2 betas",
     "are deliberately excluded: GA supersedes them, and Google prunes beta",
-    "images after GA, which would make the leg self-skip green with no coverage."
+    "images after GA, which would make the leg self-skip green with no coverage.",
+    "",
+    "shell_port: a local TCP port for the serial console, where a shell",
+    "still answers when adbd does not. 8.1 has it because its adbd sometimes hangs",
+    "after adb root, and hung-adbd.mts then saves what adbd is doing."
   ],
   "include": [
     {"android": "5.0", "api": "21", "target": "default", "arch": "x86", "boot": 900},
@@ -42,7 +46,7 @@
     {"android": "7", "api": "24", "target": "default", "arch": "x86", "boot": 900},
     {"android": "7.1", "api": "25", "target": "default", "arch": "x86", "boot": 900},
     {"android": "8", "api": "26", "target": "default", "arch": "x86_64", "boot": 900},
-    {"android": "8.1", "api": "27", "target": "default", "arch": "x86_64", "boot": 900},
+    {"android": "8.1", "api": "27", "target": "default", "arch": "x86_64", "boot": 900, "shell_port": 5590},
     {"android": "9", "api": "28", "target": "default", "arch": "x86_64", "boot": 900},
     {"android": "10", "api": "29", "target": "default", "arch": "x86_64", "boot": 900},
     {"android": "11", "api": "30", "target": "default", "arch": "x86_64", "boot": 900},

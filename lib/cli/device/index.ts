@@ -30,8 +30,9 @@ var builder = function(yargs: Argv) {
     , default: 60000
     })
     .option('cleanup', {
-      describe: 'Attempt to reset the device between uses by uninstalling' +
-        'apps, resetting accounts and clearing caches. Does not do a perfect ' +
+      describe: 'Attempt to reset the device between uses by uninstalling ' +
+        'apps, stopping processes left running over adb, removing new files ' +
+        'from /data/local/tmp and clearing caches. Does not do a perfect ' +
         'job currently. Negate with --no-cleanup.'
     , type: 'boolean'
     , default: true
@@ -43,6 +44,15 @@ var builder = function(yargs: Argv) {
     })
     .option('cleanup-bluetooth-bonds', {
       describe: 'Whether to remove Bluetooth bonds during cleanup.'
+    , type: 'boolean'
+    , default: false
+    })
+    .option('cleanup-restore-settings', {
+      describe: 'Whether to put some device settings back during cleanup to what they were ' +
+        'before the session: Wi-Fi, airplane mode (Android 11 and later), HTTP proxy, ringer ' +
+        'mode, font size (Android 7 and later), and screen size and density. Also undoes what ' +
+        'an operator changed on the device while somebody used it. Wi-Fi and airplane mode are ' +
+        'left alone on devices connected over the network.'
     , type: 'boolean'
     , default: false
     })
@@ -129,6 +139,13 @@ var builder = function(yargs: Argv) {
       describe: 'The JPG quality to use for the screen.'
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
+    })
+    .option('device-audio', {
+      describe: 'Let viewers listen to the media sound of Android 12+ devices in the ' +
+        'browser. Needs the scrcpy-server jar. The speaker of the device is silent ' +
+        'while somebody listens.'
+    , type: 'boolean'
+    , default: false
     })
     .option('screen-codec', {
       describe: 'The codec of the Android screen stream: auto (default) uses ' +
@@ -231,8 +248,8 @@ var builder = function(yargs: Argv) {
     .option('sim-refresh-interval', {
       describe: 'How often in milliseconds to re-read phone/SIM info while the ' +
         'device stays connected, so that a SIM card swap gets noticed without a ' +
-        'reconnect. Zero by default: the info is only read when the device ' +
-        'connects.'
+        'reconnect. Zero by default: apart from the network type, the info is ' +
+        'only read when the device connects.'
     , type: 'number'
     , default: 0
     })
@@ -279,6 +296,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , screenFrameRate: argv.screenFrameRate
   , screenJpegQuality: argv.screenJpegQuality
   , screenGrabber: argv.screenGrabber
+  , deviceAudio: argv.deviceAudio
   , screenCodec: argv.screenCodec
   , screenH264BitRate: argv.screenH264BitRate
   , screenH264MaxFps: argv.screenH264MaxFps
@@ -300,6 +318,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , cleanup: argv.cleanup
   , cleanupDisableBluetooth: argv.cleanupDisableBluetooth
   , cleanupBluetoothBonds: argv.cleanupBluetoothBonds
+  , cleanupRestoreSettings: argv.cleanupRestoreSettings
   , cleanupFolder: argv.cleanupFolder
   , screenReset: argv.screenReset
   , simRefreshInterval: argv.simRefreshInterval

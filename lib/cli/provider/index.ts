@@ -66,6 +66,15 @@ var builder = function(yargs: Argv) {
     , type: 'boolean'
     , default: false
     })
+    .option('cleanup-restore-settings', {
+      describe: 'Whether to put some device settings back during cleanup to what they were ' +
+        'before the session: Wi-Fi, airplane mode (Android 11 and later), HTTP proxy, ringer ' +
+        'mode, font size (Android 7 and later), and screen size and density. Also undoes what ' +
+        'an operator changed on the device while somebody used it. Wi-Fi and airplane mode are ' +
+        'left alone on devices connected over the network.'
+    , type: 'boolean'
+    , default: false
+    })
     .option('cleanup-folder', {
       describe: 'Whether to remove pre-defined folder during cleanup. ' +
         'eg. "--cleanup-folder /data/local /tmp"'
@@ -154,6 +163,13 @@ var builder = function(yargs: Argv) {
       describe: 'The JPG quality to use for the screen.'
     , type: 'number'
     , default: process.env.SCREEN_JPEG_QUALITY || 80
+    })
+    .option('device-audio', {
+      describe: 'Let viewers listen to the media sound of Android 12+ devices in the ' +
+        'browser. Needs the scrcpy-server jar. The speaker of the device is silent ' +
+        'while somebody listens.'
+    , type: 'boolean'
+    , default: false
     })
     .option('screen-codec', {
       describe: 'The codec of the Android screen stream: auto (default) uses ' +
@@ -246,8 +262,8 @@ var builder = function(yargs: Argv) {
     .option('sim-refresh-interval', {
       describe: 'How often in milliseconds to re-read phone/SIM info while a ' +
         'device stays connected, so that a SIM card swap gets noticed without a ' +
-        'reconnect. Zero by default: the info is only read when the device ' +
-        'connects. Passed on to every device unit.'
+        'reconnect. Zero by default: apart from the network type, the info is ' +
+        'only read when the device connects. Passed on to every device unit.'
     , type: 'number'
     , default: 0
     , coerce: function(value: number) {
@@ -341,6 +357,7 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       .concat(argv.connectPush.reduce<CliArg[]>(function(all, val) {
         return all.concat(['--connect-push', val])
       }, []))
+      .concat(argv.deviceAudio ? ['--device-audio'] : [])
       .concat(argv.lockRotation ? ['--lock-rotation'] : [])
       .concat(typeof argv.screenH264KeyframeInterval === 'number' ?
         ['--screen-h264-keyframe-interval', argv.screenH264KeyframeInterval] : [])
@@ -350,6 +367,7 @@ var handler = function(argv: CommandArgv<typeof builder, {serial: (string | numb
       .concat(!argv.cleanup ? ['--no-cleanup'] : [])
       .concat(argv.cleanupDisableBluetooth ? ['--cleanup-disable-bluetooth'] : [])
       .concat(argv.cleanupBluetoothBonds ? ['--cleanup-bluetooth-bonds'] : [])
+      .concat(argv.cleanupRestoreSettings ? ['--cleanup-restore-settings'] : [])
       .concat(argv.cleanupFolder ? ['--cleanup-folder' as CliArg].concat(argv.cleanupFolder) : [])
       .concat(!argv.screenReset ? ['--no-screen-reset'] : [])
       .concat(argv.scrcpyServer ? ['--scrcpy-server', argv.scrcpyServer] : [])

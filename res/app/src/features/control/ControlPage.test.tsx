@@ -4,6 +4,7 @@ import {createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes, useLoca
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
+import {appState} from '@/core/app-state'
 import {enhanceDevice} from '@/core/devices/enhance'
 import type {Control} from '@/core/control'
 
@@ -13,6 +14,7 @@ const state = vi.hoisted(() => ({
   , user: {email: 'viewer@example.test', privilege: 'user'}
   , listeners: new Set<() => void>()
   , reloadListeners: new Set<() => void>()
+  , connected: true, socketListeners: new Set<() => void>()
   , mountCount: 0
   , lastJoined: undefined as Device | undefined
 }))
@@ -27,6 +29,7 @@ vi.mock('@/core/devices/store', async() => {
     }
     , () => state.device
   ), loading: false})
+    , useUserDevices: () => ({devices: []})
     , onTrackersReloaded: (listener: () => void) => {
       state.reloadListeners.add(listener)
       return () => {
@@ -35,7 +38,21 @@ vi.mock('@/core/devices/store', async() => {
     }
   }
 })
-vi.mock('@/core/group', () => ({inviteDevice: state.invite, releaseDevice: state.release}))
+vi.mock('@/core/devices/adb-tunnels', () => ({canStopAdbTunnel: () => false
+  , matchesAdbReservation: () => false, useActiveAdbTunnels: () => new Map()}))
+vi.mock('@/core/socket', async() => {
+  const {useSyncExternalStore} = await import('react')
+  return {useSocketConnected: () => useSyncExternalStore(
+    listener => {
+      state.socketListeners.add(listener)
+      return () => {
+        state.socketListeners.delete(listener)
+      }
+    }
+    , () => state.connected
+  )}
+})
+vi.mock('@/core/group', () => ({inviteDevice: state.invite, kickDevice: state.kick, releaseDevice: state.release}))
 vi.mock('@/core/user', () => ({currentUser: state.user}))
 vi.mock('@/ui/modals', () => ({openConfirm: state.confirm}))
 vi.mock('../device-list/standalone-session', () => ({reportStandaloneSession: state.report}))
@@ -61,13 +78,15 @@ vi.mock('./device-control/DeviceControlPanel', async() => {
   }
   return {default: MockDeviceControlPanel}
 })
-import ControlPage from './ControlPage'
+import ControlPage, {panesFor} from './ControlPage'
 
 function phone(overrides: Partial<Device> = {}): Device {
   return enhanceDevice({serial: 'phone', channel: 'device-channel', present: true, status: 3
     , ready: true, platform: 'Android', usage: 'automation', owner: {email: 'runner@example.test'}
     , group: {id: 'shared', name: 'shared', owner: {email: 'admin@example.test'}}, ...overrides} as Device)
 }
+
+const appUser = appState.user
 
 function Location() {
   const location = useLocation()
@@ -93,6 +112,8 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     state.kick.mockReset().mockResolvedValue(undefined)
     state.notify.mockReset()
     state.standalone = false
+    state.connected = true
+    appState.user = state.user as typeof appState.user
     state.user.privilege = 'user'
     state.release.mockReset().mockResolvedValue(undefined)
     state.confirm.mockReset().mockResolvedValue(true)
@@ -104,6 +125,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     root = createRoot(host)
   })
   afterEach(async() => {
+    appState.user = appUser
     vi.useRealTimers()
     await act(async() => root.unmount())
     host.remove()
@@ -132,6 +154,17 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     root = createRoot(host)
     await render(path)
   }
+  it('shows the Logs pane for iOS only when the iPhone streams logs', () => {
+    const ids = (device: Device) => panesFor(device).map(pane => pane.id)
+    expect(ids(phone({platform})).includes('logs')).toBe(platform === 'Android')
+    expect(ids(phone({platform, ios: {logs: true} as NonNullable<Device['ios']>}))).toContain('logs')
+  })
+  it('shows the Inspector pane for iOS only when the backend can read the UI hierarchy', () => {
+    const ids = (device: Device) => panesFor(device).map(pane => pane.id)
+    expect(ids(phone({platform})).includes('inspector')).toBe(platform === 'Android')
+    expect(ids(phone({platform, ios: {inspectable: true} as NonNullable<Device['ios']>})))
+      .toContain('inspector')
+  })
   it('opens automation without an invite and only leaves watch mode after a successful Use', async() => {
     await render()
     expect(location()).toBe('/control/phone?mode=watch')
@@ -336,6 +369,10 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       owner: {email: state.user.email, reservationId: 'this-popup'}
     }), true)
     state.device = acquired
+    await render()
+    expect(state.report).toHaveBeenLastCalledWith(state.device, true)
+    // Its worker restarts
+    state.device = {...acquired, status: 4, using: false}
     await render()
     expect(state.report).toHaveBeenLastCalledWith(state.device, true)
     state.device = phone({platform, owner: null, usage: null})
@@ -735,11 +772,13 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.notify).toHaveBeenCalledOnce()
     expect(home().disabled).toBe(true)
   })
-  it('leaves to the device list when the initial manual invite fails', async() => {
+  it('leaves to the device list and says why when the initial manual invite fails', async() => {
     state.device = phone({platform, owner: null, usage: null})
-    state.invite.mockRejectedValueOnce(new Error('Device refused to join'))
+    const error = new Error('Device refused to join')
+    state.invite.mockRejectedValueOnce(error)
     await render('/control/phone')
     expect(location()).toBe('/')
+    expect(state.notify).toHaveBeenCalledExactlyOnceWith(error, 'Error')
   })
   it('recovers manual control and remounts the screen stream after an STF server restart', async() => {
     const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
@@ -1042,6 +1081,20 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(document.body.textContent).not.toContain('Device was disconnected')
     expect(state.mountCount).toBeGreaterThan(mountsAfterFirst)
   })
+  it('rejoins in a background tab after the device worker restarted', async() => {
+    const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(owned)
+    await render('/control/phone')
+    state.device = owned
+    await render()
+    const restored = phone({platform, owner: {email: state.user.email, reservationId: 'r2'}, usage: null, using: true
+      , likelyLeaveReason: 'status_change'})
+    state.invite.mockResolvedValueOnce(restored)
+    state.device = restored
+    await render()
+    expect(state.invite).toHaveBeenCalledTimes(2)
+  })
   it('keeps the disconnect modal open if the device goes offline again while reconnectSession is in flight', async() => {
     const owned = phone({platform, owner: {email: state.user.email, reservationId: 'r1'}, usage: null, using: true})
     state.device = phone({platform, owner: null, usage: null})
@@ -1075,5 +1128,108 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
       resolveInvite(restored)
     })
     expect(document.body.textContent).toContain('Device was disconnected')
+  })
+  const claim = {claimed: true, claimedByYou: true, claimExpiresAt: Date.now() + 120000}
+  const owned = (overrides: Partial<Device> = {}) => phone({platform, usage: null, using: true
+    , owner: {email: state.user.email, reservationId: 'r1'}, ...overrides})
+  async function lose(device: Device, using = owned()) {
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockResolvedValueOnce(using)
+    await render('/control/phone')
+    state.device = using
+    await render()
+    state.device = device
+    await render()
+    expect(document.body.textContent).toContain('Device was disconnected')
+  }
+  function stopButton() {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+      .find(button => button.textContent === 'Stop Using')
+  }
+  // An iPhone keeps its reservation without a worker, but the API cannot release it then
+  it.each([
+    ['kept for its owner', {owner: null, status: 4, ...claim}]
+    , ['kept for its owner during a reboot', {owner: null, present: false, ready: false, ...claim}]
+    , ...(platform === 'iOS' ? [] : [['held without a worker', {status: 4}] as const])
+  ] as const)('stops using a lost device that is %s', async(_name, overrides) => {
+    await lose(owned(overrides as Partial<Device>))
+    const lost = state.device
+    const button = stopButton()!
+    await act(async() => button.click())
+    await act(async() => button.click())
+    expect(state.release).toHaveBeenCalledExactlyOnceWith(lost)
+    expect(state.kick).not.toHaveBeenCalled()
+    expect(location()).toBe('/devices')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(state.invite).toHaveBeenCalledTimes(1)
+  })
+  it('does not take the device back when it returns right after Stop Using', async() => {
+    await lose(owned({owner: null, status: 4, ...claim}))
+    await act(async() => {
+      stopButton()!.click()
+      state.device = owned({channel: 'next-channel', owner: {email: state.user.email, reservationId: 'r2'}})
+      state.listeners.forEach(listener => listener())
+    })
+    expect(state.invite).toHaveBeenCalledTimes(1)
+  })
+  it('stops using a device that is back while the dialog is still open', async() => {
+    await lose(owned({owner: null, status: 4, ...claim}))
+    state.invite.mockImplementationOnce(() => new Promise(() => {}))
+    state.device = owned({channel: 'next-channel', owner: {email: state.user.email, reservationId: 'r2'}})
+    await render()
+    await act(async() => stopButton()!.click())
+    expect(state.kick).toHaveBeenCalledExactlyOnceWith(state.device)
+    expect(state.release).not.toHaveBeenCalled()
+    expect(location()).toBe('/devices')
+  })
+  it('reports a failed release from the lost dialog', async() => {
+    await lose(owned({owner: null, status: 4, ...claim}))
+    const error = new Error('Device is not responding')
+    state.release.mockRejectedValueOnce(error)
+    await act(async() => stopButton()!.click())
+    expect(state.notify).toHaveBeenCalledExactlyOnceWith(error, 'Stop Using')
+  })
+  it.each([
+    ['was released', {owner: null, likelyLeaveReason: 'ungroup_request'}]
+    , ['was taken by somebody else', {owner: {email: 'other@example.test', reservationId: 'r2'}, using: false}]
+    , ['waits for somebody else\'s next session'
+      , {owner: {email: 'other@example.test', reservationId: 'r2'}, using: false, status: 4}]
+    , ['is kept for somebody else', {owner: null, ...claim, claimedByYou: false}]
+    , ['was kept for too long', {owner: null, status: 4, ...claim, claimExpiresAt: Date.now() - 1}]
+    , ['went away with its provider', {present: false}]
+  ])('offers no Stop Using for a lost device that %s', async(_name, overrides) => {
+    await lose(owned(overrides as Partial<Device>))
+    expect(stopButton()).toBeUndefined()
+  })
+  it('offers an administrator no Stop Using for somebody else\'s lost device', async() => {
+    state.user.privilege = 'admin'
+    const other = {owner: {email: 'other@example.test', reservationId: 'r1'}, using: false, adminAccess: true}
+    state.device = owned(other)
+    await render('/control/phone')
+    for (const overrides of [{status: 4}, {channel: 'next-channel'}]) {
+      state.device = owned({...other, ...overrides})
+      await render()
+      expect(document.body.textContent).toContain('Device was disconnected')
+      expect(stopButton()).toBeUndefined()
+    }
+  })
+  it('offers no Stop Using in a dialog that stayed open until this page only watches', async() => {
+    await lose(owned({owner: null, likelyLeaveReason: 'ungroup_request'}))
+    state.device = phone({platform})
+    await render()
+    state.device = owned({owner: {email: state.user.email, reservationId: 'other-tab'}})
+    await render()
+    expect(location()).toBe('/control/phone?mode=watch')
+    expect(stopButton()).toBeUndefined()
+  })
+  it('hides Stop Using while the browser has no connection to the server', async() => {
+    await lose(owned({owner: null, status: 4, ...claim}))
+    for (const connected of [false, true]) {
+      await act(async() => {
+        state.connected = connected
+        state.socketListeners.forEach(listener => listener())
+      })
+      expect(Boolean(stopButton())).toBe(connected)
+    }
   })
 })

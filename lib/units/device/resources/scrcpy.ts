@@ -1,14 +1,15 @@
 import crypto from 'crypto'
 import fs from 'fs'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
 import pathutil from '../../../util/pathutil.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {Adb, DeviceOptions, ScrcpyResource, Sdk} from '../../../types/device.js'
 import adbSyrup from '../support/adb.js'
 import sdkSyrup from '../support/sdk.js'
+import {AUDIO_MIN_SDK} from '../plugins/screen/audio.js'
 
 export const SCRCPY_SERVER_SHA256 =
   '764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536'
@@ -51,8 +52,8 @@ export function pushJar(
 , serial: string
 , src: string
 , timeoutMs = PUSH_TIMEOUT
-): globalThis.Promise<void> {
-  return new globalThis.Promise<void>((resolve, reject) => {
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     let transfer: PushTransfer | null = null
     let settled = false
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -75,7 +76,7 @@ export function pushJar(
       finish(new Error(`Pushing "${src}" timed out after ${timeoutMs} ms`))
       transfer?.cancel?.()
     }, timeoutMs)
-    globalThis.Promise.resolve(adb.push(serial, src, SCRCPY_SERVER_DEST, 0o644)).then(t => {
+    Promise.resolve(adb.push(serial, src, SCRCPY_SERVER_DEST, 0o644)).then(t => {
       transfer = t
       // stays attached after a cancel, which may report an error
       t.on('error', finish)
@@ -88,8 +89,8 @@ export function pushJar(
   })
 }
 
-export function sha256File(file: string): globalThis.Promise<string> {
-  return new globalThis.Promise((resolve, reject) => {
+export function sha256File(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256')
     fs.createReadStream(file)
       .on('error', reject)
@@ -101,27 +102,28 @@ export function sha256File(file: string): globalThis.Promise<string> {
 export default syrup.serial()
   .dependency(adbSyrup)
   .dependency(sdkSyrup)
-  .define(function(
+  .define(async function(
     options: DeviceOptions
   , adb: Adb
   , sdk: Sdk
   ): Promise<ScrcpyResource> {
     const log = logger.createLogger('device:resources:scrcpy')
     const unavailable: ScrcpyResource = {path: null, available: false}
-    if (options.screenCodec === 'jpeg') {
+    if (options.screenCodec === 'jpeg' &&
+        !(options.deviceAudio && sdk.level >= AUDIO_MIN_SDK)) {
       // minicap only: leave the device as it was without H.264
       log.info('H.264 screen disabled by --screen-codec jpeg')
-      return Promise.resolve(unavailable)
+      return unavailable
     }
     const src = resolveScrcpyJar(options.scrcpyServer)
 
     if (!src) {
       log.info('No scrcpy-server jar configured, H.264 screen unavailable')
-      return Promise.resolve(unavailable)
+      return unavailable
     }
     if (sdk.level < MIN_SDK) {
       log.info('SDK %d is below %d, H.264 screen unavailable', sdk.level, MIN_SDK)
-      return Promise.resolve(unavailable)
+      return unavailable
     }
     const jar = src
 
@@ -130,9 +132,9 @@ export default syrup.serial()
     }
 
     // Cheap guard before each start: something may have removed the jar
-    async function ensure(): globalThis.Promise<void> {
+    async function ensure(): Promise<void> {
       try {
-        await adb.stat(options.serial, SCRCPY_SERVER_DEST).timeout(5000)
+        await withTimeout(adb.stat(options.serial, SCRCPY_SERVER_DEST), 5000)
       }
       catch {
         log.info('scrcpy-server jar missing on device, pushing it again')
@@ -140,27 +142,23 @@ export default syrup.serial()
       }
     }
 
-    async function install(): globalThis.Promise<ScrcpyResource> {
-      try {
-        const digest = await sha256File(jar)
-        if (digest !== SCRCPY_SERVER_SHA256) {
-          log.error(
-            'scrcpy-server jar "%s" has sha256 %s, expected %s; H.264 screen unavailable'
-          , jar
-          , digest
-          , SCRCPY_SERVER_SHA256
-          )
-          return unavailable
-        }
-        log.info('Installing "%s" as "%s"', jar, SCRCPY_SERVER_DEST)
-        await push()
-        return {path: SCRCPY_SERVER_DEST, available: true, ensure}
-      }
-      catch (err) {
-        log.error('Unable to install scrcpy-server: %s', (err as Error).message)
+    try {
+      const digest = await sha256File(jar)
+      if (digest !== SCRCPY_SERVER_SHA256) {
+        log.error(
+          'scrcpy-server jar "%s" has sha256 %s, expected %s; H.264 screen unavailable'
+        , jar
+        , digest
+        , SCRCPY_SERVER_SHA256
+        )
         return unavailable
       }
+      log.info('Installing "%s" as "%s"', jar, SCRCPY_SERVER_DEST)
+      await push()
+      return {path: SCRCPY_SERVER_DEST, available: true, ensure}
     }
-
-    return Promise.resolve(install())
+    catch (err) {
+      log.error('Unable to install scrcpy-server: %s', (err as Error).message)
+      return unavailable
+    }
   })

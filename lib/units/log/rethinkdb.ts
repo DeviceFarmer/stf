@@ -1,5 +1,3 @@
-import Promise from 'bluebird'
-
 import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
 import wirerouter from '../../wire/router.js'
@@ -21,7 +19,7 @@ export default function(options: LogRethinkdbOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -29,6 +27,9 @@ export default function(options: LogRethinkdbOptions) {
         return Promise.resolve(true)
       })
     })
+  }))
+  .catch(function(err) {
+    log.error('Unable to connect to sub endpoint', err)
   })
 
   // Establish always-on channels
@@ -40,7 +41,9 @@ export default function(options: LogRethinkdbOptions) {
   sub.on('message', wirerouter()
     .on(wire.DeviceLogMessage, function(channel, message) {
       if (message.priority >= options.priority) {
-        dbapi.saveDeviceLog(message.serial, message)
+        dbapi.saveDeviceLog(message.serial, message).catch(function(err: Error) {
+          log.error('Unable to save a log entry', err.stack)
+        })
       }
     })
     .handler())

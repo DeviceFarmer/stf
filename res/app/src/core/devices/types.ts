@@ -80,7 +80,9 @@ export interface DeviceNetwork {
   subtype: string | null
   failover: boolean
   roaming: boolean
-  manual?: boolean
+  state?: string | null
+  operator?: string | null
+  manual?: boolean | null
 }
 
 export interface Device {

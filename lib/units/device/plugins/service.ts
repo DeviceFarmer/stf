@@ -2,7 +2,6 @@ import util from 'util'
 import events from 'events'
 
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
@@ -12,8 +11,9 @@ import streamutil from '../../../util/streamutil.js'
 import logger from '../../../util/logger.js'
 import ms from '../../../wire/messagestream.js'
 import lifecycle from '../../../util/lifecycle.js'
+import {delay, openWithTimeout, withTimeout} from '../../../util/timeout.js'
 import {computeDisplaySize} from '../../../util/displayutil.js'
-import type {Transform} from 'stream'
+import type {Duplex, Transform} from 'stream'
 import type {
   Adb
 , DevicePluginOptions
@@ -41,7 +41,10 @@ import {
 
 interface PendingCommand {
   resolve: (value: Buffer) => void
+  reject: (reason: Error) => void
   promise: Promise<Buffer>
+  // The connection the request went out on
+  writer: Transform
 }
 
 interface ServiceRequest {
@@ -52,6 +55,7 @@ class MessageResolver {
   declare resolvers: Record<number, PendingCommand>
   declare await: (id: number, pending: PendingCommand) => Promise<Buffer>
   declare resolve: (id: number, value: Buffer) => Promise<Buffer>
+  declare rejectAll: (writer: Transform, reason: Error) => void
 
   constructor() {
     this.resolvers = Object.create(null)
@@ -70,6 +74,18 @@ class MessageResolver {
       delete this.resolvers[id]
       pending.resolve(value)
       return pending.promise
+    }
+
+    // The requests that went out on a connection that is gone will never be
+    // answered.
+    this.rejectAll = function(this: MessageResolver, writer, reason) {
+      for (var id of Object.keys(this.resolvers)) {
+        var pending = this.resolvers[Number(id)]!
+        if (pending.writer === writer) {
+          delete this.resolvers[Number(id)]
+          pending.reject(reason)
+        }
+      }
     }
   }
 }
@@ -93,8 +109,25 @@ export default syrup.serial()
     var plugin = new events.EventEmitter() as ServicePlugin
     let rotationHandler: Parameters<ServicePlugin['setRotationHandler']>[0] | null = null
 
+    // Off from the start of a release until the next owner has the device
+    let inputEnabled = true
+    let inputReservation: string | null = null
+    const heldKeys = new Set<number>()
+
     plugin.setRotationHandler = handler => {
       rotationHandler = handler
+    }
+
+    plugin.setInputEnabled = (enabled, reservationId) => {
+      inputEnabled = enabled
+      inputReservation = reservationId ?? null
+      if (!enabled) {
+        // Their key up would come too late
+        for (const keyCode of heldKeys) {
+          keyEvent({event: apk.wire.KeyEvent.UP, keyCode})
+        }
+        heldKeys.clear()
+      }
     }
 
     var agent = {
@@ -132,72 +165,71 @@ export default syrup.serial()
       )
     }
 
-    function callService(intent: string) {
-      var startServiceCmd = (sdk.level < 26) ? 'startservice' : 'start-foreground-service'
-      log.info('using \'%s\' command for API %s', startServiceCmd, sdk.level)
-      return adb.shell(options.serial, util.format(
-        'am %s --user 0 %s'
-        , startServiceCmd, intent
-        ))
-        .timeout(15000)
-        .then(function(out) {
-          return streamutil.findLine(out, /^Error/)
-            .finally(function() {
-              out.end()
-            })
-            .timeout(10000)
-            .then(function(line) {
-              if (line.indexOf('--user') !== -1) {
-                return adb.shell(options.serial, util.format(
-                  'am %s %s'
-                  , startServiceCmd, intent
-                  ))
-                  .timeout(15000)
-                  .then(function() {
-                    return streamutil.findLine(out, /^Error/)
-                      .finally(function() {
-                        out.end()
-                      })
-                      .timeout(10000)
-                      .then(function(line) {
-                        throw new Error(util.format(
-                          'Service had an error: "%s"'
-                          , line
-                        ))
-                      })
-                      .catch(streamutil.NoSuchLineError, function() {
-                        return true
-                      })
-                  })
-              }
-              else {
-                throw new Error(util.format(
-                  'Service had an error: "%s"'
-                  , line
-                ))
-              }
-            })
-            .catch(streamutil.NoSuchLineError, function() {
-              return true
-            })
-        })
+    // Resolves with the line in which `am` reports an error, or null if there is none.
+    async function findError(out: Duplex) {
+      try {
+        return await withTimeout(streamutil.findLine(out, /^Error/), 10000)
+      }
+      catch (err) {
+        if (err instanceof streamutil.NoSuchLineError) {
+          return null
+        }
+        throw err
+      }
+      finally {
+        out.end()
+      }
     }
 
+    async function callService(intent: string) {
+      var startServiceCmd = (sdk.level < 26) ? 'startservice' : 'start-foreground-service'
+      log.info('using \'%s\' command for API %s', startServiceCmd, sdk.level)
+      const out = await withTimeout(adb.shell(options.serial, util.format(
+        'am %s --user 0 %s'
+        , startServiceCmd, intent
+        )), 15000)
+      let line = await findError(out)
+      if (line !== null && line.indexOf('--user') !== -1) {
+        line = await findError(await withTimeout(adb.shell(options.serial, util.format(
+          'am %s %s'
+          , startServiceCmd, intent
+          )), 15000))
+      }
+      if (line !== null) {
+        throw new Error(util.format('Service had an error: "%s"', line))
+      }
+    }
+
+    // Set while the service is being relaunched: what is written to the old
+    // connection is lost.
+    var serviceRelaunch: Promise<void> | null = null
+
     function prepareForServiceDeath(conn: LocalSocket) {
+      var writer = service.writer!
+
       function endListener() {
         var startTime = Date.now()
         log.important('Service connection ended, attempting to relaunch')
 
+        // The service drops the connection when it fails to handle a request,
+        // so the requests still waiting would only time out.
+        messageResolver.rejectAll(writer, new Error(
+          'The service on the device closed the connection without answering'))
+
         /* eslint no-use-before-define: 0 */
-        openService()
-          .timeout(5000)
+        var relaunch = serviceRelaunch = withTimeout(openService(), 5000)
           .then(function() {
             log.important('Service relaunched in %dms', Date.now() - startTime)
           })
-          .catch(function(err) {
-            log.fatal('Service connection could not be relaunched', err.stack)
-            lifecycle.fatal()
+          .finally(function() {
+            if (serviceRelaunch === relaunch) {
+              serviceRelaunch = null
+            }
           })
+        relaunch.catch(function(err) {
+          log.fatal('Service connection could not be relaunched', err.stack)
+          lifecycle.fatal()
+        })
       }
 
       conn.once('end', endListener)
@@ -294,25 +326,21 @@ export default syrup.serial()
     // The APK should be up to date at this point. If it was reinstalled, the
     // service should have been automatically stopped while it was happening.
     // So, we should be good to go.
-    function openService() {
+    async function openService() {
       log.info('Launching service')
-      return callService(util.format(
+      await callService(util.format(
         "-a '%s' -n '%s'"
         , apk.startIntent.action
         , apk.startIntent.component
       ))
-        .then(function() {
-          return devutil.waitForLocalSocket(adb, options.serial, service.sock)
-            .timeout(15000)
-        })
-        .then(function(conn) {
-          service.socket = conn
-          service.reader = conn.pipe(new ms.DelimitedStream()) as Transform
-          service.reader.on('data', handleEnvelope)
-          service.writer = new ms.DelimitingStream() as Transform
-          service.writer.pipe(conn)
-          return prepareForServiceDeath(conn)
-        })
+      const conn = await withTimeout(
+        devutil.waitForLocalSocket(adb, options.serial, service.sock), 15000)
+      service.socket = conn
+      service.reader = conn.pipe(new ms.DelimitedStream()) as Transform
+      service.reader.on('data', handleEnvelope)
+      service.writer = new ms.DelimitingStream() as Transform
+      service.writer.pipe(conn)
+      prepareForServiceDeath(conn)
     }
 
     // openAgent() bounds each of its steps on its own: stopAgent 15s, the
@@ -320,6 +348,7 @@ export default syrup.serial()
     // the worst case. The overall limit sits just above that sum so a slow
     // but working relaunch is not cut short, while a stuck one still fails.
     var agentRelaunchTimeout = 50000
+    let agentRelaunch: Promise<void> | null = null
 
     function prepareForAgentDeath(conn: LocalSocket) {
       var writer = agent.writer
@@ -341,8 +370,7 @@ export default syrup.serial()
 
         var startTime = Date.now()
         log.important('Agent connection ended, attempting to relaunch')
-        openAgent()
-          .timeout(agentRelaunchTimeout)
+        agentRelaunch = withTimeout(openAgent(), agentRelaunchTimeout)
           .then(function() {
             log.important('Agent relaunched in %dms', Date.now() - startTime)
           })
@@ -365,37 +393,24 @@ export default syrup.serial()
       })
     }
 
-    function openAgent() {
+    async function openAgent() {
       log.info('Launching agent')
-      return stopAgent()
-        .timeout(15000)
-        .then(function() {
-          return devutil.ensureUnusedLocalSocket(adb, options.serial, agent.sock)
-            .timeout(10000)
-        })
-        .then(function() {
-          return adb.shell(options.serial, util.format(
-              "export CLASSPATH='%s'; exec app_process /system/bin '%s'"
-            , apk.path
-            , apk.main
-            ))
-            .timeout(10000)
-        })
-        .then(function(out) {
-          streamutil.talk(log, 'Agent says: "%s"', out)
-        })
-        .then(function() {
-          return devutil.waitForLocalSocket(adb, options.serial, agent.sock)
-            .timeout(10000)
-        })
-        .then(function(conn) {
-          agent.socket = conn
-          agent.reader = conn.pipe(new ms.DelimitedStream()) as Transform
-          agent.reader.on('data', handleEnvelope)
-          agent.writer = new ms.DelimitingStream() as Transform
-          agent.writer.pipe(conn)
-          return prepareForAgentDeath(conn)
-        })
+      await withTimeout(stopAgent(), 15000)
+      await withTimeout(devutil.ensureUnusedLocalSocket(adb, options.serial, agent.sock), 10000)
+      const out = await openWithTimeout(adb.shell(options.serial, util.format(
+        "export CLASSPATH='%s'; exec app_process /system/bin '%s'"
+      , apk.path
+      , apk.main
+      )), 10000)
+      streamutil.talk(log, 'Agent says: "%s"', out)
+      const conn = await openWithTimeout(
+        devutil.waitForLocalSocket(adb, options.serial, agent.sock), 10000)
+      agent.socket = conn
+      agent.reader = conn.pipe(new ms.DelimitedStream()) as Transform
+      agent.reader.on('data', handleEnvelope)
+      agent.writer = new ms.DelimitingStream() as Transform
+      agent.writer.pipe(conn)
+      prepareForAgentDeath(conn)
     }
 
     function runAgentCommand(type: number, cmd: ServiceRequest) {
@@ -420,6 +435,30 @@ export default syrup.serial()
       )
     }
 
+    // Input that names its reservation is only for that one
+    function acceptsInput(reservationId?: string | null) {
+      return inputEnabled && (!reservationId || reservationId === inputReservation)
+    }
+
+    function ownerKey(event: number, key: string, reservationId?: string | null) {
+      if (!acceptsInput(reservationId)) {
+        return
+      }
+      try {
+        const keyCode = keyutil.namedKey(key)
+        keyEvent({event, keyCode})
+        if (event === apk.wire.KeyEvent.DOWN) {
+          heldKeys.add(keyCode)
+        }
+        else {
+          heldKeys.delete(keyCode)
+        }
+      }
+      catch (e) {
+        log.warn((e as Error).message)
+      }
+    }
+
     plugin.type = function(text) {
       return runAgentCommand(
         apk.wire.MessageType.DO_TYPE
@@ -427,16 +466,15 @@ export default syrup.serial()
       )
     }
 
-    plugin.paste = function(text) {
-      return plugin.setClipboard(text)
-        .delay(500) // Give it a little bit of time to settle.
-        .then(function() {
-          keyEvent({
-            event: apk.wire.KeyEvent.PRESS
-          , keyCode: adb.Keycode.KEYCODE_V
-          , ctrlKey: true
-          })
-        })
+    plugin.paste = async function(text, signal) {
+      await plugin.setClipboard(text, signal)
+      await delay(500) // Give it a little bit of time to settle.
+      signal?.throwIfAborted()
+      keyEvent({
+        event: apk.wire.KeyEvent.PRESS
+      , keyCode: adb.Keycode.KEYCODE_V
+      , ctrlKey: true
+      })
     }
 
     plugin.copy = function() {
@@ -446,9 +484,10 @@ export default syrup.serial()
     }
 
     function runRequest(writer: Transform, type: number, cmd: ServiceRequest) {
-      var resolve_!: (value: Buffer) => void
-      var promise = new Promise<Buffer>(function(resolve) {
+      var resolve_!: (value: Buffer) => void, reject_!: (reason: Error) => void
+      var promise = new Promise<Buffer>(function(resolve, reject) {
         resolve_ = resolve
+        reject_ = reject
       })
       var id = Math.floor(Math.random() * 0xFFFFFF)
       writer.write(new apk.wire.Envelope(
@@ -456,24 +495,47 @@ export default syrup.serial()
         , type
         , cmd.encodeNB()
       ).encodeNB())
-      return messageResolver.await(id, {resolve: resolve_, promise: promise})
+      return messageResolver.await(id, {
+        resolve: resolve_
+      , reject: reject_
+      , promise: promise
+      , writer: writer
+      })
     }
 
-    function runServiceCommand(type: number, cmd: ServiceRequest) {
-      return runRequest(service.writer!, type, cmd)
+    function runServiceCommand(
+      type: number
+    , cmd: ServiceRequest
+    , timeout: number
+    , signal?: AbortSignal
+    ) {
+      async function run() {
+        if (serviceRelaunch) {
+          await serviceRelaunch
+        }
+        signal?.throwIfAborted()
+        return runRequest(service.writer!, type, cmd)
+      }
+      return withTimeout(run(), timeout)
     }
 
     // Unlike runAgentCommand(), this is for the requests the agent answers.
-    function runAgentRequest(type: number, cmd: ServiceRequest) {
-      return runRequest(agent.writer!, type, cmd)
+    function runAgentRequest(type: number, cmd: ServiceRequest, timeout: number) {
+      async function run() {
+        if (!agent.writer) {
+          throw new Error('Agent is not connected')
+        }
+        return runRequest(agent.writer, type, cmd)
+      }
+      return withTimeout(run(), timeout)
     }
 
     plugin.getDisplay = function(id) {
       return runServiceCommand(
           apk.wire.MessageType.GET_DISPLAY
         , new apk.wire.GetDisplayRequest(id)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.GetDisplayResponse.decode(data) as
             NonNullableFields<GetDisplayResponse>
@@ -508,26 +570,83 @@ export default syrup.serial()
       )
     }
 
+    // Unlocking makes Android write back the rotation it has in memory, which it only refreshes
+    // some time after a lock. Unlocked at once, the screen often returns to the old rotation. On a
+    // busy device that also happens after a while, so check it, and lock once more for longer. All
+    // of it has to be over before a stopping worker gives up waiting, or the device stays locked.
+    const unlockDelayMs = 200
+    const rotationCheckDelayMs = 300
+    const rotationCheckTimeoutMs = 400
+    const retryUnlockDelayMs = 800
+    let rotationSettled = Promise.resolve()
+    let rotationRequests = 0
+
+    async function wasRotationLost(rotation: number) {
+      try {
+        const output = await rotationShell('settings get system user_rotation'
+        , AbortSignal.timeout(rotationCheckTimeoutMs))
+        return /^[0-3]$/.test(output.trim()) && Number(output) * 90 !== rotation
+      }
+      catch (err) {
+        log.debug('Unable to check the rotation', err)
+        return false
+      }
+    }
+
+    // A newer rotation replaces what is left of an older one. One that comes while the agent is
+    // relaunched is sent afterwards, or the device could stay locked or keep a wrong rotation.
+    function setRotation(rotation: number, lock: boolean) {
+      const id = ++rotationRequests
+
+      async function send(locked: boolean) {
+        if (!agent.writer) {
+          await agentRelaunch
+        }
+        if (id === rotationRequests) {
+          runAgentCommand(
+            apk.wire.MessageType.SET_ROTATION
+          , new apk.wire.SetRotationRequest(rotation, locked)
+          )
+        }
+      }
+
+      async function run() {
+        await send(true)
+        if (lock) {
+          return
+        }
+        await delay(unlockDelayMs)
+        await send(false)
+        await delay(rotationCheckDelayMs)
+        if (await wasRotationLost(rotation) && id === rotationRequests) {
+          await send(true)
+          await delay(retryUnlockDelayMs)
+          await send(false)
+        }
+      }
+
+      rotationSettled = run()
+    }
+
     plugin.rotate = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, options.lockRotation || false)
-      )
+      setRotation(rotation, options.lockRotation || false)
     }
 
     plugin.freezeRotation = function(rotation) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, true)
-      )
+      setRotation(rotation, true)
     }
 
     // STFService freezes at the rotation before thawing, so it is also what user_rotation keeps
     plugin.thawRotation = function(rotation = 0) {
-      return runAgentCommand(
-        apk.wire.MessageType.SET_ROTATION
-      , new apk.wire.SetRotationRequest(rotation, false)
-      )
+      setRotation(rotation, false)
+    }
+
+    plugin.waitForRotation = async function() {
+      let settled
+      while (settled !== rotationSettled) {
+        settled = rotationSettled
+        await settled
+      }
     }
 
     async function rotationShell(command: string, signal: AbortSignal) {
@@ -540,9 +659,8 @@ export default syrup.serial()
       }
     }
 
-    plugin.getRotationState = async function(signal, savedOnly = false) {
-      return parseRotationSettingsOutput(
-        await rotationShell(rotationSettingsCommand, signal), savedOnly)
+    plugin.getRotationState = async function(signal) {
+      return parseRotationSettingsOutput(await rotationShell(rotationSettingsCommand, signal))
     }
 
     plugin.persistRotationBaseline = async function(state, signal) {
@@ -553,6 +671,8 @@ export default syrup.serial()
     }
 
     plugin.clearRotationBaseline = async function(state, signal) {
+      // The settings can match for a moment before the restore has changed them
+      await plugin.waitForRotation()
       const output = await rotationShell(clearRotationBaselineCommand(state), signal)
       if (output.trim() !== 'ok') {
         throw new Error(output.trim() || 'Unable to remove the saved rotation settings')
@@ -563,8 +683,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.GET_VERSION
         , new apk.wire.GetVersionRequest()
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.GetVersionResponse.decode(data)
           if (response.success) {
@@ -578,8 +698,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.SET_KEYGUARD_STATE
         , new apk.wire.SetKeyguardStateRequest(false)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetKeyguardStateResponse.decode(data)
           if (!response.success) {
@@ -592,8 +712,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.SET_KEYGUARD_STATE
         , new apk.wire.SetKeyguardStateRequest(true)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetKeyguardStateResponse.decode(data)
           if (!response.success) {
@@ -606,8 +726,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.SET_WAKE_LOCK
         , new apk.wire.SetWakeLockRequest(true)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetWakeLockResponse.decode(data)
           if (!response.success) {
@@ -620,8 +740,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.SET_WAKE_LOCK
         , new apk.wire.SetWakeLockRequest(false)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetWakeLockResponse.decode(data)
           if (!response.success) {
@@ -634,8 +754,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.DO_IDENTIFY
         , new apk.wire.DoIdentifyRequest(options.serial)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.DoIdentifyResponse.decode(data)
           if (!response.success) {
@@ -644,15 +764,16 @@ export default syrup.serial()
         })
     }
 
-    plugin.setClipboard = function(text) {
+    plugin.setClipboard = function(text, signal) {
       return runServiceCommand(
           apk.wire.MessageType.SET_CLIPBOARD
         , new apk.wire.SetClipboardRequest(
             apk.wire.ClipboardType.TEXT
           , text
           )
+        , 10000
+        , signal
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetClipboardResponse.decode(data)
           if (!response.success) {
@@ -690,8 +811,8 @@ export default syrup.serial()
         , new apk.wire.GetClipboardRequest(
             apk.wire.ClipboardType.TEXT
           )
+        , 10000
         )
-        .timeout(10000)
         .then(readClipboardResponse)
     }
 
@@ -704,8 +825,8 @@ export default syrup.serial()
         , new apk.wire.GetClipboardRequest(
             apk.wire.ClipboardType.TEXT
           )
+        , 5000
         )
-        .timeout(5000)
         .then(readAgentClipboardResponse)
         .catch(function(err) {
           if (err instanceof ClipboardNotTextError) {
@@ -723,8 +844,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.GET_BROWSERS
         , new apk.wire.GetBrowsersRequest()
+        , 15000
         )
-        .timeout(15000)
         .then(function(data) {
           var response = apk.wire.GetBrowsersResponse.decode(data)
           if (response.success) {
@@ -739,8 +860,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.GET_PROPERTIES
         , new apk.wire.GetPropertiesRequest(properties)
+        , 15000
         )
-        .timeout(15000)
         .then(function(data) {
           var response = apk.wire.GetPropertiesResponse.decode(data)
           if (response.success) {
@@ -754,12 +875,13 @@ export default syrup.serial()
         })
     }
 
-    plugin.getAccounts = function(data) {
+    plugin.getAccounts = function(data, signal) {
       return runServiceCommand(
         apk.wire.MessageType.GET_ACCOUNTS
       , new apk.wire.GetAccountsRequest({type: data.type})
+      , 15000
+      , signal
       )
-      .timeout(15000)
       .then(function(data) {
         var response = apk.wire.GetAccountsResponse.decode(data)
         if (response.success) {
@@ -769,15 +891,16 @@ export default syrup.serial()
       })
     }
 
-    plugin.removeAccount = function(data) {
+    plugin.removeAccount = function(data, signal) {
       return runServiceCommand(
         apk.wire.MessageType.DO_REMOVE_ACCOUNT
       , new apk.wire.DoRemoveAccountRequest({
           type: data.type
         , account: data.account
         })
+      , 15000
+      , signal
       )
-      .timeout(15000)
       .then(function(data) {
         var response = apk.wire.DoRemoveAccountResponse.decode(data)
         if (response.success) {
@@ -787,12 +910,13 @@ export default syrup.serial()
       })
     }
 
-    plugin.addAccountMenu = function() {
+    plugin.addAccountMenu = function(signal) {
       return runServiceCommand(
         apk.wire.MessageType.DO_ADD_ACCOUNT_MENU
       , new apk.wire.DoAddAccountMenuRequest()
+      , 15000
+      , signal
       )
-      .timeout(15000)
       .then(function(data) {
         var response = apk.wire.DoAddAccountMenuResponse.decode(data)
         if (response.success) {
@@ -806,8 +930,8 @@ export default syrup.serial()
       return runServiceCommand(
         apk.wire.MessageType.DO_CLEAN_BLUETOOTH_BONDED_DEVICES
         , new apk.wire.DoCleanBluetoothBondedDevicesRequest()
+        , 15000
       )
-        .timeout(15000)
         .then(function(data) {
           var response = apk.wire.DoCleanBluetoothBondedDevicesResponse.decode(data)
           if (response.success) {
@@ -817,12 +941,111 @@ export default syrup.serial()
         })
     }
 
-    plugin.setRingerMode = function(mode) {
+    async function shellOutput(command: string) {
+      const out = await withTimeout(adb.shell(options.serial, command), 10000)
+      try {
+        return (await withTimeout(streamutil.readAll(out), 10000)).toString()
+      }
+      finally {
+        out.end()
+      }
+    }
+
+    // Changes made from the shell, one at a time: separate shells may run their commands in any
+    // order, and one still waiting for the state an older one asked for would wait in vain.
+    //
+    // A change gives up in CHANGE_TIMEOUT from the request, under the 30 s the plugins calling this
+    // wait, so that a change the user was told failed does not run later, maybe for the next owner:
+    // one still waiting for the change before it is skipped, and one under way gets the deadline to
+    // start no further step after it.
+    //
+    // The same goes for a change whose signal aborts, except that one under way is still waited for:
+    // the change after it must not start while the device goes on with this one.
+    var CHANGE_TIMEOUT = 25000
+
+    function changeQueue(late: string) {
+      var last: Promise<void> = Promise.resolve()
+
+      return function(
+        run: (inTime: () => void, deadline: number) => Promise<void>
+      , signal?: AbortSignal
+      ) {
+        var deadline = Date.now() + CHANGE_TIMEOUT
+
+        function inTime() {
+          signal?.throwIfAborted()
+          if (Date.now() >= deadline) {
+            throw new Error(late)
+          }
+        }
+
+        var change = last
+          .catch(function() {
+            // A failed change does not stop the next one
+          })
+          .then(function() {
+            inTime()
+            return run(inTime, deadline)
+          })
+        last = change
+        return withTimeout(change, CHANGE_TIMEOUT, late)
+      }
+    }
+
+    // Since Android 7 an app needs Do Not Disturb access to switch the ringer to or from
+    // silent, and STFService has none, so the service fails such a request. Where the shell
+    // has a command for the ringer mode, it is used, as it needs no access. Elsewhere the
+    // shell grants the service the access.
+    var ringerModeSetter: Promise<'shell' | 'service'> | null = null
+    var changeRingerMode = changeQueue('Unable to set ringer mode in time')
+
+    function getRingerModeSetter() {
+      if (sdk.level < 24) {
+        return Promise.resolve('service' as const)
+      }
+      if (!ringerModeSetter) {
+        ringerModeSetter = shellOutput('cmd audio')
+          .then(function(help) {
+            if (help.indexOf('set-ringer-mode') !== -1) {
+              return 'shell' as const
+            }
+            return shellOutput(util.format('cmd notification allow_dnd %s', apk.pkg))
+              .then(function(out) {
+                if (out.trim()) {
+                  log.warn('Granting Do Not Disturb access to the service said "%s"', out.trim())
+                }
+                return 'service' as const
+              })
+          })
+          .catch(function(err) {
+            // Try again on the next request
+            ringerModeSetter = null
+            throw err
+          })
+      }
+      return ringerModeSetter
+    }
+
+    // The command exits with 0 whatever happens, so the mode it leaves is what tells
+    async function setRingerModeFromShell(mode: number, changeDeadline: number) {
+      const name = apk.builder.lookupEnum('jp.co.cyberagent.stf.proto.RingerMode').valuesById[mode]
+      await shellOutput(util.format('cmd audio set-ringer-mode %s', name))
+      const deadline = Math.min(Date.now() + 5000, changeDeadline)
+      while (await plugin.getRingerMode() !== name) {
+        if (Date.now() >= deadline) {
+          throw new Error('Unable to set ringer mode')
+        }
+        await delay(250)
+      }
+    }
+
+    function setRingerModeFromService(mode: number, signal?: AbortSignal) {
       return runServiceCommand(
           apk.wire.MessageType.SET_RINGER_MODE
         , new apk.wire.SetRingerModeRequest(mode)
+        , 10000
+        , signal
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetRingerModeResponse.decode(data)
           if (!response.success) {
@@ -831,12 +1054,22 @@ export default syrup.serial()
         })
     }
 
+    plugin.setRingerMode = function(mode, signal) {
+      return changeRingerMode(async function(inTime, deadline) {
+        const setter = await getRingerModeSetter()
+        inTime()
+        await (setter === 'shell' ?
+          setRingerModeFromShell(mode, deadline) :
+          setRingerModeFromService(mode, signal))
+      }, signal)
+    }
+
     plugin.getRingerMode = function() {
       return runServiceCommand(
           apk.wire.MessageType.GET_RINGER_MODE
         , new apk.wire.GetRingerModeRequest()
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.GetRingerModeResponse.decode(data)
           // Reflection to decode enums to their string values, otherwise
@@ -853,82 +1086,48 @@ export default syrup.serial()
 
     // Android 10 lets no app targeting it toggle Wi-Fi, and STFService targets it, so its
     // answer is always a failure there. The shell still may.
-    plugin.setWifiEnabled = function(enabled) {
+    plugin.setWifiEnabled = function(enabled, signal) {
       if (sdk.level >= 29) {
-        return setWifiEnabledFromShell(enabled)
+        return setWifiEnabledFromShell(enabled, signal)
       }
       return runServiceCommand(
           apk.wire.MessageType.SET_WIFI_ENABLED
         , new apk.wire.SetWifiEnabledRequest(enabled)
+        , 10000
+        , signal
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetWifiEnabledResponse.decode(data)
           if (!response.success) {
-            throw new Error('Unable to set Wifi')
+            throw new Error('Unable to set Wi-Fi')
           }
         })
     }
 
-    // One toggle at a time per radio: separate shells may run their commands in any order, and a
-    // toggle still waiting for the state an older one asked for would wait in vain
     function shellToggler(
       radio: string
     , getStatus: () => Promise<boolean>
     , failure: string
     ) {
-      var toggles: Promise<void> = Promise.resolve()
+      var change = changeQueue(failure + ' in time')
 
-      // svc exits with 0 whatever happens, so the state it leaves is what tells
-      function toggleFromShell(enabled: boolean) {
-        var deadline = 0
-
-        function waitForState(): Promise<void> {
-          return getStatus()
-            .then(function(status) {
-              if (status === enabled) {
-                return Promise.resolve()
-              }
-              if (Date.now() >= deadline) {
-                throw new Error(failure)
-              }
-              return Promise.delay(500).then(waitForState)
-            })
-        }
-
-        return adb.shell(
-          options.serial
-        , util.format('svc %s %s', radio, enabled ? 'enable' : 'disable')
-        )
-          .timeout(10000)
-          .then(function(out) {
-            return Promise.resolve(streamutil.readAll(out))
-              .timeout(10000)
-              .finally(function() {
-                out.end()
-              })
-          })
-          .then(function() {
-            deadline = Date.now() + 10000
-            return waitForState()
-          })
-      }
-
-      return function(enabled: boolean) {
-        var toggle = toggles
-          .catch(function() {
-            // A failed toggle does not stop the next one
-          })
-          .then(function() {
-            return toggleFromShell(enabled)
-          })
-        toggles = toggle
-        return toggle
+      return function(enabled: boolean, signal?: AbortSignal) {
+        return change(async function(inTime, changeDeadline) {
+          await shellOutput(util.format('svc %s %s', radio, enabled ? 'enable' : 'disable'))
+          // svc exits with 0 whatever happens, so the state it leaves is what tells
+          const deadline = Math.min(Date.now() + 10000, changeDeadline)
+          while (await getStatus() !== enabled) {
+            if (Date.now() >= deadline) {
+              throw new Error(failure)
+            }
+            await delay(500)
+          }
+        }, signal)
       }
     }
 
     var setWifiEnabledFromShell = shellToggler(
-      'wifi', () => plugin.getWifiStatus(), 'Unable to set Wifi')
+      'wifi', () => plugin.getWifiStatus(), 'Unable to set Wi-Fi')
     var setBluetoothEnabledFromShell = shellToggler(
       'bluetooth', () => plugin.getBluetoothStatus(), 'Unable to set Bluetooth')
 
@@ -936,14 +1135,14 @@ export default syrup.serial()
       return runServiceCommand(
         apk.wire.MessageType.GET_WIFI_STATUS
       , new apk.wire.GetWifiStatusRequest()
+      , 10000
       )
-      .timeout(10000)
       .then(function(data) {
         var response = apk.wire.GetWifiStatusResponse.decode(data)
         if (response.success) {
           return response.status
         }
-        throw new Error('Unable to get Wifi status')
+        throw new Error('Unable to get Wi-Fi status')
       })
     }
 
@@ -951,29 +1150,50 @@ export default syrup.serial()
     // toggle Bluetooth, which some firmware refuses to grant over adb, and one targeting Android 13
     // cannot toggle it at all. STFService targets Android 15, so its answer is a failure on such
     // devices. The shell needs no permission.
-    plugin.setBluetoothEnabled = function(enabled) {
+    // Requests to turn Bluetooth on, and how many of them were followed by turning it off
+    let bluetoothRequests = 0
+    let bluetoothRequestsUndone = 0
+    plugin.setBluetoothEnabled = function(enabled, signal) {
       if (sdk.level >= 31) {
-        return setBluetoothEnabledFromShell(enabled)
+        return setBluetoothEnabledFromShell(enabled, signal)
       }
+      if (enabled) {
+        bluetoothRequests++
+      }
+      const requests = bluetoothRequests
       return runServiceCommand(
         apk.wire.MessageType.SET_BLUETOOTH_ENABLED
         , new apk.wire.SetBluetoothEnabledRequest(enabled)
+        , 10000
+        , signal
       )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetBluetoothEnabledResponse.decode(data)
           if (!response.success) {
             throw new Error('Unable to set Bluetooth')
           }
+          if (!enabled) {
+            bluetoothRequestsUndone = requests
+          }
         })
+    }
+
+    plugin.disableBluetooth = async function(signal) {
+      // The status is no reason to skip it after a request to turn Bluetooth on: it says off until
+      // that is done. Where the shell does it, the change waits for the ones before it.
+      if (sdk.level < 31 && bluetoothRequests === bluetoothRequestsUndone &&
+          !await plugin.getBluetoothStatus()) {
+        return
+      }
+      await plugin.setBluetoothEnabled(false, signal)
     }
 
     plugin.cleanBluetoothBonds = function() {
       return runServiceCommand(
         apk.wire.MessageType.DO_CLEAN_BLUETOOTH_BONDED_DEVICES
         , new apk.wire.DoCleanBluetoothBondedDevicesRequest()
+        , 10000
       )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.DoCleanBluetoothBondedDevicesResponse.decode(data)
           if (!response.success) {
@@ -986,8 +1206,8 @@ export default syrup.serial()
       return runServiceCommand(
         apk.wire.MessageType.GET_BLUETOOTH_STATUS
         , new apk.wire.GetBluetoothStatusRequest()
+        , 10000
       )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.GetBluetoothStatusResponse.decode(data)
           if (response.success) {
@@ -1001,8 +1221,8 @@ export default syrup.serial()
       return runServiceCommand(
         apk.wire.MessageType.GET_SD_STATUS
       , new apk.wire.GetSdStatusRequest()
+      , 10000
       )
-      .timeout(10000)
       .then(function(data) {
         var response = apk.wire.GetSdStatusResponse.decode(data)
         if (response.success) {
@@ -1021,8 +1241,8 @@ export default syrup.serial()
       return runServiceCommand(
           apk.wire.MessageType.SET_MASTER_MUTE
         , new apk.wire.SetMasterMuteRequest(mode)
+        , 10000
         )
-        .timeout(10000)
         .then(function(data) {
           var response = apk.wire.SetMasterMuteResponse.decode(data)
           if (!response.success) {
@@ -1056,42 +1276,23 @@ export default syrup.serial()
               })
           })
           .on(wire.KeyDownMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.DOWN
-              , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.DOWN, message.key)
           })
           .on(wire.KeyUpMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.UP
-                , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.UP, message.key)
           })
           .on(wire.KeyPressMessage, function(channel, message) {
-            try {
-              keyEvent({
-                event: apk.wire.KeyEvent.PRESS
-                , keyCode: keyutil.namedKey(message.key)
-              })
-            }
-            catch (e) {
-              log.warn((e as Error).message)
-            }
+            ownerKey(apk.wire.KeyEvent.PRESS, message.key, message.reservationId)
           })
           .on(wire.TypeMessage, function(channel, message) {
-            plugin.type(message.text)
+            if (acceptsInput(message.reservationId)) {
+              plugin.type(message.text)
+            }
           })
           .on(wire.RotateMessage, function(channel, message) {
+            if (!inputEnabled) {
+              return
+            }
             if (rotationHandler) {
               rotationHandler(message.rotation, message.requester, message.reservationId)
             }
@@ -1100,5 +1301,7 @@ export default syrup.serial()
             }
           })
       })
-      .return(plugin)
+      .then(function() {
+        return plugin
+      })
   })

@@ -1,5 +1,3 @@
-import Promise from 'bluebird'
-
 var periodicNotify = function<T>(
   promise: T | PromiseLike<T>
 , interval: number

@@ -4,7 +4,8 @@
     "lib": ["ES2022"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "rootDir": ".",
+    "rootDir": "..",
+    "rewriteRelativeImportExtensions": true,
     "strict": true,
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,
@@ -16,6 +17,6 @@
     "newLine": "lf",
     "types": ["node"]
   },
-  "include": ["**/*.ts"],
+  "include": ["**/*.ts", "../tools/ios-mac/*.mts", "../tools/ios-prototype/*.mts"],
   "exclude": []
 }

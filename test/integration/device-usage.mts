@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto'
 import r from 'rethinkdb'
 import type DbApi from '../../lib/db/api.js'
 import type Usage from '../../lib/db/usage.js'
+import type {DeviceUsageDocument} from '../../lib/types/stf.js'
 import tables from '../../lib/db/tables.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
@@ -14,6 +15,8 @@ const database = 'stf_usage_' + randomUUID().replaceAll('-', '')
 const root = await r.connect({host: '127.0.0.1', port, timeout: 3})
 const connections: r.Connection[] = []
 let created = false
+// Holds back the next query of the API until it settles
+const race: {before?: Promise<unknown>} = {}
 try {
   await r.dbCreate(database).run(root)
   created = true
@@ -23,8 +26,10 @@ try {
     const conn = await r.connect({host: '127.0.0.1', port, db: database, timeout: 3})
     connections.push(conn)
     const restore = mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
-      run: (query: r.Operation<unknown>, options?: Partial<r.OperationOptions>) =>
-        query.run(conn, options)
+      run: async(query: r.Operation<unknown>, options?: Partial<r.OperationOptions>) => {
+        await race.before
+        return query.run(conn, options)
+      }
     }})
     try {
       apis.push((await importFresh(new URL('../../lib/db/api.js', import.meta.url))).default)
@@ -442,6 +447,26 @@ try {
   const [open] = await a.listDeviceUsage({from, to, serial: 'ls-1', email: A.email})
   assert.ok(!('end' in open!))
   assert.ok(open!.start instanceof Date)
+
+  // The same sessions one by one, with the asked fields only
+  for (const filter of [{}, {email: A.email}, {serial: 'ls-2'}, {email: B.email, serial: 'ls-2'}]) {
+    const each: DeviceUsageDocument[] = []
+    await a.eachDeviceUsage({from, to, ...filter}, ['id', 'start'], session => each.push(session))
+    assert.deepEqual(ids(each).sort(), ids(await a.listDeviceUsage({from, to, ...filter})).sort())
+    assert.ok(each.every(session => Object.keys(session).sort().join() === 'id,start'))
+  }
+  // A session that closes between the two queries counts once
+  const seen: string[] = []
+  await a.eachDeviceUsage({from, to}, ['id', 'end'], session => {
+    seen.push(session.id)
+    race.before ??= r.table('deviceUsage').get('ls-open-before')
+      .update({end: at(2), endReason: 'released'}).run(conn)
+  })
+  assert.ok((await usageRows('ls-open-before')).end)
+  assert.equal(seen.filter(id => id === 'ls-open-before').length, 1)
+  assert.deepEqual(ids(await a.loadDeviceUsage(['ls-inside', 'missing', 'ls-anonymized']))
+    , ['ls-inside', 'ls-anonymized'])
+  assert.deepEqual(await a.loadDeviceUsage([]), [])
 
   process.stdout.write('Device usage integration passed against real RethinkDB.\n')
 }

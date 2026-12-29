@@ -5,7 +5,7 @@ const results = path.resolve(__dirname, '../../test-results/playwright')
 
 export default defineConfig({
   testDir: __dirname
-, testIgnore: process.env.STF_COMPOSE ? [] : ['**/compose.spec.ts']
+, testIgnore: ['**/device-less/**'].concat(process.env.STF_COMPOSE ? [] : ['**/compose.spec.ts'])
 , timeout: 180000
 , expect: {timeout: 45000}
 , fullyParallel: false

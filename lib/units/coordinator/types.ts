@@ -102,6 +102,20 @@ export interface CaptureReconciliationAudit {
   projectId: string
 }
 
+/** An operator's request to release a lease whose session creation Grid can't resolve. */
+export interface ForcedReleaseInput {
+  serial: string
+  deviceChecked: true
+  reason: string
+  actor: 'operator'
+  projectId: string
+}
+
+export interface ForcedReleaseAudit extends Omit<ForcedReleaseInput, 'serial'> {
+  at: number
+  previousError: string
+}
+
 export interface Lease {
   id: string
   projectId?: string
@@ -121,6 +135,7 @@ export interface Lease {
   captureUncertain?: boolean
   captureConfirmed?: boolean
   captureReconciliation?: CaptureReconciliationAudit
+  forcedRelease?: ForcedReleaseAudit
   finishState?: 'released' | 'expired'
   error?: string
 }

@@ -5,7 +5,6 @@
 import http from 'http'
 import util from 'util'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 import WebSocket, {WebSocketServer} from 'ws'
 import * as uuid from 'uuid'
@@ -21,6 +20,7 @@ import BroadcastSet from './util/broadcastset.js'
 import StateQueue from '../../../../util/statequeue.js'
 import RiskyStream from '../../../../util/riskystream.js'
 import FailCounter from '../../../../util/failcounter.js'
+import {TimeoutError, delay, openWithTimeout, withTimeout} from '../../../../util/timeout.js'
 import {isFoldablePostureMode} from '../../../../util/displayutil.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
@@ -44,6 +44,7 @@ import {H264Producer} from './h264/producer.js'
 import {createH264Session, type H264Session} from './h264/session.js'
 import {createH264Viewer} from './h264/viewer.js'
 import {gateScreenSockets} from './access.js'
+import {createDeviceAudio, type AudioCodec, type DeviceAudio} from './audio.js'
 
 type SyrupValue<S> = S extends syrup.Syrup<infer T> ? T : never
 type Adb = ReturnType<typeof import('../../../../util/adbutil.js').default>
@@ -59,6 +60,7 @@ interface ScreenStreamOptions {
   screenH264BitRate: number
   screenH264MaxFps: number
   screenH264KeyframeInterval: number
+  deviceAudio?: boolean
   screenAccessApiUrl?: string | undefined
   screenAccessOrigin?: string | undefined
 }
@@ -86,6 +88,16 @@ interface BannerRecovery {
 var log = logger.createLogger('device:plugins:screen:stream')
 const foldProjectionWaitMs = 200
 const foldBannerRetryDelays = [200, 400]
+const maxFailedRecoveries = 3
+
+// Kills captures (-S), but no screenshots (-s), and tells when none is left. Not pkill -9: on
+// Android 12 it ignores the pattern and kills its own shell too. pgrep is missing from the
+// SDK 21-22 toolbox (exit 127): scan /proc there. The bracket keeps the pattern from matching
+// this script's own command line.
+const killCaptures = "p=$(pgrep -f '[m]inicap.* -S'); if [ $? = 127 ]; then p=; " +
+  'for d in /proc/[0-9]*; do case "$(cat $d/cmdline 2>/dev/null)" in ' +
+  '*[m]inicap*-S*) p="$p ${d#/proc/}";; esac; done; fi; ' +
+  'if [ "$p" ]; then kill -9 $p; else echo gone; fi'
 
 export interface ScreenClient {
   onStart: (producer?: any) => Promise<unknown>
@@ -114,6 +126,7 @@ export function handleScreenConnection(
 , frameProducer: ScreenFrameProducer
 , pingInterval: number
 , h264?: H264Session
+, audio?: DeviceAudio
 ) {
   var id = uuid.v4()
   var pingTimer: NodeJS.Timeout
@@ -131,6 +144,7 @@ export function handleScreenConnection(
     clearInterval(pingTimer)
     broadcastSet.remove(id)
     h264?.set.remove(id)
+    audio?.leave(id)
   }
 
   function send(message: string | Buffer, options?: {binary: boolean}) {
@@ -264,8 +278,7 @@ export function handleScreenConnection(
       return
     }
     const viewer = createH264Viewer({
-      send: data => globalThis.Promise.resolve(
-        typeof data === 'string' ? send(data) : send(data, {binary: true}))
+      send: data => typeof data === 'string' ? send(data) : send(data, {binary: true})
     , bufferedAmount: () => ws.bufferedAmount ?? 0
     , requestKeyframe: () => session.requestKeyframe()
     })
@@ -293,6 +306,21 @@ export function handleScreenConnection(
     if (lastSize && session.set.get(id)) {
       session.updateSize(lastSize.width, lastSize.height)
     }
+  }
+
+  function joinAudio(codec: AudioCodec) {
+    audio?.join(id, {
+      codec
+    , start: started => sendText('audio ' + started)
+    , packet: data => {
+        send(data, {binary: true}).catch(() => {})
+      }
+    , unavailable: () => sendText('audio unavailable')
+    })
+  }
+
+  if (audio?.available()) {
+    sendText('audio available')
   }
 
   // Sending a ping message every now and then makes sure that
@@ -327,6 +355,14 @@ export function handleScreenConnection(
     case 'jpeg':
       wantsH264 = false
       h264?.set.remove(id)
+      return
+    // The browser listens on a socket of its own, so that sound and screen do not delay each other
+    case 'audio opus':
+    case 'audio raw':
+      joinAudio(text === 'audio raw' ? 'raw' : 'opus')
+      return
+    case 'audio ack':
+      audio?.confirm(id)
       return
     }
     const match = /^(on|off|(size) (?:([a-z0-9-]{1,64}) )?(\d+)x(\d+))$/.exec(text)
@@ -380,7 +416,9 @@ export function handleScreenConnection(
 
 // Polls the display while either stream has viewers, so fold and rotation
 // changes are seen whichever codec is in use.
-function watchDisplayWhileViewed(sets: Array<BroadcastSet<unknown>>, refresh: () => unknown) {
+export function watchDisplayWhileViewed(
+  sets: Array<BroadcastSet<unknown>>, refresh: () => unknown
+) {
   let poll: ReturnType<typeof setInterval> | null = null
   function viewersChanged() {
     const viewed = sets.some(set => set.count > 0)
@@ -397,6 +435,7 @@ function watchDisplayWhileViewed(sets: Array<BroadcastSet<unknown>>, refresh: ()
     set.on('nonempty', viewersChanged)
     set.on('empty', viewersChanged)
   }
+  viewersChanged()
   return function stop() {
     if (poll) {
       clearInterval(poll)
@@ -467,6 +506,9 @@ export default syrup.serial()
         timer: ReturnType<typeof setTimeout>
       } | null = null
       private restartPending = false
+      // Failed starts since a connection was reset, null when there is nothing to recover from
+      private failedRecoveries: number | null = null
+      private hasStarted = false
       private bannerRecovery: BannerRecovery = {retries: 0, waiting: false}
 
       constructor(config: FrameConfig) {
@@ -512,25 +554,54 @@ export default syrup.serial()
           if (this.desiredState.next() === FrameProducer.STATE_STARTED) {
             const recovery = this.bannerRecovery
             this.runningState = FrameProducer.STATE_STARTING
-            this._startService().bind(this)
-              .then(function(this: FrameProducer, out) {
-                this.output = new RiskyStream(out)
+            let connectionLost = false
+            let abandon: (err: Error) => void
+            const lost = new Promise<never>((_resolve, reject) => {
+              abandon = err => {
+                connectionLost = true
+                this.failedRecoveries ??= 0
+                reject(err)
+              }
+            })
+            lost.catch(() => {})
+            this._startService()
+              .then(out => {
+                const output = new RiskyStream(out)
                   .on('unexpectedEnd', this._outputEnded.bind(this))
-                return this._readOutput(this.output.stream)
+                out.on('error', err => {
+                  log.warn('Shell keeping minicap running failed: %s', err.message)
+                  // minicap itself may still be alive, so this does not count as ended
+                  if (!output.expectingEnd && !output.ended) {
+                    abandon(err)
+                    output.emit('unexpectedEnd')
+                  }
+                })
+                this.output = output
+                return this._readOutput(output.stream)
               })
-              .then(function(this: FrameProducer) {
-                return this._waitForPid()
+              .then(() => {
+                return Promise.race([this._waitForPid(), lost])
               })
-              .then(function(this: FrameProducer) {
+              .then(() => {
                 return this._connectService()
               })
-              .then(function(this: FrameProducer, socket) {
+              .then(socket => {
                 this.parser = new FrameParser()
-                this.socket = new RiskyStream(socket)
+                const connection = this.socket = new RiskyStream(socket)
                   .on('unexpectedEnd', this._socketEnded.bind(this))
-                return this._readBanner(this.socket.stream)
+                socket.on('error', err => {
+                  log.warn('Connection to minicap failed: %s', err.message)
+                  // A connection that was reset gets no 'end'
+                  if (!connection.ended) {
+                    if (!connection.expectingEnd) {
+                      abandon(err)
+                    }
+                    connection.endListener()
+                  }
+                })
+                return Promise.race([this._readBanner(socket), lost])
               })
-              .then(function(this: FrameProducer, banner) {
+              .then(banner => {
                 if (trackPosture) {
                   if (recovery !== this.bannerRecovery ||
                       this.runningDisplay.revision !== display.target.revision) {
@@ -548,25 +619,50 @@ export default syrup.serial()
                 }
                 this.banner = trackPosture ? {...banner, display: this.runningDisplay} : banner
                 this.runningState = FrameProducer.STATE_STARTED
+                this.failedRecoveries = null
+                this.hasStarted = true
                 this.emit('start')
                 return this._readFrames(this.socket!.stream)
               })
-              .catch(function(this: FrameProducer) {
+              .catch(err => {
+                if (!connectionLost && err.code === 'ECONNRESET') {
+                  // Reset before the ADB server answered
+                  connectionLost = true
+                  this.failedRecoveries ??= 0
+                  this._connectionLost('Connection to the ADB server was reset')
+                }
                 if (trackPosture && recovery !== this.bannerRecovery) {
                   this.runningState = FrameProducer.STATE_STOPPING
                   return this._stop(true)
                 }
-                return this._stop().finally(function(this: FrameProducer) {
-                  this.failCounter.inc()
-                  // Only auto may switch grabbers; an explicit choice is kept
-                  if (options.screenGrabber === 'auto' &&
-                      this.grabber === 'minicap-bin') {
-                    log.warn('minicap-bin failed to start, falling back to minicap-apk')
-                    this.grabber = 'minicap-apk'
+                const counted = connectionLost
+                return this._stop().finally(() => {
+                  if (!counted) {
+                    this.failCounter.inc()
+                    // Only auto may switch grabbers; an explicit choice is kept. One that worked
+                    // before the connection was reset is not to blame.
+                    if (options.screenGrabber === 'auto' && this.grabber === 'minicap-bin' &&
+                        (this.failedRecoveries === null || !this.hasStarted)) {
+                      log.warn('minicap-bin failed to start, falling back to minicap-apk')
+                      this.grabber = 'minicap-apk'
+                    }
+                  }
+                  if (!this.broadcastSet.count) {
+                    this.failedRecoveries = null
+                  }
+                  if (this.failedRecoveries === null || this.failed) {
+                    return
+                  }
+                  // The fail counter alone misses failures that take long
+                  if (++this.failedRecoveries > maxFailedRecoveries) {
+                    this._failLimitExceeded(maxFailedRecoveries, this.failCounter.time)
+                  }
+                  else if (!counted) {
+                    this.start()
                   }
                 })
               })
-              .finally(function(this: FrameProducer) {
+              .finally(() => {
                 this._ensureState()
               })
           }
@@ -577,7 +673,7 @@ export default syrup.serial()
         case FrameProducer.STATE_STARTED:
           if (this.desiredState.next() === FrameProducer.STATE_STOPPED) {
             this.runningState = FrameProducer.STATE_STOPPING
-            this._stop().finally(function(this: FrameProducer) {
+            this._stop().finally(() => {
               this._ensureState()
             })
           }
@@ -790,25 +886,24 @@ export default syrup.serial()
       }
 
       _socketEnded() {
-        if (trackPosture && this.runningState === FrameProducer.STATE_STOPPING) {
-          return
-        }
-        log.warn('Connection to minicap ended unexpectedly')
-        if (!this.postureHeld && !this.awaitingProjection) {
-          this.failCounter.inc()
-        }
-        this.restart()
+        this._connectionLost('Connection to minicap ended unexpectedly')
       }
 
       _outputEnded() {
+        this._connectionLost('Shell keeping minicap running ended unexpectedly')
+      }
+
+      _connectionLost(message: string) {
         if (trackPosture && this.runningState === FrameProducer.STATE_STOPPING) {
           return
         }
-        log.warn('Shell keeping minicap running ended unexpectedly')
+        log.warn(message)
         if (!this.postureHeld && !this.awaitingProjection) {
           this.failCounter.inc()
         }
-        this.restart()
+        if (this.broadcastSet.count) {
+          this.restart()
+        }
       }
 
       _failLimitExceeded(limit: number, time: number) {
@@ -825,9 +920,39 @@ export default syrup.serial()
         this.runningDisplay = display.target
         const frameRate = options.screenFrameRate > 0 ? ` -r ${options.screenFrameRate}` : ''
         log.info('Launching screen service %s', this.grabber)
-        return minicap.run(this.grabber,
-          `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`)
-          .timeout(10000)
+        return openWithTimeout(minicap.run(this.grabber,
+          `-S${frameRate} -Q ${options.screenJpegQuality} -P ${this.frameConfig}`), 10000)
+          .catch(async err => {
+            if (err instanceof adb.Parser.PrematureEOFError) {
+              // Closed without an answer: lost, like after a reset
+              Object.assign(err, {code: 'ECONNRESET'})
+            }
+            if (err.code === 'ECONNRESET' || err instanceof TimeoutError) {
+              // The command can have arrived
+              await this._killCaptures()
+            }
+            throw err
+          })
+      }
+
+      // For a minicap that lost its shell and can not be stopped by its pid
+      async _killCaptures() {
+        log.info('Killing minicap by its name')
+        const end = Date.now() + 5000
+        for (let left; (left = end - Date.now()) > 0; await delay(100)) {
+          const opening = adb.shell(options.serial, killCaptures)
+          try {
+            const out = await withTimeout(opening.then(adb.util.readAll), Math.min(left, 3000))
+            if (out.toString().includes('gone')) {
+              return
+            }
+          }
+          catch (err) {
+            log.warn('Unable to kill minicap: %s', (err as Error).message)
+            // A late attempt must not hit the next minicap
+            opening.then(late => late.destroy(), () => {})
+          }
+        }
       }
 
       _readOutput(out: Duplex) {
@@ -850,7 +975,7 @@ export default syrup.serial()
           }
 
           var match = /^PID: (\d+)$/.exec(line)
-          if (match) {
+          if (match && this.output?.stream === out) {
             this.pid = Number(match[1])
             this.emit('pid', this.pid)
           }
@@ -865,27 +990,23 @@ export default syrup.serial()
         }
 
         var pidListener: (pid: number) => void
-        return new Promise<number>(function(this: FrameProducer, resolve: (pid: number) => void) {
+        return withTimeout(new Promise<number>(resolve => {
             this.on('pid', pidListener = resolve)
-          }.bind(this)).bind(this)
-          .timeout(5000)
-          .finally(function(this: FrameProducer) {
+          }), 5000)
+          .finally(() => {
             this.removeListener('pid', pidListener)
           })
       }
 
       _connectService() {
-        function tryConnect(times: number, delay: number): Promise<Duplex> {
-          return adb.openLocal(options.serial, 'localabstract:minicap')
-            .timeout(10000)
-            .then(function(out) {
-              return out
-            })
+        function tryConnect(times: number, wait: number): Promise<Duplex> {
+          return openWithTimeout(
+            adb.openLocal(options.serial, 'localabstract:minicap'), 10000)
             .catch(function(err) {
               if (/closed/.test(err.message) && times > 1) {
-                return Promise.delay(delay)
+                return delay(wait)
                   .then(function() {
-                    return tryConnect(times - 1, delay * 2)
+                    return tryConnect(times - 1, wait * 2)
                   })
               }
               return Promise.reject(err)
@@ -896,12 +1017,9 @@ export default syrup.serial()
       }
 
       _stop(recoverable = false) {
-        return this._disconnectService(this.socket).bind(this)
-          .timeout(2000)
-          .then(function(this: FrameProducer) {
-            return this._stopService(this.output).timeout(10000)
-          })
-          .catch(function(this: FrameProducer, err) {
+        return withTimeout(this._disconnectService(this.socket), 2000)
+          .then(() => withTimeout(this._stopService(this.output), 10000))
+          .catch(err => {
             if (recoverable) {
               log.warn('Failed to stop previous Foldable capture: %s', err.message)
             }
@@ -909,7 +1027,7 @@ export default syrup.serial()
               this.emit('error', err)
             }
           })
-          .finally(function(this: FrameProducer) {
+          .finally(() => {
             this.output = null
             this.socket = null
             this.pid = -1
@@ -946,11 +1064,29 @@ export default syrup.serial()
       _stopService(output: RiskyStream | null) {
         log.info('Stopping minicap service')
 
-        if (!output || output.ended) {
-          return Promise.resolve(true)
+        if (!output) {
+          return Promise.resolve()
         }
 
         var pid = this.pid
+
+        // The end of the shell does not prove that minicap is gone: the ADB server may have closed
+        // the connection, and Node 22 can report a reset as a normal end.
+        if (output.ended || pid <= 0 && output.stream.destroyed) {
+          return this._killCaptures()
+        }
+
+        // minicap may go on without its shell. The next one can not listen before this one is gone.
+        async function waitForExit(signal: AbortSignal) {
+          while (!signal.aborted) {
+            const out = await adb.shell(options.serial, `[ -e /proc/${pid} ] || echo gone`)
+              .then(adb.util.readAll)
+            if (out.toString().includes('gone')) {
+              return
+            }
+            await delay(100)
+          }
+        }
 
         function kill(signal: 'SIGTERM' | 'SIGKILL') {
           if (pid <= 0) {
@@ -963,13 +1099,15 @@ export default syrup.serial()
           }[signal]
 
           log.info('Sending %s to minicap', signal)
-          return Promise.all([
-              output!.waitForEnd()
-            , adb.shell(options.serial, ['kill', signum, pid])
-                .then(adb.util.readAll)
-                .return(true)
-            ])
-            .timeout(2000)
+          const givenUp = new AbortController()
+          const killed = adb.shell(options.serial, ['kill', signum, pid])
+            .then(adb.util.readAll)
+          const reset = output!.stream.destroyed ||
+            new Promise(resolve => output!.stream.once('error', resolve))
+          // A shell connection that was reset gets no 'end'
+          return withTimeout(Promise.all([Promise.race([output!.waitForEnd(), reset]), killed])
+            .then(() => waitForExit(givenUp.signal)), 2000)
+            .finally(() => givenUp.abort())
         }
 
         function kindKill() {
@@ -980,20 +1118,28 @@ export default syrup.serial()
           return kill('SIGKILL')
         }
 
-        function forceEnd() {
-          log.info('Ending minicap I/O as a last resort')
-          output!.end()
-          return Promise.resolve(true)
+        const forceEnd = () => {
+          if (!output.stream.destroyed) {
+            log.info('Ending minicap I/O as a last resort')
+            output.end()
+          }
+          // The next minicap can not listen while this one does
+          return this._killCaptures()
         }
 
         return kindKill()
-          .catch(Promise.TimeoutError, forceKill)
-          .catch(forceEnd)
+          .catch(function(err) {
+            if (err instanceof TimeoutError) {
+              return forceKill()
+            }
+            throw err
+          })
+          .then(function() {}, forceEnd)
       }
 
       _readBanner(socket: Duplex) {
         log.info('Reading minicap banner')
-        return bannerutil.read(socket).timeout(2000)
+        return bannerutil.read(socket)
       }
 
       _readFrames(socket: Duplex) {
@@ -1092,6 +1238,15 @@ export default syrup.serial()
         , log
         })
 
+        const audio = createDeviceAudio({
+          adb
+        , serial: options.serial
+        , jar: scrcpy
+        , sdk: sdk.level
+        , enabled: options.deviceAudio === true
+        , log: logger.createLogger('device:plugins:screen:audio')
+        })
+
         // Registered first: the projection wait must gate minicap's start.
         broadcastSet.on('nonempty', function() {
           if (trackPosture) {
@@ -1154,7 +1309,8 @@ export default syrup.serial()
             latestFrame = frame
             frame = frameProducer.nextFrame()
           }
-          if (latestFrame !== null && frameProducer.displaysCurrentFrame()) {
+          // Viewers keep a frame that comes during a posture change: a still screen sends no other.
+          if (latestFrame !== null) {
             const currentFrame = latestFrame
             broadcastSet.values().forEach(client => {
               client?.onFrame(currentFrame).catch(() => {})
@@ -1177,7 +1333,8 @@ export default syrup.serial()
         })
 
         wss.on('connection', function(ws) {
-          handleScreenConnection(ws, broadcastSet, frameProducer, options.screenPingInterval, h264)
+          handleScreenConnection(
+            ws, broadcastSet, frameProducer, options.screenPingInterval, h264, audio)
         })
 
         wss.on('error', function(err) {
@@ -1281,6 +1438,8 @@ export default syrup.serial()
           // returned so the shutdown waits for scrcpy-server to be killed
           return h264.stop().catch(err => log.warn('Unable to stop H.264 screen: %s', err))
         })
+
+        lifecycle.observe(() => audio.stop())
 
         return Object.assign(frameProducer, {h264})
       })

@@ -10,6 +10,10 @@ var builder = function(yargs: Argv) {
   return yargs
     .strict()
     .env('STF_POORXY')
+    .option('adb-gateway-url', {
+      describe: 'URL to the adb-gateway unit. Without it /adb-tunnel/ is not routed.'
+    , type: 'string'
+    })
     .option('api-url', {
       alias: 'i'
     , describe: 'URL to the api unit.'
@@ -78,6 +82,7 @@ var handler = function(argv: CommandArgv<typeof builder>) {
   , storagePluginImageUrl: argv.storagePluginImageUrl
   , storagePluginApkUrl: argv.storagePluginApkUrl
   , iosScreenRoutes: JSON.parse(argv.iosScreenRoutes)
+  , ...argv.adbGatewayUrl ? {adbGatewayUrl: argv.adbGatewayUrl} : {}
   })
 }
 

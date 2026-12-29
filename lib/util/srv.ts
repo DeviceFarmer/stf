@@ -1,13 +1,8 @@
 import url from 'url'
 import util from 'util'
 
-import Promise from 'bluebird'
-import nodeDns from 'dns'
+import dns from 'dns/promises'
 import type {SrvRecord} from 'dns'
-
-var dns = Promise.promisifyAll(nodeDns) as unknown as {
-  resolveSrvAsync(hostname: string): Promise<SrvRecord[]>
-}
 
 interface ResolvedSrvRecord extends SrvRecord {
   url: string
@@ -25,7 +20,7 @@ interface Srv {
   NEXT: typeof NEXT
   sort<R extends SrvRecord>(records: R[]): R[]
   resolve(domain: string): Promise<ResolvedRecord[]>
-  attempt<R, T>(records: R[], fn: (record: R) => Promise<T>): Promise<T>
+  attempt<R, T>(records: R[], fn: (record: R) => PromiseLike<T>): Promise<T>
 }
 
 var srv: Srv = Object.create(null)
@@ -64,11 +59,13 @@ function shuffleWeighted<R extends SrvRecord>(records: R[]) {
   }
 
   function pick(records: R[], sum: number): R[] {
-    var rand = Math.random() * sum
+    // Records that all have weight 0 are equally likely
+    var equal = sum === 0
+    var rand = Math.random() * (equal ? records.length : sum)
     var counter = 0
 
     for (var i = 0, l = records.length; i < l; ++i) {
-      counter += records[i]!.weight
+      counter += equal ? 1 : records[i]!.weight
       if (rand < counter) {
         var picked = records.splice(i, 1)
         return picked.concat(pick(records, sum - picked[0]!.weight))
@@ -113,7 +110,7 @@ srv.resolve = function(domain: string) {
 
   if (/^srv\+/.test(parsedUrl.protocol)) {
     parsedUrl.protocol = parsedUrl.protocol.substr(4)
-    return dns.resolveSrvAsync(parsedUrl.hostname!)
+    return dns.resolveSrv(parsedUrl.hostname!)
       .then(srv.sort)
       .then(function(records) {
         return records.map(function(record) {
@@ -134,18 +131,19 @@ srv.resolve = function(domain: string) {
   }
 }
 
-srv.attempt = function<R, T>(records: R[], fn: (record: R) => Promise<T>) {
-  function next(i: number): Promise<T> {
-    if (i >= records.length) {
-      throw new Error('No more records left to try')
+srv.attempt = async function<R, T>(records: R[], fn: (record: R) => PromiseLike<T>) {
+  for (const record of records) {
+    try {
+      return await fn(record)
     }
-
-    return fn(records[i]!).catch(srv.NEXT, function() {
-      return next(i + 1)
-    })
+    catch (err) {
+      if (!(err instanceof srv.NEXT)) {
+        throw err
+      }
+    }
   }
 
-  return next(0)
+  throw new Error('No more records left to try')
 }
 
 export default srv

@@ -1,4 +1,4 @@
-import {useState, type ReactNode} from 'react'
+import {useRef, useState, type ReactNode} from 'react'
 import {
   ActionIcon
   , Center
@@ -21,7 +21,9 @@ import {
   , IconWifi
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
+import {isNetworkSerial} from '@/core/devices/enhance'
 import {gettext, translate, useTranslation} from '@/core/i18n'
+import {openConfirm} from '@/ui/modals'
 import {notifyFailure} from '@/ui/notify'
 import {WidgetCard} from '@/ui/WidgetCard'
 import type {PaneProps} from '../../types'
@@ -67,9 +69,17 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
   const bluetooth = useDeviceValue(control, readBluetooth)
   const ringer = useDeviceValue(control, readRingerMode)
   const [bluetoothPending, setBluetoothPending] = useState(false)
+  const ringerChanges = useRef(0)
   const wifiRecheck = useTimeout(wifi.reload, 2500)
 
-  function toggleWifi(enable: boolean) {
+  async function toggleWifi(enable: boolean) {
+    if (!enable && isNetworkSerial(control.target.serial) && !await openConfirm({
+      title: t('Are you sure you want to disable Wi-Fi?')
+      , message: t('STF reaches this device over the network. Without Wi-Fi it may become unavailable until someone enables Wi-Fi on the device again.')
+      , danger: true
+    })) {
+      return
+    }
     wifi.setValue(enable)
     control.setWifiEnabled(enable).catch(notifyError)
     wifiRecheck.clear()
@@ -93,8 +103,24 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
   }
 
   function changeRingerMode(mode: string) {
+    const change = ++ringerChanges.current
     ringer.setValue(mode)
-    control.setRingerMode(mode).catch(notifyError)
+    control.setRingerMode(mode).catch((error: unknown) => {
+      notifyError(error)
+      // Show the mode the device is left in, not the one that failed. Only after the newest
+      // change: the device makes them in order, so a later one is still on its way and its
+      // mode is the one shown.
+      if (change !== ringerChanges.current) {
+        return
+      }
+      readRingerMode(control)
+        .then((current) => {
+          if (change === ringerChanges.current && ringer.active.current) {
+            ringer.setValue(current)
+          }
+        })
+        .catch(() => undefined)
+    })
   }
 
   return (
@@ -121,17 +147,17 @@ export function DeviceSettingsCard({control}: Pick<PaneProps, 'control'>) {
             />}
         </SettingRow>
 
-        <SettingRow icon={<IconWifi size={18} />} label={t('WiFi')}>
+        <SettingRow icon={<IconWifi size={18} />} label={t('Wi-Fi')}>
           {wifi.loading && wifi.value === null ?
             <StatusLoader /> :
-            <Tooltip label={wifi.value ? t('Disable WiFi') : t('Enable WiFi')}>
+            <Tooltip label={wifi.value ? t('Disable Wi-Fi') : t('Enable Wi-Fi')}>
               <div>
                 <Switch
                   size='md'
                   checked={Boolean(wifi.value)}
                   onChange={(event) => toggleWifi(event.currentTarget.checked)}
                   className='stf-wifi-switch'
-                  aria-label={t('WiFi')}
+                  aria-label={t('Wi-Fi')}
                 />
               </div>
             </Tooltip>}

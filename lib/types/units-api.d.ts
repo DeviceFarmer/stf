@@ -33,6 +33,7 @@ export type ApiParams = {
   timeout: SwaggerParam<number | undefined>
   usage?: SwaggerParam<string | undefined>
   target: SwaggerParam<string | undefined>
+  input?: SwaggerParam<unknown>
   id: SwaggerParam<string>
   serial: SwaggerParam<string>
   email: SwaggerParam<string>
@@ -46,6 +47,11 @@ export type ApiParams = {
   from?: SwaggerParam<string | Date | undefined>
   to?: SwaggerParam<string | Date | undefined>
   format?: SwaggerParam<string | undefined>
+  search?: SwaggerParam<string | undefined>
+  sort?: SwaggerParam<string | undefined>
+  order?: SwaggerParam<string | undefined>
+  offset?: SwaggerParam<number | undefined>
+  limit?: SwaggerParam<number | undefined>
 }
 
 export interface SwaggerContext {
@@ -53,6 +59,10 @@ export interface SwaggerContext {
   operation: {
     definition: {
       tags: string[]
+    }
+    // The operation's path as written in the swagger spec, such as /user/accessTokens/{id}.
+    pathObject: {
+      path: string
     }
   }
 }
@@ -126,7 +136,9 @@ export interface ApiUnitOptions {
   port: number
   ssid: string
   secret: string
+  storageUrl?: string | undefined
   automationLeaseAccounts?: readonly string[]
+  trustedIssuersConfig?: string
   endpoints: {
     push: string[]
     sub: string[]

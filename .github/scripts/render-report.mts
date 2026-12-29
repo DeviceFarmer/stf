@@ -37,6 +37,7 @@ var CHECK_ICON: Record<string, string> = {
 , fail: ':x:'
 , warn: ':warning:'
 , skip: ':heavy_minus_sign:'
+, na: ':large_blue_circle:'
 , 'n/a': ':heavy_minus_sign:'
 }
 
@@ -156,7 +157,7 @@ function checkIcon(status: string | undefined) {
   if (!status) {
     return CHECK_ICON['n/a']
   }
-  return CHECK_ICON[status] || ICON.unknown
+  return CHECK_ICON[layers.statusOf(status)!] || ICON.unknown
 }
 
 function tally(list: Verdict[]) {
@@ -281,6 +282,20 @@ function main() {
             v.status + ')' :
           v.label + ' (now ' + v.status + ')'
       }).join(', ') + '.')
+    lines.push('')
+  }
+
+  var notApplicable = android.flatMap(function(v) {
+    return layers.LAYERS.filter(function(layer) {
+      return layers.reasonOf((v.checks || {})[layer.key])
+    }).map(function(layer) {
+      return '> - Android ' + v.android + ' (API ' + v.api + '), ' + layer.label +
+        ': ' + layers.reasonOf(v.checks![layer.key])!.replace(/[\r\n]+/g, ' ')
+    })
+  })
+  if (notApplicable.length) {
+    lines.push('> ' + CHECK_ICON.na + ' Reached, but not possible on that device:')
+    lines.push.apply(lines, notApplicable)
     lines.push('')
   }
 

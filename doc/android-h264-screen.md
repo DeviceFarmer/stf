@@ -70,6 +70,22 @@ localStorage.removeItem('stf.screenCodec') // back to automatic
 Reload the page after changing it. The screen element carries a
 `data-screen-codec` attribute, `h264` or `jpeg`, showing which stream is shown.
 
+## Recording
+
+The Record button above the screen saves the H.264 stream as an MP4 file, without
+sound. The browser does all the work and downloads the file when the recording
+stops. The button is off while the screen is streamed as JPEG, and absent for iOS.
+
+- When the screen turns, folds or is restarted for a new viewer size, the
+  recording goes on in another file (`..._part2.mp4`). The browser may ask once
+  whether the page may download several files.
+- The recording stops, and what there is of it is saved, when the stream ends: the
+  tab goes to the background, the screen is hidden, the connection or the device is
+  lost, the device is released, or the screen falls back to JPEG.
+- Until it is saved, the recording is kept in the memory of the browser, so closing
+  or reloading the page loses it. It stops at 300 MB, about 10 minutes of constant
+  motion at the default bit rate. A still screen needs almost nothing.
+
 ## Fallback
 
 The device unit:

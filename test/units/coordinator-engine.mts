@@ -5,7 +5,7 @@ import {CoordinatorError} from '../../lib/units/coordinator/config.js'
 import type {StateStore} from '../../lib/units/coordinator/state.js'
 import type {
   AdbPool, AllocationInput, CaptureReconciliationInput, CoordinatorOptions, CoordinatorState
-, FarmBackend, FarmDevice, GridStatus, UpstreamResponse
+, FarmBackend, FarmDevice, ForcedReleaseInput, GridStatus, UpstreamResponse
 } from '../../lib/units/coordinator/types.js'
 
 const owner = 'coordinator@example.test'
@@ -40,6 +40,8 @@ const phone = (serial: string, overrides: Partial<FarmDevice> = {}): FarmDevice 
 const response = (status: number, value: unknown): UpstreamResponse => ({
   status, contentType: 'application/json', body: Buffer.from(JSON.stringify({value}))
 })
+const unknownSession = response(404, {error: 'invalid session id'
+, message: 'A session is either terminated or not started', stacktrace: ''})
 function deferred() {
   let resolve!: () => void
   const promise = new Promise<void>(done => {
@@ -104,6 +106,11 @@ class FakeFarm implements FarmBackend {
   createResponse: UpstreamResponse | null = null
   deleteStatus = 200
   retainDeletedSession = false
+  // Sessions Appium ended on its own. Grid relays the 404 and frees the slot on DELETE.
+  droppedSessions = new Set<string>()
+  commandResponse: UpstreamResponse | null = null
+  // In a web context Chromedriver answers for its own session.
+  chromedriverLost = false
   sessionCounter = 0
   gridError = false
   gridCalls = 0
@@ -205,8 +212,9 @@ class FakeFarm implements FarmBackend {
       }
       return response(200, {sessionId, capabilities})
     }
+    const dropped = this.droppedSessions.has(decodeURIComponent(route.split('/')[2] || ''))
     if (method === 'DELETE' && route.startsWith('/session/')) {
-      if (this.deleteStatus === 200 && !this.retainDeletedSession) {
+      if ((this.deleteStatus === 200 || dropped) && !this.retainDeletedSession) {
         const sessionId = decodeURIComponent(route.split('/')[2]!)
         const slot = this.slots.nodes.flatMap(node => node.slots)
           .find(item => item.session?.sessionId === sessionId)
@@ -214,7 +222,7 @@ class FakeFarm implements FarmBackend {
           slot.session = null
         }
       }
-      return response(this.deleteStatus, null)
+      return dropped ? unknownSession : response(this.deleteStatus, null)
     }
     this.commandEntered?.resolve()
     if (this.commandBarrier) {
@@ -223,7 +231,10 @@ class FakeFarm implements FarmBackend {
     if (this.commandError) {
       throw new Error('WebDriver command outcome is unknown')
     }
-    return response(200, null)
+    if (this.chromedriverLost && !route.endsWith('/context')) {
+      return unknownSession
+    }
+    return dropped ? unknownSession : this.commandResponse || response(200, null)
   }
 }
 
@@ -887,6 +898,182 @@ describe('coordinator session isolation and uncertain cleanup', () => {
     assert.equal(observations, 2)
     assert.equal(store.state.leases[0]!.sessionId, undefined)
     assert.notEqual(await create(lease.id), session)
+  })
+
+  it('unbinds a session that Appium dropped once a command or an explicit close shows it',
+    async() => {
+      for (const [method, suffix] of [['GET', '/source'], ['DELETE', '']] as const) {
+        const {engine, allocate, create, farm, store} = await fixture()
+        const lease = await allocate()
+        const session = await create(lease.id)
+        farm.droppedSessions.add(session)
+        const reply = await engine.webdriver(lease.id, method, '/session/' + session + suffix)
+        assert.equal(reply.status, 404)
+        assert.deepEqual(reply.body, unknownSession.body)
+        const saved = store.state.leases[0]!
+        assert.deepEqual([saved.state, saved.sessionId, saved.appiumNodeId, saved.commandInFlight],
+          ['active', undefined, undefined, undefined])
+        assert.equal(farm.slots.nodes[0]!.slots[0]!.session, null)
+        assert.equal(farm.webdriverCalls.filter(call => call.method === 'DELETE').length, 1)
+        assert.notEqual(await create(lease.id), session)
+        await engine.release(lease.id)
+        await engine.tick()
+        assert.equal(engine.leaseView(lease.id).state, 'released')
+      }
+    })
+
+  it('replaces a session that Appium dropped when the client creates a new one', async() => {
+    const {engine, allocate, create, farm, store} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.droppedSessions.add(session)
+    const next = await create(lease.id)
+    assert.notEqual(next, session)
+    assert.equal(store.state.leases[0]!.sessionId, next)
+    assert.equal(store.state.leases[0]!.appiumNodeId, 'android-node-0')
+    assert.deepEqual(farm.webdriverCalls.map(call => call.method + ' ' + call.route)
+      , ['POST /session', `GET /session/${session}/context`, `DELETE /session/${session}`
+        , 'POST /session'])
+    assert.equal(engine.leaseView(lease.id).state, 'active')
+  })
+
+  it('refuses a second session without a DELETE unless the bound one is unknown', async() => {
+    for (const probe of ['alive', 'other 404', 'not JSON', 'error', 'no node']) {
+      const {engine, allocate, create, farm} = await fixture()
+      const lease = await allocate()
+      farm.gridError = probe === 'no node'
+      const session = await create(lease.id)
+      farm.gridError = false
+      if (probe === 'other 404') {
+        farm.commandResponse = response(404, {error: 'unknown command', message: 'No route'})
+      }
+      if (probe === 'not JSON') {
+        farm.commandResponse = {status: 404, contentType: 'text/html', body: Buffer.from('404')}
+      }
+      if (probe === 'no node') {
+        farm.droppedSessions.add(session)
+      }
+      farm.commandError = probe === 'error'
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'session_exists', 409)
+      assert.equal(engine.leaseView(lease.id).state, 'active', probe)
+      assert.equal(engine.leaseView(lease.id).sessionId, session)
+      assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'), probe)
+    }
+  })
+
+  it('keeps the session bound to its active lease while its end is unconfirmed', async() => {
+    const proofs = ['still in Grid', 'node gone', 'node down', 'Grid unavailable']
+    await Promise.all(proofs.map(async proof => {
+      const {engine, allocate, create, farm, store} = await fixture()
+      const lease = await allocate()
+      const session = await create(lease.id)
+      const node = farm.slots.nodes[0]!
+      const {slots} = node
+      farm.droppedSessions.add(session)
+      farm.retainDeletedSession = proof === 'still in Grid'
+      farm.gridError = proof === 'Grid unavailable'
+      if (proof === 'node gone') {
+        farm.slots.nodes.shift()
+      }
+      if (proof === 'node down') {
+        node.availability = 'DOWN'
+      }
+      const route = '/session/' + session
+      assert.equal((await engine.webdriver(lease.id, 'GET', route + '/source')).status, 404)
+      assert.equal((await engine.webdriver(lease.id, 'DELETE', route)).status, 404)
+      await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+        capabilities: {alwaysMatch: {}}
+      }), 'session_exists', 409)
+      const saved = store.state.leases[0]!
+      assert.deepEqual([saved.state, saved.sessionId, saved.appiumNodeId, saved.commandInFlight],
+        ['active', session, 'android-node-0', undefined], proof)
+
+      farm.retainDeletedSession = farm.gridError = false
+      node.availability = 'UP'
+      slots[0]!.session = null
+      farm.slots.nodes = [node]
+      assert.notEqual(await create(lease.id), session)
+    }))
+  }).timeout(15000)
+
+  it('keeps a live session when only Chromedriver lost its own', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.chromedriverLost = true
+    const reply = await engine.webdriver(lease.id, 'POST', '/session/' + session + '/url', {})
+    assert.equal(reply.status, 404)
+    await rejectCode(engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'session_exists', 409)
+    assert.equal(engine.leaseView(lease.id).sessionId, session)
+    assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'))
+  })
+
+  it('reports an ended lease instead of its session when it ends during the check', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    await create(lease.id)
+    farm.commandBarrier = deferred()
+    farm.commandEntered = deferred()
+    const pending = engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }).catch(error => error)
+    await farm.commandEntered.promise
+    await engine.release(lease.id)
+    farm.commandBarrier.resolve()
+    assert.equal((await pending).code, 'lease_inactive')
+    await engine.tick()
+    assert.equal(engine.leaseView(lease.id).state, 'released')
+  })
+
+  it('keeps the session after a 404 that does not name the session', async() => {
+    const {engine, allocate, create, farm} = await fixture()
+    const lease = await allocate()
+    const session = await create(lease.id)
+    farm.commandResponse = response(404, {error: 'no such element', message: 'Not found'})
+    const reply = await engine.webdriver(lease.id, 'POST', '/session/' + session + '/element', {})
+    assert.equal(reply.status, 404)
+    assert.equal(engine.leaseView(lease.id).sessionId, session)
+    assert.ok(farm.webdriverCalls.every(call => call.method !== 'DELETE'))
+  })
+
+  it('releases the device once when the lease ends while a dropped session is unbound', async() => {
+    for (const operation of ['command', 'create'] as const) {
+      const {engine, allocate, create, farm} = await fixture()
+      const lease = await allocate()
+      const session = await create(lease.id)
+      farm.droppedSessions.add(session)
+      const observing = deferred()
+      const retired = deferred()
+      const readGrid = farm.grid.bind(farm)
+      farm.grid = async() => {
+        observing.resolve()
+        await retired.promise
+        return readGrid()
+      }
+      const pending = (operation === 'command' ?
+        engine.webdriver(lease.id, 'GET', '/session/' + session + '/source') :
+        engine.webdriver(lease.id, 'POST', '/session', {capabilities: {alwaysMatch: {}}}))
+        .catch(error => error)
+      await observing.promise
+      try {
+        await engine.release(lease.id)
+        await engine.tick()
+        assert.equal(engine.leaseView(lease.id).state, 'cleaning')
+        assert.ok(!farm.events.includes('release:ANDROID-A'))
+      }
+      finally {
+        retired.resolve()
+      }
+      assert.equal((await pending).code, 'lease_inactive')
+      await engine.tick()
+      assert.equal(engine.leaseView(lease.id).state, 'released', operation)
+      assert.equal(farm.webdriverCalls.filter(call => call.route === '/session').length, 1)
+      assert.equal(farm.events.filter(event => event === 'release:ANDROID-A').length, 1)
+    }
   })
 
   it('waits for an explicit session close before releasing the device', async() => {
@@ -1732,6 +1919,155 @@ describe('coordinator persistent iOS maintenance drain', () => {
   })
 })
 
+
+describe('operator release of unresolved session creations', () => {
+  const statement: ForcedReleaseInput = {serial: 'ANDROID-A', deviceChecked: true
+    , reason: 'Session ended in Appium', actor: 'operator', projectId: 'legacy'}
+  async function unresolved() {
+    const f = await fixture()
+    const lease = await f.allocate()
+    f.farm.createError = true
+    await rejectCode(f.engine.webdriver(lease.id, 'POST', '/session', {
+      capabilities: {alwaysMatch: {}}
+    }), 'upstream_unknown', 502)
+    f.farm.createError = false
+    await f.engine.recover(lease.id)
+    assert.equal(f.engine.leaseView(lease.id).state, 'quarantined')
+    return {...f, id: lease.id}
+  }
+
+  it('releases the device, keeps the statement and lets the next lease use the device', async() => {
+    const {engine, farm, store, id, allocate, create} = await unresolved()
+    const commands = farm.webdriverCalls.length
+    const states: unknown[] = []
+    const save = store.save.bind(store)
+    store.save = async state => {
+      const {state: lease, creatingSession, commandInFlight, forcedRelease} = state.leases[0]!
+      states.push([lease, creatingSession, commandInFlight, forcedRelease?.reason
+        , farm.events.includes('release:ANDROID-A')])
+      return save(state)
+    }
+    const view = await engine.recover(id, statement)
+    assert.equal(view.state, 'expired')
+    // The first save holds the statement and the cleared markers, before STF is asked.
+    assert.deepEqual(states, [
+      ['cleaning', undefined, undefined, statement.reason, false]
+    , ['expired', undefined, undefined, statement.reason, true]
+    ])
+    assert.deepEqual(store.state.leases[0]!.forcedRelease, {at: initialTime
+      , previousError: 'cleanup_unconfirmed', deviceChecked: true, reason: statement.reason
+      , actor: 'operator', projectId: 'legacy'})
+    assert.equal(view.forcedRelease?.at, new Date(initialTime).toISOString())
+    assert.equal(farm.webdriverCalls.length, commands)
+    const next = await allocate({serial: 'ANDROID-A'}, 'next')
+    await create(next.id)
+    await rejectCode(engine.recover(id, statement), 'not_quarantined', 409)
+  })
+
+  it('refuses while Grid lists a session or does not show the device slot', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    const before = structuredClone(store.state)
+    const slot = farm.slots.nodes[0]!.slots[0]!
+    for (const capabilities of [{'appium:udid': 'ANDROID-A'}, {'stf:leaseId': id}]) {
+      slot.session = {sessionId: 'late', capabilities}
+      await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    }
+    // Grid lists a slot it reserved for a creation with the capabilities of the stereotype.
+    slot.session = {sessionId: 'reserved', capabilities: slot.stereotype}
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    for (const node of farm.slots.nodes) {
+      node.slots[0]!.session = {sessionId: node.id, capabilities: {'appium:udid': 'OTHER'}}
+    }
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    farm.slots.nodes.forEach(node => {
+      node.slots[0]!.session = null
+    })
+    farm.slots.nodes[1]!.availability = 'DOWN'
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    farm.slots.nodes[1]!.availability = 'UP'
+    farm.gridError = true
+    await rejectCode(engine.recover(id, statement), 'device_busy', 409)
+    assert.deepEqual(store.state, before)
+  })
+
+  it('refuses other devices and leases without an unresolved creation', async() => {
+    const {engine, farm, store, id, allocate, create} = await unresolved()
+    await rejectCode(engine.recover(id, {...statement, serial: 'ANDROID-B'}),
+      'forced_release_unavailable', 409)
+    const other = await allocate({serial: 'ANDROID-B'}, 'other')
+    const forOther = {...statement, serial: 'ANDROID-B'}
+    await rejectCode(engine.recover(other.id, forOther), 'not_quarantined', 409)
+    const session = await create(other.id)
+    farm.commandError = true
+    await rejectCode(engine.webdriver(other.id, 'GET', '/session/' + session + '/source'),
+      'upstream_unknown', 502)
+    // A known session has an identity that the normal recovery can confirm.
+    await rejectCode(engine.recover(other.id, forOther), 'forced_release_unavailable', 409)
+    assert.ok(store.state.leases.every(lease => !lease.forcedRelease))
+  })
+
+  it('runs alone and stops when the lease changes during the Grid check', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    farm.gridBarrier = deferred()
+    farm.gridEntered = deferred()
+    const pending = engine.recover(id, statement).catch(error => error)
+    await farm.gridEntered.promise
+    await rejectCode(engine.recover(id), 'recovery_in_progress', 409)
+    await rejectCode(engine.recover(id, statement), 'recovery_in_progress', 409)
+    await engine.release(id)
+    farm.gridBarrier.resolve()
+    assert.equal((await pending).code, 'not_quarantined')
+    assert.equal(store.state.leases[0]!.creatingSession, true)
+    assert.equal(store.state.leases[0]!.forcedRelease, undefined)
+    farm.gridBarrier = null
+    await engine.tick()
+    assert.equal((await engine.recover(id, statement)).state, 'expired')
+  })
+
+  it('keeps the quarantine when the statement cannot be saved', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    store.failWrites = true
+    await rejectCode(engine.recover(id, statement), 'state_unavailable', 503)
+    assert.equal(engine.leaseView(id).state, 'quarantined')
+    assert.equal(engine.leaseView(id).forcedRelease, undefined)
+    assert.equal(farm.inventory[0]!.automationLeaseId, id)
+  })
+
+  it('retries a failed cleanup with an ordinary recovery', async() => {
+    const {engine, farm, store, id} = await unresolved()
+    farm.inventoryError = true
+    assert.equal((await engine.recover(id, statement)).state, 'quarantined')
+    farm.inventoryError = false
+    await rejectCode(engine.recover(id, statement), 'forced_release_unavailable', 409)
+    // Grid lists the session late: the retry ends it before it releases the device.
+    const slot = farm.slots.nodes[0]!.slots[0]!
+    slot.session = {sessionId: 'late', capabilities: {'stf:leaseId': id}}
+    farm.deleteStatus = 500
+    assert.equal((await engine.recover(id)).state, 'quarantined')
+    farm.deleteStatus = 200
+    assert.equal((await engine.recover(id)).state, 'expired')
+    assert.equal(slot.session, null)
+    assert.equal(store.state.leases[0]!.forcedRelease?.reason, statement.reason)
+  })
+
+  it('finishes the cleanup after a restart', async() => {
+    const {engine, farm, store, config, id} = await unresolved()
+    farm.inventoryBarrier = deferred()
+    farm.inventoryEntered = deferred()
+    const pending = engine.recover(id, statement)
+    await farm.inventoryEntered.promise
+    const saved = new MemoryStore()
+    saved.state = structuredClone(store.state)
+    assert.equal(saved.state.leases[0]!.state, 'cleaning')
+    farm.inventoryBarrier.resolve()
+    farm.inventoryBarrier = null
+    const restarted = new Coordinator(config, pools, farm, saved, () => initialTime)
+    await Promise.all([pending, restarted.start()])
+    assert.equal(restarted.leaseView(id).state, 'expired')
+    assert.equal(farm.inventory[0]!.owner, null)
+    assert.equal(restarted.leaseView(id).forcedRelease?.reason, statement.reason)
+  })
+})
 
 describe('operator reconciliation of uncertain captures', () => {
   const acknowledgment = (serial = 'ANDROID-A'): CaptureReconciliationInput => ({

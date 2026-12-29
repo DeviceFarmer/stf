@@ -5,7 +5,6 @@
 import util from 'util'
 
 import adbutil from './adbutil.js'
-import Promise from 'bluebird'
 import type {Readable} from 'stream'
 
 var adb = adbutil()

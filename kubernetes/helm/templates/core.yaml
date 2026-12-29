@@ -1,6 +1,6 @@
 {{- $r := . -}}
 {{- $n := dict -}}
-{{- range $c := list "triproxy-app" "triproxy-dev" "storage" -}}
+{{- range $c := list "triproxy-app" "triproxy-dev" "storage" "api" -}}
 {{- $_ := set $n $c (include "stf.name" (dict "root" $r "component" $c)) -}}
 {{- end -}}
 {{- $pushApp := printf "tcp://%s:%v" (get $n "triproxy-app") .Values.messaging.app.pull -}}
@@ -17,9 +17,9 @@
   "groups-engine" (list "groups-engine" "--connect-push" $pushApp "--connect-sub" $subApp "--connect-push-dev" $pushDev "--connect-sub-dev" $subDev)
   "auth" (concat (list (printf "auth-%s" .Values.auth.type) "--app-url" (printf "%s/" .Values.publicOrigin)) .Values.auth.extraArgs)
   "app" (list "app" "--auth-url" (printf "%s/auth/%s/" .Values.publicOrigin $authPath) "--websocket-url" (printf "%s/" .Values.publicOrigin))
-  "api" (list "api" "--connect-push" $pushApp "--connect-sub" $subApp "--connect-push-dev" $pushDev "--connect-sub-dev" $subDev)
+  "api" (list "api" "--storage-url" $storage "--connect-push" $pushApp "--connect-sub" $subApp "--connect-push-dev" $pushDev "--connect-sub-dev" $subDev)
   "websocket" (list "websocket" "--storage-url" $storage "--connect-push" $pushApp "--connect-sub" $subApp)
-  "storage" (list "storage-temp" "--save-dir" "/data" "--max-file-size" (printf "%.0f" (float64 .Values.storage.maxFileSize)))
+  "storage" (list "storage-temp" "--api-url" (printf "http://%s:%v" (get $n "api") .Values.ports.http) "--save-dir" "/data" "--max-file-size" (printf "%.0f" (float64 .Values.storage.maxFileSize)))
   "storage-image" (list "storage-plugin-image" "--storage-url" $storage)
   "storage-apk" (list "storage-plugin-apk" "--storage-url" $storage)
  -}}
@@ -27,6 +27,10 @@
 {{- $name := include "stf.name" (dict "root" $r "component" $component) -}}
 {{- $unit := default dict (get $r.Values.core.units $component) -}}
 {{- $triproxy := hasPrefix "triproxy-" $component -}}
+{{- $usesZmq := $triproxy -}}
+{{- range $args -}}
+{{- $usesZmq = or $usesZmq (hasPrefix "--connect-" .) -}}
+{{- end -}}
 {{- $transport := ternary $r.Values.messaging.app $r.Values.messaging.dev (eq $component "triproxy-app") -}}
 {{ printf "\n---\n" }}apiVersion: apps/v1
 kind: Deployment
@@ -74,8 +78,15 @@ spec:
           command: {{ toJson (prepend $args "stf") }}
           env:
             {{- include "stf.env" $r | nindent 12 }}
+            {{- if $usesZmq }}
+            {{- include "stf.zmqKeepaliveEnv" $r | nindent 12 }}
+            {{- end }}
             {{- if and (eq $component "api") $r.Values.coordinator.enabled (not $r.Values.coordinator.stfApiUrl) }}
             - {name: STF_API_AUTOMATION_LEASE_ACCOUNTS, value: {{ $r.Values.coordinator.stfServiceAccountEmail | quote }}}
+            {{- end }}
+            {{- if and (eq $component "app") $r.Values.adbGateway.enabled }}
+            - {name: STF_ADB_TUNNEL_GATEWAY_URL, value: {{ printf "http://%s:8080" (include "stf.name" (dict "root" $r "component" "adb-gateway")) | quote }}}
+            {{- include "stf.adbTunnelToken" $r | nindent 12 }}
             {{- end }}
             {{- if eq $component "auth" }}
             {{- range $key, $val := $r.Values.auth.env }}

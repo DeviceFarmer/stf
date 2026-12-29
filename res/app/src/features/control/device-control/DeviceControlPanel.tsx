@@ -15,9 +15,14 @@ import type {PaneProps} from '../types'
 import {DeviceContextMenu} from './DeviceContextMenu'
 import {DeviceControlKey} from './DeviceControlKey'
 import {DeviceToolbar} from './DeviceToolbar'
+import {RecordButton} from './RecordButton'
+import {SoundButton} from './SoundButton'
 import {installDroppedFiles} from './install-file'
 import {useControlHotkeys} from './use-control-hotkeys'
+import {useDeviceAudio} from './use-device-audio'
 import {useDeviceActions} from './use-device-actions'
+import {useScreenRecording} from './use-screen-recording'
+import {useStandaloneWindow} from './use-standalone-window'
 import classes from './DeviceControlPanel.module.css'
 
 function hasFiles(event: DragEvent): boolean {
@@ -44,6 +49,9 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   const activeRequest = useRef(postureRequest)
   const foldSwitchRef = useRef<FoldSwitchScreen>(null)
   const ios = device.platform === 'iOS'
+  const recording = useScreenRecording(device.serial)
+  const sound = useDeviceAudio(device)
+  const isRecording = recording.state !== 'idle'
   const posturePending = postureRequest?.control === control
   const postureReady = androidInputRevision === androidDisplay?.selected.revision
   const actions = useDeviceActions(device, control, !ios && streamRotationSupported ? {
@@ -51,6 +59,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   , revision: androidInputRevision
   , ready: showScreen && postureReady && !!androidDisplay?.posture && !posturePending
   } : undefined)
+  useStandaloneWindow(device, actions.rotation)
   const finishPostureRequest = useCallback(() => {
     clearTimeout(activeRequest.current?.timer)
     activeRequest.current = null
@@ -80,7 +89,26 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     activeRequest.current = null
   }, [])
 
-  useControlHotkeys(control, actions, ios, control.readOnly)
+  useEffect(() => {
+    if (!standalone || !isRecording) {
+      return undefined
+    }
+    // Closing the window loses the recording, and nothing can be saved by then. In the capture
+    // phase, so that other listeners see that the user may stay.
+    function askBeforeClosing(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', askBeforeClosing, true)
+    return () => window.removeEventListener('beforeunload', askBeforeClosing, true)
+  }, [standalone, isRecording])
+
+  useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
+  const iosRotation = ios ? device.display?.rotation : undefined
+  const chassisClass = [
+    classes.iphoneChassis
+  , iosRotation === 90 || iosRotation === 270 ? classes.iphoneLandscape : ''
+  , iosRotation === 270 ? classes.iphoneLandscapeRight : ''
+  ].join(' ')
 
   function onDragOver(event: DragEvent) {
     if (!control.readOnly && hasFiles(event)) {
@@ -168,26 +196,50 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
     </div>
   )
 
+  const screen = (
+    <DeviceScreen
+      device={device}
+      control={control}
+      showScreen={showScreen}
+      androidDisplay={androidDisplay}
+      posturePending={posturePending}
+      onAndroidDisplayChange={updateAndroidDisplay}
+      onAndroidInputReady={updateAndroidInput}
+      onFoldSwitchInterrupted={finishPostureRequest}
+      foldSwitchRef={foldSwitchRef}
+      onAndroidCodecChange={recording.setCodec}
+      onAndroidAudioChange={sound.setOffered}
+      recordingRef={recording.screenRef}
+    />
+  )
+
   const stage = (
     <DeviceContextMenu device={device} control={control} rotationActions={actions}
-      onStopUsing={() => actions.stopUsing(device)}>
+      onStopUsing={() => actions.stopUsing(device)} recording={standalone && !ios ? recording : undefined}
+      sound={standalone ? sound : undefined}>
       <div
-        className={`${classes.stage} ${dragOver ? `${classes.dragover} dragover` : ''}`}
+        className={`${classes.stage} ${ios ? classes.iosStage : ''} ${dragOver ? `${classes.dragover} dragover` : ''}`}
         onDragOver={onDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        <DeviceScreen
-          device={device}
-          control={control}
-          showScreen={showScreen}
-          androidDisplay={androidDisplay}
-          posturePending={posturePending}
-          onAndroidDisplayChange={updateAndroidDisplay}
-          onAndroidInputReady={updateAndroidInput}
-          onFoldSwitchInterrupted={finishPostureRequest}
-          foldSwitchRef={foldSwitchRef}
-        />
+        {ios ?
+          <div className={chassisClass}>
+            <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
+            <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
+            <div className={classes.iphoneScreen}>
+              {screen}
+            </div>
+          </div> :
+          screen}
+        {/* Over the screen: next to it, it would resize the screen, which starts another file. */}
+        {standalone && isRecording && (
+          <div className={classes.recording}>
+            <RecordButton recording={recording} size='compact-xs' />
+          </div>
+        )}
       </div>
     </DeviceContextMenu>
   )
@@ -207,6 +259,8 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         actions={actions}
         readOnly={control.readOnly}
         showScreen={showScreen}
+        soundButton={<SoundButton sound={sound} />}
+        recordButton={!ios && <RecordButton recording={recording} />}
         postureButtons={postureButtons}
         onToggleScreen={() => setShowScreen((value) => !value)}
       />

@@ -6,7 +6,7 @@ import {test} from 'node:test'
 
 import {
   adbPorts, parseConfig, parseListen, parseProvider, resolveSettings
-} from '../../lib/units/adb-gateway/server.js'
+} from '../../lib/units/adb-gateway/settings.js'
 
 test('derives the Remote ADB port of every device slot from a provider port range', () => {
   // Matches the provider's own allocation: groups of four, Remote ADB on the second port.

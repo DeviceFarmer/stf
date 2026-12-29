@@ -91,6 +91,8 @@ export function createControl(target: Device, channel: string, isReadOnly = () =
     , unlock: () => sendTwoWay('device.unlock', {}, 20000)
     , lock: () => sendTwoWay('device.lock', {}, 65000)
     , iosPower: (action: 'reboot' | 'shutdown') => sendTwoWay('device.iosPower', {action}, 25000)
+    // The first iOS source waits for WebDriverAgent to build and start.
+    , iosSource: () => sendTwoWay('device.source', {}, 410000)
     , menu: keySender('input.keyPress', 'menu')
     , back: keySender('input.keyPress', 'back')
     , appSwitch: keySender('input.keyPress', 'app_switch')

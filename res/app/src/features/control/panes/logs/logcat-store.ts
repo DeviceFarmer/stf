@@ -4,6 +4,7 @@ import {onSocket} from '@/core/socket'
 import {
   defaultFilters
   , enhanceEntry
+  , placeLateEntries
   , sanitizePid
   , sanitizeTid
   , type LogcatMessage
@@ -57,6 +58,7 @@ function flushEntries(): void {
     Object.keys(batch).forEach((serial) => {
       const current = devices[serial] || {...emptyDeviceLogs, started: true}
       const merged = current.entries.concat(batch[serial]!)
+      placeLateEntries(merged, current.entries.length)
       devices[serial] = {
         ...current
         , entries: merged.length > maxEntries ? merged.slice(merged.length - maxEntries) : merged
@@ -73,6 +75,19 @@ onSocket('logcat.entry', (message: LogcatMessage) => {
   pendingEntries[message.serial] = queue
   if (!flushTimer) {
     flushTimer = setTimeout(flushEntries, flushDelay)
+  }
+})
+
+// Logcat stopped on the device although nobody pressed the button
+onSocket('logcat.ended', ({serial}: {serial: string}) => {
+  // Entries that arrive in a tab that did not start logging show it as running
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushEntries()
+  }
+  if (useLogcatStore.getState().devices[serial]?.started) {
+    runningControls.delete(serial)
+    updateDevice(serial, () => ({started: false}))
   }
 })
 

@@ -8,7 +8,12 @@
 #
 #   emulator_boot -> stf_device_present -> stf_device_usable
 #     -> subscriber_properties
-#     -> screen_stream / touch_roundtrip / device_shell / file_upload / playwright_ui
+#     -> screen_stream / touch_roundtrip / device_shell / h264_screen / file_upload
+#        / app_install / device_input / screenshot / device_logs / playwright_ui
+#     -> remote_adb / session_cleanup / battery_metrics / screen_access / input_access
+#        / admin_release
+#
+# With STF_SCRCPY_SERVER set to a scrcpy-server jar, STF can stream H.264.
 #
 # Never exits non-zero for a test failure. The verdict is $CHECKS_FILE; the
 # workflow decides pass/fail from that.
@@ -23,6 +28,11 @@ STF_WAIT="${STF_WAIT:-420}"
 
 export CHECKS_FILE LOG_DIR SERIAL
 mkdir -p "$LOG_DIR"
+
+# adbd can stop answering, mostly when it restarts, and adb then waits for ever.
+adb() {
+  timeout -k 5 "${ADB_TIMEOUT:-60}" adb "$@"
+}
 
 set_check() {
   CHECK_KEY="$1" CHECK_VALUE="$2" node -e '
@@ -48,6 +58,13 @@ note() {
 
 collect_logs() {
   note "collecting diagnostics"
+  # Only after a failure, and first: the adb calls below wait for an adbd that hangs
+  if [ -n "${EMULATOR_SHELL_PORT:-}" ] && grep -q '"fail"' "$CHECKS_FILE" &&
+      [ "$(ADB_TIMEOUT=10 adb -s "$SERIAL" shell echo adb-ok 2>/dev/null | tr -d '\r\n')" != adb-ok ]; then
+    echo "adbd does not answer, asking the serial console what it is doing"
+    timeout -k 5 60 node .github/scripts/hung-adbd.mts "$EMULATOR_SHELL_PORT" \
+      > "$LOG_DIR/hung-adbd.txt" 2>&1 || true
+  fi
   {
     adb devices -l
     echo "--- getprop ---"
@@ -73,16 +90,15 @@ trap collect_logs EXIT
 node .github/scripts/checks.mts seed "$CHECKS_FILE"
 
 note "waiting for $SERIAL to finish booting"
-adb -s "$SERIAL" wait-for-device
-waited=0
+boot_deadline=$((SECONDS + BOOT_TIMEOUT))
+ADB_TIMEOUT="$BOOT_TIMEOUT" adb -s "$SERIAL" wait-for-device
 booted=no
-while [ "$waited" -lt "$BOOT_TIMEOUT" ]; do
+while [ "$SECONDS" -lt "$boot_deadline" ]; do
   if [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
     booted=yes
     break
   fi
   sleep 5
-  waited=$((waited + 5))
 done
 
 if [ "$booted" != "yes" ]; then
@@ -109,34 +125,23 @@ echo "abi:       $ABI"
 
 set_check emulator_boot pass
 
-# minitouch has to open /dev/input/event* for writing, which the shell user
-# cannot do on these images ("Unable to open device /dev/input/eventN for
-# inspection open: Permission denied"), so touch silently does nothing without
-# this. Do it before STF starts watching adb: `adb root` restarts adbd, and a
-# transport flap while the provider is tracking leaves STF holding a stale
-# device record it never reaps.
-note "getting adb root so minitouch can open /dev/input"
-adb -s "$SERIAL" root 2>&1 | sed 's/^/  /' || true
+# A shell on the serial console, for hung-adbd.mts, before the first restart of adbd. With
+# the label of /dev/console, SELinux lets it use the serial line.
+# Not one started from adb: it would inherit the emulator pipe of adbd, and the next adbd
+# does not get through to the emulator while another process has that open.
+if [ -n "${EMULATOR_SHELL_PORT:-}" ]; then
+  note "starting the shell on the serial console"
+  adb -s "$SERIAL" shell 'su 0 chcon u:object_r:console_device:s0 /dev/$(getprop ro.boot.console)
+    su 0 start console' || true
+fi
 
-# `id -un` is coreutils only. The toolbox `id` on the old images takes no
-# arguments and prints "uid=0(root) gid=0(root)", so match on that instead or
-# every pre-24 leg reports a root failure it does not have.
-whoami_on_device=""
-rooted=no
-for attempt in $(seq 1 20); do
-  adb -s "$SERIAL" wait-for-device
-  whoami_on_device="$(adb -s "$SERIAL" shell id 2>/dev/null | tr -d '\r\n')"
-  case "$whoami_on_device" in
-    uid=0* | root)
-      rooted=yes
-      break
-      ;;
-  esac
-  sleep 2
-done
-echo "  adb shell runs as: ${whoami_on_device:-unknown}"
-if [ "$rooted" != "yes" ]; then
-  echo "::warning::adb is not root on $SERIAL, minitouch will not be able to open /dev/input and touch will fail"
+# minitouch has to open /dev/input/event* for writing, which the shell user
+# cannot do on many of these images ("Unable to open device /dev/input/eventN for
+# inspection open: Permission denied"), so touch silently does nothing without
+# this. Do it before STF starts watching adb, because it restarts adbd.
+note "letting minitouch open /dev/input"
+if ! timeout 180 bash .github/scripts/open-input.sh "$SERIAL"; then
+  echo "::warning::minitouch may not be able to open /dev/input on $SERIAL, and touch will fail then"
 fi
 
 # Without this the tap recording is a single frame of a static launcher, because
@@ -153,7 +158,7 @@ sim_read=no
 sim_ready=no
 waited=0
 while [ "$waited" -lt 30 ]; do
-  if sim_state="$(adb -s "$SERIAL" shell getprop gsm.sim.state | tr -d '\r\n')"; then
+  if sim_state="$(ADB_TIMEOUT=10 adb -s "$SERIAL" shell getprop gsm.sim.state | tr -d '\r\n')"; then
     sim_read=yes
   else
     sim_state=""
@@ -211,11 +216,15 @@ fi
 node .github/scripts/stf-devices.mts list > "$LOG_DIR/stf-devices.json" \
   2> "$LOG_DIR/stf-devices.err" || true
 
+STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100"
+STF_LOG="$(cd "$LOG_DIR" && pwd)/stf-local.log"
+
 note "running the Playwright suite against $SERIAL"
 (
   cd test/playwright
   STF_DEVICE_SERIAL="$SERIAL" \
-  STF_URL="http://${STF_PUBLIC_IP:-127.0.0.1}:7100" \
+  STF_URL="$STF_URL" \
+  STF_LOG="$STF_LOG" \
   npx playwright test
 ) || echo "::warning::playwright reported failures"
 
@@ -226,5 +235,15 @@ node .github/scripts/playwright-checks.mts \
 
 node .github/scripts/merge-checks.mts \
   "$CHECKS_FILE" "$LOG_DIR/playwright-checks.json"
+
+# After Playwright, not before: its touch checks need the permissive SELinux, which
+# this ends after the checks with other users.
+note "checking Remote ADB, what a session leaves behind and other users on $SERIAL"
+STF_WAIT="$STF_WAIT" \
+  node .github/scripts/session-checks.mts \
+  "$SERIAL" "$STF_URL" "$LOG_DIR/session-checks.json" || true
+
+node .github/scripts/merge-checks.mts \
+  "$CHECKS_FILE" "$LOG_DIR/session-checks.json"
 
 exit 0

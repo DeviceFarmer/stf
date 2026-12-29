@@ -27,6 +27,11 @@ always those of the very moment the Prometheus server asked for them.
 | `stf_groups_active` | gauge | | Number of groups which are currently active |
 | `stf_groups_by_state` | gauge | `state` | Number of groups per group state (`pending`, `ready`, `waiting`) |
 | `stf_groups_by_class` | gauge | `class` | Number of groups per group class (`once`, `bookable`, `standard`, `hourly`, ...) |
+| `stf_device_info` | gauge | `serial`, `model`, `manufacturer`, `provider` | Always `1`, one series per present device |
+| `stf_device_battery_level_ratio` | gauge | `serial` | Battery charge, from `0` to `1` |
+| `stf_device_battery_temperature_celsius` | gauge | `serial` | Battery temperature |
+| `stf_device_battery_voltage_volts` | gauge | `serial` | Battery voltage |
+| `stf_device_battery_health` | gauge | `serial`, `health` | `1` for the current battery health, `0` for the others (`good`, `overheat`, `dead`, `over_voltage`, `unspecified_failure`, `cold`, `unknown`) |
 
 The `app="stf"` label is added to every metric, and the standard `process_*` and `nodejs_*` metrics
 of the API process are exposed as well.
@@ -49,8 +54,43 @@ The `using` and `automation` states of the device list are not exposed since the
 for a given user session. See [Device states](device-states.md) for the causes of each state and
 what to do about it.
 
-Every label value is known in advance, so a counter which drops to zero is exported as zero instead
-of vanishing, and a device or a group holding an unexpected value can't create new time series.
+Every label value but the device ones is known in advance, so a counter which drops to zero is
+exported as zero instead of vanishing, and a device or a group holding an unexpected value can't
+create new time series. The per device series below are bounded by the number of devices.
+
+## Per device metrics
+
+The `stf_device_*` series are exported for the present devices only: a device which is unplugged
+keeps its last reading in the database, which would never change again, so its series vanish
+instead. They are labelled by `serial` only, so that a device moving to another provider keeps the
+same series; join them with `stf_device_info` to get the model or the provider:
+
+```
+stf_device_battery_temperature_celsius * on(serial) group_left(model, provider) stf_device_info
+```
+
+The battery readings come from STFService, so they exist for Android devices only, and only while
+the device is `available`, `busy` or `maintenance`, the states in which STFService runs: an
+offline, unauthorized or preparing device has no battery series. STFService reports a missing
+value as zero, so a zero battery scale skips the level, and a zero voltage skips both the voltage
+and the temperature, which would read zero as well. STFService sends a new reading whenever the
+battery changes, and STF does not store when it got the last one: if STFService dies on an online
+device, its series keep the last value.
+
+Phones kept on charge around the clock wear their batteries out. A battery which runs hot or which
+Android no longer reports as `good` is worth a look:
+
+```yaml
+groups:
+  - name: stf
+    rules:
+      - alert: DeviceBatteryHot
+        expr: stf_device_battery_temperature_celsius > 45
+        for: 15m
+      - alert: DeviceBatteryUnhealthy
+        expr: stf_device_battery_health{health=~"overheat|dead|over_voltage|unspecified_failure"} == 1
+        for: 15m
+```
 
 ## Scraping the endpoint
 

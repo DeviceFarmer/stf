@@ -26,6 +26,7 @@ export default function(options: DeviceOptions) {
       return syrup.serial()
         .dependency(require('./plugins/heartbeat.js').default)
         .dependency(require('./plugins/solo.js').default)
+        .dependency(require('./plugins/session-gate.js').default)
         .dependency(require('./plugins/screen/stream.js').default)
         .dependency(require('./plugins/screen/capture.js').default)
         .dependency(require('./plugins/vnc/index.js').default)
@@ -40,8 +41,10 @@ export default function(options: DeviceOptions) {
         .dependency(require('./plugins/install.js').default)
         .dependency(require('./plugins/forward/index.js').default)
         .dependency(require('./plugins/group.js').default)
-        .dependency(require('./plugins/cleanup.js').default)
+        .dependency(require('./plugins/order.js').default)
+        // Refuses a join before the cleanup prepares for that session
         .dependency(require('./plugins/reboot.js').default)
+        .dependency(require('./plugins/cleanup.js').default)
         .dependency(require('./plugins/connect.js').default)
         .dependency(require('./plugins/account.js').default)
         .dependency(require('./plugins/ringer.js').default)
@@ -49,13 +52,24 @@ export default function(options: DeviceOptions) {
         .dependency(require('./plugins/bluetooth.js').default)
         .dependency(require('./plugins/sd.js').default)
         .dependency(require('./plugins/filesystem.js').default)
-        .define(function(options: DeviceOptions, heartbeat: unknown, solo: SoloPlugin) {
+        .dependency(require('./plugins/display-changes.js').default)
+        .define(function(
+          options: DeviceOptions
+        , heartbeat: unknown
+        , solo: SoloPlugin
+        , gate: {announce(): void}
+        ) {
+          if (lifecycle.ending) {
+            // Stopped during the setup, so nobody should take the device for ready
+            return
+          }
           if (process.send) {
             // Only if we have a parent process
             process.send('ready')
           }
           log.info('Fully operational')
-          return solo.poke()
+          solo.poke()
+          gate.announce()
         })
         .consume(options)
     })

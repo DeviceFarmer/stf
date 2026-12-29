@@ -5,8 +5,8 @@
 import dbapi from '../../../db/api.js'
 import _ from 'lodash'
 import apiutil from '../../../util/apiutil.js'
+import eachInOrder from '../../../util/each-in-order.js'
 import lockutil from '../../../util/lockutil.js'
-import Promise from 'bluebird'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import * as userapi from './user.js'
@@ -96,23 +96,12 @@ function removeUser(email: string, req: ApiRequest, res: Response) {
 
   function computeUserGroupOwnership(groups: GroupDocument[]) {
     if (anyGroupOwnerState) {
-      return Promise.resolve(true)
+      return true
     }
-    return Promise.map(groups, function(group) {
-      if (!groupOwnerState && group.owner.email === email) {
-        return Promise.reject('filtered')
-      }
-      return !groupOwnerState || group.owner.email === email
+    const ownsGroup = groups.some(function(group) {
+      return group.owner.email === email
     })
-    .then(function(results) {
-      return _.without(results, false).length > 0
-    })
-    .catch(function(err) {
-      if (err === 'filtered') {
-        return false
-      }
-      throw err
-    })
+    return groupOwnerState ? ownsGroup : groups.length > 0 && !ownsGroup
   }
 
   if (req.user.email === email) {
@@ -125,16 +114,14 @@ function removeUser(email: string, req: ApiRequest, res: Response) {
     const user: UserDocument = lock.user = stats.changes[0]!.new_val
 
     return dbapi.getGroupsByUser(user.email).then(function(groups: GroupDocument[]) {
-      return computeUserGroupOwnership(groups).then(function(doContinue) {
-        if (!doContinue) {
-          return 'unchanged'
-        }
-        return Promise.each(groups, function(group) {
-          return removeGroupUser(group.owner.email, group.id)
-        })
-        .then(function() {
-          return deleteUserInDatabase(user.group)
-        })
+      if (!computeUserGroupOwnership(groups)) {
+        return 'unchanged'
+      }
+      return eachInOrder(groups, function(group) {
+        return removeGroupUser(group.owner.email, group.id)
+      })
+      .then(function() {
+        return deleteUserInDatabase(user.group)
       })
     })
   })
@@ -161,32 +148,25 @@ function getUserInfo(req: ApiRequest, email: string) {
 function updateUsersAlertMessage(req: ApiRequest<AlertMessageBody>, res: Response) {
   const lock: ApiLock = {}
 
-  return dbapi.lockUser(req.user.email).then<void | 'not found'>(function(stats) {
+  return dbapi.lockUser(req.user.email).then(function(stats) {
     if (!stats.replaced) {
-      return apiutil.lightComputeStats(res, stats)
+      return apiutil.computeStats(res, stats, 'user')
     }
     lock.user = stats.changes[0]!.new_val
 
     return dbapi.updateUsersAlertMessage(req.body).then(function(stats) {
       if (stats.unchanged) {
-        dbapi.loadUser(req.user.email).then(function(user) {
-          apiutil.respond(res, 200, 'Unchanged (users alert message)',
+        return dbapi.loadUser(req.user.email).then(function(user) {
+          return apiutil.respond(res, 200, 'Unchanged (users alert message)',
             {alertMessage: user!.settings.alertMessage})
         })
       }
-      else {
-        apiutil.respond(res, 200, 'Updated (users alert message)',
-          {alertMessage: stats.changes[0]!.new_val.settings.alertMessage})
-      }
-    })
-    .catch(function(err) {
-      apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
+      return apiutil.respond(res, 200, 'Updated (users alert message)',
+        {alertMessage: stats.changes[0]!.new_val.settings.alertMessage})
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
-      throw err
-    }
+    apiutil.internalError(res, 'Failed to update users alert message: ', err.stack)
   })
   .finally(function() {
     lockutil.unlockUser(lock)
@@ -203,7 +183,8 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
 
         return dbapi.lockUser(req.user.email).then(function(stats) {
           if (!stats.replaced) {
-            return apiutil.lightComputeStats(res, stats)
+            apiutil.computeStats(res, stats, 'user')
+            return Promise.reject('answered')
           }
           lock.user = stats.changes[0]!.new_val
           const alertMessage = {
@@ -238,7 +219,7 @@ function getUsersAlertMessage(req: ApiRequest, res: Response) {
     })
   })
   .catch(function(err) {
-    if (err !== 'busy') {
+    if (err !== 'answered') {
       apiutil.internalError(res, 'Failed to get users alert message: ', err.stack)
     }
   })
@@ -387,7 +368,7 @@ function deleteUsers(req: ApiRequest<EmailsBody>, res: Response) {
   function removeUsers(emails: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(emails, function(email) {
+    return eachInOrder(emails, function(email) {
       return removeUser(email, req, res).then(function(result) {
         results.push(result)
       })
@@ -403,7 +384,7 @@ function deleteUsers(req: ApiRequest<EmailsBody>, res: Response) {
       }
       results = _.without(results, 'forbidden')
       if (!results.length) {
-        apiutil.respond(res, 403, `Forbidden (${target})`)
+        return apiutil.respond(res, 403, `Forbidden (${target})`)
       }
       return apiutil.respond(res, 200, `Deleted (${target})`)
     })

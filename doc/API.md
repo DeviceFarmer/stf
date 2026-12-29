@@ -23,6 +23,8 @@ STF uses OAuth 2.0 for authentication. In order to use the API, you will first n
 
 The access token must be included in every request.
 
+CI jobs can use an OIDC ID token from GitLab CI or GitHub Actions in place of an access token, if the operator has configured its issuer. The job then acts as the STF user who started it. See [Trusted issuers](trusted-issuers.md).
+
 Using cURL:
 
 ```bash
@@ -456,6 +458,119 @@ clientWithPromise.then(function(api) {
 })
 ```
 
+#### GET /user/devices/{serial}/screenshot
+
+Takes a screenshot of a device you are using and returns the picture itself, in full size and in the
+current orientation. It is a JPEG, or a PNG from an iPhone (see `Content-Type`).
+
+```bash
+GET /api/v1/user/devices/{serial}/screenshot
+```
+
+Using cURL:
+
+```bash
+curl -f -o screenshot.jpg -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/user/devices/{serial}/screenshot
+```
+
+Errors are JSON, so `-f` keeps them out of the file.
+
+* `?reservationId=` is optional: the call then fails with 409 unless this reservation still has the
+  device. Use it when several scripts share an account. The ID is `owner.reservationId` in the
+  answer of `POST /user/devices`.
+* An Android device can be reserved in either way. An iPhone needs `"usage": "manual"`: during an
+  `automation` reservation only Appium can use it, and the call answers 409.
+* It can take up to 75 seconds until a call fails with 504. If the device disconnects meanwhile, the
+  answer comes at once.
+* The call answers 501 if the API unit runs without `--storage-url`, see
+  [DEPLOYMENT.md](DEPLOYMENT.md#stf-apiservice).
+* The picture also stays in the storage of STF, like the screenshots taken in the UI.
+
+#### POST /user/devices/{serial}/input/...
+
+Taps, swipes, types or presses a key on a device you are using.
+
+```bash
+POST /api/v1/user/devices/{serial}/input/tap
+POST /api/v1/user/devices/{serial}/input/swipe
+POST /api/v1/user/devices/{serial}/input/text
+POST /api/v1/user/devices/{serial}/input/key
+```
+
+Using cURL:
+
+```bash
+curl -X POST -H "Authorization: Bearer YOUR-TOKEN-HERE" -H "Content-Type: application/json" --data '{"x": 540, "y": 1200}' https://stf.example.org/api/v1/user/devices/{serial}/input/tap
+```
+
+| Call | Body |
+| --- | --- |
+| `tap` | `{"x": 540, "y": 1200}`. With `"duration": 1000` it is a long press of that many milliseconds, up to 5000 |
+| `swipe` | `{"from": {"x": 540, "y": 1800}, "to": {"x": 540, "y": 600}, "duration": 300}`. The duration is optional, from 50 to 5000 |
+| `text` | `{"text": "hello"}`, up to 1000 characters. Android can type ASCII characters, line breaks and tabs |
+| `key` | `{"key": "back"}`. One of `home`, `back`, `app_switch`, `menu`, `enter`, `del`, `forward_del`, `tab`, `escape`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`, `dpad_center`, `page_up`, `page_down`, `move_home`, `move_end`, `volume_up`, `volume_down`, `volume_mute`, `power`, `wakeup` and `sleep` |
+
+* Coordinates are pixels of the [screenshot](#get-userdevicesserialscreenshot) in the current
+  orientation, from its top left corner. A point outside the screen is refused with 400, and the
+  answer tells the current size.
+* `Tap sent` means just that: the device does not confirm input. Take a screenshot to see what
+  happened.
+* `?reservationId=` and reservations for `automation` work as for the screenshot.
+* A device has one touch at a time. During a touch from the API another one can answer 409. A touch
+  in the browser ends the one from the API, and the other way round.
+* If you close the connection during a swipe or a long press, the finger is lifted at once.
+* On a foldable that was folded or unfolded since STF started to use it, a touch starts only when all
+  of it has arrived, and takes one second at most. For some seconds after folding, and after
+  reserving a device that was folded with its screen off, touches may have no effect.
+* An iPhone only has the keys `home`, `del` and `enter`. It takes touches below iOS 27, and in
+  simulators. Everything else answers 501.
+
+#### GET /user/devices/{serial}/uiTree
+
+Lists the visible elements of the screen of a device you are using, for example to find out where to
+tap.
+
+```bash
+GET /api/v1/user/devices/{serial}/uiTree
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/user/devices/{serial}/uiTree
+```
+
+```json
+{
+  "success": true,
+  "description": "UI tree",
+  "screen": {"width": 1080, "height": 2400},
+  "elements": [
+    {
+      "type": "android.widget.TextView",
+      "id": "android:id/title",
+      "text": "Battery",
+      "bounds": {"x": 189, "y": 1290, "width": 172, "height": 74}
+    }
+  ],
+  "truncated": false
+}
+```
+
+* Bounds are pixels of the screenshot, as the input calls take them, cut at the edge of the screen.
+  Elements without an ID, a text and a description are left out unless they are clickable.
+* `clickable` is only there when it is true. A text is often inside of the clickable element, and a
+  tap on the text works as well.
+* The answer has up to 1000 elements and 1000 characters of a text. `truncated` tells whether
+  something was left out.
+* Android needs the screen to be still for a moment, so during a video or an animation the answer can
+  be 500. Try again then. This uses `uiautomator dump`, which can disturb UI Automator tests, such as
+  those of Appium, on the same device.
+* On a foldable that was folded or unfolded since STF started to use it, bounds can be wrong.
+* `?reservationId=` and reservations for `automation` work as for the screenshot.
+* Of the iPhones only simulators can do this, others answer 501. The first call can take minutes until
+  WebDriverAgent is ready: it answers 504 after 60 seconds, so try again.
+
 #### GET /user/accessTokens
 
 Returns the titles of all valid access tokens for the authenticated user.
@@ -516,7 +631,7 @@ stay open until they close or the device is released.
 ### Usage history
 
 Each time a user takes a device and later releases it (or it times out, disconnects or is taken
-over), STF records a session. Both endpoints return the sessions that overlap the time window
+over), STF records a session. The endpoints below return the sessions that overlap the time window
 `[from, to)`: started before `to`, and still open or ended after `from`. Without `from` and `to`
 the window is the last 30 days. Times are RFC 3339 date-times such as `2026-12-01T00:00:00Z`; a
 `+02:00` offset has to be URL-encoded as `%2B02:00`. `from` must be before `to`, otherwise the
@@ -529,6 +644,22 @@ columns `id,serial,model,manufacturer,platform,provider,email,name,usage,automat
 Only the `format` parameter selects CSV: the `Accept` header is ignored. Times outside the years
 1400 to 9999 are refused with `400`, including a `to` whose default `from` (30 days earlier) would
 fall before 1400.
+
+Without more parameters you get all sessions of the window, the oldest first. On a busy farm that is
+a lot of data for a long window, so you can ask for a part of them:
+
+- `limit` and `offset` return one page. `total` in the answer is the number of sessions on all pages.
+  Give the same `from` and `to` for every page: their defaults move with the time.
+- `sort` is one of `start` (default), `end`, `duration`, `device`, `serial`, `name` and `email`;
+  `order` is `asc` (default) or `desc`.
+- `search` selects the sessions whose device name, serial, user name or email contains a text. With a
+  leading `!` it selects the other ones. Search and sorting take the name of a deleted user as
+  `Deleted user`.
+
+They work for CSV too, so leave them out to export everything.
+
+The **Usage** tab in the STF settings shows the same history with [totals](#get-usagetotals) per
+device and per user.
 
 #### GET /usage
 
@@ -547,7 +678,7 @@ curl -H "Authorization: Bearer YOUR-TOKEN-HERE" \
 #   {"id":"7c1e...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
 #    "start":"2026-12-01T10:00:00.000Z","end":"2026-12-01T10:30:00.000Z","endReason":"released",
 #    "usage":null,"automation":false,"model":"Pixel 8","manufacturer":"Google",
-#    "platform":"Android","provider":"provider-1","durationSeconds":1800,"open":false}]}
+#    "platform":"Android","provider":"provider-1","durationSeconds":1800,"open":false}],"total":1}
 
 curl -H "Authorization: Bearer YOUR-TOKEN-HERE" -o stf-usage.csv \
   "https://stf.example.org/api/v1/usage?format=csv"
@@ -569,7 +700,38 @@ curl -H "Authorization: Bearer YOUR-TOKEN-HERE" "https://stf.example.org/api/v1/
 #   {"id":"9a02...","serial":"emulator-5554","email":"alice@example.com","name":"Alice",
 #    "start":"2026-12-08T09:12:00.000Z","usage":"automation","automation":true,
 #    "model":"Pixel 8","manufacturer":"Google","platform":"Android","provider":"provider-1",
-#    "durationSeconds":420,"open":true}]}
+#    "durationSeconds":420,"open":true}],"total":1}
+```
+
+#### GET /usage/totals
+
+Administrators only. Returns the number of sessions and the time in use, per device and per user, for
+the same window and with the same `email` and `serial` filters as `GET /usage`. Unlike
+`durationSeconds`, `seconds` counts only the part of each session inside the window. Devices without
+a session are not listed. All deleted users share one entry whose `email` is `null`.
+
+```bash
+GET /api/v1/usage/totals
+```
+
+Using cURL:
+
+```bash
+curl -H "Authorization: Bearer YOUR-TOKEN-HERE" \
+  "https://stf.example.org/api/v1/usage/totals?from=2026-12-01T00:00:00Z&to=2026-12-08T00:00:00Z"
+# {"success":true,"description":"Device Usage Totals","totals":{"sessions":3,"seconds":5400,
+#   "devices":[{"serial":"emulator-5554","model":"Pixel 8","manufacturer":"Google",
+#     "sessions":3,"users":2,"seconds":5400}],
+#   "users":[{"email":"alice@example.com","name":"Alice","sessions":2,"devices":1,"seconds":3600},
+#     {"email":null,"name":null,"sessions":1,"devices":1,"seconds":1800}]}}
+```
+
+#### GET /user/usage/totals
+
+Returns the totals of your own sessions. Same parameters as `GET /usage/totals` except `email`.
+
+```bash
+GET /api/v1/user/usage/totals
 ```
 
 ## Examples

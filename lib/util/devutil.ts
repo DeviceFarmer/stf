@@ -1,11 +1,11 @@
 import util from 'util'
 
 import split from 'split'
-import Promise from 'bluebird'
 import deviceData from '@devicefarmer/stf-device-db'
 import type {Properties} from '@devicefarmer/adbkit'
 import type {Duplex, Readable} from 'stream'
 import {findCatalogDevice} from './device-catalog.js'
+import {delay, withTimeout} from './timeout.js'
 import type adbutil from './adbutil.js'
 
 type Adb = ReturnType<typeof adbutil>
@@ -42,7 +42,13 @@ interface DevUtil {
   , bin: string
   , mode?: number
   ): Promise<number[]>
-  waitForProcsToDie(adb: Adb, serial: string, comm: string, bin: string): Promise<void>
+  waitForProcsToDie(
+    adb: Adb
+  , serial: string
+  , comm: string
+  , bin: string
+  , signal?: AbortSignal
+  ): Promise<void>
   killProcsByComm(adb: Adb, serial: string, comm: string, bin: string, mode?: number): Promise<void>
   makeIdentity(serial: string, properties: Properties): Identity
 }
@@ -59,8 +65,11 @@ devutil.ensureUnusedLocalSocket = function(adb: Adb, serial: string, sock: strin
       conn.end()
       throw new Error(util.format('Local socket "%s" should be unused', sock))
     })
-    .catch(closedError, function() {
-      return Promise.resolve(sock)
+    .catch(function(err) {
+      if (closedError(err)) {
+        return sock
+      }
+      throw err
     })
 }
 
@@ -74,8 +83,11 @@ devutil.waitForLocalSocket = function(
       (conn as LocalSocket).sock = sock
       return conn as LocalSocket
     })
-    .catch(closedError, function() {
-      return Promise.delay(100)
+    .catch(function(err) {
+      if (!closedError(err)) {
+        throw err
+      }
+      return delay(100)
         .then(function() {
           return devutil.waitForLocalSocket(adb, serial, sock)
         })
@@ -124,35 +136,29 @@ devutil.listPidsByComm = function(adb: Adb, serial: string, comm: string, bin: s
        // return pids if process can be found in the output of 'ps' command
        // or 'ps' command has already displayed all the processes including processes launched by root user
        if (res.showTotalPid || res.pids.length > 0) {
-         return Promise.resolve(res.pids)
+         return res.pids
        }
        // otherwise try to run 'ps -elf'
        else {
          return adb.shell(serial, 'ps -lef 2>/dev/null')
            .then(findProcess)
            .then(function(res) {
-              return Promise.resolve(res.pids)
+              return res.pids
            })
        }
      })
 }
 
-devutil.waitForProcsToDie = function(
+devutil.waitForProcsToDie = async function(
   adb: Adb
 , serial: string
 , comm: string
 , bin: string
-): Promise<void> {
-  return devutil.listPidsByComm(adb, serial, comm, bin)
-    .then(function(pids) {
-      if (pids.length) {
-        return Promise.delay(100)
-          .then(function() {
-            return devutil.waitForProcsToDie(adb, serial, comm, bin)
-          })
-      }
-      return Promise.resolve()
-    })
+, signal?: AbortSignal
+) {
+  while (!signal?.aborted && (await devutil.listPidsByComm(adb, serial, comm, bin)).length) {
+    await delay(100)
+  }
 }
 
 devutil.killProcsByComm = function(
@@ -167,17 +173,19 @@ devutil.killProcsByComm = function(
       if (!pids.length) {
         return Promise.resolve()
       }
-      return adb.shell(serial, ['kill', mode || -15].concat(pids))
+      // Otherwise the wait would go on beside the next attempt
+      const givenUp = new AbortController()
+      return withTimeout(adb.shell(serial, ['kill', mode || -15].concat(pids))
         .then(function(out) {
           return new Promise<void>(function(resolve) {
             out.on('end', resolve)
           })
         })
         .then(function() {
-          return devutil.waitForProcsToDie(adb, serial, comm, bin)
-        })
-        .timeout(2000)
+          return devutil.waitForProcsToDie(adb, serial, comm, bin, givenUp.signal)
+        }), 2000)
         .catch(function() {
+          givenUp.abort()
           return devutil.killProcsByComm(adb, serial, comm, bin, -9)
         })
     })

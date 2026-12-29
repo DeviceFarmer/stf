@@ -95,6 +95,8 @@ enum MessageType {
   AdbKeyRejectedMessage       = 103;
   FoldablePostureMessage         = 104;
   FileSystemPushMessage      = 105;
+  IosSourceMessage           = 106;
+  DeviceLogcatEndedMessage   = 107;
   GroupUserChangeMessage     = 1200;
   DeviceGroupChangeMessage   = 1201;
   DeviceOriginGroupMessage   = 1202;
@@ -104,6 +106,7 @@ enum MessageType {
   UserChangeMessage          = 1206;
   DeviceChangeMessage        = 1207;
   DeviceMaintenanceMessage   = 1208;
+  DeviceClaimDroppedMessage  = 1209;
 }
 
 message UpdateAccessTokenMessage {
@@ -262,6 +265,11 @@ message DeviceMaintenanceMessage {
   optional double since = 6;
 }
 
+// The user a device was kept for gave it up before it came back.
+message DeviceClaimDroppedMessage {
+  required string serial = 1;
+}
+
 message DeviceGroupChangeMessage {
   required string id = 1;
   required DeviceGroupMessage group = 2;
@@ -279,10 +287,13 @@ message GroupUserChangeMessage {
 message ConnectStartedMessage {
   required string serial = 1;
   required string url = 2;
+  // Whose Remote Debug it is. Older units do not say it.
+  optional string reservationId = 3;
 }
 
 message ConnectStoppedMessage {
   required string serial = 1;
+  optional string reservationId = 2;
 }
 
 message FileSystemListMessage {
@@ -303,6 +314,9 @@ message Envelope {
   required MessageType type = 1;
   required bytes message = 2;
   optional string channel = 3;
+  // Number commands so that the device can put them back in order, see ordered.ts
+  optional string orderId = 4;
+  optional uint32 orderSeq = 5;
 }
 
 message TransactionProgressMessage {
@@ -381,6 +395,8 @@ message DevicePresentMessage {
 
 message DeviceAbsentMessage {
   required string serial = 1;
+  // The provider instance that introduced the device. Missing on e.g. heartbeat timeouts.
+  optional string providerChannel = 2;
 }
 
 message DeviceReadyMessage {
@@ -403,6 +419,8 @@ message DeviceStatusMessage {
   required string serial = 1;
   required DeviceStatus status = 2;
   required double statusTimeStamp = 3;
+  // The provider instance that introduced the device. Missing when a device worker reports.
+  optional string providerChannel = 4;
 }
 
 message DeviceDisplayMessage {
@@ -644,6 +662,12 @@ message GestureStartMessage {
   optional string reservationId = 3;
   optional string screenSessionId = 4;
   optional string displayRevision = 5;
+  // Lift the fingers when no message of this gesture comes for this long. Only for senders that keep
+  // sending while a finger rests.
+  optional uint32 idleTimeoutMs = 6;
+  // The size of the screen, in its natural orientation, that the points were made for
+  optional uint32 displayWidth = 7;
+  optional uint32 displayHeight = 8;
 }
 
 message GestureStopMessage {
@@ -655,6 +679,8 @@ message GestureStopMessage {
 
 message TypeMessage {
   required string text = 1;
+  // Only type while this reservation has the device
+  optional string reservationId = 2;
 }
 
 message PasteMessage {
@@ -674,9 +700,13 @@ message KeyUpMessage {
 
 message KeyPressMessage {
   required string key = 1;
+  // Only press while this reservation has the device
+  optional string reservationId = 2;
 }
 
 message RebootMessage {
+  // Only reboot while this reservation has the device
+  optional string reservationId = 1;
 }
 
 // Output
@@ -689,6 +719,13 @@ message DeviceLogcatEntryMessage {
   required uint32 priority = 5;
   required string tag = 6;
   required string message = 7;
+  // Goes up by one with each entry, from a random start. Entries can overtake each other.
+  optional uint32 seq = 8;
+}
+
+// Logcat stopped although nobody asked for it
+message DeviceLogcatEndedMessage {
+  required string serial = 1;
 }
 
 message LogcatFilter {
@@ -744,6 +781,9 @@ message IosLockMessage {
 
 message IosPowerMessage {
   required string action = 1;
+}
+
+message IosSourceMessage {
 }
 
 message UninstallMessage {
@@ -815,9 +855,13 @@ message FoldablePostureMessage {
 message ConnectStartMessage {
   optional string email = 1;
   repeated string adbPublicKeys = 2;
+  // Only while this reservation has the device
+  optional string reservationId = 3;
 }
 
 message ConnectStopMessage {
+  // Only while this reservation has the device
+  optional string reservationId = 1;
 }
 
 message AccountAddMenuMessage {

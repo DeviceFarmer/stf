@@ -81,12 +81,13 @@ describe('Provider automation lease fence', function() {
       register: sinon.spy(), unregister: sinon.spy(), keepalive: sinon.spy()
     })
     const plugin = group.invoke({serial, groupTimeout: 1000}, {channel: 'solo'}, {serial}, {
-      wake() {}, acquireWakeLock() {}, releaseWakeLock() {}
+      wake() {}, async acquireWakeLock() {}, async releaseWakeLock() {}
+      , async waitForRotation() {}
     }, router, {send(packet: Buffer[]) {
       packets.push(packet)
     }}, {
       subscribe() {}, unsubscribe() {}
-    }, channels) as GroupPlugin
+    }, channels, {admit: () => true, settle() {}}) as GroupPlugin
     return {plugin, packets, channels, async send(message: wireutil.Message) {
       handlers.get(message.$code)!('reply', message)
       await flush()

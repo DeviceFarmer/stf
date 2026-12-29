@@ -11,12 +11,13 @@ import crypto from 'crypto'
 import express from 'express'
 import bodyParser from 'body-parser'
 import type * as Formidable from 'formidable'
-import Promise from 'bluebird'
 
 import logger from '../../util/logger.js'
 import Storage from '../../util/storage.js'
 import requtil from '../../util/requtil.js'
-import download from '../../util/download.js'
+import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
+import {setFileHeaders} from './headers.js'
+import {NotAnAppError, downloadApp, requireUser} from './from-url.js'
 import bundletool from '../../util/bundletool.js'
 
 var require = createRequire(import.meta.url)
@@ -31,19 +32,19 @@ interface TempStorageOptions {
   bundletoolPath: string
   keystore: Parameters<typeof bundletool>[0]['keystore']
   cacheDir?: string
+  apiUrl?: string | undefined
 }
 
 export default function(options: TempStorageOptions) {
   var log = logger.createLogger('storage:temp')
   var app = express()
   var server = http.createServer(app)
+  server.requestTimeout = UPLOAD_TIMEOUT
   var storage = new Storage()
 
   app.set('strict routing', true)
   app.set('case sensitive routing', true)
   app.set('trust proxy', true)
-
-  app.use(bodyParser.json())
 
   app.disable('x-powered-by')
 
@@ -51,13 +52,11 @@ export default function(options: TempStorageOptions) {
     log.info('Cleaning up inactive resource "%s"', id)
   })
 
-  app.post('/s/download/:plugin', requtil.validators.tempUrlValidator, function(
-    req: express.Request
-  , res: express.Response
-  ) {
+  app.post('/s/download/:plugin', requireUser(options.apiUrl, log), bodyParser.json()
+  , requtil.validators.tempUrlValidator, function(req: express.Request, res: express.Response) {
     requtil.validate(req)
       .then(function() {
-        return download(req.body.url, {
+        return downloadApp(req.body.url, {
           dir: options.cacheDir
         })
       })
@@ -87,7 +86,15 @@ export default function(options: TempStorageOptions) {
             }
           })
       })
-      .catch(requtil.ValidationError, function(err) {
+      .catch(function(err) {
+        if (err instanceof NotAnAppError) {
+          res.status(400)
+            .json({success: false, error: 'InvalidDownload', description: err.message})
+          return
+        }
+        if (!(err instanceof requtil.ValidationError)) {
+          throw err
+        }
         res.status(400)
           .json({
             success: false
@@ -95,6 +102,7 @@ export default function(options: TempStorageOptions) {
           , validationErrors: err.errors
           })
       })
+      // Separate, as the handler above can fail too
       .catch(function(err) {
         log.error('Error storing resource', err.stack)
         res.status(500)
@@ -110,6 +118,8 @@ export default function(options: TempStorageOptions) {
       maxFileSize: options.maxFileSize
     , allowEmptyFiles: true
     , minFileSize: 0
+      // The other parsers store the body without checking its size, or store nothing
+    , enabledPlugins: [formidable.multipart]
     })
     if (options.saveDir) {
       form.uploadDir = options.saveDir
@@ -123,18 +133,14 @@ export default function(options: TempStorageOptions) {
       if (/\.aab$/.test(file.originalFilename as string)) {
         file.isAab = true
       }
+      // The name is null when the upload does not give one
       var md5 = crypto.createHash('md5')
-      file.originalFilename = md5.update(file.originalFilename as string).digest('hex')
+      file.originalFilename = md5.update(file.originalFilename || '').digest('hex')
     })
-    Promise.promisify<
-      [Formidable.Fields, Formidable.Files], http.IncomingMessage
-    >(form.parse, {context: form, multiArgs: true})(req)
-      .spread(function(
-        fields: Formidable.Fields | Formidable.Files
-      , files: Formidable.Fields | Formidable.Files
-      ) {
+    parseForm(form, req)
+      .then(function([, files]) {
         return Object.keys(files).map(function(field) {
-          var uploaded = (files as Formidable.Files)[field]!.reduce(function(latest, candidate) {
+          var uploaded = files[field]!.reduce(function(latest, candidate) {
             return candidate.submissionSequence! > latest.submissionSequence! ?
               candidate : latest
           })
@@ -194,19 +200,16 @@ export default function(options: TempStorageOptions) {
       .catch(function(err) {
         if (err.httpCode === 413) {
           log.warn('Refused an upload larger than %d bytes', options.maxFileSize)
-          res.status(413)
-            .json({
-              success: false
-            , error: 'FileTooLarge'
-            })
+          sendUploadError(req, res, 413, 'FileTooLarge')
+          return
+        }
+        if (err.httpCode === 400 || err.httpCode === 415) {
+          log.warn('Refused an upload: %s', err.message)
+          sendUploadError(req, res, err.httpCode, 'InvalidUpload')
           return
         }
         log.error('Error storing resource', err.stack)
-        res.status(500)
-          .json({
-            success: false
-          , error: 'ServerError'
-          })
+        sendUploadError(req, res, 500, 'ServerError')
       })
   })
 
@@ -217,6 +220,7 @@ export default function(options: TempStorageOptions) {
         res.set('Content-Disposition',
           'attachment; filename="' + path.basename(file.name as string) + '"')
       }
+      setFileHeaders(res)
       res.set('Content-Type', file.type as string)
       res.sendFile(file.path)
     }

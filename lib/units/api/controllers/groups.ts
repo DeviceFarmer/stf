@@ -5,10 +5,10 @@
 import _ from 'lodash'
 import dbapi from '../../../db/api.js'
 import apiutil from '../../../util/apiutil.js'
+import eachInOrder from '../../../util/each-in-order.js'
 import lockutil from '../../../util/lockutil.js'
 import util from 'util'
 import * as uuid from 'uuid'
-import Promise from 'bluebird'
 import * as usersapi from './users.js'
 import type {
   DeviceDocument
@@ -117,7 +117,7 @@ function checkConflicts(id: string, devices: string[], dates: GroupDates[]) {
   })
 }
 
-function checkSchedule(
+async function checkSchedule(
   res: Response
 , oldGroup: GroupDocument | null
 , _class: string
@@ -128,45 +128,41 @@ function checkSchedule(
 , stop: Date
 ) {
   if (!Object.prototype.hasOwnProperty.call(apiutil.CLASS_DURATION, _class)) {
-    return Promise.resolve(apiutil.respond(res, 400, 'Bad Request (Invalid class)'))
+    return apiutil.respond(res, 400, 'Bad Request (Invalid class)')
   }
   if (oldGroup && oldGroup.devices.length &&
       (apiutil.isOriginGroup(_class) && !apiutil.isOriginGroup(oldGroup.class) ||
        apiutil.isOriginGroup(oldGroup.class) && !apiutil.isOriginGroup(_class))) {
-    return Promise.resolve(apiutil.respond(res, 403,
-      'Forbidden (unauthorized class while device list is not empty)'))
+    return apiutil.respond(res, 403,
+      'Forbidden (unauthorized class while device list is not empty)')
   }
   if (apiutil.isAdminGroup(_class) && privilege === apiutil.USER) {
-    return Promise.resolve(apiutil.respond(res, 403, 'Forbidden (unauthorized class)'))
+    return apiutil.respond(res, 403, 'Forbidden (unauthorized class)')
   }
   if (isNaN(start.getTime())) {
-    return Promise.resolve(apiutil.respond(res, 400, 'Bad Request (Invalid startTime format)'))
+    return apiutil.respond(res, 400, 'Bad Request (Invalid startTime format)')
   }
   if (isNaN(stop.getTime())) {
-    return Promise.resolve(apiutil.respond(res, 400, 'Bad Request (Invalid stopTime format)'))
+    return apiutil.respond(res, 400, 'Bad Request (Invalid stopTime format)')
   }
   if (start >= stop) {
-    return Promise.resolve(
-      apiutil.respond(res, 400, 'Bad Request (Invalid life time: startTime >= stopTime)'))
+    return apiutil.respond(res, 400, 'Bad Request (Invalid life time: startTime >= stopTime)')
   }
   if (((stop as Instant) - (start as Instant)) > apiutil.CLASS_DURATION[_class]!) {
-    return Promise.resolve(apiutil.respond(res, 400,
-      'Bad Request (Invalid Life time & class combination: life time > class duration)'
-    ))
+    return apiutil.respond(res, 400,
+      'Bad Request (Invalid Life time & class combination: life time > class duration)')
   }
   switch(_class) {
     case apiutil.BOOKABLE:
     case apiutil.STANDARD:
     case apiutil.ONCE:
       if (repetitions !== 0) {
-        return Promise.resolve(
-          apiutil.respond(res, 400, 'Bad Request (Invalid class & repetitions combination)'))
+        return apiutil.respond(res, 400, 'Bad Request (Invalid class & repetitions combination)')
       }
       break
     default:
       if (repetitions === 0) {
-        return Promise.resolve(
-          apiutil.respond(res, 400, 'Bad Request (Invalid class & repetitions combination)'))
+        return apiutil.respond(res, 400, 'Bad Request (Invalid class & repetitions combination)')
       }
       break
   }
@@ -222,7 +218,7 @@ function addGroupDevices(req: ApiRequest<SerialsBody>, res: Response) {
     let results: unknown[] = []
     let group = lockedGroup
 
-    return Promise.each(serials, function(serial) {
+    return eachInOrder(serials, function(serial) {
       return addGroupDevice(group, serial).then(function(result) {
         results.push(result)
           if (result!.hasOwnProperty('id')) {
@@ -360,16 +356,14 @@ function getGroupDevice(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
-    else if (group.devices.indexOf(serial) < 0) {
-      apiutil.respond(res, 404, 'Not Found (device)')
+    if (group.devices.indexOf(serial) < 0) {
+      return apiutil.respond(res, 404, 'Not Found (device)')
     }
-    else {
-      getDevice(req, serial).then(function(device) {
-        apiutil.respond(res, 200, 'Device Information', {device: device})
-      })
-    }
+    return getDevice(req, serial).then(function(device) {
+      return apiutil.respond(res, 200, 'Device Information', {device: device})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group device: ', err.stack)
@@ -401,18 +395,19 @@ function getGroupUsers(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
-    else {
-      Promise.map(group.users, function(email) {
-        return usersapi.getUserInfo(req, email).then(function(user) {
-          return user || Promise.reject(`Group user not found: ${email}`)
-        })
+    return Promise.all(group.users.map(async function(email) {
+      return usersapi.getUserInfo(req, email).then(function(user) {
+        if (!user) {
+          throw new Error(`Group user not found: ${email}`)
+        }
+        return user
       })
-      .then(function(users) {
-        apiutil.respond(res, 200, 'Users Information', {users: users})
-      })
-    }
+    }))
+    .then(function(users) {
+      return apiutil.respond(res, 200, 'Users Information', {users: users})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group users: ', err.stack)
@@ -425,12 +420,12 @@ function removeGroupUsers(req: ApiRequest<EmailsBody>, res: Response) {
   const target = apiutil.getQueryParameter(req.swagger.params.redirected) ? 'user' : 'users'
   const lock: ApiLock = {}
 
-  function removeGroupUser(email: string, group: GroupDocument, rootGroup: GroupDocument) {
+  async function removeGroupUser(email: string, group: GroupDocument, rootGroup: GroupDocument) {
     if (group.users.indexOf(email) < 0) {
-      return Promise.resolve('not found')
+      return 'not found'
     }
     if (email === rootGroup.owner.email || email === group.owner.email) {
-      return Promise.resolve('forbidden')
+      return 'forbidden'
     }
     const lock: ApiLock = {}
 
@@ -461,7 +456,7 @@ function removeGroupUsers(req: ApiRequest<EmailsBody>, res: Response) {
         if (typeof emails !== 'undefined') {
           emailsToRemove = _.without(emails.split(','), '')
         }
-        return Promise.each(emailsToRemove, function(email) {
+        return eachInOrder(emailsToRemove, function(email) {
           return removeGroupUser(email, group, rootGroup).then(function(result) {
             results.push(result)
           })
@@ -528,7 +523,7 @@ function addGroupUsers(req: ApiRequest<EmailsBody>, res: Response) {
   function _addGroupUsers(emails: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(emails, function(email) {
+    return eachInOrder(emails, function(email) {
       return addGroupUser(email).then(function(result) {
         results.push(result)
       })
@@ -662,7 +657,7 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
   checkSchedule(res, null, _class, req.user.email, repetitions, req.user.privilege,
     start, stop).then(function(checkingSuccessed) {
     if (!checkingSuccessed) {
-      return
+      return null
     }
     const name =
       typeof req.body.name === 'undefined' ?
@@ -676,7 +671,7 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
     const duration = 0
     const dates = apiutil.computeGroupDates({start: start, stop: stop}, _class, repetitions)
 
-    dbapi.createUserGroup({
+    return dbapi.createUserGroup({
       name: name
     , owner: {
         email: req.user.email
@@ -698,9 +693,9 @@ function createGroup(req: ApiRequest<GroupBody>, res: Response) {
         apiutil.respond(res, 403, 'Forbidden (groups number quota is reached)')
       }
     })
-    .catch(function(err) {
-      apiutil.internalError(res, 'Failed to create group: ', err.stack)
-    })
+  })
+  .catch(function(err) {
+    apiutil.internalError(res, 'Failed to create group: ', err.stack)
   })
 }
 
@@ -721,7 +716,7 @@ function deleteGroups(req: ApiRequest<IdsBody>, res: Response) {
         return 'forbidden'
       }
       if (group.class === apiutil.BOOKABLE) {
-        return Promise.each(group.devices, function(serial) {
+        return eachInOrder(group.devices, function(serial) {
           return dbapi.isDeviceBooked(serial)
             .then(function(isBooked) {
               return isBooked ? Promise.reject('booked') : true
@@ -749,7 +744,7 @@ function deleteGroups(req: ApiRequest<IdsBody>, res: Response) {
   function removeGroups(ids: string[]) {
     let results: unknown[] = []
 
-    return Promise.each(ids, function(id) {
+    return eachInOrder(ids, function(id) {
       return removeGroup(id).then(function(result) {
         results.push(result)
       })
@@ -935,34 +930,26 @@ function getGroupDevices(req: ApiRequest, res: Response) {
 
   dbapi.getUserGroup(req.user.email, id).then(function(group) {
     if (!group) {
-      apiutil.respond(res, 404, 'Not Found (group)')
-      return
+      return apiutil.respond(res, 404, 'Not Found (group)')
     }
     if (bookable) {
       if (apiutil.isOriginGroup(group.class)) {
-        apiutil.respond(res, 400, 'Bad Request (group is not transient)')
-        return
+        return apiutil.respond(res, 400, 'Bad Request (group is not transient)')
       }
       if (req.user.privilege === apiutil.ADMIN && req.user.email !== group.owner.email) {
-        groupApiWrapper(group.owner.email, getGroupDevices, req, res)
-        return
+        return groupApiWrapper(group.owner.email, getGroupDevices, req, res)
       }
-      dbapi.loadBookableDevices(req.user.groups.subscribed).then(function(devices) {
-        Promise.map(devices, function(device: DeviceDocument) {
+      return dbapi.loadBookableDevices(req.user.groups.subscribed).then(function(devices) {
+        const serials = devices.map(function(device: DeviceDocument) {
           return device.serial
         })
-        .then(function(serials) {
-          return checkConflicts(group.id, serials, group.dates)
-            .then(function(conflicts) {
-              let bookableSerials = serials
 
-              conflicts.forEach(function(conflict) {
-                bookableSerials = _.difference(bookableSerials, conflict.devices)
-              })
-              return bookableSerials
-            })
-        })
-        .then(function(bookableSerials) {
+        return checkConflicts(group.id, serials, group.dates).then(function(conflicts) {
+          let bookableSerials = serials
+
+          conflicts.forEach(function(conflict) {
+            bookableSerials = _.difference(bookableSerials, conflict.devices)
+          })
           const deviceList: Partial<DeviceDocument>[] = []
 
           devices.forEach(function(device) {
@@ -974,14 +961,12 @@ function getGroupDevices(req: ApiRequest, res: Response) {
         })
       })
     }
-    else {
-      Promise.map(group.devices, function(serial) {
-        return getDevice(req, serial)
-      })
-      .then(function(devices) {
-        apiutil.respond(res, 200, 'Devices Information', {devices: devices})
-      })
-    }
+    return Promise.all(group.devices.map(async function(serial) {
+      return getDevice(req, serial)
+    }))
+    .then(function(devices) {
+      apiutil.respond(res, 200, 'Devices Information', {devices: devices})
+    })
   })
   .catch(function(err) {
     apiutil.internalError(res, 'Failed to get group devices: ', err.stack)

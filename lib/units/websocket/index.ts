@@ -7,7 +7,6 @@ import events from 'events'
 import util from 'util'
 
 import {Server as Socketio} from 'socket.io'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import * as uuid from 'uuid'
 
@@ -15,6 +14,7 @@ import logger from '../../util/logger.js'
 import wire from '../../wire/index.js'
 import wireutil from '../../wire/util.js'
 import wirerouter from '../../wire/router.js'
+import {numbered} from '../../wire/ordered.js'
 import dbapi from '../../db/api.js'
 import datautil from '../../util/datautil.js'
 import srv from '../../util/srv.js'
@@ -32,6 +32,7 @@ import jwtutil from '../../util/jwtutil.js'
 
 import apiutil from '../../util/apiutil.js'
 import adbutil from '../../util/adbutil.js'
+import checkWritten from '../../util/check-written.js'
 import cypressRequest from '@cypress/request'
 import type {DefaultEventsMap} from 'socket.io'
 import type {
@@ -69,12 +70,9 @@ import type {
 } from '../../types/wire.js'
 import type {WebsocketOptions, WebsocketRequest} from '../../types/units-websocket.js'
 
-var request = Promise.promisifyAll(cypressRequest) as unknown as PromisifiedRequest
+const postRequest = util.promisify(cypressRequest.post) as
+  (options: cypressRequest.Options) => Promise<http.IncomingMessage>
 var adb = adbutil()
-
-interface PromisifiedRequest {
-  postAsync(options: cypressRequest.Options): Promise<http.IncomingMessage>
-}
 
 type WireEnvelopeMessage = Parameters<typeof wireutil.envelope>[0]
 type MessageListener = ReturnType<ReturnType<typeof wirerouter>['handler']>
@@ -159,6 +157,7 @@ interface WebsocketClientEvents {
   'device.unlock': TransactionDataEvent<Record<string, never>>
   'device.lock': TransactionDataEvent<Record<string, never>>
   'device.iosPower': TransactionDataEvent<{action: string}>
+  'device.source': TransactionEvent
   'device.uninstall': TransactionDataEvent<UninstallMessageFields>
   'storage.upload': TransactionDataEvent<{url: string}>
   'forward.test': TransactionDataEvent<ForwardTestMessageFields>
@@ -188,16 +187,16 @@ export default function(options: WebsocketOptions) {
   channelRouter.setMaxListeners(0)
 
   // Output
-  var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  var pushSocket = zmqutil.socket('push')
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
-        push.connect(record.url)
+        pushSocket.connect(record.url)
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -205,7 +204,7 @@ export default function(options: WebsocketOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -213,7 +212,7 @@ export default function(options: WebsocketOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
@@ -226,7 +225,11 @@ export default function(options: WebsocketOptions) {
   })
 
   sub.on('message', function(channel: Buffer, data: Buffer) {
-    channelRouter.emit(channel.toString(), channel, data)
+    // ZeroMQ matches subscriptions by prefix, so this can be a channel nobody joined
+    const name = channel.toString()
+    if (channelRouter.listenerCount(name)) {
+      channelRouter.emit(name, channel, data)
+    }
   })
 
   io.use(cookieSession({
@@ -265,11 +268,15 @@ export default function(options: WebsocketOptions) {
     var req = socket.request as WebsocketRequest
     var user = req.user
     const channels = new Set<string>()
+    // For the commands to a device. What goes to a group or to everyone uses the socket itself.
+    const push = numbered(pushSocket)
     var messageListener: MessageListener
 
     const cleanupFences = new Map<string, {channel: string, identity: AuthorizedInput}>()
     const authorizedInput = new WeakMap<object, AuthorizedInput>()
     const authorizedRotations = new WeakMap<object, string>()
+    // The user's reservation of a device, by channel, as of the last command that was let through
+    const reservations = new Map<string, string>()
     const inputIdentity = (data: object): AuthorizedInput =>
       authorizedInput.get(data) || {gestureId: null, reservationId: null}
     const fenceKey = (channel: string, identity: AuthorizedInput) =>
@@ -316,6 +323,13 @@ export default function(options: WebsocketOptions) {
       if (data && typeof data === 'object' && reservationId) {
         authorizedRotations.set(data, reservationId)
       }
+    }, onAuthorizedCommand(channel, reservationId) {
+      if (reservationId) {
+        reservations.set(channel, reservationId)
+      }
+      else {
+        reservations.delete(channel)
+      }
     }, onAuthorizedInput(packet, identity) {
       const data = packet[2]
       if (data && typeof data === 'object') {
@@ -333,7 +347,10 @@ export default function(options: WebsocketOptions) {
         }
       }
     }}))
-    socket.on('error', error => log.warn('Socket request rejected: %s', error.message))
+    // Clients can send an event of this name too, with or without data
+    const rejected = (error?: Error | null) =>
+      log.warn('Socket request rejected: %s', error?.message)
+    socket.on('error', rejected)
 
     user.ip = socket.handshake.query.uip as string | undefined || req.ip
     socket.emit('socket.ip', user.ip)
@@ -378,7 +395,8 @@ export default function(options: WebsocketOptions) {
     }
 
     function joinChannel(channel: string) {
-      if (channel && channel !== wireutil.global && !channels.has(channel)) {
+      if (channel && typeof channel === 'string' && channel !== wireutil.global &&
+          !channels.has(channel)) {
         channels.add(channel)
         if (channelRouter.listenerCount(channel) === 0) {
           sub.subscribe(channel)
@@ -408,6 +426,50 @@ export default function(options: WebsocketOptions) {
       }
     }
 
+    // Anything can arrive as an event's data, so an error costs the client that one event.
+    // The only function that can is the client's request for an acknowledgement, which is not
+    // supported: sent back as data, it would let the client's answer run outside of the try.
+    // Listeners return their promises, so that this also covers an error in their own handlers.
+    const client = {
+      on<E extends keyof WebsocketClientEvents>(event: E, listener: WebsocketClientEvents[E]) {
+        type Listener = (...args: unknown[]) => unknown
+        const guarded: Listener = async function(...args) {
+          try {
+            return await (listener as Listener)(...args.filter(arg => typeof arg !== 'function'))
+          }
+          catch (err) {
+            log.warn('Ignoring event "%s" of "%s"', event, user.email, (err as Error).stack)
+            return null
+          }
+        }
+        ;(socket as unknown as events.EventEmitter).on(event, guarded)
+        return client
+      }
+    }
+
+    // Requests to start or stop Remote ADB go out in the order they came, although a start first
+    // reads the keys of the user
+    let connecting: Promise<void> | null = null
+    function sendConnect<T>(ready: Promise<T>, send: (value: T) => void): Promise<void> {
+      const sent: Promise<void> = Promise.all([ready, connecting])
+        .then(([value]) => send(value))
+        .catch(logFailure('start or stop a remote connection for', user.email))
+        .finally(function() {
+          if (connecting === sent) {
+            connecting = null
+          }
+        })
+      connecting = sent
+      return sent
+    }
+
+    // For writes whose failure the user is not told about
+    function logFailure(action: string, subject: string) {
+      return function(err: Error) {
+        log.error('Unable to %s "%s"', action, subject, err.stack)
+      }
+    }
+
     let disconnectSocket: (value?: unknown) => void
     messageListener = wirerouter()
       .on(wire.UpdateAccessTokenMessage, function() {
@@ -433,7 +495,7 @@ export default function(options: WebsocketOptions) {
         }
       })
       .on(wire.UserChangeMessage, function(channel, message) {
-        Promise.map(message.targets, function(target) {
+        message.targets.forEach(function(target) {
           socket.emit('user.' + target + '.users.' + message.action, message)
         })
       })
@@ -449,6 +511,17 @@ export default function(options: WebsocketOptions) {
         if (message.subscribers.indexOf(user.email) > -1) {
           socket.emit('user.view.groups.' + message.action, message)
         }
+      })
+      .on(wire.DeviceClaimDroppedMessage, function(channel, message) {
+        // The row is written before this is sent, so the guard's next invite and later claim reads
+        // see it, but not those still in flight
+        deviceAccess.invalidate(message.serial)
+        claimReads.delete(message.serial)
+        claimTokens.delete(message.serial)
+        socket.emit('device.change', {
+          important: true
+        , data: {serial: message.serial, ...datautil.claimFor({}, user)}
+        })
       })
       .on(wire.DeviceMaintenanceMessage, function(channel, message) {
         // The row is written before this is sent, so the guard's next invite reads the flag
@@ -628,6 +701,10 @@ export default function(options: WebsocketOptions) {
         }
       })
       .on(wire.LeaveGroupMessage, function(channel, message) {
+        if (message.reason !== 'device_absent') {
+          // Also when the device was reported absent first, which already took its owner away
+          socket.emit('device.released', {serial: message.serial})
+        }
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
         }
@@ -681,6 +758,9 @@ export default function(options: WebsocketOptions) {
       })
       .on(wire.DeviceLogcatEntryMessage, function(channel, message) {
         socket.emit('logcat.entry', message)
+      })
+      .on(wire.DeviceLogcatEndedMessage, function(channel, message) {
+        socket.emit('logcat.ended', message)
       })
       .on(wire.AirplaneModeEvent, function(channel, message) {
         socket.emit('device.change', {
@@ -770,38 +850,45 @@ export default function(options: WebsocketOptions) {
     new Promise(function(resolve) {
       disconnectSocket = resolve
       socket.on('disconnect', resolve)
+      client
         // Global messages for all clients using socket.io
         //
         // Device note
         .on('device.note', function(data) {
           return dbapi.setDeviceNote(data.serial, data.note)
+            .then(checkWritten)
             .then(function() {
               return dbapi.loadDevice(user.groups.subscribed, data.serial)
             })
             .then(function(cursor) {
-              if (cursor) {
-                cursor.next(function(err, device) {
-                  if (!err) {
-                    io.emit('device.change', {
-                      important: true
-                    , data: {
-                        serial: device.serial
-                      , notes: device.notes
-                      }
-                    })
+              return cursor.toArray()
+            })
+            .then(function(devices) {
+              // None when the device is not in the user's groups
+              devices.forEach(function(device) {
+                io.emit('device.change', {
+                  important: true
+                , data: {
+                    serial: device.serial
+                  , notes: device.notes
                   }
                 })
-              }
+              })
             })
+            .catch(logFailure('save or announce the note of device', data.serial))
         })
         // Client specific messages
         //
         // Settings
         .on('user.settings.update', function(data) {
-          dbapi.updateUserSettings(user.email, data)
+          return dbapi.updateUserSettings(user.email, data)
+            .then(checkWritten)
+            .catch(logFailure('save the settings of', user.email))
         })
         .on('user.settings.reset', function() {
-          dbapi.resetUserSettings(user.email)
+          return dbapi.resetUserSettings(user.email)
+            .then(checkWritten)
+            .catch(logFailure('reset the settings of', user.email))
         })
         .on('user.keys.accessToken.generate', function(data) {
           var jwt = jwtutil.encode({
@@ -820,18 +907,22 @@ export default function(options: WebsocketOptions) {
           , id: tokenId
           , jwt: jwt
           })
+            .then(checkWritten)
             .then(function() {
               socket.emit('user.keys.accessToken.generated', {
                 title: title
               , tokenId: tokenId
               })
             })
+            .catch(logFailure('create an access token for', user.email))
         })
         .on('user.keys.accessToken.remove', function(data) {
           return dbapi.removeUserAccessToken(user.email, data.title)
+            .then(checkWritten)
             .then(function() {
               socket.emit('user.keys.accessToken.updated')
             })
+            .catch(logFailure('remove an access token of', user.email))
         })
         .on('user.keys.adb.add', function(data) {
           return Promise.resolve(adb.util.parsePublicKey(data.key))
@@ -850,6 +941,7 @@ export default function(options: WebsocketOptions) {
                     , fingerprint: key.fingerprint
                     , publicKey: data.key.trim()
                     })
+                      .then(checkWritten)
                   }
                 })
                 .then(function() {
@@ -860,17 +952,20 @@ export default function(options: WebsocketOptions) {
                 })
             })
             .then(function() {
-              push.send([
+              pushSocket.send([
                 wireutil.global
               , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
               ])
             })
-            .catch(dbapi.DuplicateSecondaryIndexError, function() {
+            .catch(function(err) {
+              if (!(err instanceof dbapi.DuplicateSecondaryIndexError)) {
+                throw err
+              }
               socket.emit('user.keys.adb.error', {
                 message: 'Someone already added this key'
               })
             })
-            .catch(Error, function(err) {
+            .catch(function(err) {
               socket.emit('user.keys.adb.error', {
                 message: err.message
               })
@@ -901,7 +996,7 @@ export default function(options: WebsocketOptions) {
                 })
                 // Another account registered the key after the dialog opened. Fail the pending
                 // connection now instead of leaving it to the 120 s wait for the key.
-                push.send([
+                pushSocket.send([
                   user.group
                 , wireutil.envelope(new wire.AdbKeyRejectedMessage(
                     serial
@@ -917,12 +1012,13 @@ export default function(options: WebsocketOptions) {
                 title: title
               , fingerprint: data.fingerprint
               })
+                .then(checkWritten)
                 .then(function() {
                   socket.emit('user.keys.adb.added', {
                     title: title
                   , fingerprint: data.fingerprint
                   })
-                  push.send([
+                  pushSocket.send([
                     user.group
                   , wireutil.envelope(new wire.AdbKeysUpdatedMessage())
                   ])
@@ -934,11 +1030,12 @@ export default function(options: WebsocketOptions) {
         })
         .on('user.keys.adb.remove', function(data) {
           return dbapi.deleteUserAdbKey(user.email, data.fingerprint)
+            .then(checkWritten)
             .then(function(stats) {
               socket.emit('user.keys.adb.removed', data)
               if (stats.replaced) {
                 // So the user's devices stop accepting the key for new connections
-                push.send([
+                pushSocket.send([
                   user.group
                 , wireutil.envelope(new wire.AdbKeysUpdatedMessage({
                     removedFingerprint: data.fingerprint
@@ -946,6 +1043,7 @@ export default function(options: WebsocketOptions) {
                 ])
               }
             })
+            .catch(logFailure('remove an ADB key of', user.email))
         })
         // Touch events
         .on('input.touchDown', function(channel, data) {
@@ -1093,7 +1191,7 @@ export default function(options: WebsocketOptions) {
             channel
           , wireutil.transaction(
               responseChannel
-            , new wire.RebootMessage()
+            , new wire.RebootMessage(reservations.get(channel))
             )
           ])
         })
@@ -1254,6 +1352,7 @@ export default function(options: WebsocketOptions) {
               responseChannel
             , new wire.UngroupMessage(
                 wireutil.toDeviceRequirements(data.requirements)
+              , reservations.get(channel)
               )
             )
           ])
@@ -1326,6 +1425,13 @@ export default function(options: WebsocketOptions) {
           push.send([channel, wireutil.transaction(responseChannel,
             new wire.IosPowerMessage(data.action))])
         })
+        .on('device.source', function(channel, responseChannel) {
+          if (!channel.startsWith('ios:')) {
+            return
+          }
+          joinChannel(responseChannel)
+          push.send([channel, wireutil.transaction(responseChannel, new wire.IosSourceMessage())])
+        })
         .on('device.install.status', function(channel, responseChannel, data) {
           if (!channel.startsWith('ios:')) {
             return
@@ -1354,7 +1460,7 @@ export default function(options: WebsocketOptions) {
         })
         .on('storage.upload', function(channel, responseChannel, data) {
           joinChannel(responseChannel)
-          request.postAsync({
+          return postRequest({
               url: util.format(
                 '%sapi/v1/resources?channel=%s'
               , options.storageUrl
@@ -1432,31 +1538,28 @@ export default function(options: WebsocketOptions) {
         })
         .on('connect.start', function(channel, responseChannel) {
           joinChannel(responseChannel)
+          const reservationId = reservations.get(channel)
           // Read fresh, as keys may have been added or filled in since the socket was opened
-          return dbapi.loadUserAdbPublicKeys(user.email)
+          const keys = dbapi.loadUserAdbPublicKeys(user.email)
             .catch(function(err) {
               log.error('Failed to load ADB public keys of "%s"', user.email, err.stack)
               return []
             })
-            .then(function(adbPublicKeys) {
-              push.send([
-                channel
-              , wireutil.transaction(
-                  responseChannel
-                , new wire.ConnectStartMessage(user.email, adbPublicKeys)
-                )
-              ])
-            })
+          return sendConnect(keys, function(adbPublicKeys) {
+            push.send([
+              channel
+            , wireutil.transaction(
+                responseChannel
+              , new wire.ConnectStartMessage(user.email, adbPublicKeys, reservationId)
+              )
+            ])
+          })
         })
         .on('connect.stop', function(channel, responseChannel) {
           joinChannel(responseChannel)
-          push.send([
-            channel
-          , wireutil.transaction(
-              responseChannel
-            , new wire.ConnectStopMessage()
-            )
-          ])
+          const message = new wire.ConnectStopMessage(reservations.get(channel))
+          const send = () => push.send([channel, wireutil.transaction(responseChannel, message)])
+          return connecting ? sendConnect(connecting, send) : send()
         })
         .on('browser.open', function(channel, responseChannel, data) {
           joinChannel(responseChannel)
@@ -1547,6 +1650,8 @@ export default function(options: WebsocketOptions) {
       if (typeof socket.removeAllListeners === 'function') {
         socket.removeAllListeners()
       }
+      // A request that was still being checked can be rejected after this
+      socket.on('error', rejected)
     })
     .catch(function(err) {
       // Cannot guarantee integrity of client
@@ -1559,7 +1664,7 @@ export default function(options: WebsocketOptions) {
   })
 
   lifecycle.observe(function() {
-    [push, sub].forEach(function(sock) {
+    [pushSocket, sub].forEach(function(sock) {
       try {
         sock.close()
       }

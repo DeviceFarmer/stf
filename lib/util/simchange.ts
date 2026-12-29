@@ -2,8 +2,8 @@ import crypto from 'crypto'
 import http from 'http'
 import https from 'https'
 import util from 'util'
+import {setTimeout as delay} from 'timers/promises'
 
-import Promise from 'bluebird'
 import type {OutgoingHttpHeaders} from 'http'
 
 export interface SimChangePhoneFields {
@@ -168,7 +168,7 @@ simchange.sendSimChangeEvent = function(url, secret, event, options) {
     return post(url, headers, body, timeout)
       .catch(function(err) {
         if (attemptsLeft > 1) {
-          return Promise.delay(retryDelay).then(function() {
+          return delay(retryDelay).then(function() {
             return attempt(attemptsLeft - 1)
           })
         }

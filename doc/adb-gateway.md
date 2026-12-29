@@ -5,7 +5,9 @@
 - [Purpose](#purpose)
 - [How a tunnel works](#how-a-tunnel-works)
 - [Install the CLI](#install-the-cli)
+- [Run the gateway with stf local](#run-the-gateway-with-stf-local)
 - [Run the gateway with Docker Compose](#run-the-gateway-with-docker-compose)
+- [Run the gateway on Kubernetes](#run-the-gateway-on-kubernetes)
 - [Run the gateway elsewhere](#run-the-gateway-elsewhere)
 - [Options](#options)
 - [Run automated tests](#run-automated-tests)
@@ -23,7 +25,9 @@ The gateway lets developers use farm devices with their own Android Debug Bridge
 4. While the tunnel is open, the gateway rechecks every few seconds that the user still holds the device. **Stop Using** in STF, an expired reservation or a revoked token ends the tunnel.
 5. When the last tunnel of the reservation ends, the gateway turns Remote ADB off again if it turned it on for that reservation. The reservation stays until the user releases it with **Stop Using**. A revoked token is the exception: the tunnel ends, but STF no longer accepts that token to turn Remote ADB off, so it stays on until **Stop Using**.
 
-Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer and debugging work through the tunnel. `adb reverse` does not.
+Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer, debugging and `adb reverse` work through the tunnel.
+
+With `adb reverse`, apps on the device can connect to a server on your computer, for example `adb reverse tcp:8081 tcp:8081` for a development server. The forwards are removed when the tunnel ends. The providers need STF 3.13.0 or newer, so update them before the gateway. It also needs a provider that uses an ADB server on its own host. If `--adb-host` points to another host, as in Docker Compose and the Helm chart, `adb reverse` fails with `adb reverse needs an adb server on the same host as the bridge`.
 
 ## Install the CLI
 
@@ -35,6 +39,17 @@ brew install devicefarmer/tap/stc
 ```
 
 Each user creates a personal access token in STF and registers their public ADB key, usually `~/.android/adbkey.pub`, under **Settings → Keys → ADB Keys**.
+
+## Run the gateway with stf local
+
+`stf local --adb-gateway` starts the gateway next to the other units, routes `/adb-tunnel/` to it and turns on the badge with a token that it generates at each start. The gateway listens on `127.0.0.1:7107`; change the port with `--adb-gateway-port`.
+
+```sh
+stf local --adb-gateway
+stc adb connect DEVICE_SERIAL --server http://localhost:7100 --token-file FILE
+```
+
+Give `--server` the same host as `--public-ip` (`localhost` by default), because `stc` rejects a stream address with another host. `stc` accepts plain HTTP only on loopback, so `stf local` refuses to start with `--adb-gateway` and any other `--public-ip`, unless `--app-url` is the HTTPS address of a proxy in front of STF. Don't add `--allow-remote`: STF would list the local endpoint of each tunnel as another device.
 
 ## Run the gateway with Docker Compose
 
@@ -76,6 +91,10 @@ services:
       --provider compose=provider:7400-7500
       --provider lab-2=10.0.0.12:7400-7700
 ```
+
+## Run the gateway on Kubernetes
+
+The Helm chart runs the gateway when `adbGateway.enabled` is `true`, with the chart's Android providers and the route in its proxy. See [ADB gateway](../kubernetes/helm/README.md#adb-gateway) in the chart's guide.
 
 ## Run the gateway elsewhere
 
@@ -149,3 +168,5 @@ Use a disposable Android test device and two STF accounts with access to it, one
 6. Run `stc auth logout` in both terminals and revoke the test tokens in STF.
 
 If connecting fails or is cancelled before the CLI confirms the connection, STF releases a reservation that the gateway made for it; existing reservations stay. A device in [maintenance](device-states.md#maintenance-maintenance) is not listed and cannot be reserved, even by an administrator, unless you already hold it.
+
+See also: [AI agents and MCP servers](ai-agents.md).

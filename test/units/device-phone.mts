@@ -5,7 +5,6 @@ import os from 'node:os'
 import path from 'node:path'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import phoneSyrup from '../../lib/units/device/plugins/util/phone.js'
@@ -19,6 +18,7 @@ interface FetchOptions {
   phoneRetries?: number
   phoneRetryDelay?: number
   shell?: (command: string) => PromiseLike<Readable>
+  uptime?: string
 }
 
 function agentOutput(text: string | null) {
@@ -33,6 +33,9 @@ function agentOutput(text: string | null) {
 function fetch(options: FetchOptions) {
   var adb = {
     shell: sinon.stub().callsFake(function(serial: string, command: string) {
+      if (command === 'cat /proc/uptime') {
+        return Promise.resolve(agentOutput(options.uptime ?? '20.51 60.12\n'))
+      }
       return options.shell ? options.shell(command) :
         Promise.resolve(agentOutput(''))
     })
@@ -61,7 +64,8 @@ function fetch(options: FetchOptions) {
   , options.deviceProperties || {'gsm.sim.state': 'LOADED'}
   )
   return result.then(function(properties) {
-    return {properties: properties, adb: adb, service: service}
+    const agentCalls = adb.shell.args.filter(([, command]) => command !== 'cat /proc/uptime').length
+    return {properties: properties, adb: adb, service: service, agentCalls}
   })
 }
 
@@ -185,6 +189,8 @@ describe('device phone info', function() {
         , iccid: 'd'
         })
       })
+      // It starts processes, which can take seconds on a busy machine
+      .timeout(30000)
   })
 
   it('should take the identifiers the agent prints and ignore everything else',
@@ -255,7 +261,7 @@ describe('device phone info', function() {
           }
         })
 
-        expect(run.adb.shell.callCount).to.equal(2)
+        expect(run.agentCalls).to.equal(2)
         expect(run.properties).to.deep.equal({
           imei: '867400022047199'
         , imsi: '310260000000000'
@@ -279,13 +285,93 @@ describe('device phone info', function() {
         }
       })
 
-      expect(run.adb.shell.callCount).to.equal(3)
+      expect(run.agentCalls).to.equal(3)
       expect(run.properties).to.deep.equal({
         imei: '867400022047199'
       , imsi: '310260000000000'
       , iccid: '89860318640220133897'
       })
     })
+
+  const withoutNumber = 'imei=867400022047199\nimsi=310260000000000\niccid=89860318640220133897\n'
+
+  it('should not wait for a phoneNumber long after the boot', async function() {
+    var run = await fetch({
+      fromService: {}
+    , uptime: '2220.23 14935.07\n'
+    , shell: () => Promise.resolve(agentOutput(withoutNumber))
+    })
+
+    expect(run.agentCalls).to.equal(1)
+    expect(run.properties.iccid).to.equal('89860318640220133897')
+    expect(run.properties).to.not.have.property('phoneNumber')
+  })
+
+  it('should still retry other missing fields long after the boot', async function() {
+    var call = 0
+    var run = await fetch({
+      fromService: {}
+    , uptime: '2220.23 14935.07\n'
+    , phoneRetryDelay: 1
+    , shell: () => Promise.resolve(agentOutput(call++ ? withoutNumber : 'imei=867400022047199\n'))
+    })
+
+    expect(run.agentCalls).to.equal(2)
+    expect(run.properties.imsi).to.equal('310260000000000')
+  })
+
+  it('should retry for a phoneNumber when the uptime cannot be read', async function() {
+    var run = await fetch({
+      fromService: {}
+    , uptime: 'cat: /proc/uptime: Permission denied\n'
+    , phoneRetries: 2
+    , phoneRetryDelay: 1
+    , shell: () => Promise.resolve(agentOutput(withoutNumber))
+    })
+
+    expect(run.agentCalls).to.equal(3)
+  })
+
+  ;[
+    ['LTE', 'LTE']
+  , ['Unknown,LTE', 'LTE']
+  , [',HSPAP', 'HSPAP']
+  , ['LTE,GSM', 'LTE']
+  , ['Unknown', 'UNKNOWN']
+  , ['Unknown,Unknown', 'UNKNOWN']
+  , ['EvDo-rev.A', 'EVDO_A']
+  , ['LTE_CA', 'LTE']
+  , ['NR_SA', 'NR']
+  , ['', undefined]
+  , [undefined, undefined]
+  ].forEach(function([property, expected]) {
+    it('should report the network type ' + expected + ' for the property ' + property,
+      async function() {
+        const deviceProperties: Properties = {'gsm.sim.state': 'ABSENT'}
+        if (property !== undefined) {
+          deviceProperties['gsm.network.type'] = property
+        }
+        const run = await fetch({fromService: {imei: 'a'}, deviceProperties})
+
+        expect(run.properties.network).to.equal(expected)
+      })
+  })
+
+  ;[
+    ['UNKNOWN', 'LTE', 'LTE']
+  , ['UNKNOWN', '', 'UNKNOWN']
+  , ['EDGE', 'LTE', 'EDGE']
+  ].forEach(function([fromService, property, expected]) {
+    it('should report the network type ' + expected + ' when the service says ' + fromService +
+      ' and the property is "' + property + '"', async function() {
+      const run = await fetch({
+        fromService: {imei: 'a', network: fromService!}
+      , deviceProperties: {'gsm.sim.state': 'ABSENT', 'gsm.network.type': property!}
+      })
+
+      expect(run.properties.network).to.equal(expected)
+    })
+  })
 
   it('should never overwrite what the service already answered',
     async function() {
@@ -325,6 +411,33 @@ describe('device phone info', function() {
 
       expect(run.properties).to.deep.equal({network: 'LTE'})
     })
+
+  async function expectToGiveUp(limit: number, shell: () => PromiseLike<Readable>) {
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      var found: unknown = null
+      fetch({fromService: {network: 'LTE'}, shell: shell}).then(function(run) {
+        found = run.properties
+      })
+      await clock.tickAsync(limit - 1)
+      expect(found).to.equal(null)
+      await clock.tickAsync(1)
+      expect(found).to.deep.equal({network: 'LTE'})
+    }
+    finally {
+      clock.restore()
+    }
+  }
+
+  it('should give up on an agent that does not start in 15 seconds', async function() {
+    await expectToGiveUp(15000, () => new Promise(() => {}))
+  })
+
+  it('should give up on an agent that does not finish in 10 seconds', async function() {
+    var out = new Readable({read: function() {}})
+    await expectToGiveUp(10000, async() => out)
+    expect(out.destroyed).to.equal(true)
+  })
 })
 
 describe('device phone refresh', function() {
@@ -378,6 +491,44 @@ describe('device phone refresh', function() {
     expect(run.service.getProperties.callCount).to.equal(2)
   })
 
+  it('should read the network type again on refresh', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}, {imei: 'a', iccid: 'two'}]
+    , [{'gsm.sim.state': 'LOADED', 'gsm.network.type': 'NR_SA'}])
+
+    const fresh = await run.properties.refresh()
+    expect(fresh).to.deep.equal({imei: 'a', iccid: 'two', network: 'NR'})
+  })
+
+  it('should not take a network type that cannot be read for a lost network', async function() {
+    const run = await invokePhone([
+      {imei: 'a', iccid: 'one', network: 'LTE'}
+    , {imei: 'a', iccid: 'two', network: 'UNKNOWN'}
+    ], [])
+
+    expect(await run.properties.refresh()).to.deep.equal({imei: 'a', iccid: 'two'})
+  })
+
+  it('should not read the properties if the service knows the network type', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}, {network: 'EDGE'}], [])
+
+    expect(await run.properties.readNetwork()).to.equal('EDGE')
+    sinon.assert.notCalled(run.adb.getProperties)
+  })
+
+  it('should read only the network type', async function() {
+    const run = await invokePhone([{imei: 'a', iccid: 'one'}]
+    , [{'gsm.sim.state': 'LOADED', 'gsm.network.type': 'NR_SA'}, {}])
+    run.adb.shell.resetHistory()
+
+    expect(await run.properties.readNetwork()).to.equal('NR')
+    expect(run.service.getProperties.lastCall.args).to.deep.equal([['network']])
+    expect(await run.properties.readNetwork()).to.equal(null)
+    run.adb.getProperties.rejects(new Error('adb is slow'))
+    expect(await run.properties.readNetwork().catch((err: Error) => err.message))
+      .to.equal('adb is slow')
+    sinon.assert.notCalled(run.adb.shell)
+  })
+
   it('should notice a SIM card disappearing on refresh', async function() {
     var run = await invokePhone([
       {imei: 'a', iccid: 'one'}
@@ -386,6 +537,28 @@ describe('device phone refresh', function() {
 
     var fresh = await run.properties.refresh()
     expect(fresh).to.deep.equal({imei: 'a'})
+  })
+
+  it('should go on without the SIM state when it cannot be read in 10 seconds', async function() {
+    var run = await invokePhone([{imei: 'a', iccid: 'one'}, {imei: 'a', iccid: 'two'}], [])
+    run.adb.getProperties.callsFake(() => new Promise(() => {}))
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      var fresh: unknown = null
+      run.properties.refresh().then(function(properties) {
+        fresh = properties
+      })
+      await clock.tickAsync(9999)
+      expect(fresh).to.equal(null)
+      // The agent is asked next, which takes a few more turns
+      for (var i = 0; i < 20 && !fresh; ++i) {
+        await clock.tickAsync(1)
+      }
+      expect(fresh).to.deep.equal({imei: 'a', iccid: 'two'})
+    }
+    finally {
+      clock.restore()
+    }
   })
 
   it('should keep refresh available on refreshed values', async function() {

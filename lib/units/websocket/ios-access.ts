@@ -43,6 +43,8 @@ interface PacketGuardOptions {
   resetGesture?: (channel: string, identity?: AuthorizedInput) => void
   onAuthorizedInput?: (packet: readonly unknown[], identity: AuthorizedInput) => void
   onAuthorizedRotation?: (data: unknown, reservationId: string | null) => void
+  // With the reservation of the user, if they have the device
+  onAuthorizedCommand?: (channel: string, reservationId: string | null) => void
 }
 
 interface PendingPacket {
@@ -148,6 +150,7 @@ export function createDevicePacketGuard(
     let identity = ''
     let joinWait = null as {entry: PendingPacket, start: number, retries: number} | null
     let reservationId: string | null = null
+    let ownReservationId: string | null = null
     const current = (value: number | undefined) => typeof value === 'undefined' ||
       !devicePolicy?.current || devicePolicy.current(channel, value)
     const loadOnce: LoadDevice = serial => {
@@ -157,6 +160,7 @@ export function createDevicePacketGuard(
               devicePolicy.snapshot(loaded) : loaded
           if (device) {
             reservationId = device.owner?.reservationId || null
+            ownReservationId = device.owner?.email === user.email ? reservationId : null
             identity = JSON.stringify([device.serial, device.channel, device.group?.id
               , device.owner?.email, device.owner?.reservationId || device.owner?.group
               , devicePolicy?.session?.(channel)])
@@ -328,6 +332,9 @@ export function createDevicePacketGuard(
       }
       if (event === 'display.rotate') {
         options.onAuthorizedRotation?.(entry.packet[2], reservationId)
+      }
+      if (!input && !channel.startsWith('ios:')) {
+        options.onAuthorizedCommand?.(channel, ownReservationId)
       }
       if (event === 'input.gestureStop') {
         gestures.delete(channel)

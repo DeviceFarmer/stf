@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import type {Duplex, Readable} from 'stream'
+import type {Duplex} from 'stream'
 
 import EventEmitter from 'eventemitter3'
 import split from 'split'
@@ -7,8 +7,16 @@ import split from 'split'
 import type {ScrcpyResource} from '../../../../../types/device.js'
 import {ScrcpyVideoParser, h264CodecString, RESET_VIDEO} from './protocol.js'
 import {withNoReorderVui} from './sps.js'
+import {
+  SCRCPY_VERSION
+, connectServer
+, discard
+, drain
+, killServer
+, type ServerAdb
+, type ServerLog
+} from '../util/scrcpy-server.js'
 
-export const SCRCPY_VERSION = '5.0.1'
 const MIN_SDK = 21
 const MAX_FAILURES = 3
 // retry delay after the 1st/2nd failure; the 3rd makes H.264 unavailable
@@ -18,12 +26,12 @@ const FIRST_FRAME_TIMEOUT = 6000
 // in-place retries this long to bring a frame back, then switch to minicap
 const RECOVERY_TIMEOUT = 6000
 const KEYFRAME_MIN_INTERVAL = 1000
-// the socket appears once app_process runs, which takes seconds on a cold
-// API 21-23 device or a fresh jar: retry until the start watchdog ends it
-const CONNECT_DELAY = 100
-const CONNECT_MAX_DELAY = 500
-const KILL_TIMEOUT = 5000
-
+// a reset brings a new session within a few 100 ms. The encoder of Android 6 to 7.1
+// can hang on one instead, and scrcpy waits for it forever
+const RESET_TIMEOUT = 3000
+// packets of the old session can queue in front of the new one on a slow link
+const RESET_MAX_TIMEOUT = 15000
+const POWER_TIMEOUT = 2000
 export type H264FrameKind = 0 | 1 | 2
 
 export interface H264Header {
@@ -39,20 +47,8 @@ type Events = {
   stop: () => void
 }
 
-interface ProducerAdb {
-  shell(serial: string, command: string | string[]): PromiseLike<Duplex>
-  openLocal(serial: string, path: string): PromiseLike<Duplex>
-}
-
-interface ProducerLog {
-  debug(...args: unknown[]): void
-  info(...args: unknown[]): void
-  warn(...args: unknown[]): void
-  error(...args: unknown[]): void
-}
-
 export interface H264ProducerDeps {
-  adb: ProducerAdb
+  adb: ServerAdb
   serial: string
   jar: ScrcpyResource
   sdk: number
@@ -60,7 +56,7 @@ export interface H264ProducerDeps {
   maxFps: number
   // seconds between periodic keyframes; undefined keeps scrcpy's default (10 s)
   keyframeInterval?: number
-  log: ProducerLog
+  log: ServerLog
 }
 
 // One scrcpy-server run. done is set once it failed or was stopped, so late
@@ -74,39 +70,15 @@ interface Attempt {
   done: boolean
   // emitted a frame, so a failure from here on is a mid-stream one
   streaming: boolean
-}
-
-// pkill is missing from the SDK 21-22 toolbox (exit 127): scan /proc there.
-// The bracket keeps the pattern from matching this script's own command line.
-export function killCommand(scid: string): string[] {
-  const pattern = `scid=[${scid[0]}]${scid.slice(1)}`
-  const script = `pkill -f '${pattern}'; [ $? != 127 ] || ` +
-    'for p in /proc/[0-9]*; do ' +
-    `case "$(cat $p/cmdline 2>/dev/null)" in *${pattern}*) kill \${p#/proc/};; esac; ` +
-    'done'
-  return ['sh', '-c', script]
-}
-
-const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-
-function drain(stream: Readable): Promise<void> {
-  return new Promise(resolve => {
-    stream.on('end', resolve)
-    stream.on('close', resolve)
-    stream.on('error', () => resolve())
-    stream.resume()
-  })
-}
-
-// Closes a stream we want nothing more from; a late error must not go
-// unhandled and crash the process.
-function discard(stream: Duplex | null) {
-  if (!stream) {
-    return
-  }
-  stream.on('error', () => {})
-  stream.end()
-  stream.destroy()
+  // the first key of a session is on its way: at the start and after a reset
+  keyDue: boolean
+  // runs while the key of a later session is due: that session follows a reset,
+  // from here or by scrcpy itself, for example when the screen rotates
+  resetTimer: ReturnType<typeof setTimeout> | null
+  // when packets of the old session no longer extend resetTimer
+  resetDeadline: number
+  // the screen was off when resetTimer last fired
+  screenOff: boolean
 }
 
 /**
@@ -116,6 +88,8 @@ function discard(stream: Duplex | null) {
  */
 export class H264Producer extends EventEmitter.EventEmitter<Events> {
   private failures = 0
+  // resets in a row that brought no key: a restart clears failures, not these
+  private failedResets = 0
   private attempt: Attempt | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null
@@ -224,8 +198,12 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
   }
 
   requestKeyframe(): void {
-    const control = this.attempt?.control
-    if (!control) {
+    const attempt = this.attempt
+    const control = attempt?.control
+    // Every viewer gets the key that is due. The browser asks before the first one
+    // of a session if its decoder is ready by then, and a reset that early can hang
+    // the encoder.
+    if (!control || attempt.keyDue) {
       return
     }
     const now = Date.now()
@@ -241,7 +219,76 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     this.clearKeyframeTimer()
     this.lastKeyframeAt = now
+    this.expectKey(attempt)
     control.write(RESET_VIDEO)
+  }
+
+  private expectKey(attempt: Attempt) {
+    attempt.keyDue = true
+    attempt.screenOff = false
+    attempt.resetDeadline = Date.now() + RESET_MAX_TIMEOUT
+    this.armResetTimer(attempt)
+  }
+
+  private armResetTimer(attempt: Attempt) {
+    this.clearResetTimer(attempt)
+    const wait = Math.min(RESET_TIMEOUT, attempt.resetDeadline - Date.now())
+    const timer = attempt.resetTimer = setTimeout(async() => {
+      const off = await this.isScreenOff()
+      // the key, another packet or a stop came in meanwhile
+      if (attempt.done || attempt.resetTimer !== timer) {
+        return
+      }
+      // A screen that is off may give the encoder nothing to encode (Android 16).
+      // Once it is on again, the key gets the full time.
+      if (off || attempt.screenOff) {
+        this.expectKey(attempt)
+        attempt.screenOff = off
+        return
+      }
+      if (++this.failedResets >= MAX_FAILURES) {
+        this.failures = MAX_FAILURES - 1
+      }
+      this.fail(attempt, `no keyframe within ${RESET_TIMEOUT / 1000} s of a reset`)
+    }, Math.max(0, wait))
+  }
+
+  // false if the device does not say
+  private async isScreenOff(): Promise<boolean> {
+    const {adb, serial} = this.deps
+    let out: Duplex | null = null
+    let timedOut = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const timeout = new Promise<string>(resolve => {
+      timer = setTimeout(() => {
+        timedOut = true
+        resolve('')
+      }, POWER_TIMEOUT)
+    })
+    const read = (async() => {
+      out = await adb.shell(serial, ['dumpsys', 'power'])
+      if (timedOut) {
+        discard(out)
+        return ''
+      }
+      let text = ''
+      out.on('data', (chunk: Buffer) => {
+        text += chunk
+      })
+      await drain(out)
+      return text
+    })().catch(() => '')
+    const state = /mWakefulness=(\w+)/.exec(await Promise.race([read, timeout]))
+    clearTimeout(timer!)
+    discard(out)
+    return !!state && state[1] !== 'Awake'
+  }
+
+  private clearResetTimer(attempt: Attempt) {
+    if (attempt.resetTimer) {
+      clearTimeout(attempt.resetTimer)
+      attempt.resetTimer = null
+    }
   }
 
   private clearKeyframeTimer() {
@@ -299,7 +346,8 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     const scid = crypto.randomInt(0, 0x80000000).toString(16).padStart(8, '0')
     const attempt: Attempt = {
       scid, shell: null, video: null, control: null, watchdog: null, done: false
-    , streaming: false
+    , streaming: false, keyDue: true, resetTimer: null, resetDeadline: 0
+    , screenOff: false
     }
     this.attempt = attempt
 
@@ -319,12 +367,12 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       if (attempt.done) {
         // teardown's pkill ran before this server existed: kill it now
         discard(shell)
-        await this.track(this.kill(scid))
+        await this.track(killServer(this.deps, scid))
         return
       }
       this.readOutput(shell)
 
-      const video = await this.connect(attempt)
+      const video = await connectServer(this.deps, attempt.scid, () => attempt.done)
       attempt.video = video
       if (attempt.done) {
         discard(video)
@@ -332,7 +380,7 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       }
       this.readVideo(attempt, video)
 
-      const control = await this.connect(attempt)
+      const control = await connectServer(this.deps, attempt.scid, () => attempt.done)
       attempt.control = control
       if (attempt.done) {
         discard(control)
@@ -344,26 +392,6 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
     }
     catch (err) {
       this.fail(attempt, (err as Error).message)
-    }
-  }
-
-  private async connect(attempt: Attempt): Promise<Duplex> {
-    const {adb, serial} = this.deps
-    let wait = CONNECT_DELAY
-    for (;;) {
-      try {
-        return await adb.openLocal(serial, `localabstract:scrcpy_${attempt.scid}`)
-      }
-      catch (err) {
-        if (!/closed/.test((err as Error).message) || attempt.done) {
-          throw err
-        }
-        await delay(wait)
-        if (attempt.done) {
-          throw err
-        }
-        wait = Math.min(wait * 2, CONNECT_MAX_DELAY)
-      }
     }
   }
 
@@ -396,10 +424,18 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       size = s
       headerPending = true
       sessionKeyPending = true
+      // the start watchdog waits for the key of the first session
+      if (attempt.streaming && !attempt.done) {
+        this.expectKey(attempt)
+      }
     })
     parser.on('packet', p => {
       if (attempt.done) {
         return
+      }
+      // a hung encoder sends nothing
+      if (attempt.resetTimer) {
+        this.armResetTimer(attempt)
       }
       if (p.config) {
         // an SPS without VUI makes Chrome's hardware decoders hold frames back
@@ -430,7 +466,16 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       this.clearRecovery()
       if (p.key) {
         const kind = sessionKeyPending ? 2 : 0
-        sessionKeyPending = false
+        if (sessionKeyPending) {
+          sessionKeyPending = false
+          attempt.keyDue = false
+          // a request sent before this key can still arrive: do not reset at once
+          this.lastKeyframeAt = Date.now()
+          if (attempt.resetTimer) {
+            this.clearResetTimer(attempt)
+            this.failedResets = 0
+          }
+        }
         this.emit('frame', kind, config ? Buffer.concat([config, p.data]) : p.data)
       }
       else {
@@ -517,44 +562,10 @@ export class H264Producer extends EventEmitter.EventEmitter<Events> {
       clearTimeout(attempt.watchdog)
       attempt.watchdog = null
     }
+    this.clearResetTimer(attempt)
     discard(attempt.video)
     discard(attempt.control)
     discard(attempt.shell)
-    await this.kill(attempt.scid)
-  }
-
-  // Best-effort kill, bounded so a wedged device cannot hang stop()
-  private async kill(scid: string): Promise<void> {
-    const {adb, serial, log} = this.deps
-    let out: Duplex | null = null
-    let timedOut = false
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const timeout = new Promise<'timeout'>(resolve => {
-      timer = setTimeout(() => resolve('timeout'), KILL_TIMEOUT)
-    })
-    const killed = (async() => {
-      out = await adb.shell(serial, killCommand(scid))
-      if (timedOut) {
-        discard(out)
-        return
-      }
-      await drain(out)
-    })()
-    try {
-      if (await Promise.race([killed, timeout]) === 'timeout') {
-        timedOut = true
-        log.warn('Timed out killing scrcpy-server %s, giving up', scid)
-        killed.catch(() => {})
-        discard(out)
-      }
-    }
-    catch (err) {
-      log.debug('Unable to kill scrcpy-server %s: %s', scid, (err as Error).message)
-    }
-    finally {
-      if (timer) {
-        clearTimeout(timer)
-      }
-    }
+    await killServer(this.deps, attempt.scid)
   }
 }

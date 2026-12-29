@@ -5,6 +5,7 @@ import {test, type TestContext} from 'node:test'
 import {setTimeout as delay} from 'node:timers/promises'
 import {WebSocket} from 'ws'
 import {createGateway} from '../../lib/units/adb-gateway/gateway.js'
+import logger from '../../lib/util/logger.js'
 import {HttpError, type Access, type Target} from '../../lib/units/adb-gateway/types.js'
 
 interface IssuedSession {
@@ -582,6 +583,91 @@ test('bounds individual WebSocket messages', async t => {
   assert.equal(f.received.length, 0)
 })
 
+function collectWarnings(t: TestContext) {
+  const warnings: string[] = []
+  const collect = (entry: logger.Entry) => {
+    if (entry.tag === 'adb-gateway' && entry.priority === logger.Level.WARNING) {
+      warnings.push(entry.message)
+    }
+  }
+  logger.on('entry', collect)
+  t.after(() => logger.off('entry', collect))
+  return warnings
+}
+
+test('logs why a tunnel was closed with the prefix of the service only', async t => {
+  const f = await fixture(t)
+  const warnings = collectWarnings(t)
+  const services = [
+    ['abb_exec:package\0install\0secret-app\0', '"abb_exec:"']
+    , ['host:transport:secret-phone\0', '"host:"']
+    , ['secret-name\0', '"unnamed"']
+    , ['Secret:name\0', '"unnamed"']
+    , ['tcp:8080:secret.example\0', '"tcp:"']
+  ] as const
+  for (const [service, logged] of services) {
+    const ws = await f.connect(await f.issue())
+    const closed = once(ws, 'close')
+    ws.send(adbPacket('OPEN', service, 1))
+    await closed
+    const warning = warnings.pop() ?? ''
+    assert.ok(warning.includes(`"phone-1", refused service ${logged}: ADB `), warning)
+    assert.doesNotMatch(warning, /secret/i)
+    assert.equal(warnings.length, 0)
+  }
+})
+
+test('logs why it closed a tunnel with an invalid packet', async t => {
+  const f = await fixture(t)
+  const warnings = collectWarnings(t)
+  const ws = await f.connect(await f.issue())
+  const closed = once(ws, 'close')
+  const packet = adbPacket('OPEN', 'shell:secret\0', 1)
+  packet.writeUInt32LE(0, 20)
+  ws.send(packet)
+  await closed
+  assert.deepEqual(warnings, ['Closing the ADB tunnel to "phone-1": Invalid ADB packet magic'])
+})
+
+test('keeps the tunnel when it refuses a service that it does not support', async t => {
+  const f = await fixture(t)
+  const warnings = collectWarnings(t)
+  const ws = await f.connect(await f.issue())
+  for (const [service, forwarded] of [
+    ['reverse:other:tcp:12345;tcp:54321\0', 'stf-refused:\0'], ['sync:\0', 'sync:\0']
+  ] as const) {
+    const answer = once(ws, 'message')
+    ws.send(adbPacket('OPEN', service, 1))
+    assert.deepEqual((await answer)[0], adbPacket('OPEN', forwarded, 1))
+  }
+  assert.equal(ws.readyState, WebSocket.OPEN)
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0]!, /stream .*"phone-1", refused service "reverse:": ADB reverse request/)
+  assert.doesNotMatch(warnings[0]!, /12345|54321/)
+})
+
+test('limits the log of refused services across tunnels', async t => {
+  const f = await fixture(t)
+  const warnings = collectWarnings(t)
+  const refuse = async() => {
+    const ws = await f.connect(await f.issue())
+    const closed = once(ws, 'close')
+    ws.send(adbPacket('OPEN', 'host:devices\0', 1))
+    await closed
+  }
+  for (let i = 0; i < 13; i++) {
+    await refuse()
+  }
+  assert.equal(warnings.length, 10)
+
+  const now = performance.now.bind(performance)
+  t.mock.method(performance, 'now', () => now() + 60000)
+  await refuse()
+  assert.equal(warnings.length, 12)
+  assert.match(warnings[10]!, /not log 3 more/)
+  assert.match(warnings[11]!, /"host:"/)
+})
+
 test('gateway shutdown closes active clients', async t => {
   const f = await fixture(t)
   const session = await f.issue()
@@ -613,8 +699,10 @@ test('turns off the Remote ADB it started once the tunnel closes', async t => {
   const recorder = stopRecorder(f)
   const session = await f.issue()
   const ws = await f.connect(session)
+  // The socket may close before the response arrives
+  const closed = once(ws, 'close')
   assert.equal((await f.remove(session)).status, 200)
-  await once(ws, 'close')
+  await closed
   assert.deepEqual(recorder.stops, [{token: 'stf-user-token', serial: f.target.serial}])
 })
 

@@ -1,9 +1,13 @@
+import {createRequire} from 'node:module'
+
 import * as chai from 'chai'
 import r from 'rethinkdb'
 var expect = chai.expect
 
 import type DbApi from '../../lib/db/api.js'
+import deviceutil from '../../lib/util/deviceutil.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {unhandledRejections} from '../helpers/unhandled-rejections.mts'
 
 type DeviceOwner = Parameters<typeof DbApi.setDeviceOwner>[1]
 type InitialState = Parameters<typeof DbApi.saveDeviceInitialState>[1]
@@ -40,9 +44,15 @@ mockModule(new URL('../../lib/db/index.js', import.meta.url), {default: {
 // Evaluates a built update function against a row, for the few terms a conditional update uses.
 // Anything else throws, so a query that grows past this fails the test instead of passing it.
 var NOW = {now: true}
+var MAKE_ARRAY = 2
 var VAR = 10
 var EQ = 17
 var NE = 18
+var GT = 21
+var APPEND = 29
+var MERGE = 35
+var FILTER = 39
+var NTH = 45
 var BRANCH = 65
 var OR = 66
 var AND = 67
@@ -62,10 +72,26 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
   }
   var [type, args] = term
   switch (type) {
+  case MAKE_ARRAY: return args.map((arg: any) => evalTerm(arg, vars))
   case VAR: return vars[args[0]]
   case NOW_TERM: return NOW
   // A JavaScript Date in a query
   case ISO8601: return new Date(args[0])
+  case APPEND: return [...evalTerm(args[0], vars), evalTerm(args[1], vars)]
+  case MERGE: return {...evalTerm(args[0], vars), ...evalTerm(args[1], vars)}
+  case FILTER: {
+    var items = evalTerm(args[0], vars) as unknown[]
+    var [[, [itemVar]], predicate] = args[1][1]
+    return items.filter(item => evalTerm(predicate, {...vars, [itemVar]: item}) === true)
+  }
+  case NTH: {
+    var list = evalTerm(args[0], vars) as unknown[]
+    var index = evalTerm(args[1], vars) as number
+    if (index < 0 || index >= list.length) {
+      throw new Missing()
+    }
+    return list[index]
+  }
   case BRACKET: {
     var target = evalTerm(args[0], vars)
     if (target === null || typeof target !== 'object' || !(args[1] in target)) {
@@ -86,6 +112,7 @@ function evalTerm(term: any, vars: Record<number, unknown>): any {
     }
   case EQ: return evalTerm(args[0], vars) === evalTerm(args[1], vars)
   case NE: return evalTerm(args[0], vars) !== evalTerm(args[1], vars)
+  case GT: return evalTerm(args[0], vars) > evalTerm(args[1], vars)
   case AND: return args.every((arg: any) => evalTerm(arg, vars) === true)
   case OR: return args.some((arg: any) => evalTerm(arg, vars) === true)
   case BRANCH:
@@ -109,10 +136,46 @@ describe('dbapi device presence', function() {
   })
 
   describe('setDeviceAbsent', function() {
+    it('checks the provider in the same write as presence and the restore claim', async() => {
+      const current = {provider: {channel: 'new'}, owner: {email: 'owner@example.test'}}
+      await dbapi.setProviderDeviceAbsent('serial', 'old', true)
+      expect(evalUpdate(lastUpdate, current)).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {})).to.deep.equal({})
+      const change = evalUpdate(lastUpdate, {...current, provider: {channel: 'old'}})
+      expect(change.present).to.equal(false)
+      expect(change.restoreOwner.email).to.equal(current.owner.email)
+      expect(change).not.to.have.property('ready')
+    })
+
+    it('keeps auto restore off when the current provider reports a removal', async() => {
+      await dbapi.setProviderDeviceAbsent('serial', 'current', false)
+      expect(evalUpdate(lastUpdate, {provider: {channel: 'current'}}))
+        .to.deep.equal({present: false, presenceChangedAt: NOW})
+    })
+
     it('should not touch ready', function() {
       dbapi.setDeviceAbsent('serial')
       expect(lastUpdate.present).to.equal(false)
       expect(lastUpdate).to.not.have.property('ready')
+    })
+  })
+
+  describe('saveDeviceStatus', function() {
+    const device = {provider: {channel: 'new'}, statusTimeStamp: 5}
+    const saved = {status: 3, statusTimeStamp: 6, statusChangedAt: NOW}
+
+    it('takes a newer status from the current provider only', async() => {
+      await dbapi.saveDeviceStatus('serial', 3, 6, 'new')
+      expect(evalUpdate(lastUpdate, device)).to.deep.equal(saved)
+      expect(evalUpdate(lastUpdate, {...device, statusTimeStamp: 6})).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {...device, provider: {channel: 'other'}})).to.deep.equal({})
+      expect(evalUpdate(lastUpdate, {statusTimeStamp: 5})).to.deep.equal({})
+    })
+
+    it('takes a newer status without a provider', async() => {
+      await dbapi.saveDeviceStatus('serial', 3, 6, null)
+      expect(evalUpdate(lastUpdate, device)).to.deep.equal(saved)
+      expect(evalUpdate(lastUpdate, {...device, statusTimeStamp: 6})).to.deep.equal({})
     })
   })
 
@@ -269,6 +332,97 @@ describe('dbapi owner claim', function() {
         lastUpdate = null
         dbapi.releaseDeviceOwner('serial', legacy, null, reason)
         expect(evalUpdate(lastUpdate, row).restoreOwner).to.deep.equal(claim)
+      }
+    })
+
+    // Offline transport drops release via LeaveGroupMessage('device_absent') before
+    // DeviceAbsentMessage arrives; with auto-restore enabled the claim must be written atomically
+    // in the release write, and the follow-up reserveDeviceOwner must leave it alone.
+    it('should reserve the owner atomically on device_absent when reserveOnAbsent is set'
+    , function() {
+      const before = Date.now()
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const after = Date.now()
+      const row = {
+        owner
+      , usage: 'automation'
+      , ownerTimeout: 180000
+      , group: {id: 'origin-group'}
+      }
+      const change = evalUpdate(lastUpdate, row)
+      expect(change).to.include({
+        owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
+      })
+      expect(change.restoreOwner).to.include({
+        email: owner.email, usage: 'automation', timeout: 180000
+      })
+      expect(change.restoreOwner.expiresAt).to.be.at.least(before + deviceutil.OWNER_CLAIM_TIMEOUT)
+      expect(change.restoreOwner.expiresAt).to.be.at.most(after + deviceutil.OWNER_CLAIM_TIMEOUT)
+      const afterRelease = {...row, ...change}
+      expect(deviceutil.isClaimLive(afterRelease, after)).to.equal(true)
+
+      // The subsequent DeviceAbsentMessage triggers reserveDeviceOwner on the now-unowned row.
+      lastUpdate = null
+      dbapi.reserveDeviceOwner('serial')
+      expect(evalUpdate(lastUpdate, afterRelease)).to.deep.equal({})
+
+      // A plain reservation on the provider default records null usage and timeout.
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const plain = evalUpdate(lastUpdate, {owner})
+      expect(plain.restoreOwner).to.include({email: owner.email, usage: null, timeout: null})
+    })
+
+    it('should not create a restore claim on device_absent without reserveOnAbsent', function() {
+      const row = {owner, usage: 'automation', ownerTimeout: 180000}
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent')
+      expect(evalUpdate(lastUpdate, row)).to.include({owner: null, restoreOwner: null})
+
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', false)
+      expect(evalUpdate(lastUpdate, row)).to.include({owner: null, restoreOwner: null})
+    })
+
+    it('should not reserve on reasons other than device_absent even when reserveOnAbsent is set'
+    , function() {
+      const claim = {email: owner.email, expiresAt: 1}
+      for (const reason of ['ungroup_request', 'automatic_timeout', 'owner_change']) {
+        lastUpdate = null
+        dbapi.releaseDeviceOwner('serial', owner, null, reason, true)
+        const change = evalUpdate(lastUpdate, {owner, restoreOwner: claim})
+        expect(change).to.include({owner: null, restoreOwner: null})
+      }
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, null, true)
+      expect(evalUpdate(lastUpdate, {owner}).restoreOwner).to.equal(null)
+    })
+
+    it('should not reserve an automation lease or a device in maintenance on device_absent'
+    , function() {
+      dbapi.releaseDeviceOwner('serial', owner, 'lease-a', 'device_absent', true)
+      const managed = evalUpdate(lastUpdate, {owner, automationLeaseId: 'lease-a'})
+      expect(managed).to.include({owner: null, automationLeaseId: null, restoreOwner: null})
+
+      lastUpdate = null
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      const maintenance = evalUpdate(lastUpdate, {owner, maintenance: {reason: 'cracked'}})
+      expect(maintenance).to.include({owner: null, restoreOwner: null})
+    })
+
+    it('should not set a restore claim for a stale leave with a mismatched reservationId'
+    , function() {
+      const currentOwner = {email: 'other@example.test', reservationId: 'reservation-b'}
+      const existingClaim = {email: 'other@example.test', expiresAt: 1}
+      dbapi.releaseDeviceOwner('serial', owner, null, 'device_absent', true)
+      for (const row of [
+        {owner: currentOwner}
+      , {owner: {email: owner.email, reservationId: 'reservation-b'}}
+      , {owner: null, restoreOwner: existingClaim}
+      , {owner: null, lastOwnerRelease: {email: owner.email, reservationId: owner.reservationId}}
+      ]) {
+        const change = evalUpdate(lastUpdate, row)
+        expect(change).to.not.have.property('owner')
+        expect(change).to.not.have.property('restoreOwner')
       }
     })
 
@@ -500,5 +654,280 @@ describe('dbapi device usage', function() {
     queries = []
     await dbapi.listDeviceUsage({from, to})
     expect(indexes().sort()).to.deep.equal(['end', 'open'])
+  })
+})
+
+describe('dbapi access tokens', function() {
+  afterEach(function() {
+    runResult = null
+  })
+
+  // RethinkDB errors quote the failed query, and callers log the whole stack
+  const token = {title: 'ci', id: 'token-id', jwt: 'token-jwt'}
+  const table = r.table('accessTokens')
+  const queries: [string, () => Promise<unknown>, unknown][] = [
+    ['saveUserAccessToken', () => dbapi.saveUserAccessToken('me@example.test', token)
+    , table.insert(token)]
+  , ['loadAccessToken', () => dbapi.loadAccessToken(token.id), table.get(token.id)]
+  , ['removeAccessToken', () => dbapi.removeAccessToken(token.id), table.get(token.id).delete()]
+  ]
+  queries.forEach(function([name, run, query]) {
+    it(name + ' should keep the token out of the error when it fails', async function() {
+      const {ReqlOpFailedError} = createRequire(import.meta.url)('rethinkdb/errors')
+      const failure = new ReqlOpFailedError('primary replica not available', query, [])
+      expect(failure.stack).to.include('token-id')
+      runResult = async() => {
+        throw failure
+      }
+      const err = await run().then(() => null, (e: Error) => e)
+      expect(err!.message).to.equal('ReqlOpFailedError: primary replica not available')
+      expect(err!.stack).not.to.include('token-id').and.not.to.include('token-jwt')
+    })
+  })
+})
+
+// The time between two tries of a lock is random
+var random = Math.random
+function fixRandom(value: number) {
+  Math.random = () => value
+}
+function restoreRandom() {
+  Math.random = random
+}
+
+describe('dbapi writes to several documents', function() {
+  var UPDATE = 53
+  var DELETE = 54
+  var INSERT = 56
+  var GET = 16
+  var root = {
+    id: 'root', name: 'Common', privilege: 'root', class: 'standard', users: ['admin@example.com']
+  , owner: {name: 'admin', email: 'admin@example.com'}, devices: [], repetitions: 0
+  , dates: [{start: new Date(0), stop: new Date(1)}], duration: 0, envUserGroupsNumber: 5
+  , envUserGroupsDuration: 1, envUserGroupsRepetitions: 1
+  }
+  var admin = {
+    email: 'admin@example.com', privilege: 'admin', settings: {}
+  , groups: {quotas: {
+      defaultGroupsNumber: 0, defaultGroupsDuration: 0, defaultGroupsRepetitions: 0
+    }}
+  }
+  var cursor = (rows: unknown[]) => ({toArray: async() => rows})
+
+  // The table and the key a query is about, or no key for the whole table
+  function target(query: any): {table: string, key: string | null} {
+    var terms: any[] = []
+    for (var term = query; Array.isArray(term) && Array.isArray(term[1]); term = term[1][0]) {
+      terms.push(term)
+    }
+    var get = terms.find(([type]) => type === GET)
+    return {table: terms.at(-1)[1][0], key: get ? get[1][1] : null}
+  }
+
+  beforeEach(function() {
+    queries = []
+  })
+
+  afterEach(function() {
+    runResult = null
+  })
+
+  it('updates every group and device when the root group is renamed with a new administrator'
+  , async function() {
+    runResult = function(query) {
+      var {table, key} = target(query)
+      if (query[0] === UPDATE || query[0] === DELETE) {
+        return {replaced: 1}
+      }
+      if (query[0] === INSERT) {
+        return {inserted: 1, changes: [{new_val: {}}]}
+      }
+      if (table === 'users') {
+        return {...admin, email: key}
+      }
+      return cursor(table === 'devices' ? [{serial: 'one'}, {serial: 'two'}] :
+        [root, {...root, id: 'other', privilege: 'user'}])
+    }
+    expect(Boolean(await dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed', STF_ADMIN_NAME: 'new', STF_ADMIN_EMAIL: 'new@example.com'
+    }))).to.equal(true)
+    var updated = queries.filter(query => query[0] === UPDATE).map(target)
+    expect(updated.filter(({table}) => table === 'devices').map(({key}) => key))
+      .to.eql(['one', 'two'])
+    expect(updated.filter(({table, key}) => table === 'groups' && key === 'other'))
+      .to.have.length(1)
+  })
+
+  it('rejects once when several devices fail to update', async function() {
+    runResult = function(query) {
+      if (query[0] !== UPDATE) {
+        return cursor([{serial: 'one'}, {serial: 'two'}, {serial: 'three'}])
+      }
+      var {table, key} = target(query)
+      return table === 'devices' ? Promise.reject(new Error('failed ' + key)) : {replaced: 1}
+    }
+    var reason: any = null
+    var unhandled = await unhandledRejections(() => dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed'
+    , STF_ADMIN_NAME: root.owner.name
+    , STF_ADMIN_EMAIL: root.owner.email
+    }).catch((err: Error) => {
+      reason = err
+    }))
+    expect(reason.message).to.equal('failed one')
+    expect(unhandled).to.eql([])
+  })
+
+  it('removes every user from a deleted group before it gives the quota back', async function() {
+    var group = {...root, id: 'group', privilege: 'user', users: ['a@example.com', 'b@example.com']}
+    runResult = query => query[0] === UPDATE || query[0] === DELETE ? {replaced: 1} : group
+    expect(await dbapi.deleteUserGroup('group')).to.equal('deleted')
+    var users = queries.filter(query => query[0] === UPDATE).map(target)
+      .filter(({table}) => table === 'users').map(({key}) => key)
+    expect(users).to.eql(['a@example.com', 'b@example.com', 'admin@example.com'
+      , 'admin@example.com'])
+  })
+
+  ;([
+    ['the device', 'devices'], ['its origin group', 'groups']
+  ] as const).forEach(function([missing, table]) {
+    it(`leaves the current group of a device alone when ${missing} is gone`, async function() {
+      runResult = query => target(query).table === table ? null : {group: {origin: 'root'}}
+      expect(await dbapi.updateDeviceCurrentGroupFromOrigin('one')).to.equal(null)
+      expect(queries.filter(query => query[0] === UPDATE)).to.eql([])
+    })
+  })
+
+  it('gives a device back to its origin group', async function() {
+    runResult = function(query) {
+      if (query[0] === UPDATE) {
+        return {replaced: 1}
+      }
+      return target(query).table === 'devices' ? {group: {origin: 'root'}} : root
+    }
+    expect(await dbapi.updateDeviceCurrentGroupFromOrigin('one')).to.eql({replaced: 1})
+  })
+
+  // Fails every update of one document. Returns why the call was rejected and all that was updated,
+  // and checks that no failure got lost.
+  async function failing(table: string, failingKey: string, call: () => PromiseLike<unknown>) {
+    var answer = runResult!
+    runResult = function(query) {
+      var {table: updated, key} = target(query)
+      return query[0] === UPDATE && updated === table && key === failingKey ?
+        new Promise((_resolve, reject) => {
+          setImmediate(reject, new Error('failed ' + key))
+        }) : answer(query)
+    }
+    var reason: any = null
+    var unhandled = await unhandledRejections(() => call().then(() => {}, err => {
+      reason = err
+    }))
+    expect(unhandled).to.eql([])
+    return {
+      reason: reason && reason.message
+    , updated: queries.filter(query => query[0] === UPDATE).map(target)
+        .map(({table, key}) => table + ' ' + key)
+    }
+  }
+
+  it('keeps the quota when a user can not be removed from the group', async function() {
+    var group = {...root, id: 'group', privilege: 'user', users: ['a@example.com', 'b@example.com']}
+    runResult = query => query[0] === UPDATE || query[0] === DELETE ? {replaced: 1} : group
+    var {reason, updated} = await failing('users', 'b@example.com'
+    , () => dbapi.deleteUserGroup('group'))
+    expect(reason).to.equal('failed b@example.com')
+    expect(updated).not.to.include('users admin@example.com')
+  })
+
+  it('rejects when a group can not be updated for a new administrator', async function() {
+    runResult = function(query) {
+      var {table, key} = target(query)
+      if (query[0] === UPDATE || query[0] === DELETE) {
+        return {replaced: 1}
+      }
+      if (query[0] === INSERT) {
+        return {inserted: 1, changes: [{new_val: {}}]}
+      }
+      return table === 'users' ? {...admin, email: key} :
+        cursor(table === 'devices' ? [] : [root, {...root, id: 'other', privilege: 'user'}])
+    }
+    var {reason} = await failing('groups', 'other', () => dbapi.updateBootStrap(root as any, {
+      STF_ROOT_GROUP_NAME: 'Renamed', STF_ADMIN_NAME: 'new', STF_ADMIN_EMAIL: 'new@example.com'
+    }))
+    expect(reason).to.equal('failed other')
+  })
+
+  describe('createBootStrap', function() {
+    var env = {
+      STF_ROOT_GROUP_NAME: 'Common', STF_ADMIN_NAME: 'admin', STF_ADMIN_EMAIL: 'admin@example.com'
+    }
+
+    beforeEach(function() {
+      runResult = function(query) {
+        var {table, key} = target(query)
+        if (query[0] === UPDATE || query[0] === DELETE) {
+          return {replaced: 1, changes: [{new_val: root}]}
+        }
+        if (query[0] === INSERT) {
+          return {inserted: 1, changes: [{new_val: root}]}
+        }
+        if (key) {
+          return table === 'users' ? {...admin, name: 'admin', email: key} : {...root, id: key}
+        }
+        return cursor(table === 'devices' ? [{serial: 'one'}, {serial: 'two'}] :
+          [admin, {...admin, email: 'b@example.com'}])
+      }
+    })
+
+    it('moves every user and device into the new root group', async function() {
+      await dbapi.createBootStrap(env)
+      var updated = queries.filter(query => query[0] === UPDATE).map(target)
+        .map(({table, key}) => table + ' ' + key)
+      expect(updated).to.include.members(['users admin@example.com', 'users b@example.com'
+        , 'devices one', 'devices two'])
+    })
+
+    it('leaves the devices alone when a user can not be updated', async function() {
+      var {reason, updated} = await failing('users', 'b@example.com'
+      , () => dbapi.createBootStrap(env))
+      expect(reason).to.equal('failed b@example.com')
+      expect(updated).not.to.include('devices one')
+    })
+
+    it('rejects when a device can not be updated', async function() {
+      var {reason} = await failing('devices', 'two', () => dbapi.createBootStrap(env))
+      expect(reason).to.equal('failed two')
+    })
+  })
+
+  it('rejects with the same string when the quota is reached', async function() {
+    runResult = () => ({replaced: 0, unchanged: 1})
+    expect(await dbapi.addGroupDevices(root as any, ['one']).catch((err: unknown) => err))
+      .to.equal('quota is reached')
+  })
+
+  it('tries a lock again and rejects when a later try fails', async function() {
+    fixRandom(0)
+    var tries = 0
+    runResult = function() {
+      if (++tries === 3) {
+        return Promise.reject(new Error('connection lost'))
+      }
+      return {unchanged: 1}
+    }
+    var reason: any = null
+    var unhandled: unknown[]
+    try {
+      unhandled = await unhandledRejections(() => dbapi.lockGroup('id').catch((err: Error) => {
+        reason = err
+      }))
+    }
+    finally {
+      restoreRandom()
+    }
+    expect(reason.message).to.equal('connection lost')
+    expect(tries).to.equal(3)
+    expect(unhandled).to.eql([])
   })
 })

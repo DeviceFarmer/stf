@@ -21,18 +21,21 @@ import {
   , IconGauge
   , IconInfoCircle
   , IconListDetails
+  , IconLogout
   , IconRefresh
   , IconRoute
+  , IconScanEye
   , IconSitemap
 } from '@tabler/icons-react'
 import {createControl, type Control} from '@/core/control'
 import {onTrackersReloaded, useDevice} from '@/core/devices/store'
-import {hasControlAccess, isAutomated, likelyLeaveReason} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, hasControlAccess, isAutomated, leftByItself, likelyLeaveReason} from '@/core/devices/enhance'
 import type {Device, DeviceOwner} from '@/core/devices/types'
 import {inviteDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
 import {gettext, useTranslation} from '@/core/i18n'
 import {setSetting, useSetting} from '@/core/settings'
+import {useSocketConnected} from '@/core/socket'
 import {basicMode, useStandalone} from '@/ui/modes'
 import {usePageTitle} from '@/ui/page-title'
 import {stateColor} from '@/ui/device-state'
@@ -44,6 +47,7 @@ import {reportStandaloneSession} from '../device-list/standalone-session'
 import {ControlRedirect} from './ControlRedirect'
 import {useRebootRestore} from './use-reboot-restore'
 import DeviceControlPanel from './device-control/DeviceControlPanel'
+import {useDeviceActions} from './device-control/use-device-actions'
 import type {PaneProps} from './types'
 import classes from './ControlPage.module.css'
 
@@ -76,6 +80,13 @@ export const panes: PaneDefinition[] = [
     , component: lazy(() => import('./panes/screenshots/ScreenshotsPane'))
   }
   , {
+    id: 'inspector'
+    , title: gettext('Inspector')
+    , icon: IconScanEye
+    , component: lazy(() => import('./panes/inspector/InspectorPane'))
+    , fill: true
+  }
+  , {
     id: 'automation'
     , title: gettext('Automation')
     , icon: IconRoute
@@ -101,14 +112,30 @@ export const panes: PaneDefinition[] = [
   }
 ]
 
-function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}: {
+export function panesFor(device: Device): PaneDefinition[] {
+  if (device.platform !== 'iOS') {
+    return panes
+  }
+  return panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id) ||
+    (pane.id === 'logs' && device.ios?.logs === true) ||
+    (pane.id === 'inspector' && device.ios?.inspectable === true))
+}
+
+function DeviceLostModal({device, control, reconnecting, onReconnect, onStop, onLeave, onDismiss}: {
   device: Device
+  control: Control
   reconnecting?: boolean
   onReconnect: () => void
+  onStop: () => void
   onLeave: () => void
   onDismiss: () => void
 }) {
   const {t} = useTranslation()
+  const {stopUsing} = useDeviceActions(device, control)
+  const connected = useSocketConnected()
+  // Still this user's own device, or kept for them until it is back
+  const canStop = connected && !isAutomated(device) &&
+    ((device.using && !control.readOnly) || canReleaseWithoutWorker(device))
   return (
     <Modal
       opened
@@ -133,6 +160,20 @@ function DeviceLostModal({device, reconnecting, onReconnect, onLeave, onDismiss}
           <Button variant='default' leftSection={<IconSitemap size={16} />} onClick={onLeave}>
             {t('Go to Device List')}
           </Button>
+          {canStop && (
+            <Button
+              variant='light'
+              color='red'
+              fullWidth
+              leftSection={<IconLogout size={16} />}
+              onClick={() => {
+                onStop()
+                stopUsing(device)
+              }}
+            >
+              {t('Stop Using')}
+            </Button>
+          )}
         </Group>
       </Stack>
     </Modal>
@@ -174,8 +215,7 @@ function ControlWorkspace({device, control}: PaneProps) {
   const {t} = useTranslation()
   const [activePane, setActivePane] = useSetting<string>('controlActivePane', 'dashboard')
   const split = useSplit(Math.round(window.innerWidth * 0.34))
-  const visiblePanes = device.platform === 'iOS' ?
-    panes.filter(pane => ['dashboard', 'screenshots', 'info'].includes(pane.id)) : panes
+  const visiblePanes = panesFor(device)
   const selectedPane = visiblePanes.some((pane) => pane.id === activePane) ? activePane : 'dashboard'
   const current = control.readOnly ? 'info' : selectedPane
 
@@ -254,7 +294,7 @@ function isMine(device: Device): boolean {
  * online by the time it is seen, from a background tab.
  */
 function wentAway(device: Device | undefined, joined: Device | null): boolean {
-  return !isOnline(device) || device.likelyLeaveReason === 'device_absent' ||
+  return !isOnline(device) || leftByItself(device.likelyLeaveReason) ||
     Boolean(device.claimedByYou) || Boolean(joined && device.channel !== joined.channel)
 }
 
@@ -316,7 +356,10 @@ function ControlSession() {
     'using' :
     device?.state
   const latestDevice = useEffectEvent(() => device)
-  const leaveToDeviceList = useEffectEvent(() => navigate('/', {replace: true}))
+  const leaveToDeviceList = useEffectEvent((reason: unknown) => {
+    notifyFailure(reason, t('Error'))
+    navigate('/', {replace: true})
+  })
   const watch = useEffectEvent(() => {
     if (!watchMode) {
       setSearchParams((current) => {
@@ -368,9 +411,9 @@ function ControlSession() {
           setSetting('lastUsedDevice', target.serial)
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (active) {
-          leaveToDeviceList()
+          leaveToDeviceList(err)
         }
       })
     return () => {
@@ -404,7 +447,8 @@ function ControlSession() {
       return
     }
     const accepted = acceptedManual && !watching && acceptedManual.channel === device.channel
-    if (accepted && device.using && !isAutomated(device) &&
+    // The reservation stays while the device waits for a worker, so closing still has to end it
+    if (accepted && (device.using || !isOnline(device)) && !isAutomated(device) &&
         acceptedManual.reservationId === device.owner?.reservationId) {
       observedManual.current = acceptedManual.reservationId
       reportStandaloneSession(device, true)
@@ -759,8 +803,14 @@ function ControlSession() {
       {lost && (
         <DeviceLostModal
           device={device}
+          control={control}
           reconnecting={reconnecting}
           onReconnect={() => reconnectSession(false)}
+          onStop={() => {
+            // This page can outlive the click for a moment: it must not take the device back
+            silentRecovery.current = false
+            setLost(false)
+          }}
           onLeave={() => {
             setLost(false)
             navigate('/devices')

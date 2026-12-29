@@ -1,7 +1,6 @@
 import EventEmitter, {once} from 'node:events'
 import {PassThrough} from 'node:stream'
 import {setTimeout as delay} from 'node:timers/promises'
-import Bluebird from 'bluebird'
 import {expect} from 'chai'
 import sinon from 'sinon'
 import WebSocket from 'ws'
@@ -320,28 +319,32 @@ describe('Foldable capture recovery', function() {
         const width = widths[captures] ?? target.width
         const frame = ++captures
         events.emit('capture', frame)
-        return Bluebird.resolve(width).then(value => {
+        return Promise.resolve(width).then(value => {
           captureSocket = new PassThrough()
           captureSocket.write(capture(value, frame))
           return captureSocket
         })
       }
-    , shell: () => {
+    , shell: (_serial: string, command: string | unknown[]) => {
+        if (typeof command === 'string') {
+          // Asks whether minicap is gone
+          return Promise.resolve()
+        }
         const stoppingOutput = output
         const stopped = ++stops === 1 ? firstStop : null
         events.emit('stopping')
-        return Bluebird.resolve(stopped).then(() => {
+        return Promise.resolve(stopped).then(() => {
           stoppingOutput.end()
         })
       }
-    , util: {readAll: () => Bluebird.resolve(Buffer.alloc(0))}
+    , util: {readAll: () => Promise.resolve(Buffer.from('gone'))}
     }
     const minicap = {
       grabber: 'minicap-apk'
     , run: () => {
         output = new PassThrough()
         output.write('PID: 100\n')
-        return Bluebird.resolve(output)
+        return Promise.resolve(output)
       }
     }
     const posture = Object.assign(new EventEmitter(), {supported: true, mode: 'sensor'})
@@ -497,6 +500,21 @@ describe('Foldable capture recovery', function() {
       finishWrites.shift()!()
     })
   }
+
+  it('sends a frame that arrived during a posture hold when the hold ends', async function() {
+    const context = await setup([target.width])
+    const ws = context.subscribe()
+    await context.nextFrame(ws)
+
+    context.producer.beginPostureTransition()
+    context.pushFrames(2)
+    await delay(20)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1])])
+    context.producer.endPostureTransition()
+    await delay(20)
+    expect(ws.sent.filter(Buffer.isBuffer)).to.deep.equal([Buffer.from([1]), Buffer.from([2])])
+    expect(context.captures()).to.equal(1)
+  })
 
   it('drops two mismatched captures and publishes the matching frame', async function() {
     const context = await setup([1812, 1812, target.width])
@@ -1097,5 +1115,46 @@ describe('display polling with H.264 viewers', function() {
     clock.tick(4000)
     expect(display.refresh.callCount).to.equal(3)
     ws.terminate()
+  })
+})
+
+describe('sound over the screen WebSocket', function() {
+  const producer = {banner: null, updateProjection() {}}
+  function connect(audio?: unknown) {
+    const ws = new MockWebSocket()
+    handleScreenConnection(ws as unknown as WebSocket, new BroadcastSet<ScreenClient>(), producer
+    , 60000, undefined, audio as never)
+    return ws
+  }
+
+  it('is offered on connect only when it is available', function() {
+    for (const audio of [undefined, {available: () => false, leave() {}}]) {
+      const ws = connect(audio)
+      expect(ws.sent).to.eql([])
+      ws.terminate()
+    }
+    const ws = connect({available: () => true, leave() {}})
+    expect(ws.sent).to.eql(['audio available'])
+    ws.terminate()
+  })
+
+  it('joins, confirms, and leaves when the socket closes', function() {
+    const audio = {
+      available: () => true, join: sinon.spy(), confirm: sinon.spy(), leave: sinon.spy()
+    }
+    const ws = connect(audio)
+    ws.emit('message', 'audio mp3')
+    expect(audio.join.called).to.equal(false)
+    ws.emit('message', 'audio raw')
+    const [id, listener] = audio.join.firstCall.args
+    expect(listener.codec).to.equal('raw')
+    listener.start('raw')
+    listener.packet(Buffer.from('pcm'))
+    listener.unavailable()
+    expect(ws.sent.map(String)).to.eql(['audio available', 'audio raw', 'pcm', 'audio unavailable'])
+    ws.emit('message', 'audio ack')
+    expect(audio.confirm.args).to.eql([[id]])
+    ws.terminate()
+    expect(audio.leave.args).to.eql([[id]])
   })
 })

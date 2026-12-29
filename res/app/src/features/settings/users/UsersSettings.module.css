@@ -40,11 +40,14 @@
 
 .name {
   font-weight: 600;
+}
+
+.email {
   color: var(--mantine-color-anchor);
   text-decoration: none;
 }
 
-.name:hover {
+.email:hover {
   text-decoration: underline;
 }
 

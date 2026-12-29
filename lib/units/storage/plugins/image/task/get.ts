@@ -6,21 +6,27 @@ import util from 'util'
 import stream from 'stream'
 import url from 'url'
 
-import Promise from 'bluebird'
 import request from '@cypress/request'
 
-export default function(path: string, options: {storageUrl: string}) {
+export default function(path: string, options: {storageUrl: string}
+, signal?: AbortSignal) {
   return new Promise<stream.PassThrough>(function(resolve, reject) {
-    var res = request.get(url.resolve(options.storageUrl, path))
-    var ret = new stream.PassThrough()
-    res.pipe(ret)
+    var req = request.get(url.resolve(options.storageUrl, path))
 
-    res.on('response', function(res) {
+    signal?.addEventListener('abort', function() {
+      req.abort()
+      // The request itself reports nothing when it is aborted before the response
+      reject(new Error('Aborted'))
+    })
+
+    req.on('response', function(res) {
         if (res.statusCode !== 200) {
+          req.abort()
           reject(new Error(util.format('HTTP %d', res.statusCode)))
         }
         else {
-          resolve(ret)
+          // Unlike pipe(), makes the result fail when the connection breaks midway
+          resolve(stream.pipeline(res, new stream.PassThrough(), function() {}))
         }
       })
       .on('error', reject)

@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react'
+import {useEffect, useRef, useSyncExternalStore} from 'react'
 import {io, type Socket} from 'socket.io-client'
 import {appState} from './app-state'
 
@@ -35,4 +35,13 @@ export function useSocketEvent(event: string, handler: (...args: any[]) => void)
   ref.current = handler
 
   useEffect(() => onSocket(event, (...args: any[]) => ref.current(...args)), [event])
+}
+
+function subscribeConnection(listener: () => void): () => void {
+  const unsubscribers = [onSocket('connect', listener), onSocket('disconnect', listener)]
+  return () => unsubscribers.forEach((unsubscribe) => unsubscribe())
+}
+
+export function useSocketConnected(): boolean {
+  return useSyncExternalStore(subscribeConnection, () => getSocket().connected)
 }

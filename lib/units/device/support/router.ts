@@ -1,17 +1,21 @@
 import syrup from '@devicefarmer/stf-syrup'
 
-import wirerouter from '../../../wire/router.js'
 import type {Channels, DeviceOptions, Router, Sub} from '../../../types/device.js'
 import subSyrup from './sub.js'
 import channelsSyrup from './channels.js'
+import orderSyrup, {type Input} from './order.js'
 
 export default syrup.serial()
   .dependency(subSyrup)
   .dependency(channelsSyrup)
-  .define(function(options: DeviceOptions, sub: Sub, channels: Channels): Router {
-    var router = wirerouter()
-
-    sub.on('message', router.handler())
+  .dependency(orderSyrup)
+  .define(function(
+    options: DeviceOptions
+  , sub: Sub
+  , channels: Channels
+  , {router, receiver}: Input
+  ): Router {
+    sub.on('message', receiver.receive)
 
     // Special case, we're hooking into a message that's not actually routed.
     router.on({$code: 'message'}, function(channel) {

@@ -4,7 +4,7 @@ interface Position {
   pressure: number
 }
 
-/** Both native minitouch and STFService understand d/m/u/c; only native supports r. */
+/** The d/m/u/c commands that native minitouch and STFService both understand. */
 export class TouchProtocol {
   private readonly active = new Set<number>()
   private readonly pending = new Map<number, Position | null>()
@@ -72,12 +72,13 @@ export class TouchProtocol {
 
   reset() {
     // Drop commands which were never committed. Flushing a pending down before
-    // its up can otherwise create an unintended tap in STFService's fallback.
+    // its up would create an unintended tap.
     this.pending.clear()
     if (this.active.size) {
       const contacts = [...this.active].sort((left, right) => right - left)
-      // STFService's single-update commit always uses slot zero. Include its
-      // up in the same batch, even if a raw client started with another slot.
+      // Older STFService versions reported a single update as slot zero, so lift
+      // it as well. Native minitouch and STFService 3 ignore an up for a contact
+      // that is not down.
       if (!this.active.has(0)) {
         contacts.push(0)
       }

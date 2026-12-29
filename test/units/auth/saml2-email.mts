@@ -2,9 +2,16 @@ import * as chai from 'chai'
 var expect = chai.expect
 
 import {entraEmailClaim, profileEmail} from '../../../lib/units/auth/saml2-email.js'
-import {authnContextOptions} from '../../../lib/units/auth/saml2.js'
 import yargs from 'yargs'
 import {builder} from '../../../lib/cli/auth-saml2/index.js'
+import type * as Saml2 from '../../../lib/units/auth/saml2.js'
+import {importFresh, mockModule} from '../../helpers/module-mock.mts'
+
+// The real one connects to RethinkDB as it loads, and ends the process if it cannot
+mockModule(new URL('../../../lib/db/index.js', import.meta.url), {default: {}})
+
+var {authnContextOptions}: typeof Saml2 =
+  await importFresh(new URL('../../../lib/units/auth/saml2.js', import.meta.url))
 
 var emailFormat = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress'
 

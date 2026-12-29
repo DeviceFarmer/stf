@@ -1,5 +1,5 @@
-import Promise from 'bluebird'
 import type {Duplex} from 'stream'
+import {withTimeout} from '../../../../../util/timeout.js'
 import type {AndroidDisplayTarget} from '../../../../../types/android-display.js'
 
 interface MinicapBanner {
@@ -17,6 +17,8 @@ interface MinicapBanner {
     tear: boolean
   }
 }
+
+const bannerTimeoutMs = 2000
 
 type BannerStream = Duplex & {banner?: MinicapBanner}
 
@@ -37,7 +39,9 @@ export function matchesDisplayBanner(
 var read = function parseBanner(out: BannerStream) {
   var tryRead: () => void
 
-  return new Promise<MinicapBanner>(function(resolve, reject) {
+  // The limit belongs before .finally(): a 'readable' listener left behind keeps the stream from
+  // being drained, and then it never ends
+  return withTimeout(new Promise<MinicapBanner>(function(resolve, reject) {
     var readBannerBytes = 0
     var needBannerBytes = 2
 
@@ -142,7 +146,7 @@ var read = function parseBanner(out: BannerStream) {
     tryRead()
 
     out.on('readable', tryRead)
-  })
+  }), bannerTimeoutMs)
   .finally(function() {
     out.removeListener('readable', tryRead)
   })

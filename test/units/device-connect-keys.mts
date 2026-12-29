@@ -2,7 +2,6 @@ import {EventEmitter} from 'node:events'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
-import Bluebird from 'bluebird'
 
 import lifecycle from '../../lib/util/lifecycle.js'
 import wire from '../../lib/wire/index.js'
@@ -12,10 +11,10 @@ type Handler = (channel: string, message?: unknown) => void
 
 type Key = {fingerprint: string, comment?: string}
 
-async function setup(getGroup?: () => Bluebird<{email: string, group: string}>) {
+async function setup(getGroup?: () => Promise<{email: string, group: string}>) {
   const bridgeOptions: {
     knownPublicKeys?: Key[]
-    auth?: (key: Key) => Bluebird<void>
+    auth?: (key: Key) => Promise<void>
   } = {}
   const server = Object.assign(new EventEmitter(), {
     listen: sinon.spy(function(this: EventEmitter) {
@@ -30,7 +29,7 @@ async function setup(getGroup?: () => Bluebird<{email: string, group: string}>) 
       return server
     }
   , util: {
-      parsePublicKey: (key: string) => Bluebird.resolve({fingerprint: 'fp-' + key})
+      parsePublicKey: (key: string) => Promise.resolve({fingerprint: 'fp-' + key})
     }
   }
   const handlers = new Map<unknown, Handler[]>()
@@ -48,7 +47,7 @@ async function setup(getGroup?: () => Bluebird<{email: string, group: string}>) 
     (handlers.get(type) || []).forEach(handler => handler('channel', message))
   const push = {send: sinon.spy()}
   const group = Object.assign(new EventEmitter(), {
-    get: getGroup || (() => Bluebird.resolve({email: 'alice@example.com', group: 'alice-group'}))
+    get: getGroup || (() => Promise.resolve({email: 'alice@example.com', group: 'alice-group'}))
   , keepalive: sinon.spy()
   })
   const solo = {channel: 'solo'}
@@ -116,7 +115,7 @@ describe('Device connect plugin removed keys', function() {
 
   it('keeps out a key removed while an older ConnectStart was handled', async function() {
     let releaseGroup!: () => void
-    const groupReady = new Bluebird<void>(resolve => {
+    const groupReady = new Promise<void>(resolve => {
       releaseGroup = resolve
     })
     const {bridgeOptions, emit, push} = await setup(() =>

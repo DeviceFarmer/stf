@@ -28,16 +28,17 @@ Notes:
   `present` becomes `false` when the device is unplugged, when its worker stops or when no
   heartbeat arrives within the reaper `--heartbeat-timeout` (30 seconds by default).
 * `ready` becomes `false` when a provider finds the device and `true` when the device worker
-  finishes its setup. It is not reset when the device goes away. Always check `present` first.
+  finishes its setup. It is not reset when the device goes away, or when its worker ends. Always
+  check `present` and `status` too.
 * The API returns `owner` as `null` and `using` and `adminAccess` as `false` when `present` is
   `false`, even if the device still has an owner in the database.
 * `using` does not tell whether someone else holds the device. Use `owner` for that.
   `using` is `true` only for the owner, administrators included. For an administrator,
   `adminAccess` is `true` for every device that another user holds.
 * `claimed` is `true` for up to 2 minutes after the owner reboots the device with
-  `keepOwnership`, or after a device in use disappears when the processor runs with
-  `--auto-restore-owner`. The 2 minutes start when the reboot is requested, or when the device
-  goes away. A device with an automation lease is never claimed. The owner gets the device
+  `keepOwnership`, or after a device in use disappears or goes offline when the processor runs
+  with `--auto-restore-owner`. The 2 minutes start when the reboot is requested, or when the
+  device goes away. A device with an automation lease is never claimed. The owner gets the device
   back with the same `usage` and timeout that the reservation had before. While `claimed` is
   `true`, only the user it is kept for can take the device: **Use** in the web UI,
   `POST /api/v1/user/devices`, and a join by ADB key or VNC password all refuse everyone else,
@@ -45,6 +46,12 @@ Notes:
   owner it is kept for. If the owner releases the device before it goes away, for example
   when a requested reboot never happens, the claim ends. See [Busy](#busy-busy).
   Putting the device into maintenance also ends the claim.
+* With `--auto-restore-owner`, the owner also gets the device back when the device worker crashes or
+  is killed, with everything the session left on it. The device stays reserved until the next worker
+  is ready. A release asked for meanwhile counts: the API may answer `504`, but the device is cleaned
+  up and becomes available. The same happens when no worker is ready for 2 minutes (unless the provider
+  runs with `--no-cleanup`), or when the worker crashes more than 3 times in 10 minutes while the
+  same user has the device, as something in the session may be the cause.
 * `bookable` is not a device field. It is a group class. `GET /api/v1/devices?target=bookable`
   lists the devices whose origin group is a group you subscribe to and whose current group is not
   of class `standard`. It does not check the class of the origin group.
@@ -58,7 +65,7 @@ The provider reads the `adb` state of each device and stores it as a number.
 | 1 | offline | `offline`, or any state not listed here, such as `recovery`, `sideload`, `rescue`, `bootloader`, `host` or `no permissions (...)` | `adb` sees the device but STF cannot talk to it. |
 | 2 | unauthorized | `unauthorized` | The device has not accepted the `adb` key of the provider. |
 | 3 | online | `device` or `emulator` | `adb` can use the device. |
-| 4 | connecting | `connecting` | `adb` is still connecting to the device. |
+| 4 | connecting | `connecting` | `adb` is still connecting to the device, or the device waits for a [new worker or a cleanup](#connected-present). |
 | 5 | authorizing | `authorizing` | `adb` is still checking its key with the device. |
 
 The provider starts a device worker only when the state is `device` or `emulator`. The device
@@ -127,8 +134,9 @@ and `automation`.
 
 ### Connected (`present`)
 
-* **Cause:** `adb` is still connecting to the device or checking its key.
-* **What to do:** wait. If it does not change, reconnect the device.
+* **Cause:** `adb` is still connecting to the device or checking its key. Or the device worker ended
+  and the next one is not ready yet, or STF still cleans up after a session that was cut off.
+* **What to do:** wait. If it does not change, read the provider logs and reconnect the device.
 
 ### Preparing (`preparing`)
 

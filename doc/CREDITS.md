@@ -1,8 +1,16 @@
 # Credits
 
+## Support
+
+DeviceFarmer is maintained in my spare time. If you find it useful and want to support ongoing maintenance, you can do so via [GitHub Sponsors](https://github.com/sponsors/koral--).
+
+DeviceFarmer does not provide consulting services other than community issue trackers.
+
 ## History
 
 ### OpenSTF
+
+> **Historical record.** This section is preserved from the OpenSTF project.
 
 STF was originally developed at [CyberAgent](https://www.cyberagent.co.jp/en/) to control a growing collection of more than 160 devices. As of July 2016 development is mainly sponsored by [HeadSpin](https://performance.headspin.io/) and [other individual contributors](https://opencollective.com/openstf).
 
@@ -31,14 +39,5 @@ Thank you to all our backers!
 
 <a href="https://opencollective.com/openstf#backers" target="_blank"><img src="https://opencollective.com/openstf/backers.svg?width=890"></a>
 
-
-### Sponsors
-
-DeviceFarmer currently does not have open sponsorship opportunities.
-
-OpenSTF sponsorship report is available on on [open collective](https://opencollective.com/openstf) and
+OpenSTF sponsorship report is available on [open collective](https://opencollective.com/openstf) and
  (in case of hardware-only contributions) in [donation transparency report](DONATION-TRANSPARENCY.md).
-
-### Consulting services
-
-DeviceFarmer does not provide consulting services other than community issue trackers.

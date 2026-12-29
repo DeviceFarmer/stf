@@ -7,20 +7,22 @@ import http from 'http'
 import util from 'util'
 import path from 'path'
 import fs from 'fs'
+import {stat, unlink} from 'fs/promises'
+import {pipeline, type Readable} from 'stream'
 import crypto from 'crypto'
 
 import express from 'express'
 import bodyParser from 'body-parser'
 import type * as Formidable from 'formidable'
-import Promise from 'bluebird'
 import * as uuid from 'uuid'
 import s3sdk from '@aws-sdk/client-s3'
 import credentialProviders from '@aws-sdk/credential-providers'
 
 import logger from '../../util/logger.js'
-import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
-import type {Readable} from 'stream'
+import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
+import {setFileHeaders} from './headers.js'
+import {NotAnAppError, downloadApp, requireUser} from './from-url.js'
 
 var require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
@@ -34,6 +36,7 @@ interface S3StorageOptions {
   region: string
   maxFileSize: number
   cacheDir?: string
+  apiUrl?: string | undefined
 }
 
 interface UploadedFile {
@@ -45,6 +48,7 @@ export default function(options: S3StorageOptions) {
   var log = logger.createLogger('storage:s3')
   var app = express()
   var server = http.createServer(app)
+  server.requestTimeout = UPLOAD_TIMEOUT
 
   var s3 = new s3sdk.S3Client({
     credentials: credentialProviders.fromIni({
@@ -60,21 +64,27 @@ export default function(options: S3StorageOptions) {
   app.set('case sensitive routing', true)
   app.set('trust proxy', true)
 
-  app.use(bodyParser.json())
-
   app.disable('x-powered-by')
 
+  function removeLocal(path: string) {
+    return unlink(path)
+      .catch(function(err) {
+        log.warn('Unable to clean up "%s"', path, err.stack)
+      })
+  }
+
+  // Removes the local file, whether or not it gets stored
   function putObject(plugin: string, file: UploadedFile) {
     var id = uuid.v4()
+    var body: fs.ReadStream | undefined
 
-    return Promise.promisify<
-      fs.Stats, fs.PathLike
-    >(fs.stat, fs as Promise.PromisifyOptions)(file.path)
-      .then(function(stat) {
+    return stat(file.path)
+      .then(function(stats) {
+        body = fs.createReadStream(file.path)
         return s3.send(new s3sdk.PutObjectCommand({
           Key: id
-        , Body: fs.createReadStream(file.path)
-        , ContentLength: stat.size
+        , Body: body
+        , ContentLength: stats.size
         , Bucket: options.bucket
         , Metadata: {
             plugin: plugin
@@ -96,6 +106,12 @@ export default function(options: S3StorageOptions) {
         )
         throw err
       })
+      .finally(function() {
+        // A failed request leaves the file open, which keeps the disk space in use.
+        // If it is only being opened, that fails once the file is gone.
+        body?.on('error', function() {}).destroy()
+        return removeLocal(file.path)
+      })
   }
 
   function getHref(plugin: string, id: string, name: string | null | undefined) {
@@ -112,6 +128,8 @@ export default function(options: S3StorageOptions) {
       maxFileSize: options.maxFileSize
     , allowEmptyFiles: true
     , minFileSize: 0
+      // The other parsers store the body without checking its size, or store nothing
+    , enabledPlugins: [formidable.multipart]
     })
     var plugin = req.params.plugin
     // Formidable appends to files[field] from the write stream flush callback,
@@ -121,17 +139,17 @@ export default function(options: S3StorageOptions) {
     form.on('fileBegin', function(name, file) {
       file.submissionSequence = sequence++
     })
-    Promise.promisify<
-      [Formidable.Fields, Formidable.Files], http.IncomingMessage
-    >(form.parse, {context: form, multiArgs: true})(req)
-      .spread(function(
-        fields: Formidable.Fields | Formidable.Files
-      , files: Formidable.Fields | Formidable.Files
-      ) {
+    parseForm(form, req)
+      .then(function([, files]) {
         var requests = Object.keys(files).map(function(field) {
-          var uploaded = (files as Formidable.Files)[field]!.reduce(function(latest, candidate) {
+          var uploaded = files[field]!.reduce(function(latest, candidate) {
             return candidate.submissionSequence! > latest.submissionSequence! ?
               candidate : latest
+          })
+          files[field]!.forEach(function(file) {
+            if (file !== uploaded) {
+              removeLocal(file.filepath)
+            }
           })
           var file = {
             name: uploaded.originalFilename
@@ -144,7 +162,6 @@ export default function(options: S3StorageOptions) {
                 field: field
               , id: id
               , name: file.name
-              , temppath: file.path
               }
             })
         })
@@ -167,42 +184,30 @@ export default function(options: S3StorageOptions) {
             return mapped
           })()
         })
-        return storedFiles
-      })
-      .then(function(storedFiles) {
-        return Promise.all(storedFiles.map(function(file) {
-          return Promise.promisify(fs.unlink, {context: fs})(file.temppath)
-            .catch(function(err) {
-              log.warn('Unable to clean up "%s"', file.temppath, err.stack)
-              return true
-            })
-        }))
       })
       .catch(function(err) {
         if (err.httpCode === 413) {
           log.warn('Refused an upload larger than %d bytes', options.maxFileSize)
-          res.status(413)
-            .json({
-              success: false
-            , error: 'FileTooLarge'
-            })
+          sendUploadError(req, res, 413, 'FileTooLarge')
+          return
+        }
+        if (err.httpCode === 400 || err.httpCode === 415) {
+          log.warn('Refused an upload: %s', err.message)
+          sendUploadError(req, res, err.httpCode, 'InvalidUpload')
           return
         }
         log.error('Error storing resource', err.stack)
-        res.status(500)
-          .json({
-            success: false
-          , error: 'ServerError'
-          })
+        sendUploadError(req, res, 500, 'ServerError')
       })
   })
 
-  app.post('/s/download/:plugin', requtil.validators.tempUrlValidator,
+  app.post('/s/download/:plugin', requireUser(options.apiUrl, log), bodyParser.json(),
+    requtil.validators.tempUrlValidator,
     function(req: express.Request<{plugin: string}>, res: express.Response) {
       var plugin = req.params.plugin
       requtil.validate(req)
         .then(function() {
-          return download(req.body.url, {
+          return downloadApp(req.body.url, {
             dir: options.cacheDir
           })
         })
@@ -213,7 +218,6 @@ export default function(options: S3StorageOptions) {
               return {
                 id: id
               , name: file.name
-              , temppath: file.path
               }
             })
         })
@@ -229,18 +233,16 @@ export default function(options: S3StorageOptions) {
               , href: getHref(plugin, file.id, file.name)
               }
             })
-          return file
         })
-        .then(function(file) {
-          return Promise.promisify<
-            void, fs.PathLike
-          >(fs.unlink, fs as Promise.PromisifyOptions)(file.temppath)
-            .catch(function(err) {
-              log.warn('Unable to clean up "%s"', file.temppath, err.stack)
-              return true
-            })
-        })
-        .catch(requtil.ValidationError, function(err) {
+        .catch(function(err) {
+          if (err instanceof NotAnAppError) {
+            res.status(400)
+              .json({success: false, error: 'InvalidDownload', description: err.message})
+            return
+          }
+          if (!(err instanceof requtil.ValidationError)) {
+            throw err
+          }
           res.status(400)
             .json({
               success: false
@@ -248,6 +250,7 @@ export default function(options: S3StorageOptions) {
             , validationErrors: err.errors
             })
         })
+        // Separate, as the handler above can fail too
         .catch(function(err) {
           log.error('Error storing resource', err.stack)
           res.status(500)
@@ -259,15 +262,21 @@ export default function(options: S3StorageOptions) {
     })
 
   app.get('/s/blob/:id/:name', function(req, res) {
-    Promise.resolve(s3.send(new s3sdk.GetObjectCommand({
+    s3.send(new s3sdk.GetObjectCommand({
       Key: req.params.id
     , Bucket: options.bucket
-    })))
+    }))
       .then(function(data) {
+        setFileHeaders(res)
         if (data.ContentType) {
           res.set('Content-Type', data.ContentType)
         }
-        (data.Body as Readable).pipe(res)
+        // Unlike pipe(), closes the response when S3 drops the connection
+        pipeline(data.Body as Readable, res, function(err) {
+          if (err) {
+            log.warn('Unable to send "%s"', req.params.id, err.message)
+          }
+        })
       })
       .catch(function(err) {
         log.error('Unable to retrieve "%s"', req.params.id, err.stack)

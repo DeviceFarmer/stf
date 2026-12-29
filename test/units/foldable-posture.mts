@@ -119,7 +119,9 @@ function fakeDevice() {
   return {commands, hardware, changes, errors, posture, set, releaseOwner, overrideCommands, shell}
 }
 
-async function attachFoldableGroup(shell: ReturnType<typeof fakeDevice>['shell']) {
+async function attachFoldableGroup(
+  shell: ReturnType<typeof fakeDevice>['shell'], record: {cleaned: boolean} | null = null
+) {
   const options = {serial: 'foldable', groupTimeout: 1000}
   const router = {on: () => router}
   const adb = {client: {getDevice: () => ({
@@ -129,11 +131,14 @@ async function attachFoldableGroup(shell: ReturnType<typeof fakeDevice>['shell']
   const observe = sinon.stub(lifecycle, 'observe')
   try {
     const group = groupPlugin.invoke(options, {channel: 'solo'}, {}, {
-      wake() {}, acquireWakeLock() {}, releaseWakeLock() {}
+      wake() {}, async acquireWakeLock() {}, async releaseWakeLock() {}
+      , async waitForRotation() {}
     }, router, {send() {}}, {
       subscribe() {}, unsubscribe() {}
-    }, Object.assign(new EventEmitter(), {register() {}, unregister() {}})) as GroupPlugin
-    const posture = await plugin.invoke(options, adb, group) as FoldablePosture
+    }, Object.assign(new EventEmitter(), {register() {}, unregister() {}}), {
+      admit: () => true, settle() {}
+    }) as GroupPlugin
+    const posture = await plugin.invoke(options, adb, group, {record}) as FoldablePosture
     return {group, posture}
   }
   finally {
@@ -859,6 +864,93 @@ describe('Android foldable provider posture', function() {
     assert.deepEqual(f.overrideCommands(), [])
   })
 
+  describe('after a worker that ended in a session', function() {
+    // Folded and turned by the owner
+    async function cutOff() {
+      const f = fakeDevice()
+      await f.posture.initialize()
+      await f.set('folded')
+      await f.posture.rotate(90, manualOwner, reservation)
+      f.commands.length = 0
+      const expectKept = () => {
+        assert.deepEqual(f.overrideCommands(), [])
+        assert.equal(f.hardware.override, 0)
+        assert.equal(f.hardware.rotationMode, 'lock 1')
+        assert.equal(f.hardware.fixedRotation, 'enabled')
+      }
+      const expectBack = () => {
+        assert.equal(f.hardware.override, null)
+        assert.equal(f.hardware.marker, null)
+        assert.equal(f.hardware.rotationMode, 'free')
+        assert.equal(f.hardware.fixedRotation, 'default')
+        assert.equal(f.hardware.rotationMarker, null)
+      }
+      return {...f, expectKept, expectBack}
+    }
+    const owner = new wire.OwnerMessage(manualOwner, 'Operator', 'local')
+
+    it('goes on with the posture and rotation when the owner gets the device back', async() => {
+      const f = await cutOff()
+      const {group, posture} = await attachFoldableGroup(f.shell, {cleaned: false})
+      f.expectKept()
+      assert.equal(posture.mode, 'folded')
+      await group.join(owner, null, null, '')
+      f.expectKept()
+      const {reservationId} = await group.get()
+      await posture.set('unfolded', manualOwner, reservationId!)
+      assert.equal(f.hardware.override, 3)
+      await group.leave('ungroup_request')
+      f.expectBack()
+      // The next session starts from the sensors, also if it is given back as well
+      f.hardware.rotationMode = 'lock 2'
+      await group.join(owner, null, null, '')
+      assert.equal(posture.mode, 'sensor')
+      assert.equal(f.hardware.rotationMode, 'lock 2')
+    })
+
+    it('puts both back in the cleanup when nobody gets the device back', async() => {
+      const f = await cutOff()
+      const {group, posture} = await attachFoldableGroup(f.shell, {cleaned: false})
+      f.expectKept()
+      await group.restoreRotation()
+      f.expectBack()
+      assert.equal(posture.mode, 'sensor')
+    })
+
+    it('puts both back at once when no session can be given back', async() => {
+      for (const record of [null, {cleaned: true}]) {
+        const f = await cutOff()
+        await attachFoldableGroup(f.shell, record)
+        f.expectBack()
+      }
+    })
+
+    it('checks the sensors again for the owner if that failed at the start', async() => {
+      const f = fakeDevice()
+      await f.posture.initialize()
+      await f.posture.rotate(90, manualOwner, reservation)
+      f.hardware.beforeDump = () => {
+        throw new Error('ADB probe failed')
+      }
+      const {group, posture} = await attachFoldableGroup(f.shell, {cleaned: false})
+      assert.equal(posture.mode, null)
+      f.hardware.beforeDump = () => {}
+      await group.join(owner, null, null, '')
+      assert.equal(posture.mode, 'sensor')
+      assert.equal(f.hardware.rotationMode, 'lock 1')
+    })
+
+    it('goes on with the sensors when a reboot ended the override', async() => {
+      const f = await cutOff()
+      f.hardware.override = null
+      f.hardware.committed = f.hardware.base
+      const {posture} = await attachFoldableGroup(f.shell, {cleaned: false})
+      assert.equal(posture.mode, 'sensor')
+      assert.equal(f.hardware.marker, null)
+      assert.equal(f.hardware.rotationMode, 'lock 1')
+    })
+  })
+
   it('uses a transport abort signal on each ADB command without model identity', async function() {
     const f = fakeDevice()
     const signals: AbortSignal[] = []
@@ -877,7 +969,9 @@ describe('Android foldable provider posture', function() {
     , beforeJoin: () => {}
     , beforeLeave: () => {}
     }
-    const posture = await plugin.invoke({serial: 'fixture'}, adb, group) as FoldablePosture
+    const posture = await plugin.invoke(
+      {serial: 'fixture'}, adb, group, {record: null}
+    ) as FoldablePosture
     assert.equal(managedRotation, true)
     await posture.set('folded', manualOwner, reservation)
     await posture.release()
@@ -899,7 +993,9 @@ describe('Android foldable provider posture', function() {
     , beforeJoin: () => hooks++
     , beforeLeave: () => hooks++
     }
-    const posture = await plugin.invoke({serial: 'fixture'}, adb, group) as FoldablePosture
+    const posture = await plugin.invoke(
+      {serial: 'fixture'}, adb, group, {record: null}
+    ) as FoldablePosture
     assert.equal(posture.supported, false)
     assert.equal(hooks, 0)
     assert.ok(!f.commands.some(args => args[1] === 'overlay' || args[0] === 'dumpsys'))

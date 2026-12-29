@@ -1,9 +1,8 @@
 import util from 'util'
 import cp from 'child_process'
 
-import Promise from 'bluebird'
-
 import logger from './logger.js'
+import {withTimeout} from './timeout.js'
 
 var log = logger.createLogger('util:procutil')
 
@@ -20,13 +19,14 @@ class ExitError extends Error {
 }
 
 interface ForkPromise extends Promise<number | null> {
-  stop(): Promise<Promise.Inspection<number | null>>
+  // Settles once the process is gone, however it ended
+  stop(): Promise<void>
 }
 
 // Export
 
 // Export
-var fork = function(filename: string, args: string[]) {
+var fork = function(filename: string, args: string[], options: cp.ForkOptions = {}) {
   log.info('Forking "%s %s"', filename, args.join(' '))
 
   var resolve_: (value: number | null) => void, reject_: (reason: unknown) => void
@@ -34,7 +34,7 @@ var fork = function(filename: string, args: string[]) {
     resolve_ = resolve
     reject_ = reject
   })
-  var proc = cp.fork.apply(cp, arguments as unknown as [string, string[]])
+  var proc = cp.fork(filename, args, options)
 
   function sigintListener() {
     proc.kill('SIGINT')
@@ -72,7 +72,7 @@ var fork = function(filename: string, args: string[]) {
 
   wrappedPromise.stop = function() {
     proc.kill()
-    return wrappedPromise.reflect()
+    return wrappedPromise.then(() => {}, () => {})
   }
 
   return wrappedPromise
@@ -93,16 +93,14 @@ var gracefullyKill = function(proc: cp.ChildProcess, timeout: number) {
     proc.once('exit', onExit)
     proc.kill(signal)
 
-    return promise.finally(function() {
+    return withTimeout(promise, timeout).finally(function() {
       proc.removeListener('exit', onExit)
     })
   }
 
   return killer('SIGTERM')
-    .timeout(timeout)
     .catch(function() {
       return killer('SIGKILL')
-        .timeout(timeout)
     })
 }
 

@@ -9,9 +9,10 @@ import {useTranslation} from '@/core/i18n'
 import {scalingCoordinator} from '@/core/scaling'
 import {NothingToShow} from '@/ui/NothingToShow'
 import {iosUsesWdaScreen} from '../../../../../../lib/util/ios-device-status'
+import {InspectorOverlay} from '../panes/inspector/InspectorOverlay'
 import {bindScreenKeyboard} from './screen-keyboard'
-import {startScreenStream, type AndroidDisplayState, type DisplayError, type FoldSwitchScreen,
-  type ScreenGeometry, type ScreenStream, type ScreenStreamStatus} from './screen-stream'
+import {startScreenStream, type AndroidDisplayState, type AndroidScreenCodec, type DisplayError,
+  type FoldSwitchScreen, type RecordableScreen, type ScreenGeometry, type ScreenStream, type ScreenStreamStatus} from './screen-stream'
 import {bindScreenTouch} from './screen-touch'
 import {useGuestOrientation} from './use-guest-orientation'
 import './DeviceScreen.css'
@@ -30,11 +31,15 @@ export interface DeviceScreenProps {
   onAndroidInputReady?: (revision: string | null) => void
   onFoldSwitchInterrupted?: () => void
   foldSwitchRef?: Ref<FoldSwitchScreen>
+  onAndroidCodecChange?: (codec: AndroidScreenCodec) => void
+  onAndroidAudioChange?: (available: boolean) => void
+  recordingRef?: Ref<RecordableScreen>
 }
 
 export function DeviceScreen({
   device, control, showScreen, androidDisplay = null, posturePending = false, onAndroidDisplayChange
-  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef
+  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, onAndroidAudioChange
+  , recordingRef
 }: DeviceScreenProps) {
   const {t} = useTranslation()
   const streamStatusMessages = {
@@ -43,8 +48,7 @@ export function DeviceScreen({
     , disconnected: t('Screen disconnected')
   }
   const displayErrorMessages = {
-    secure: t('The current view is marked secure and cannot be viewed remotely.')
-    , 'hevc-unsupported': t('This browser cannot decode the iPhone screen.')
+    'hevc-unsupported': t('This browser cannot decode the iPhone screen.')
     , 'hevc-insecure': t('The iPhone screen requires HTTPS or localhost.')
     , 'coredevice-unsupported': t('The iPhone screen requires iOS 27 or later and a compatible connection.')
     , 'hevc-unavailable': t('The iPhone screen could not be opened.')
@@ -70,7 +74,7 @@ export function DeviceScreen({
 
   const readOnly = control.readOnly
   const iphone = device.platform === 'iOS'
-  const wdaScreen = iphone && iosUsesWdaScreen(device.version)
+  const wdaScreen = iphone && (iosUsesWdaScreen(device.version) || device.ios?.screen === 'mjpeg')
   const singleTouch = iphone || androidDisplay?.singleTouch === true
   const androidReady = streamStatus === null &&
     (androidDisplay ? androidInputRevision === androidDisplay.selected.revision : hasFrame)
@@ -99,6 +103,11 @@ export function DeviceScreen({
   , cancelFoldSwitch: () => streamRef.current?.cancelFoldSwitch()
   }), [])
 
+  useImperativeHandle(recordingRef, () => ({
+    startRecording: callbacks => streamRef.current?.startRecording(callbacks) ?? false
+  , stopRecording: () => streamRef.current?.stopRecording()
+  }), [])
+
   useEffect(() => {
     const root = rootRef.current
     const positioner = positionerRef.current
@@ -125,6 +134,8 @@ export function DeviceScreen({
       , onStatusChange: setStreamStatus
       , ...(onAndroidDisplayChange ? {onAndroidDisplay: onAndroidDisplayChange} : {})
       , ...(onFoldSwitchInterrupted ? {onFoldSwitchInterrupted} : {})
+      , ...(onAndroidCodecChange ? {onAndroidCodec: onAndroidCodecChange} : {})
+      , ...(onAndroidAudioChange ? {onAndroidAudio: onAndroidAudioChange} : {})
       , onAndroidInputReady: revision => {
         setAndroidInputRevision(revision)
         setHasFrame(revision !== null)
@@ -156,11 +167,13 @@ export function DeviceScreen({
       setStreamStatus(null)
       setDisplayError(false)
       onAndroidDisplayChange?.(null)
+      onAndroidAudioChange?.(false)
       setAndroidInputRevision(null)
       onAndroidInputReady?.(null)
       delete screen.inputScaler
     }
-  }, [url, wdaScreen, onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted])
+  }, [url, wdaScreen, onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted
+    , onAndroidCodecChange, onAndroidAudioChange])
 
   useEffect(() => {
     streamRef.current?.checkEnabled()
@@ -196,20 +209,16 @@ export function DeviceScreen({
   useGuestOrientation(control, control.readOnly)
 
   function retryLoadingScreen() {
-    if (displayError === 'secure') {
-      control.home()
-    }
-    else {
-      streamRef.current?.retry()
-    }
+    streamRef.current?.retry()
   }
 
   return (
-    <div ref={rootRef} className='device-screen'>
+    <div ref={rootRef} className={`device-screen${iphone ? ' iphone' : ''}`}>
       <div ref={positionerRef} className='positioner'>
         <canvas ref={canvasRef} className='screen' />
         <canvas className='hacky-stretcher' width={1} height={1} />
       </div>
+      {showScreen && hasFrame && <InspectorOverlay serial={device.serial} rootRef={rootRef} canvasRef={canvasRef} />}
       {!hasFrame && showScreen && !displayError && !streamStatus && (
         <div className='screen-placeholder screen-loading'>
           <Loader color='gray' type='dots' />
@@ -249,9 +258,8 @@ export function DeviceScreen({
           <div className='screen-error-message'>
             <NothingToShow message={t('No device screen')} icon={<IconEyeOff size={30} />} />
             <div className='screen-error-alert'>{displayErrorMessages[displayError]}</div>
-            {(displayError === 'secure' || displayError === 'hevc-unavailable') && (
-              <Button disabled={displayError === 'secure' && readOnly} fullWidth leftSection={<IconRefresh size={16} />}
-                onClick={retryLoadingScreen}>
+            {displayError === 'hevc-unavailable' && (
+              <Button fullWidth leftSection={<IconRefresh size={16} />} onClick={retryLoadingScreen}>
                 {t('Retry')}
               </Button>
             )}

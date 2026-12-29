@@ -20,6 +20,22 @@ interface ApkPluginOptions {
   cacheDir: string
 }
 
+// The storage agent still needs the original Keep-Alive timeout after the body ends.
+function clientHeaders(response: http.IncomingMessage) {
+  const headers = {...response.headers}
+  const options = headers.connection?.split(',') ?? []
+  for (const name of options) {
+    delete headers[name.trim().toLowerCase()]
+  }
+  for (const name of [
+    'connection', 'keep-alive', 'proxy-connection', 'proxy-authenticate'
+  , 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'
+  ]) {
+    delete headers[name]
+  }
+  return headers
+}
+
 export default function(options: ApkPluginOptions) {
   var log = logger.createLogger('storage:plugins:apk')
   var app = express()
@@ -71,12 +87,57 @@ export default function(options: ApkPluginOptions) {
   })
 
   app.get('/s/apk/:id/:name', function(req, res) {
-    request(url.resolve(options.storageUrl, util.format(
+    const source = request(url.resolve(options.storageUrl, util.format(
       '/s/blob/%s/%s'
     , req.params.id
     , req.params.name
     )))
-    .pipe(res)
+
+    function fail(err: Error) {
+      if (res.destroyed || res.writableEnded) {
+        return
+      }
+      log.error('Unable to download APK "%s": %s', req.params.id, err.message)
+      if (res.headersSent) {
+        // Ending normally would make a truncated chunked APK look complete.
+        res.destroy()
+      }
+      else {
+        res.sendStatus(502)
+      }
+    }
+
+    res.on('close', function() {
+      if (!res.writableFinished) {
+        source.abort()
+      }
+    })
+    source.on('error', fail)
+    source.on('response', function(blob) {
+      if (res.destroyed || res.writableEnded) {
+        return
+      }
+
+      // Wait for the first byte (or a valid empty response) before committing blob headers.
+      function sendHeaders() {
+        if (!res.headersSent && !res.destroyed) {
+          res.writeHead(blob.statusCode ?? 502, clientHeaders(blob))
+        }
+      }
+
+      blob.once('data', sendHeaders)
+      blob.once('end', function() {
+        // @cypress/request can emit end when the connection closes early.
+        if (blob.complete) {
+          sendHeaders()
+        }
+        else {
+          fail(new Error('Incomplete storage response'))
+        }
+      })
+      // Piping the Request itself would copy every storage header onto the client response.
+      blob.pipe(res)
+    })
   })
 
   server.listen(options.port)

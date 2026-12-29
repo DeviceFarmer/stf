@@ -15,7 +15,7 @@ msgstr "(有効期限 - 開始日) はクラスの期間以下である必要が
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "A folder with this name already exists."
-msgstr ""
+msgstr "この名前のフォルダーは既に存在します。"
 
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
@@ -137,9 +137,17 @@ msgstr "アラートメッセージの有効化"
 msgid "Alert message level"
 msgstr "アラートメッセージのレベル"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr "すべてのデバイス"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr "すべてのユーザー"
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
-msgstr ""
+msgstr "このデバイスへのstcのADBトンネルが開いています"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
@@ -171,9 +179,35 @@ msgstr "アプリアップロード"
 msgid "App switch"
 msgstr "アプリ切り替え"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium could not start WebDriverAgent on the simulator. Check the provider "
+"log."
+msgstr "AppiumがシミュレーターでWebDriverAgentを起動できませんでした。プロバイダーのログを確認してください。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Appium could not start on the provider. Check the provider log."
+msgstr "プロバイダーでAppiumを起動できませんでした。プロバイダーのログを確認してください。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium is not installed on the provider. Run \"npm install -g appium\" and "
+"\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+"プロバイダーにAppiumがインストールされていません。\"npm install -g appium\"と\"appium driver "
+"install xcuitest\"を実行してから、STFを再起動してください。"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
+msgstr "適用"
+
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "アプリ"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr "Wi-Fiを無効にしてもよろしいですか？"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
@@ -184,6 +218,10 @@ msgstr "この端末を再起動して、その後も引き続き利用します
 msgid "Are you sure you want to reboot this device?"
 msgstr "この端末を再起動しますか？"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Attributes"
+msgstr "属性"
+
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "自動スクロール"
@@ -192,6 +230,10 @@ msgstr "自動スクロール"
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
 msgstr "自動化中"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr "自動"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
@@ -309,6 +351,14 @@ msgstr "カメラ"
 msgid "Cancel"
 msgstr "キャンセル"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Capture the UI hierarchy to browse elements and copy their locators."
+msgstr "UI階層を取得すると、要素を参照してロケーターをコピーできます。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Captured {{time}}"
+msgstr "取得日時: {{time}}"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
@@ -353,9 +403,13 @@ msgstr "Bluetoothのペアリング済みデバイスを削除"
 msgid "Clear"
 msgstr "クリア"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Click an element on the device screen to select it"
+msgstr "デバイス画面の要素をクリックして選択してください"
+
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
-msgstr ""
+msgstr "クリックするとメンテナンスを終了します"
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -434,7 +488,7 @@ msgstr "クリップボードにコピー"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Copying the file to the device timed out."
-msgstr ""
+msgstr "デバイスへのファイルのコピーがタイムアウトしました。"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
@@ -469,6 +523,10 @@ msgstr "重大"
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "現在の回転:"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr "期間を指定"
 
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
@@ -526,6 +584,14 @@ msgstr "独自のメールアドレスの区切り文字を定義する"
 msgid "Define your own alert message"
 msgstr "独自のアラートメッセージを定義する"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr "削除されたユーザー"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr "削除されたユーザー"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "表示密度"
@@ -541,6 +607,8 @@ msgstr "開発者"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "デバイス"
@@ -595,9 +663,15 @@ msgstr "デバイスの接続状態"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "デバイスの選択"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr "デバイスの使用状況"
+
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "デバイスへの接続が切れました"
@@ -610,6 +684,7 @@ msgstr "デバイスは自動タイムアウトにより切断されました。
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "端末リスト"
@@ -619,8 +694,8 @@ msgid "Disable Bluetooth"
 msgstr "Bluetoothを無効にする"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "無線LANを無効にする"
+msgid "Disable Wi-Fi"
+msgstr "Wi-Fiを無効にする"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -634,6 +709,10 @@ msgstr "切断中"
 msgid "Display"
 msgstr "ディスプレー"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr "CSVをダウンロード"
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "ダウンロード中..."
@@ -644,7 +723,7 @@ msgstr "ここにファイルをドロップ"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Drop files on the list to upload them to this folder."
-msgstr ""
+msgstr "リストにファイルをドロップすると、このフォルダーにアップロードされます。"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
@@ -652,6 +731,7 @@ msgstr "ダミー"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "期間"
@@ -660,8 +740,13 @@ msgstr "期間"
 msgid "E-mail"
 msgstr "メールアドレス"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Elements this locator finds on the current screen"
+msgstr "このロケーターで現在の画面から見つかる要素"
+
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -672,6 +757,10 @@ msgstr "メール"
 msgid "Email address separator"
 msgstr "メールアドレスの区切り文字"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr "緊急通報のみ"
+
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "Bluetoothを有効にする"
@@ -681,8 +770,8 @@ msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr "iPhoneの「設定」>「プライバシーとセキュリティ」で「デベロッパモード」をオンにしてください。"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "無線LANを有効にする"
+msgid "Enable Wi-Fi"
+msgstr "Wi-Fiを有効にする"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -700,9 +789,17 @@ msgstr "ユーザ削除時の確認を有効/無効にする"
 msgid "Encrypted"
 msgstr "暗号化"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr "終了"
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
-msgstr ""
+msgstr "メンテナンスを終了"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
+msgstr "両方の日付を入力してください"
 
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -742,7 +839,7 @@ msgstr "ファイルのダウンロードに失敗しました。"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to upload {{name}}"
-msgstr ""
+msgstr "{{name}}をアップロードできませんでした"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
@@ -759,6 +856,14 @@ msgstr "エクスプローラー"
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "File Name"
 msgstr "ファイル名"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter by type, id, text…"
+msgstr "タイプ、ID、テキストで絞り込み…"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter elements"
+msgstr "要素を絞り込む"
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -787,7 +892,7 @@ msgstr "折りたたみの状態"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Folders cannot be uploaded. Select the files inside them instead."
-msgstr ""
+msgstr "フォルダーはアップロードできません。代わりに中のファイルを選択してください。"
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -800,6 +905,10 @@ msgstr "空き容量"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "クロック"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr "開始日"
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1000,6 +1109,10 @@ msgid ""
 "before UI automation can start."
 msgstr "iPhoneでパスコードを求められた場合は入力してください。再起動後、UIの自動化を開始するにはiOSでパスコードの入力が必要です。"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr "圏内"
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "非アクティブ"
@@ -1015,6 +1128,18 @@ msgstr "情報"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "情報"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspect screen"
+msgstr "画面を検査"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspecting is available on iOS simulators only."
+msgstr "検査はiOSシミュレーターでのみ利用できます。"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Inspector"
+msgstr "インスペクター"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
@@ -1078,6 +1203,22 @@ msgstr "横"
 msgid "Language"
 msgstr "言語"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr "過去24時間"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr "過去30日間"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr "過去7日間"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr "過去90日間"
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "アクティビティを起動する"
@@ -1088,7 +1229,7 @@ msgstr "アプリを起動中..."
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
-msgstr ""
+msgstr "{{device}}を再び全員が使用できるようにしますか？"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
@@ -1109,6 +1250,10 @@ msgstr "ローカル設定"
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "場所"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Locators"
+msgstr "ロケーター"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1138,11 +1283,11 @@ msgstr "メンテナンス"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Maintenance for {{device}}"
-msgstr ""
+msgstr "{{device}}のメンテナンス"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
-msgstr ""
+msgstr "メンテナンス: {{reason}}（{{name}}、{{since}}）"
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1156,6 +1301,10 @@ msgstr "アプリ管理"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "マナーモード"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr "手動"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1218,9 +1367,15 @@ msgstr "ADBキーについて"
 msgid "More about Access Tokens"
 msgstr "アクセストークンについて"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "音を消す"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr "自分のセッション"
 
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1228,6 +1383,7 @@ msgstr "音を消す"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1260,6 +1416,7 @@ msgid "No ADB keys"
 msgstr "ADBキーはありません"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "デバイスはありません"
 
@@ -1272,6 +1429,7 @@ msgstr "グループはありません"
 msgid "No Ports Forwarded"
 msgstr "フォワードされたポートはありません"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "ユーザはいません"
@@ -1306,6 +1464,10 @@ msgstr "画面が表示できません"
 msgid "No devices connected"
 msgstr "端末が接続されていません"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "No elements match the filter."
+msgstr "フィルターに一致する要素はありません。"
+
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
 msgstr "グループのデバイスはありません"
@@ -1336,11 +1498,15 @@ msgstr "結果はありません"
 msgid "No screenshots taken"
 msgstr "キャプチャはありません"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr "この期間のセッションはありません"
+
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
-msgstr ""
+msgstr "メンテナンスが終わるまで、管理者以外はこのデバイスを使用できません。現在使用中の人は、使用を終えるまで使い続けられます。"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1359,6 +1525,10 @@ msgstr "見つかりません"
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "注釈"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr "何も録画されませんでした。"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1414,8 +1584,20 @@ msgid "OpenGL ES version"
 msgstr "OpenGL ESバージョン"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr "通信事業者"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr "通信事業者の選択"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "方向"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr "圏外"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1461,6 +1643,10 @@ msgstr "保留中"
 msgid "Pending groups"
 msgstr "保留中のグループ"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr "期間"
+
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
 msgstr "権限"
@@ -1493,6 +1679,15 @@ msgstr "場所"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "プラットホーム"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -1597,6 +1792,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr "無線オフ"
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1632,7 +1831,7 @@ msgstr "このユーザを削除してもよろしいですか？"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "理由"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1641,6 +1840,28 @@ msgstr "最近のアプリ"
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
 msgstr "再接続中..."
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr "画面を録画"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr "画面が表示されると録画できるようになります。"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr "録画にはH.264の画面が必要です。この画面はJPEGで配信されています。"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr "録画を停止しました"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Refresh"
+msgstr "更新"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1716,11 +1937,11 @@ msgstr "このクラスでは繰り返し回数を0より大きくする必要�
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "置き換える"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "ファイルを置き換えますか？"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -1814,6 +2035,20 @@ msgstr "SDK"
 msgid "SIM"
 msgstr "SIM"
 
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid ""
+"STF reaches this device over the network. After the restart it may stay "
+"unavailable until someone sets up its connection again."
+msgstr "STFはネットワーク経由でこのデバイスに接続しています。再起動後は、誰かが接続を設定し直すまで利用できない場合があります。"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid ""
+"STF reaches this device over the network. Without Wi-Fi it may become "
+"unavailable until someone enables Wi-Fi on the device again."
+msgstr ""
+"STFはネットワーク経由でこのデバイスに接続しています。Wi-Fiがないと、誰かがデバイスでWi-"
+"Fiを再び有効にするまで利用できなくなる場合があります。"
+
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
 msgstr "ログ形式のサンプル"
@@ -1879,18 +2114,42 @@ msgstr "実機のiPhone用の有効なIPAを選択してください。"
 msgid "Select all"
 msgstr "すべて選択"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Select an element in the tree, or use Select element and click the device "
+"screen."
+msgstr "ツリーで要素を選択するか、「要素を選択」を使ってデバイス画面をクリックしてください。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Select element"
+msgstr "要素を選択"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "シリアル"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "サーバーエラー。ログを確認してください。"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr "サービス状態"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr "セッションの選択"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr "セッション"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -1922,11 +2181,23 @@ msgstr "このデバイスに一致するWDAプロファイルが複数ありま
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
-msgstr ""
+msgstr "同じ名前のファイルが複数あります: {{names}}。1つずつアップロードしてください。"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "端末をシェイク"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr "期間に占める割合"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
+"期間に占める割合は、昼夜を含む期間全体のうち、デバイスが使用されていた部分です。デバイスがオフラインだった時間は記録されず、未使用として数えられます。"
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -1977,6 +2248,11 @@ msgstr "ソケットへの接続が切れました"
 msgid "Someone stole your device."
 msgstr "誰かがデバイスを盗みました。"
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特別なキー"
@@ -1986,12 +2262,13 @@ msgid "Standard"
 msgstr "標準"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "開始"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "メンテナンスを開始"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2014,6 +2291,10 @@ msgstr "開始日が有効期限以降になっています"
 msgid "Status"
 msgstr "ステータス"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr "継続中"
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2025,12 +2306,22 @@ msgid "Stop Automation"
 msgstr "自動化を停止"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
 #: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "停止する"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr "録画を停止"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr "録画を停止して動画を保存"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2076,6 +2367,12 @@ msgstr "温度"
 msgid "Text"
 msgstr "テキスト"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr "CSVファイルには、期間外の部分も含めた各セッションの全体の長さが記録されます。"
+
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
 msgstr "IPAが1 GiBの上限を超えています。"
@@ -2118,10 +2415,6 @@ msgstr "アプリはインストールされましたが、開けませんでし
 msgid "The app was not found on the iPhone after installation."
 msgstr "インストール後、iPhone上でアプリが見つかりませんでした。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "現在の画面はセキュアに設定されているため、リモートで表示できません。"
-
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
 msgstr "現在このデバイスを解放できません。"
@@ -2136,11 +2429,17 @@ msgstr "確認中にデバイスの使用者が変わりました。何も解放
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "デバイスがアップロードされたファイルをダウンロードできませんでした。もう一度アップロードしてください。"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr "デバイス一覧を読み込めなかったため、セッションのないデバイスはここに表示されていません"
+
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
-msgstr ""
+msgstr "デバイスが応答しなくなりました。プロバイダーで、ファイルのアップロードに対応していないバージョンのSTFが動作している可能性があります。"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2152,11 +2451,17 @@ msgstr "既存のパッケージは削除できませんでした。"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "ファイルをこの場所に保存できません。"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
-msgstr ""
+msgstr "ファイルがストレージの上限サイズを超えています。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"The first inspection of a simulator starts WebDriverAgent through Appium, "
+"which can take a minute or more."
+msgstr "シミュレーターを初めて検査するときは、Appium経由でWebDriverAgentを起動するため、1分以上かかることがあります。"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2364,9 +2669,17 @@ msgstr "パーサーに渡されたパスがファイルではないか、想定
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "パーサーがAndroidManifest.xmlファイルを取得できませんでした。"
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr "期間は最長{{days}}日です"
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "プロビジョニングプロファイルの有効期限が切れています。IPAに再署名してください。"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr "サイズの上限に達したため、録画を保存しました。"
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2375,6 +2688,28 @@ msgstr "要求された共有ユーザが存在しません。"
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "スケジュールはグループが保留中の間のみ変更できます"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr "このタブがバックグラウンドにあったなどの理由で、画面が停止しました。それまでの録画は保存されました。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr "シミュレーターからUI階層を取得できませんでした。もう一度お試しください。"
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr "開始は終了より前にしてください"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
+msgstr "開始は過去の日時にしてください"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2399,7 +2734,7 @@ msgstr "テストが終了しました。デバイスを操作するには、リ
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
-msgstr ""
+msgstr "アップロードが中断されました。ファイルがストレージの上限サイズを超えている可能性があります。"
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2411,7 +2746,7 @@ msgstr "iPhoneの空き容量が不足しています。"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "次のファイルは{{dir}}に既に存在するため、置き換えられます: {{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2438,6 +2773,11 @@ msgstr "このiPhoneはプロビジョニングプロファイルに含まれて
 msgid "Time"
 msgstr "時刻"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr "期間内の使用時間"
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "ヒント："
@@ -2445,6 +2785,10 @@ msgstr "ヒント："
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "タイトル"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr "終了日"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2482,6 +2826,10 @@ msgstr "再接続する"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "タイプ"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "UI hierarchy"
+msgstr "UI階層"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2537,19 +2885,19 @@ msgstr "このiPhone用に署名されたIPAをアップロードしてくださ
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "アップロードに失敗しました"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "このフォルダーにファイルをアップロード"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "{{name}}をアップロード中"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "{{name}}をアップロード中（{{index}}/{{total}}）"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2560,12 +2908,17 @@ msgstr "アップロード中..."
 msgid "Usable Devices"
 msgstr "利用可能"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr "使用状況"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "利用する"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "ユーザ"
@@ -2575,6 +2928,7 @@ msgid "User list"
 msgstr "ユーザリスト"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "ユーザの選択"
@@ -2586,6 +2940,7 @@ msgstr "ユーザ名"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "ユーザ"
 
@@ -2687,12 +3042,15 @@ msgstr "WebDriverAgentを再起動中です。デバイスのロック解除と�
 msgid "Weekly"
 msgstr "毎週"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr "表示するセッションのユーザー"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "無線LAN"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
@@ -2759,9 +3117,23 @@ msgstr "この実機はキックされました。"
 msgid "iPhone controls"
 msgstr "iPhoneの操作"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhoneの状態"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "unique"
+msgstr "一意"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "{{count}} matches"
+msgstr "{{count}}件一致"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -2774,6 +3146,8 @@ msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
+"{{name}}さんがこのデバイスをメンテナンス中にしました: "
+"{{reason}}。引き続き使用できますが、使用を終えるかデバイスが再起動すると、管理者しか使用できなくなります。"
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"

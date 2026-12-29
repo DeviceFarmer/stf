@@ -1,13 +1,14 @@
+import {randomInt} from 'node:crypto'
+
 import syrup from '@devicefarmer/stf-syrup'
-import Promise from 'bluebird'
 
 import logger from '../../../util/logger.js'
+import {withTimeout} from '../../../util/timeout.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import lifecycle from '../../../util/lifecycle.js'
 import type LogcatReader from '@devicefarmer/adbkit-logcat/lib/logcat/reader.js'
 import type LogcatEntry from '@devicefarmer/adbkit-logcat/lib/logcat/entry.js'
-import type {LogcatFilter} from '../../../types/wire.js'
 import type {
   Adb
 , DevicePluginOptions
@@ -16,10 +17,12 @@ import type {
 , Router
 , ZmqSocket
 } from '../../../types/device-plugins.js'
+import type {LogcatFilter} from '../../../types/wire.js'
 import adbSyrup from '../support/adb.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -35,75 +38,146 @@ export default syrup.serial()
   ) {
     var log = logger.createLogger('device:plugins:logcat')
     var plugin = Object.create(null) as LogcatPlugin
+    const session = followSession(group)
     var activeLogcat: LogcatReader | null = null
+    // Random, so that nobody takes the entries of a restarted worker for late ones
+    let seq = randomInt(2 ** 31)
 
-    plugin.start = function(filters) {
-      return group.get()
-        .then(function(group) {
-          return plugin.stop()
-            .then(function() {
-              log.info('Starting logcat')
-              return adb.openLogcat(options.serial, {
-                clear: true
-              }) as unknown as Promise<LogcatReader>
-            })
-            .timeout(10000)
-            .then(function(logcat) {
-              activeLogcat = logcat
+    // Starts run one after another. Stopping replaces the queue, and a start that finds its queue
+    // replaced gives up, as the device may already belong to someone else. That is no failure: the
+    // user asked for it, and may have started logcat again since.
+    let starts: {last: Promise<unknown>} = {last: Promise.resolve()}
 
-              function entryListener(entry: LogcatEntry) {
-                push.send([
-                  group.group
-                , wireutil.envelope(new wire.DeviceLogcatEntryMessage(
-                    options.serial
-                  , entry.date.getTime() / 1000
-                  , entry.pid
-                  , entry.tid
-                  , entry.priority
-                  , entry.tag
-                  , entry.message
-                  ))
-                ])
-              }
-
-              logcat.on('entry', entryListener)
-
-              return plugin.reset(filters)
-            })
-        })
+    function closeReader(reader: LogcatReader) {
+      reader.removeAllListeners('entry')
+      reader.end()
     }
 
-    plugin.stop = Promise.method(function() {
-      if (plugin.isRunning()) {
+    function closeActive() {
+      const reader = activeLogcat
+      if (reader) {
         log.info('Stopping logcat')
-        activeLogcat!.end()
         activeLogcat = null
+        closeReader(reader)
       }
-    })
+    }
 
-    plugin.reset = Promise.method(function(filters: LogcatFilter[]) {
-      if (plugin.isRunning()) {
-        activeLogcat!
-          .resetFilters()
+    function applyFilters(reader: LogcatReader, filters: LogcatFilter[]) {
+      reader.resetFilters()
 
-        if (filters.length) {
-          activeLogcat!.excludeAll()
-          filters.forEach(function(filter) {
-            activeLogcat!.include(filter.tag, filter.priority)
-          })
+      if (filters.length) {
+        reader.excludeAll()
+        filters.forEach(function(filter) {
+          reader.include(filter.tag, filter.priority)
+        })
+      }
+    }
+
+    async function openReader() {
+      const opening = adb.openLogcat(options.serial, {
+        clear: true
+      }) as unknown as Promise<LogcatReader>
+      try {
+        return await withTimeout(opening, 10000)
+      }
+      catch (err) {
+        // It may still open later
+        opening.then(closeReader).catch(() => {})
+        throw err
+      }
+    }
+
+    async function start(queue: typeof starts, filters: LogcatFilter[]) {
+      const stopped = () => starts !== queue
+      if (stopped()) {
+        return
+      }
+      const {group: groupChannel} = await group.get()
+      if (stopped()) {
+        return
+      }
+      closeActive()
+      log.info('Starting logcat')
+      const logcat = await openReader()
+      if (stopped()) {
+        closeReader(logcat)
+        return
+      }
+
+      function entryListener(entry: LogcatEntry) {
+        push.send([
+          groupChannel
+        , wireutil.envelope(new wire.DeviceLogcatEntryMessage(
+            options.serial
+          , entry.date.getTime() / 1000
+          , entry.pid
+          , entry.tid
+          , entry.priority
+          , entry.tag
+          , entry.message
+          , seq++
+          ))
+        ])
+      }
+
+      try {
+        applyFilters(logcat, filters)
+      }
+      catch (err) {
+        closeReader(logcat)
+        throw err
+      }
+
+      // Nobody starts it again, so the user has to know
+      function endListener(err?: Error) {
+        if (activeLogcat !== logcat) {
+          return
         }
+        log.warn('Logcat ended by itself', err ? err.message : '')
+        closeActive()
+        push.send([
+          groupChannel
+        , wireutil.envelope(new wire.DeviceLogcatEndedMessage(options.serial))
+        ])
       }
-      else {
+
+      logcat.on('entry', entryListener)
+      logcat.on('end', endListener)
+      logcat.on('error', endListener)
+      activeLogcat = logcat
+    }
+
+    plugin.start = async function(filters) {
+      session().throwIfAborted()
+      const queue = starts
+      const started = queue.last.then(() => start(queue, filters))
+      queue.last = started.catch(() => {})
+      return started
+    }
+
+    plugin.stop = async function() {
+      starts = {last: Promise.resolve()}
+      closeActive()
+    }
+
+    plugin.reset = async function(filters) {
+      if (!activeLogcat) {
         throw new Error('Logcat is not running')
       }
-    })
+
+      applyFilters(activeLogcat, filters)
+    }
 
     plugin.isRunning = function() {
       return !!activeLogcat
     }
 
     lifecycle.observe(plugin.stop)
-    group.on('leave', plugin.stop)
+    group.on('leave', function() {
+      plugin.stop().catch(function(err) {
+        log.error('Failed to stop logcat', err.stack)
+      })
+    })
 
     router
       .on(wire.LogcatStartMessage, function(channel, message) {

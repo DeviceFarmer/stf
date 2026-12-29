@@ -1,7 +1,6 @@
 import util from 'util'
 
 import * as ldapts from 'ldapts'
-import Promise from 'bluebird'
 
 interface InvalidCredentialsError extends Error {
   user: string
@@ -44,25 +43,17 @@ function InvalidCredentialsError(this: InvalidCredentialsError, user: string) {
 
 util.inherits(InvalidCredentialsError, Error)
 
-// Export
+// The answers of a server that checked the user and turned the login down. Servers use the ones
+// after the first for users without a password and for locked or disabled accounts.
+const refusals = [
+  ldapts.InvalidCredentialsError
+, ldapts.InappropriateAuthError
+, ldapts.ConstraintViolationError
+, ldapts.UnwillingToPerformError
+]
 
 // Export
-var login = function(options: LdapOptions, username: string, password: string) {
-  function tryConnect() {
-    var client = new ldapts.Client({
-          url: options.url
-        , timeout: options.timeout
-        , connectTimeout: options.timeout
-        })
-
-    if (!options.bind.dn) {
-      return Promise.resolve(client)
-    }
-
-    return Promise.resolve(client.bind(options.bind.dn, options.bind.credentials))
-      .return(client)
-  }
-
+var login = async function(options: LdapOptions, username: string, password: string) {
   function tryFind(client: ldapts.Client) {
     var filter = new ldapts.AndFilter({
           filters: [
@@ -81,10 +72,10 @@ var login = function(options: LdapOptions, username: string, password: string) {
       filter.filters.push(ldapts.FilterParser.parseString(options.search.filter))
     }
 
-    return Promise.resolve(client.search(options.search.dn, {
+    return client.search(options.search.dn, {
         scope: options.search.scope
       , filter: filter
-      }))
+      })
       .then(function(result) {
         if (!result.searchEntries.length) {
           throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
@@ -95,22 +86,36 @@ var login = function(options: LdapOptions, username: string, password: string) {
   }
 
   function tryBind(client: ldapts.Client, user: ldapts.Entry) {
-    return Promise.resolve(client.bind(user.dn, password))
-      .return(user)
-      .catch(function() {
-        throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
+    return client.bind(user.dn, password)
+      .then(function() {
+        return user
+      }, function(err) {
+        if (refusals.some(refusal => err instanceof refusal)) {
+          throw new (InvalidCredentialsError as unknown as InvalidCredentialsErrorCtor)(username)
+        }
+        // The server is unreachable, too slow or busy, which says nothing about the password
+        throw err
       })
   }
 
-  return tryConnect().then(function(client) {
-    return tryFind(client)
-      .then(function(user) {
-        return tryBind(client, user)
-      })
-      .finally(function() {
-        return client.unbind()
-      })
+  var client = new ldapts.Client({
+    url: options.url
+  , timeout: options.timeout
+  , connectTimeout: options.timeout
   })
+
+  try {
+    if (options.bind.dn) {
+      await client.bind(options.bind.dn, options.bind.credentials)
+    }
+
+    const user = await tryFind(client)
+    return await tryBind(client, user)
+  }
+  finally {
+    // The connection is closed either way, and the outcome of the login is what the caller needs
+    await client.unbind().catch(function() {})
+  }
 }
 
 // Export

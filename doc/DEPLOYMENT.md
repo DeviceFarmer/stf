@@ -50,7 +50,6 @@ The app role can contain any of the following units. You may distribute them as 
 * [stf-auth@.service](#stf-authservice)
 * [stf-log-rethinkdb.service](#stf-log-rethinkdbservice)
 * [stf-migrate.service](#stf-migrateservice)
-* [stf-notify-hipchat.service](#stf-notify-hipchatservice)
 * [stf-processor@.service](#stf-processorservice)
 * [stf-provider@.service](#stf-providerservice)
 * [stf-reaper.service](#stf-reaperservice)
@@ -109,21 +108,21 @@ ExecStop=/usr/bin/docker exec %p adb kill-server
 
 As mentioned before, you only need this unit if you do not have an existing RethinkDB cluster. This configuration is provided as an example, and will get you going, but is not very robust or secure.
 
-If you need to expand your RethinkDB cluster beyond one server you may encounter problems that you'll have to solve by yourself, we're not going to help with that. There are many ways to configure the unit, this is just one possibility! Note that if you end up not using `--net host`, you will then have to give `rethinkdb` the `--canonical-address` option with the server's real IP, and expose the necessary ports somehow.
+If you need to expand your RethinkDB cluster beyond one server you may encounter problems that you'll have to solve by yourself, we're not going to help with that. There are many ways to configure the unit, this is just one possibility! Note that if you end up not using `--net host`, you will then have to give `rethinkdb` the `--canonical-address` option with the server's real IP, and expose the necessary ports somehow. The unit below only opens the driver port (28015) to the network; a cluster also needs `--bind-cluster all`. Without `--net host`, the admin page also needs `--bind-http all` and `-p 127.0.0.1:8080:8080`.
 
 You will also have to:
 
 1. Modify the `--cache-size` as you please. It limits the amount of memory RethinkDB uses and is given in megabytes, but is not an absolute limit! Real usage can be slightly higher.
 
-2. Update the version number in `rethinkdb:2.3` for the latest release. We don't use `rethinkdb:latest` here because then you might occasionally have to manually rebuild your indexes after an update and not even realize it, bringing the whole system effectively down.
+2. Check whether there is a newer release than `rethinkdb:2.4.4-bookworm-slim`. We don't use `rethinkdb:latest` here because then you might occasionally have to manually rebuild your indexes after an update and not even realize it, bringing the whole system effectively down.
 
-3. The `AUTHKEY` environment variable is only for convenience when linking. So, the first time you set things up, you will have to access http://DB_SERVER_IP:8080 after starting the unit and run the following command:
+3. The `AUTHKEY` environment variable is only for convenience when linking. So, the first time you set things up, you will have to open the admin page after starting the unit and run the command below. The page has no login and only listens on the database server itself, so from another machine use a tunnel such as `ssh -L 8080:127.0.0.1:8080 DB_SERVER_IP` and open http://127.0.0.1:8080.
 ```javascript
 r.db('rethinkdb').table('users').get('admin').update({password:'yourBrandNewKey'})
 ```
-OR, you can initialize rethinkdb with an initial key before starting the unit:
+OR, you can initialize rethinkdb with an initial key before starting the unit. The command keeps running, so stop it with Ctrl+C once it prints `Server ready`:
 ```bash
-docker run --rm -v /srv/rethinkdb:/data rethinkdb:2.3 rethinkdb --initial-password yourBrandNewKey
+docker run --rm -v /srv/rethinkdb:/data rethinkdb:2.4.4-bookworm-slim rethinkdb --initial-password yourBrandNewKey
 ```
 
 More information can be found [here](https://rethinkdb.com/docs/security/). You will then need to replace `YOUR_RETHINKDB_AUTH_KEY_HERE_IF_ANY` in the the rest of the units with the real authentication key.
@@ -140,7 +139,7 @@ Requires=docker.service
 EnvironmentFile=/etc/environment
 TimeoutStartSec=0
 Restart=always
-ExecStartPre=/usr/bin/docker pull rethinkdb:2.3
+ExecStartPre=/usr/bin/docker pull rethinkdb:2.4.4-bookworm-slim
 ExecStartPre=-/usr/bin/docker kill %p
 ExecStartPre=-/usr/bin/docker rm %p
 ExecStartPre=/bin/mkdir -p /srv/rethinkdb
@@ -150,12 +149,23 @@ ExecStart=/usr/bin/docker run --rm \
   -v /srv/rethinkdb:/data \
   -e "AUTHKEY=YOUR_RETHINKDB_AUTH_KEY_HERE_IF_ANY" \
   --net host \
-  rethinkdb:2.3 \
-  rethinkdb --bind all \
+  rethinkdb:2.4.4-bookworm-slim \
+  rethinkdb --bind-driver all \
     --cache-size 8192 \
     --no-update-check
 ExecStop=-/usr/bin/docker stop -t 10 %p
 ```
+
+#### Upgrading from RethinkDB 2.3
+
+Earlier versions of this guide used `rethinkdb:2.3`. RethinkDB 2.4 converts its data on the first start, and going back to 2.3 with converted data isn't supported, so make a copy first:
+
+1. Stop all STF units, then `rethinkdb.service`.
+2. Copy the data directory, for example `cp -a /srv/rethinkdb /srv/rethinkdb-2.3`. To go back, put this copy in place and use the old image again.
+3. Change both places in the unit that name the image, run `systemctl daemon-reload` and start `rethinkdb.service`. In a cluster, stop all servers and upgrade them together, because 2.3 and 2.4 can't be mixed.
+4. Run `stf migrate`, then start the other units.
+
+If the admin page reports outdated indexes afterwards, they keep working. You can rebuild them with `rethinkdb index-rebuild`, which needs the RethinkDB Python driver; the image doesn't include it. The [RethinkDB migration guide](https://rethinkdb.com/docs/migration/) has the details.
 
 ### `rethinkdb-proxy-28015.service`
 
@@ -310,6 +320,8 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
+**NOTE:** The older OpenID 2.0 login (`stf auth-openid`, or `--auth-type openid` in `stf local`) is deprecated. Use `stf auth-oauth2` as above instead; it also works with OpenID Connect providers.
+
 #### Option C: LDAP
 
 **Requires** the `rethinkdb-proxy-28015.service` unit on the same host, like the other auth options.
@@ -443,7 +455,7 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 
 Two optional settings, both off by default, make STF report SIM card changes to an external webhook. The provider notices that the card in a connected device changed, and the processor delivers the event.
 
-On the **provider**, `--sim-refresh-interval` (env `STF_PROVIDER_SIM_REFRESH_INTERVAL`) is how often in milliseconds phone/SIM info is re-read while a device stays connected, so that a swap is noticed without a reconnect. The default `0` reads it only when the device connects, as before; the smallest accepted value is `10000`. The setting is passed on to every device unit.
+On the **provider**, `--sim-refresh-interval` (env `STF_PROVIDER_SIM_REFRESH_INTERVAL`) is how often in milliseconds phone/SIM info is re-read while a device stays connected, so that a swap is noticed without a reconnect. The default `0` reads it only when the device connects, apart from the network type, which is also read again when the network changes; the smallest accepted value is `10000`. The setting is passed on to every device unit.
 
 On the **processor**, `--sim-change-webhook-url` (env `STF_PROCESSOR_SIM_CHANGE_WEBHOOK_URL`) is the URL a JSON event is POSTed to whenever a device's ICCID is inserted, removed or replaced. With `--sim-change-webhook-secret` (env `STF_PROCESSOR_SIM_CHANGE_WEBHOOK_SECRET`) every request is signed in the `X-STF-Signature` header with `sha256=` followed by the HMAC-SHA256 of the raw body, so the receiver can verify authenticity. Delivery is best effort: three attempts with a one-second delay, then the failure is logged and dropped. STF does not queue or store events anywhere.
 
@@ -475,6 +487,24 @@ The event body contains the IMSI and IMEI; treat delivered events as sensitive.
 **Requires** the `adbd.service` unit on the same host.
 
 The provider unit connects to ADB and start worker processes for each device. It then sends and receives commands from the processor.
+
+After a minute without a device list update, the provider opens a fresh ADB subscription to catch any missed connections or disconnections. It keeps the old subscription until the new one returns a complete list. Devices whose state is unchanged keep their sessions.
+
+When a phone moves between ADB servers, a delayed disconnect from its previous provider must not take it offline. Upgrade the processors before the Android providers so that they can check which provider currently serves the phone. Processors still accept disconnects from older providers without this check.
+
+If the provider loses its connection to ADB, it connects again, and devices that are still there keep their sessions. If ADB itself does not answer for 10 seconds, all devices of the provider go away until it does. After 2 minutes the provider exits with an error, so run it with a restart policy, as below.
+
+While somebody uses a device, `/data/local/tmp/stf-session-v1` on the device lists the apps, files and processes that were there before. If the provider or its host goes down in that time, the next provider uses the list to clean up before anybody else gets the device, also if the device moved to another provider. Apps that you installed by hand in between are removed as well. To keep them, delete the file before you connect the device to STF again. A provider that has been running all the time knows the list without the file, so restart it as well. With `--no-cleanup`, the provider deletes the file and leaves the device as it is.
+
+By default, settings that a user changed stay for the next one, except for the rotation. Add `--cleanup-restore-settings` to put these back to what they were before the session:
+
+- Wi-Fi and airplane mode (airplane mode only on Android 11 and later). STF leaves both alone on devices that `adb` reaches over the network, as it could lose them.
+- the HTTP proxy set with `adb shell settings put global http_proxy`
+- the ringer mode
+- the font size (only on Android 7 and later)
+- the screen size and density set with `adb shell wm`
+
+STF reads the settings each time somebody gets the device, and puts them back when the device is released, or cleaned up after its worker or the provider ended. It can't tell who changed a setting: what an operator changes on a device while somebody uses it is undone as well. Make such changes while nobody uses the device. Other settings, such as mobile data and the language, stay as they are.
 
 The name of the provider shows up in the device list, making it easier to see where the physical devices are located. In this configuration the name is set to the hostname.
 
@@ -520,6 +550,31 @@ ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
 Optional: to stream Android screens as H.264, add the scrcpy-server jar and the `--screen-codec`, `--screen-h264-*` and `--scrcpy-server` options. See [Android H.264 screen](android-h264-screen.md).
+
+Optional: to let viewers listen to the media sound of Android 12+ devices, add the same jar and `--device-audio`. See [Sound of Android devices](device-audio.md).
+
+#### Devices connected over the network
+
+STF can also use devices that `adb` reaches over TCP/IP instead of USB. STF does not connect to them itself: the ADB server must be connected to a device before the provider can see it. This is slower than USB, so prefer a cable where you can.
+
+1. Make the device listen for ADB connections on a fixed port. For example, connect it by USB, run `docker exec adbd adb -s <serial> tcpip 5555` on the provider host, and unplug it.
+2. Tell the ADB container which devices to connect to. In `adbd.service`, add this line above `devicefarmer/adb:latest`:
+
+   ```
+     -e "ADB_CONNECT=192.168.1.123:5555,192.168.1.124:5555" \
+   ```
+
+   It takes a list of `host[:port]` entries separated by commas or spaces; the port defaults to 5555. The container connects to them when it starts and tries again every 30 seconds, so a device that dropped off comes back by itself once it can be reached. Set `ADB_CONNECT_INTERVAL` to change the number of seconds. This needs a `devicefarmer/adb` image from 2026-12-06 or later.
+3. Add `--allow-remote` to the `stf provider` command. Without it the provider ignores every device whose serial contains a colon and logs `Filtered out remote device`.
+4. Run `systemctl daemon-reload` and restart both units.
+
+The first time, accept the ADB key of the container on the device, unless the device already trusts it. In STF the serial of such a device is its address, such as `192.168.1.123:5555`, so give each device a fixed IP address. Do not keep the same device connected by USB, or STF lists it twice.
+
+Reconnecting can't help when the device itself stops listening. The mode set by `adb tcpip` normally ends when the device reboots, and a device whose Wi-Fi is turned off can't be reached. STF users can do both from the control page, which warns them first, and someone then has to set the device up again.
+
+Anyone who can reach the device's port and has a key it trusts can control the device. The default key of the image is public, so [use your own keys](https://github.com/DeviceFarmer/docker-adb#security) and keep these devices on a network that only the provider host can reach.
+
+These steps are not meant for *Wireless debugging* in the developer options of Android 11 and later, which needs pairing and uses a port that changes. On Android 17, [ADB Wi-Fi 2.0](https://android-developers.googleblog.com/2026/09/wireless-debugging-adb-wifi-2.html) also turns it off by itself on a network the device does not trust, and on again on a network the user allowed. The announcement does not say whether `adb tcpip` connections are affected.
 
 #### Screen access
 
@@ -666,9 +721,12 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf storage-temp --port 3000 \
+    --api-url http://stf-api.internal:3700 \
     --save-dir /data
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
+
+`--api-url` is an STF API address the unit can reach. It asks the API who wants to install an app from a URL, and downloads it only for users who are signed in and for access tokens. Without the option, installing from a URL is off and answers 501; uploading a file still works. A file that cannot be an app, because it is not a ZIP archive like every APK, is refused. The 3.12.0 image and older ones do not know this option.
 
 ### `stf-triproxy-app.service`
 
@@ -779,6 +837,8 @@ The api unit provides all the major RESTful APIs for STF. Users can generate the
 
 This is a template unit, meaning that you'll need to start it with an instance identifier. In this example configuration the identifier is used to specify the exposed port number (i.e. `stf-api@3700.service` runs on port 3700). You can have multiple instances running on the same host by using different ports.
 
+`--storage-url` is where the unit reads the pictures for `GET /user/devices/{serial}/screenshot`: the public address of STF, or the storage unit itself. Without it that call answers 501, and all others work.
+
 ```ini
 [Unit]
 Description=STF api
@@ -800,12 +860,15 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf api --port 3000 \
+  --storage-url https://stf.example.org/ \
   --connect-sub tcp://appside.stf.example.org:7150 \
   --connect-push tcp://appside.stf.example.org:7170 \
   --connect-sub-dev tcp://devside.stf.example.org:7250 \
   --connect-push-dev tcp://devside.stf.example.org:7270
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
+
+Optional: to let CI jobs call the API with OIDC ID tokens from GitLab CI or GitHub Actions instead of access tokens, mount a config file into the container and add `--trusted-issuers-config` (or set `STF_API_TRUSTED_ISSUERS_CONFIG`). `stf local` takes the same option. See [Trusted issuers](trusted-issuers.md).
 
 ### `stf-groups-engine.service`
 
@@ -885,42 +948,13 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p
 ```
 
-### `stf-notify-hipchat.service`
-
-If you use [HipChat](https://www.hipchat.com/), you can use this unit to push notifications to your room. Check `stf notify-hipchat --help` for more configuration options.
-
-Even if you don't use HipChat, you can use the code as a base for implementing a new notifier.
-
-Note that it doesn't make sense to have more than one instance of this unit running at once. You'd just get the same notifications twice.
-
-```ini
-[Unit]
-Description=STF HipChat notifier
-After=docker.service
-BindsTo=docker.service
-
-[Service]
-EnvironmentFile=/etc/environment
-TimeoutStartSec=0
-Restart=always
-ExecStartPre=/usr/bin/docker pull devicefarmer/stf:latest
-ExecStartPre=-/usr/bin/docker kill %p
-ExecStartPre=-/usr/bin/docker rm %p
-ExecStart=/usr/bin/docker run --rm \
-  --name %p \
-  -e "HIPCHAT_TOKEN=YOUR_HIPCHAT_TOKEN_HERE" \
-  -e "HIPCHAT_ROOM=YOUR_HIPCHAT_ROOM_HERE" \
-  devicefarmer/stf:latest \
-  stf notify-hipchat \
-    --connect-sub tcp://appside.stf.example.org:7150
-ExecStop=-/usr/bin/docker stop -t 10 %p
-```
-
 ### `stf-notify-slack.service`
 
 The optional [Slack](https://slack.com/) notifier unit can be enabled to push STF notifications to a public or private Slack channel. To use it, generate an [API Token](https://api.slack.com/docs/oauth-test-tokens) and select or create a destination channel. Run `stf notify-slack --help` for additional configuration options.
 
-As with other notification units, running multiple instances of this unit at once results in message duplication and is not advised.
+Even if you don't use Slack, you can use the code as a base for implementing a new notifier.
+
+Running multiple instances of this unit at once results in message duplication and is not advised.
 
 ```ini
 [Unit]
@@ -971,11 +1005,37 @@ ExecStart=/usr/bin/docker run --rm \
   -p %i:3000 \
   devicefarmer/stf:latest \
   stf storage-s3 --port 3000 \
+    --api-url http://stf-api.internal:3700 \
     --bucket YOUR_S3_BUCKET_NAME_HERE \
     --profile YOUR_AWS_CREDENTIALS_PROFILE \
     --endpoint YOUR_BUCKET_ENDPOING_HERE
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
+
+STF never deletes anything from the bucket, so screenshots, app packages and other files pile up there. The [stf-storage-temp@.service](#stf-storage-tempservice) unit deletes a file 10 minutes after its last use, and STF does not need files for longer. Let S3 delete them with a [lifecycle rule](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html). One day is the shortest time it offers. Save this as `lifecycle.json`:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "delete-stf-files",
+      "Status": "Enabled",
+      "Filter": {},
+      "Expiration": {"Days": 1}
+    }
+  ]
+}
+```
+
+Then apply it:
+
+```bash
+aws s3api put-bucket-lifecycle-configuration \
+  --bucket YOUR_S3_BUCKET_NAME_HERE \
+  --lifecycle-configuration file://lifecycle.json
+```
+
+The rule deletes **everything** in the bucket that is older than a day, so use a bucket that only STF writes to. The command also replaces all lifecycle rules the bucket already has. If versioning is on, S3 keeps the deleted files as old versions; add `"NoncurrentVersionExpiration": {"NoncurrentDays": 1}` to the rule to delete those too. With other S3-compatible storage, check whether it supports lifecycle rules, and add `--endpoint-url` with the endpoint you gave to the unit. Add `--profile` if the credentials are not in the default profile.
 
 ### `swagger-ui@.service`
 

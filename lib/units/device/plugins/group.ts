@@ -1,7 +1,6 @@
 import events from 'events'
 import {randomUUID} from 'node:crypto'
 
-import Promise from 'bluebird'
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../util/logger.js'
@@ -18,13 +17,16 @@ import type {
 , GroupPlugin
 , Router
 , ServicePlugin
+, SessionGate
 , SoloPlugin
 , ZmqSocket
 } from '../../../types/device-plugins.js'
 import soloSyrup from './solo.js'
 import identitySyrup from './util/identity.js'
 import serviceSyrup from './service.js'
+import sessionGateSyrup from './session-gate.js'
 import {restoreRotationState, type RotationState} from './util/rotation-state.js'
+import {announceStop, saveFarewell} from './util/session-record.js'
 import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import subSyrup from '../support/sub.js'
@@ -49,6 +51,7 @@ export default syrup.serial()
   .dependency(pushSyrup)
   .dependency(subSyrup)
   .dependency(channelsSyrup)
+  .dependency(sessionGateSyrup)
   .define(function(
     options: DevicePluginOptions
   , solo: SoloPlugin
@@ -58,6 +61,7 @@ export default syrup.serial()
   , push: ZmqSocket
   , sub: ZmqSocket
   , channels: Channels
+  , gate: SessionGate
   ) {
     var log = logger.createLogger('device:plugins:group')
     var currentGroup: OwnerMessage | null = null
@@ -66,14 +70,18 @@ export default syrup.serial()
     let joining: Promise<OwnerMessage> | null = null
     let leaving: Promise<OwnerMessage> | null = null
     let stopping = false
-    let manualRotationManaged = false
+    let restoreManagedRotation: (() => Promise<void>) | null = null
     // The device's own rotation settings from before the current owner took it, if read.
     let savedRotation: RotationState | null = null
     let rotationLocked = false
+    // Whether the next worker finds the saved settings on the device, and puts them back unless the
+    // owner gets the device back.
+    let rotationKept = false
+    let restarting = false
     // Removal of the saved baseline after a restore, which polls the device for a while.
-    let baselineCleared: globalThis.Promise<void> | null = null
+    let baselineCleared: Promise<void> | null = null
     const shutdown = new AbortController()
-    const beforeJoin: Array<(signal: AbortSignal, manual: boolean) => PromiseLike<void>> = []
+    const beforeJoin: Array<Parameters<GroupPlugin['beforeJoin']>[0]> = []
     const beforeLeave: Array<(owner: OwnerMessage, signal: AbortSignal) => PromiseLike<void>> = []
     const isManualUsage = (usage?: string | null) =>
       (usage ?? 'manual') === 'manual' || usage === 'adb'
@@ -83,13 +91,13 @@ export default syrup.serial()
       plugin.leave('automatic_timeout').catch(log.error.bind(log))
     })
 
-    plugin.get = Promise.method(function() {
+    plugin.get = async function() {
       if (!currentGroup) {
         throw new grouputil.NoGroupError()
       }
 
       return currentGroup
-    })
+    }
 
     plugin.isManualOwner = (requester, reservationId) => !!reservationId &&
       !joining && !leaving && !stopping && currentLeaseId === null && isManualUsage(currentUsage) &&
@@ -103,43 +111,60 @@ export default syrup.serial()
       beforeLeave.push(handler)
     }
 
-    plugin.manageManualRotation = () => {
-      manualRotationManaged = true
+    plugin.manageManualRotation = restore => {
+      restoreManagedRotation = restore
     }
 
     // Saves the device's rotation settings so leaving can put them back, and with --lock-rotation
     // keeps the sensors from turning the screen until the owner rotates it. Never fails the join.
-    // With --lock-rotation the settings are also saved on the device before locking, so the next
-    // session still finds them if this one ends without putting them back.
-    // A session restored after a reboot (an autojoin without an identifier) only takes the copy a
-    // --lock-rotation session saved on the device: the live settings may already be the ones the
-    // session changed, so without a copy leaving falls back to a thaw.
+    // The settings are also saved on the device, so the next session still finds them if this one
+    // is cut off. It then puts them back before it starts.
+    // A session that is given back (an autojoin without an identifier) goes on with the rotation it
+    // had, and only takes the copy: the live settings may already be the ones the session changed,
+    // so without a copy leaving falls back to a thaw.
     async function prepareRotation(restored: boolean) {
       savedRotation = null
       rotationLocked = false
-      if (manualRotationManaged || !(options.screenReset || options.lockRotation)) {
+      rotationKept = false
+      if (restoreManagedRotation || !(options.screenReset || options.lockRotation)) {
         return
       }
       // A removal still running would delete the baseline this session relies on
       await baselineCleared
       const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)])
       try {
-        savedRotation = await service.getRotationState(signal, restored)
+        const {saved, live} = await service.getRotationState(signal)
+        savedRotation = saved ?? (restored ? null : live)
+        rotationKept = Boolean(saved)
+        if (saved && !restored && !signal.aborted) {
+          // The copy stays, as this session needs the same one
+          log.info('Putting back the rotation settings from before the last session')
+          if (options.lockRotation) {
+            service.freezeRotation(saved.rotation)
+            rotationLocked = true
+          }
+          else {
+            restoreRotationState(service, saved)
+          }
+          await untilAborted(service.waitForRotation(), signal)
+          return
+        }
       }
       catch (error) {
-        log.warn('Unable to read the rotation settings: %s', error)
+        log.warn('Unable to read or put back the rotation settings: %s', error)
       }
-      if (!savedRotation || !options.lockRotation || restored || shutdown.signal.aborted) {
+      if (!savedRotation || restored || rotationLocked || shutdown.signal.aborted) {
         return
       }
       try {
         await service.persistRotationBaseline(savedRotation,
           AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+        rotationKept = true
       }
       catch (error) {
         log.warn('Unable to save the rotation settings on the device: %s', error)
       }
-      if (shutdown.signal.aborted) {
+      if (!options.lockRotation || shutdown.signal.aborted) {
         return
       }
       try {
@@ -160,7 +185,7 @@ export default syrup.serial()
       if (restore) {
         restoreRotationState(service, saved)
       }
-      const cleared: globalThis.Promise<void> = service.clearRotationBaseline(saved,
+      const cleared: Promise<void> = service.clearRotationBaseline(saved,
         AbortSignal.any([shutdown.signal, AbortSignal.timeout(baselineClearTimeoutMs)]))
         .catch(error => {
           log.warn('Unable to remove the saved rotation settings: %s', error)
@@ -182,8 +207,28 @@ export default syrup.serial()
       }
       // Nothing saved: thaw as before, and also after a --lock-rotation session (a rotate froze
       // it). Foldables rotate on their own and never take the lock.
-      else if ((options.screenReset || options.lockRotation && !manualRotationManaged) && thaw) {
+      else if ((options.screenReset || options.lockRotation && !restoreManagedRotation) && thaw) {
         service.thawRotation()
+      }
+    }
+
+    plugin.restoreRotation = async function() {
+      try {
+        if (restoreManagedRotation) {
+          await restoreManagedRotation()
+          return
+        }
+        if (!(options.screenReset || options.lockRotation)) {
+          return
+        }
+        const {saved} = await service.getRotationState(
+          AbortSignal.any([shutdown.signal, AbortSignal.timeout(rotationTimeoutMs)]))
+        if (saved) {
+          restoreSavedRotation(saved)
+        }
+      }
+      catch (error) {
+        log.warn('Unable to put back the rotation settings: %s', error)
       }
     }
 
@@ -203,6 +248,11 @@ export default syrup.serial()
       if (joining || leaving || stopping) {
         return Promise.reject(new grouputil.AlreadyGroupedError())
       }
+      // An autojoin without an identifier gives back a session that was cut off
+      const restored = identifier === ''
+      if (!gate.admit(newGroup.email, restored)) {
+        return Promise.reject(new Error('The last session is still being cleaned up'))
+      }
       const operation = plugin.get()
         .then(function() {
           if (currentGroup!.group !== newGroup.group || leaseId) {
@@ -210,16 +260,23 @@ export default syrup.serial()
           }
           return currentGroup!
         })
-        .catch(grouputil.NoGroupError, async function() {
+        .catch(async function(err) {
+          if (!(err instanceof grouputil.NoGroupError)) {
+            throw err
+          }
           if (stopping) {
             throw new Error('Device worker is stopping')
           }
+          // Still locked by the session before, which must not pass for the device's own setting
+          await untilAborted(service.waitForRotation(), shutdown.signal)
           if (beforeJoin.length) {
             const manual = !leaseId && isManualUsage(usage)
-            await Promise.each(beforeJoin, prepare => prepare(shutdown.signal, manual))
+            for (const prepare of beforeJoin) {
+              await prepare(shutdown.signal, manual, {owner: newGroup, restored})
+            }
             shutdown.signal.throwIfAborted()
           }
-          await prepareRotation(identifier === '')
+          await prepareRotation(restored)
           let group: OwnerMessage, automationLeaseId: string | null
           try {
             shutdown.signal.throwIfAborted()
@@ -257,6 +314,7 @@ export default syrup.serial()
           return currentGroup
         })
       joining = operation
+      operation.then(() => gate.settle(true), () => gate.settle(false))
       return operation.finally(function() {
         if (joining === operation) {
           joining = null
@@ -272,15 +330,9 @@ export default syrup.serial()
 
     function runBeforeLeave(group: OwnerMessage) {
       const {signal} = shutdown
-      let onAbort!: () => void
-      const stopped = new Promise<void>(resolve => {
-        onAbort = resolve
-      })
-      const listener = events.addAbortListener(signal, onAbort)
 
-      // Shutdown can arrive after a connected leave has already started.
-      return Promise.race<unknown>([
-        Promise.each(beforeLeave, async handler => {
+      async function runHandlers() {
+        for (const handler of beforeLeave) {
           if (signal.aborted) {
             return
           }
@@ -293,9 +345,23 @@ export default syrup.serial()
               log.warn('Device cleanup before release failed: %s', error)
             }
           }
-        })
-      , stopped
-      ]).finally(() => listener[Symbol.dispose]())
+        }
+      }
+
+      let onAbort!: () => void
+      const stopped = new Promise<void>(resolve => {
+        onAbort = resolve
+      })
+      const listener = events.addAbortListener(signal, onAbort)
+
+      // Shutdown can arrive after a connected leave has already started.
+      return Promise.race([runHandlers(), stopped]).finally(() => listener[Symbol.dispose]())
+    }
+
+    function leaveMessage(group: OwnerMessage, reason: string) {
+      return wireutil.envelope(new wire.LeaveGroupMessage(
+        options.serial, group, reason, reason === 'device_absent' ? null : currentLeaseId
+      ))
     }
 
     plugin.leave = function(reason, reservationId) {
@@ -309,7 +375,8 @@ export default syrup.serial()
         }
         return leaving
       }
-      const operation = Promise.resolve(joining).reflect().then(() => plugin.get())
+      const joined = Promise.resolve(joining).catch(() => null)
+      const operation = joined.then(() => plugin.get())
         .then(function(group) {
           if (managedUngroup()) {
             throw new grouputil.RequirementMismatchError('leaseId')
@@ -317,21 +384,24 @@ export default syrup.serial()
           if (reservationId && group.reservationId !== reservationId) {
             throw new grouputil.RequirementMismatchError('reservationId')
           }
+          plugin.emit('leaving', group)
           if (reason === 'device_absent' || shutdown.signal.aborted || !beforeLeave.length) {
             return group
           }
 
-          return runBeforeLeave(group).return(group)
+          // The device can go away before it is clean, and take this process with it. The session
+          // is over all the same, and the next worker does the cleanup.
+          saveFarewell(leaveMessage(group, reason))
+          return runBeforeLeave(group).then(() => group)
         })
         .then(function(group) {
-          const thawRotation = !manualRotationManaged || !isManualUsage(currentUsage)
+          const thawRotation = !restoreManagedRotation || !isManualUsage(currentUsage)
           log.important('No longer owned by "%s" (reason: %s)', group.email, reason)
           log.info('Unsubscribing from group channel "%s"', group.group)
           channels.unregister(group.group)
           sub.unsubscribe(group.group)
-          push.send([wireutil.global, wireutil.envelope(new wire.LeaveGroupMessage(
-            options.serial, group, reason, reason === 'device_absent' ? null : currentLeaseId
-          ))])
+          push.send([wireutil.global, leaveMessage(group, reason)])
+          saveFarewell(null)
           automationLease.clear()
           currentUsage = null
           currentLeaseId = null
@@ -339,8 +409,14 @@ export default syrup.serial()
           if (options.screenReset) {
             service.pressKey('home')
           }
-          resetRotation(thawRotation)
-          service.releaseWakeLock()
+          // An owner who gets the device back goes on with the rotation as it is. Only the cleanup of
+          // the next worker puts it back otherwise.
+          if (reason !== 'device_absent' || !restarting || !rotationKept || !options.cleanup) {
+            resetRotation(thawRotation)
+          }
+          service.releaseWakeLock().catch(function(err) {
+            log.warn('Unable to release the wake lock: %s', err)
+          })
           plugin.emit('leave', group)
           return group
         })
@@ -355,7 +431,9 @@ export default syrup.serial()
 
     plugin.on('join', function() {
       service.wake()
-      service.acquireWakeLock()
+      service.acquireWakeLock().catch(function(err) {
+        log.warn('Unable to acquire the wake lock: %s', err)
+      })
     })
 
     router
@@ -365,7 +443,7 @@ export default syrup.serial()
         const capabilities = message.usage === 'adb' && message.owner.reservationId ?
           {...identity, [adbReservationCapability.name]: adbReservationCapability.version} :
           identity
-        return grouputil.match(capabilities, message.requirements)
+        return Promise.resolve(grouputil.match(capabilities, message.requirements))
           .then(function() {
             return plugin.join(
               message.owner, message.timeout, message.usage, undefined, message.leaseId
@@ -378,13 +456,11 @@ export default syrup.serial()
             , reply.okay(null, {owner})
             ])
           })
-          .catch(grouputil.RequirementMismatchError, function(err) {
-            push.send([
-              channel
-            , reply.fail(err.message)
-            ])
-          })
-          .catch(grouputil.AlreadyGroupedError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof grouputil.RequirementMismatchError ||
+                err instanceof grouputil.AlreadyGroupedError)) {
+              throw err
+            }
             push.send([
               channel
             , reply.fail(err.message)
@@ -394,9 +470,10 @@ export default syrup.serial()
             push.send([channel, reply.fail('Device preparation failed')])
           })
       })
-      .on(wire.AutomationLeaseMessage, function(channel, message) {
+      .on(wire.AutomationLeaseMessage, async function(channel, message) {
         const reply = wireutil.reply(options.serial)
-        return Promise.try(function() {
+
+        async function runAction() {
           if (message.serial !== options.serial || currentLeaseId !== message.leaseId ||
               currentGroup?.email !== message.owner.email) {
             throw new Error('Stale automation lease')
@@ -408,14 +485,18 @@ export default syrup.serial()
           }
           if (message.action === 'release') {
             automationLease.clear()
-            return plugin.leave('automation_release', currentGroup.reservationId).then(() => null)
+            await plugin.leave('automation_release', currentGroup.reservationId)
+            return null
           }
           throw new Error('Invalid automation lease action')
-        }).then(function(body) {
-          push.send([channel, reply.okay(null, body)])
-        }).catch(function(error) {
-          push.send([channel, reply.fail(error.message)])
-        })
+        }
+
+        try {
+          push.send([channel, reply.okay(null, await runAction())])
+        }
+        catch (error) {
+          push.send([channel, reply.fail((error as Error).message)])
+        }
       })
       .on(wire.AutoGroupMessage, function(channel, message) {
         // A restore after a reboot carries the usage and timeout of the reservation it replays
@@ -437,10 +518,10 @@ export default syrup.serial()
       })
       .on(wire.UngroupMessage, function(channel, message) {
         var reply = wireutil.reply(options.serial)
-        return grouputil.match(
+        return Promise.resolve(grouputil.match(
           ident as unknown as Record<string, string | undefined>
         , message.requirements
-        )
+        ))
           .then(function() {
             return plugin.leave('ungroup_request', message.reservationId)
           })
@@ -450,7 +531,11 @@ export default syrup.serial()
             , reply.okay()
             ])
           })
-          .catch(grouputil.NoGroupError, grouputil.RequirementMismatchError, function(err) {
+          .catch(function(err) {
+            if (!(err instanceof grouputil.NoGroupError ||
+                err instanceof grouputil.RequirementMismatchError)) {
+              throw err
+            }
             push.send([
               channel
             , reply.fail(err.message)
@@ -476,15 +561,31 @@ export default syrup.serial()
       }
     })
 
-    lifecycle.observe(function() {
+    lifecycle.observe(async function() {
       stopping = true
+      // Before the owner leaves, or the device looks free until this process has ended
+      restarting = await announceStop()
       shutdown.abort(new Error('Device worker is stopping'))
       return plugin.leave('device_absent')
-        // A concurrent leave from a stale reservation may finish without releasing the owner.
-        .catch(grouputil.RequirementMismatchError, () => plugin.leave('device_absent'))
-        .catch(grouputil.NoGroupError, function() {
-          return true
+        .catch(function(err) {
+          if (!(err instanceof grouputil.RequirementMismatchError)) {
+            throw err
+          }
+          // A concurrent leave from a stale reservation may finish without releasing the owner.
+          return plugin.leave('device_absent')
         })
+        .catch(function(err) {
+          if (!(err instanceof grouputil.NoGroupError)) {
+            throw err
+          }
+        })
+        // Or the device would stay locked. Limited, as an unplugged device never takes the rotation.
+        .finally(() => untilAborted(
+          service.waitForRotation(), AbortSignal.timeout(rotationTimeoutMs)
+        )
+          .catch(error => {
+            log.warn('Stopping before the rotation is unlocked: %s', error)
+          }))
     })
 
     return plugin

@@ -14,6 +14,11 @@ var builder = function(yargs: Argv) {
   return yargs
     .env('STF_STORAGE_TEMP')
     .strict()
+    .option('api-url', {
+      describe: 'URL of the API unit. It is asked whether the user who wants to install an ' +
+        'app from a URL is signed in. Without it, installing from a URL is off.'
+    , type: 'string'
+    })
     .option('max-file-size', {
       describe: 'Maximum file size to allow for uploads. Note that nginx ' +
         'may have a separate limit, meaning you should change both.'
@@ -86,6 +91,7 @@ var builder = function(yargs: Argv) {
 var handler = function(argv: CommandArgv<typeof builder>) {
   return require('../../units/storage/temp.js').default({
     port: argv.port
+  , apiUrl: argv.apiUrl
   , saveDir: argv.saveDir
   , maxFileSize: argv.maxFileSize
   , bundletoolPath: argv.bundletoolPath

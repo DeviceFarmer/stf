@@ -67,7 +67,9 @@ spec:
             {{- range .extraArgs }}
             - {{ . | quote }}
             {{- end }}
-          env: {{ include "stf.env" $r | nindent 12 }}
+          env:
+            {{- include "stf.env" $r | nindent 12 }}
+            {{- include "stf.zmqKeepaliveEnv" $r | nindent 12 }}
           resources: {{ toYaml (default $r.Values.core.resources .resources) | nindent 12 }}
       {{- if $r.Values.migration.enabled }}
       volumes: {{ include "stf.migrationVolumes" $r | nindent 8 }}

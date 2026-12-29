@@ -2,6 +2,8 @@ import {createRequire} from 'node:module'
 import type net from 'node:net'
 
 import * as chai from 'chai'
+import * as ldapts from 'ldapts'
+import sinon from 'sinon'
 var expect = chai.expect
 
 import ldaputil from '../../lib/util/ldaputil.js'
@@ -30,6 +32,11 @@ interface LdapServer {
 interface Ldapjs {
   createServer(): LdapServer
   InvalidCredentialsError: new() => Error
+  InappropriateAuthenticationError: new() => Error
+  ConstraintViolationError: new() => Error
+  UnwillingToPerformError: new() => Error
+  BusyError: new() => Error
+  UnavailableError: new() => Error
 }
 
 type LdapOptions = Parameters<typeof ldaputil.login>[0] & {username: {field: string}}
@@ -45,6 +52,9 @@ describe('ldaputil', function() {
     var GROUPS = ['cn=devs,' + BASE, 'cn=ops,' + BASE]
 
     var server: LdapServer, options: LdapOptions, lastFilter: string | null
+      , sockets: net.Socket[]
+      // Replaces the answer to the bind of the user
+      , answerUser: ((next: (err?: Error) => void) => void) | null
 
     function normalize(dn: object) {
       return dn.toString().replace(/, /g, ',')
@@ -52,10 +62,16 @@ describe('ldaputil', function() {
 
     beforeEach(function(done) {
       lastFilter = null
+      answerUser = null
       server = ldap.createServer()
+      sockets = []
+      server.server.on('connection', socket => sockets.push(socket))
 
       server.bind(BASE, function(req, res, next) {
         var dn = normalize(req.dn)
+        if (dn === ALICE_DN && answerUser) {
+          return answerUser(next)
+        }
         var accepted = (dn === ADMIN_DN && req.credentials === 'adminpw') ||
           (dn === ALICE_DN && req.credentials === 'alicepw')
 
@@ -104,7 +120,58 @@ describe('ldaputil', function() {
     })
 
     afterEach(function(done) {
+      sockets.forEach(socket => socket.destroy())
       server.close(done)
+    })
+
+    // Fails unless the login connected and the client closed every connection it opened
+    async function expectClosed() {
+      expect(sockets).to.have.length(1)
+      for (let i = 0; i < 100 && !sockets[0]!.destroyed; i++) {
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      expect(sockets[0]!.destroyed).to.equal(true)
+    }
+
+    async function failure(password = 'alicepw') {
+      return ldaputil.login(options, 'alice', password).then(function() {
+        throw new Error('should not have resolved')
+      }, (err: Error) => err)
+    }
+
+    it('should close the connection after a login', async function() {
+      await ldaputil.login(options, 'alice', 'alicepw')
+      await expectClosed()
+    })
+
+    it('should close the connection when the user does not bind', async function() {
+      expect(await failure('wrongpw')).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      await expectClosed()
+    })
+
+    it('should close the connection when the service bind fails', async function() {
+      options.bind.credentials = 'wrongpw'
+      const err = await failure()
+      expect(err).to.not.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      expect(err.constructor.name).to.equal('InvalidCredentialsError')
+      await expectClosed()
+    })
+
+    it('should close the connection when the search filter is invalid', async function() {
+      options.search.filter = '(uid=alice'
+      expect((await failure()).message).to.match(/paren/i)
+      await expectClosed()
+    })
+
+    it('should report the failure of the login when closing fails too', async function() {
+      const unbind = sinon.stub(ldapts.Client.prototype, 'unbind').rejects(new Error('unbind'))
+      try {
+        expect(await failure('wrongpw')).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+        expect(unbind.callCount).to.equal(1)
+      }
+      finally {
+        unbind.restore()
+      }
     })
 
     it('should resolve the entry attributes when the user binds', function() {
@@ -134,6 +201,31 @@ describe('ldaputil', function() {
             expect(err.user).to.equal('alice')
             expect(err.message).to.equal('Invalid credentials for user "alice"')
           })
+    })
+
+    ;(['InappropriateAuthenticationError', 'ConstraintViolationError', 'UnwillingToPerformError'
+    ] as const).forEach(function(name) {
+      it('should reject with InvalidCredentialsError on ' + name, async function() {
+        answerUser = next => next(new ldap[name]())
+        expect(await failure()).to.be.an.instanceof(ldaputil.InvalidCredentialsError)
+      })
+    })
+
+    ;([
+      ['the connection drops', () => sockets.forEach(socket => socket.destroy()), /closed/]
+    , ['the server does not answer', () => {}, /timed out/]
+    , ['the server is busy', next => next(new ldap.BusyError()), /0x33/]
+    , ['the server is unavailable', next => next(new ldap.UnavailableError()), /0x34/]
+    ] as [string, NonNullable<typeof answerUser>, RegExp][]
+    ).forEach(function([when, answer, message]) {
+      it('should not blame the password when ' + when, async function() {
+        options.timeout = 200
+        answerUser = answer
+        const err = await failure()
+        expect(err).to.not.be.an.instanceof(ldaputil.InvalidCredentialsError)
+        expect(err.message).to.match(message)
+        await expectClosed()
+      })
     })
 
     it('should reject with InvalidCredentialsError when no entry matches', function() {

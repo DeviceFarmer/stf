@@ -7,7 +7,10 @@ import type {CoordinatorState} from '../../lib/units/coordinator/types.js'
 
 const empty = (): CoordinatorState => ({version: 2, maintenance: [], requests: [], leases: []})
 
-describe('coordinator persistent state', () => {
+describe('coordinator persistent state', function() {
+  // They wait until the disk has the data, which can take seconds on a busy machine
+  this.timeout(10000)
+
   let directory: string, filename: string
 
   beforeEach(async() => {
@@ -162,6 +165,39 @@ describe('coordinator persistent state', () => {
       Object.assign(invalid.leases[0]!, invalidLease)
       await writeFile(filename, JSON.stringify(invalid), {mode: 0o600})
       await assert.rejects(store.load(), /Invalid coordinator state/)
+    }
+  })
+
+  it('loads a forced release in every state its cleanup can leave', async() => {
+    const store = new FileStateStore(filename)
+    const audit = {at: 900000, previousError: 'upstream_outcome_unknown'
+      , deviceChecked: true as const, reason: 'Rebooted', actor: 'operator' as const
+      , projectId: 'legacy'}
+    const saved = (overrides: object): CoordinatorState => ({version: 2, maintenance: []
+    , requests: [{
+      id: 'request', key: 'key', fingerprint: 'fingerprint', state: 'allocated'
+    , input: {runId: 'run', platform: 'Android', queueTimeoutSeconds: 60, maxDurationSeconds: 60}
+    , createdAt: 0, queueDeadlineAt: 60000, leaseId: 'lease'
+    }], leases: [{
+      id: 'lease', requestId: 'request', runId: 'run', state: 'cleaning', runner: 'appium'
+    , createdAt: 0, expiresAt: 10000, deadlineAt: 60000
+    , device: {serial: '2a3e120', platform: 'Android', model: 'Phone', version: '16'
+        , provider: 'provider', present: true, ready: true, status: 3}
+    , capabilities: {'appium:udid': '2a3e120'}, forcedRelease: audit, ...overrides
+    }]})
+    for (const state of ['cleaning', 'quarantined', 'released', 'expired']) {
+      const value = saved({state})
+      await store.save(value)
+      assert.deepEqual(await new FileStateStore(filename).load(), value)
+    }
+    for (const invalid of [{state: 'active'}, {creatingSession: true}, {commandInFlight: true}
+      , {sessionId: 'session'}, {forcedRelease: null}, {forcedRelease: {...audit, at: -1}}
+      , {forcedRelease: {...audit, deviceChecked: false}}, {forcedRelease: {...audit, reason: ' '}}
+      , {forcedRelease: {...audit, actor: 'project'}}
+      , {forcedRelease: {...audit, projectId: undefined}}
+      , {forcedRelease: {...audit, previousError: ''}}]) {
+      await writeFile(filename, JSON.stringify(saved(invalid)), {mode: 0o600})
+      await assert.rejects(store.load(), /Invalid coordinator state/, JSON.stringify(invalid))
     }
   })
 

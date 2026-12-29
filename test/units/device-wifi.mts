@@ -1,12 +1,12 @@
 import {Duplex, PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import pathutil from '../../lib/util/pathutil.js'
 import protobuf from '../../lib/wire/protobuf.js'
 import ms from '../../lib/wire/messagestream.js'
+import {TimeoutError} from '../../lib/util/timeout.js'
 import serviceSyrup from '../../lib/units/device/plugins/service.js'
 
 interface Envelope {
@@ -217,7 +217,7 @@ describe('device wifi', function() {
     for (var i = 0; i < 300 && !settled; ++i) {
       await clock.tickAsync(100)
     }
-    expect(await error).to.have.property('message', 'Unable to set Wifi')
+    expect(await error).to.have.property('message', 'Unable to set Wi-Fi')
     // Every 500 ms for 10 s after svc is done, and once more at the deadline
     expect(types(device.requests).filter(function(type) {
       return type === wire.MessageType.GET_WIFI_STATUS
@@ -244,10 +244,46 @@ describe('device wifi', function() {
     for (var i = 0; i < 200 && device.shellCommands.length < 2; ++i) {
       await clock.tickAsync(100)
     }
-    expect(await first).to.have.property('message', 'Unable to set Wifi')
+    expect(await first).to.have.property('message', 'Unable to set Wi-Fi')
     // Wi-Fi is already on, so the second one succeeds at once
     expect(await second).to.equal(null)
     expect(device.shellCommands).to.deep.equal(['svc wifi disable', 'svc wifi enable'])
+  })
+
+  it('should skip a toggle that waited past its deadline instead of running it late'
+  , async function() {
+    var device = await connect({sdk: 34, wifi: true, settleAfter: null})
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
+    var started = Date.now()
+    var settledAt: number[] = []
+    // Each takes 10 s to fail, so the fourth would start after 30 s
+    var errors = [1, 2, 3, 4].map(function() {
+      return failure(device.plugin.setWifiEnabled(false)).then(function(err) {
+        settledAt.push(Date.now() - started)
+        return err
+      })
+    })
+
+    for (var i = 0; i < 600; ++i) {
+      await clock.tickAsync(100)
+    }
+    expect((await Promise.all(errors)).map(err => err?.message)).to.deep.equal([
+      'Unable to set Wi-Fi'
+    , 'Unable to set Wi-Fi'
+    , 'Unable to set Wi-Fi in time'
+    , 'Unable to set Wi-Fi in time'
+    ])
+    // Before the plugin asking for it gives up
+    expect(Math.max(...settledAt)).to.be.below(30000)
+    expect(device.shellCommands).to.have.length(3)
+
+    // A later one still runs
+    var later = failure(device.plugin.setWifiEnabled(true))
+    for (var j = 0; j < 20; ++j) {
+      await clock.tickAsync(100)
+    }
+    expect(await later).to.equal(null)
+    expect(device.shellCommands).to.have.length(4)
   })
 
   it('should give up on a svc that never finishes and close its stream', async function() {
@@ -255,8 +291,10 @@ describe('device wifi', function() {
     var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']})
     var error = failure(device.plugin.setWifiEnabled(false))
 
+    // First the command starts, then its output takes too long
+    await clock.tickAsync(10)
     await clock.tickAsync(10000)
-    expect(await error).to.be.an.instanceof(Promise.TimeoutError)
+    expect(await error).to.be.an.instanceof(TimeoutError)
     expect(device.svcStreams[0]!.writableEnded).to.equal(true)
   })
 
@@ -273,7 +311,7 @@ describe('device wifi', function() {
     var device = await connect({sdk: 28, wifi: true, serviceToggles: false})
 
     expect(await failure(device.plugin.setWifiEnabled(false)))
-      .to.have.property('message', 'Unable to set Wifi')
+      .to.have.property('message', 'Unable to set Wi-Fi')
     expect(device.shellCommands).to.have.length(0)
   })
 })

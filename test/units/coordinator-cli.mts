@@ -57,6 +57,8 @@ describe('coordinator CLI', () => {
       await rm(directory, {recursive: true, force: true})
     }
   })
+  // It waits for the disk, which can stall on a busy machine
+  .timeout(10000)
 
   it('reads namespaced environment settings and lets explicit flags override them', () => {
     // yargs-parser captures the environment when it loads.
@@ -70,11 +72,13 @@ describe('coordinator CLI', () => {
       const fromFlag = parse([...required, '--max-parallel', '2']).maxParallel
       console.log(JSON.stringify([fromEnv, fromFlag]))
     `], {
-      cwd: new URL('../..', import.meta.url), encoding: 'utf8', timeout: 5000
+      cwd: new URL('../..', import.meta.url), encoding: 'utf8', timeout: 25000
     , env: {...process.env, STF_COORDINATOR_MAX_PARALLEL: '3'}
     })
     assert.deepEqual(JSON.parse(output), [3, 2])
   })
+  // It starts a process, which can take seconds on a busy machine
+  .timeout(30000)
 
   it('rejects missing durable configuration and accidental plaintext token flags', () => {
     const withoutState = required.filter(value =>

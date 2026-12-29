@@ -3,7 +3,6 @@
 **/
 
 import {createRequire} from 'module'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import EventEmitter from 'eventemitter3'
 
@@ -16,7 +15,14 @@ import lifecycle from '../../util/lifecycle.js'
 import srv from '../../util/srv.js'
 import zmqutil from '../../util/zmqutil.js'
 
+import {
+  isSessionMessage
+, type SessionRecord
+, type SessionReply
+} from '../device/plugins/util/session-record.js'
+import deviceutil from '../../util/deviceutil.js'
 import timeutil from '../../util/timeutil.js'
+import trackDevices, {type DeviceTracker} from './tracker.js'
 import type {ChildProcess, Serializable} from 'child_process'
 import type {Device} from '@devicefarmer/adbkit'
 import type adbutil from '../../util/adbutil.js'
@@ -24,8 +30,15 @@ import type {ProviderOptions} from '../../types/provider.js'
 
 var require = createRequire(import.meta.url)
 
+// A worker that ends by itself starts again after this long, twice as long each time it ends again
+// soon, up to the maximum. It counts from the beginning again once a worker was ready for a while.
+const RESTART_DELAY = 500
+const MAX_RESTART_DELAY = 60 * 1000
+const STABLE_TIME = 60 * 1000
+
 interface WorkerPromise extends Promise<void> {
-  stop(): Promise<Promise.Inspection<void> | void>
+  // Settles once the worker is gone or given up on, and never fails
+  stop(): Promise<void>
   // Settles once the provider has forgotten the worker
   released: Promise<void>
 }
@@ -38,6 +51,11 @@ export default function(options: ProviderOptions) {
   var log = logger.createLogger('provider')
   var client: ReturnType<typeof adbutil> = require('../../util/adbutil.js').default(options)
   var workers: {[serial: string]: WorkerPromise} = {}
+  // Sessions a device was not cleaned up after yet, for the next worker of the device. Kept here as
+  // the worker, or the device, can go away in the middle of a session.
+  var sessions = new Map<string, SessionRecord>()
+  // Devices whose introduction is over
+  const registered = new Set<string>()
   // Set when the provider shuts down; no new workers are started after that
   var ending = false
   var solo = wireutil.makePrivateChannel()
@@ -92,7 +110,7 @@ export default function(options: ProviderOptions) {
 
   // Output
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -100,7 +118,7 @@ export default function(options: ProviderOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
@@ -108,7 +126,7 @@ export default function(options: ProviderOptions) {
 
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -116,7 +134,7 @@ export default function(options: ProviderOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
@@ -129,9 +147,7 @@ export default function(options: ProviderOptions) {
   })
 
   // Track and manage devices
-  client.trackDevices().then(function(tracker) {
-    log.info('Tracking devices')
-
+  function manageDevices(tracker: DeviceTracker) {
     // This can happen when ADB doesn't have a good connection to
     // the device
     function isWeirdUnusableDevice(device: Device) {
@@ -196,9 +212,44 @@ export default function(options: ProviderOptions) {
       // should be started once it has exited
       var stopping = false
       var respawn = false
+      // How often in a row the worker had to be started again
+      let restarts = 0
+      // When the current worker said that it is ready, if it did
+      let readyAt: number | null = null
+      // Whether there is a worker that is ready, and whether there ever was one. Others keep a
+      // device for ready from then on.
+      let serving = false
+      let served = false
+      // Whether others were told that the device cannot be used, although adb can
+      let hidden = false
+
+      // The state of the device in adb, unless it only waits for a worker: for the next one, or for
+      // one to give back or clean up a session that was cut off
+      function currentStatus() {
+        const status = deviceStatus(device)
+        const session = sessions.get(device.id)
+        hidden = status === wire.DeviceStatus.ONLINE && !serving && (served || !!session)
+        if (hidden && session) {
+          // The worker reports the device once it is done with the session
+          session.unavailable = true
+        }
+        return hidden ? wire.DeviceStatus.CONNECTING : status
+      }
+
+      function reportStatus() {
+        push.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceStatusMessage(
+            device.id
+          , currentStatus()
+          , timeutil.now('nano')
+          , solo
+          ))
+        ])
+      }
 
       // Wait for others to acknowledge the device
-      var register = new Promise(function(resolve) {
+      var register = new Promise<void>(function(resolve) {
         var registerTimeout = 15000
         var settled = false
         function settle(viaAck: boolean) {
@@ -221,7 +272,7 @@ export default function(options: ProviderOptions) {
           wireutil.global
         , wireutil.envelope(new wire.DeviceIntroductionMessage(
             device.id
-          , deviceStatus(device)
+          , currentStatus()
           , new wire.ProviderMessage(
               solo
             , options.name
@@ -238,36 +289,32 @@ export default function(options: ProviderOptions) {
         }, registerTimeout)
       })
 
+      // A failure concerns this device only, and must not take the other workers down
+      function logFailure(err: Error) {
+        log.error('Unable to manage device "%s"', device.id, err.stack)
+      }
+
+      function whenRegistered(handler: () => void) {
+        register.then(handler).catch(logFailure)
+      }
 
       // Spawn a device worker
       function spawn() {
+        // The ports stay in the pool if this throws
+        var proc: ChildProcess = options.fork(device, ports.slice(0, 4))
         var allocatedPorts = ports.splice(0, 4)
-        var proc: ChildProcess = options.fork(device, allocatedPorts.slice())
         var resolve_: (value: void | PromiseLike<void>) => void, reject_: (reason: unknown) => void
         var deferredPromise = new Promise<void>(function(resolve, reject) {
           resolve_ = resolve
           reject_ = reject
         })
         var didExit = false
+        let farewell: string | null = null
 
         function exitListener(code: number | null, signal: NodeJS.Signals | null) {
           didExit = true
-          if (signal) {
-            log.warn(
-              'Device worker "%s" was killed with signal %s, assuming ' +
-              'deliberate action and not restarting'
-              , device.id
-              , signal
-            )
-            resolve_()
-          }
-          else if (code === 0) {
-            log.info('Device worker "%s" stopped cleanly', device.id)
-            resolve_()
-          }
-          else {
-            reject_(new procutil.ExitError(code as number))
-          }
+          // Ignored if the provider stopped the worker
+          reject_(new Error(signal ? 'killed with signal ' + signal : 'exited with code ' + code))
         }
 
         function errorListener(err: Error) {
@@ -276,13 +323,52 @@ export default function(options: ProviderOptions) {
             , device.id
             , err.message
           )
+          // There is no exit if the process did not even start
+          if (!proc.pid && !didExit) {
+            didExit = true
+            reject_(err)
+          }
         }
 
         function messageListener(message: Serializable) {
+          if (isSessionMessage(message)) {
+            if (message.type === 'get session') {
+              const record = sessions.get(device.id) ?? null
+              // A worker that is gone already needs no answer
+              proc.send({type: 'session', record} satisfies SessionReply, () => {})
+            }
+            else if (message.type === 'set farewell') {
+              farewell = message.message
+            }
+            else if (message.type === 'stopping') {
+              // Somebody else stops the worker, and it still has to tell that its owner left. Nobody
+              // may take the device then, as it does not answer before the next worker is ready.
+              const restarts = !stopping && !ending && Boolean(wanted())
+              if (restarts) {
+                serving = false
+                reportStatus()
+              }
+              proc.send({type: 'stopping', restarts} satisfies SessionReply, () => {})
+            }
+            else if (message.record) {
+              sessions.set(device.id, message.record)
+            }
+            else {
+              sessions.delete(device.id)
+            }
+            return
+          }
           switch (message) {
             case 'ready':
               _.pull(lists.waiting, device.id)
               lists.ready.push(device.id)
+              readyAt = Date.now()
+              served = true
+              serving = !stopping
+              if (serving && hidden && !sessions.get(device.id)?.unavailable) {
+                reportStatus()
+              }
+              hidden = false
               break
             default:
               log.warn(
@@ -314,17 +400,24 @@ export default function(options: ProviderOptions) {
             // Update lists
             _.pull(lists.ready, device.id)
             _.pull(lists.waiting, device.id)
+
+            // The worker ended in the middle of a release
+            if (farewell && !ending) {
+              push.send([wireutil.global, Buffer.from(farewell, 'base64')])
+            }
           }) as WorkerPromise
 
         promise.stop = function() {
           if (didExit) {
-            return promise.reflect()
+            return promise.catch(function() {
+              // Whoever keeps the worker alive handles this
+            })
           }
 
           log.info('Gracefully killing device worker "%s"', device.id)
 
-          var killed = procutil.gracefullyKill(proc, options.killTimeout)
-            .catch(Promise.TimeoutError, function(err) {
+          var killed = Promise.resolve(procutil.gracefullyKill(proc, options.killTimeout))
+            .catch(function(err) {
               log.error(
                 'Device worker "%s" did not stop in time: %s'
                 , device.id
@@ -349,16 +442,16 @@ export default function(options: ProviderOptions) {
       // Starts a device worker and keeps it alive. There is never more than
       // one worker per device: a running worker is kept, and a worker that
       // is still shutting down is replaced only once it has exited.
-      function work(): Promise<void> {
+      function work() {
         if (ending) {
-          return Promise.resolve()
+          return
         }
 
         if (worker) {
           if (stopping) {
             respawn = true
           }
-          return Promise.resolve()
+          return
         }
 
         // The worker of an earlier connection of the device (unplugged and
@@ -374,13 +467,33 @@ export default function(options: ProviderOptions) {
               work()
             }
           })
-          return Promise.resolve()
+          return
+        }
+
+        // Starts the worker again after a while. A change of the device replaces the timer: it starts
+        // the worker at once, or not at all.
+        function restart() {
+          if (ending || !wanted()) {
+            return
+          }
+          const wait = Math.min(RESTART_DELAY * 2 ** restarts++, MAX_RESTART_DELAY)
+          log.info('Restarting device worker "%s" in %dms', device.id, wait)
+          clearTimeout(timer)
+          timer = setTimeout(work, wait)
         }
 
         stopping = false
         respawn = false
-        var resolveReleased: () => void
-        var current = worker = spawn()
+        readyAt = null
+        var resolveReleased: () => void, current: WorkerPromise
+        try {
+          current = worker = spawn()
+        }
+        catch (err) {
+          logFailure(err as Error)
+          restart()
+          return
+        }
         current.released = new Promise<void>(function(resolve) {
           resolveReleased = resolve
         })
@@ -392,6 +505,15 @@ export default function(options: ProviderOptions) {
             delete workers[device.id]
           }
           worker = null
+          serving = false
+          // The same limit as for a device that went away, however many workers it takes
+          const session = sessions.get(device.id)
+          if (session) {
+            session.restorableUntil ??= Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+          }
+          if (readyAt !== null && Date.now() - readyAt >= STABLE_TIME) {
+            restarts = 0
+          }
           resolveReleased()
         }
 
@@ -399,12 +521,12 @@ export default function(options: ProviderOptions) {
         function respawnIfWanted() {
           if (respawn && wanted()) {
             log.info('Starting a new device worker for "%s"', device.id)
-            return work()
+            work()
           }
-          return Promise.resolve()
         }
 
-        return current
+        // A restart is not chained to this, or the promises of a worker that keeps crashing pile up
+        current
           .then(function() {
             log.info('Device worker "%s" has retired', device.id)
 
@@ -419,33 +541,24 @@ export default function(options: ProviderOptions) {
               push.send([
                 wireutil.global
                 , wireutil.envelope(new wire.DeviceAbsentMessage(
-                  device.id
+                  device.id, solo
                 ))
               ])
+              if (wanted()) {
+                reportStatus()
+              }
             }
 
-            return respawnIfWanted()
-          })
-          .catch(procutil.ExitError, function(err) {
-            if (!willStop && !ending) {
-              log.error(
-                'Device worker "%s" died with code %s'
-                , device.id
-                , err.code
-              )
-              log.info('Restarting device worker "%s"', device.id)
-              return Promise.delay(500)
-                .then(function() {
-                  release()
-                  if (willStop) {
-                    return Promise.resolve()
-                  }
-                  return work()
-                })
-            }
+            respawnIfWanted()
+          }, function(err) {
+            log.error('Device worker "%s" ended by itself: %s', device.id, err.message)
             release()
-            return respawnIfWanted()
+            restart()
+            if (!ending && wanted()) {
+              reportStatus()
+            }
           })
+          .catch(logFailure)
       }
 
       // No more work required
@@ -454,6 +567,7 @@ export default function(options: ProviderOptions) {
         if (worker && !stopping) {
           log.info('Shutting down device worker "%s"', device.id)
           stopping = true
+          serving = false
           worker.stop()
         }
       }
@@ -483,8 +597,9 @@ export default function(options: ProviderOptions) {
         }
       }
 
-      register.then(function() {
+      whenRegistered(function() {
         log.info('Registered device "%s"', device.id)
+        registered.add(device.id)
         check()
       })
 
@@ -506,7 +621,7 @@ export default function(options: ProviderOptions) {
 
       // When the added device changes
       function changeListener(updatedDevice: TrackedDevice) {
-        register.then(function() {
+        whenRegistered(function() {
           log.info(
             'Device "%s" is now "%s" (was "%s")'
           , device.id
@@ -519,14 +634,7 @@ export default function(options: ProviderOptions) {
           })
 
           // Tell others the device changed
-          push.send([
-            wireutil.global
-          , wireutil.envelope(new wire.DeviceStatusMessage(
-              device.id
-            , deviceStatus(device)
-            , timeutil.now('nano')
-            ))
-          ])
+          reportStatus()
 
           check()
         })
@@ -534,19 +642,20 @@ export default function(options: ProviderOptions) {
 
       // When the added device gets removed
       function removeListener() {
-        register.then(function() {
+        whenRegistered(function() {
           log.info('Lost device "%s" (%s)', device.id, device.type)
 
           clearTimeout(timer)
           flippedTracker.removeListener(device.id, deviceListener)
           _.pull(lists.all, device.id)
+          registered.delete(device.id)
           delayedTotals()
 
           // Tell others the device is gone
           push.send([
             wireutil.global
           , wireutil.envelope(new wire.DeviceAbsentMessage(
-              device.id
+              device.id, solo
             ))
           ])
 
@@ -578,25 +687,46 @@ export default function(options: ProviderOptions) {
       .handler())
 
     lifecycle.share('Tracker', tracker)
-  })
+  }
 
-  lifecycle.observe(function() {
-    [push, sub].forEach(function(sock) {
-      try {
-        sock.close()
-      }
-      catch (err) {
-        // No-op
-      }
-    })
+  manageDevices(trackDevices(client))
 
-    clearTimeout(totalsTimer)
-
+  lifecycle.observe(async function() {
     // No new workers from now on
     ending = true
+    clearTimeout(totalsTimer)
 
-    return Promise.all(Object.keys(workers).map(function(serial) {
+    try {
+      sub.close()
+    }
+    catch (err) {
+      // No-op
+    }
+
+    // One that is still being introduced is left to the heartbeat timeout, as the two messages could
+    // overtake each other
+    function reportAbsent() {
+      registered.forEach(function(serial) {
+        push.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceAbsentMessage(serial, solo))
+        ])
+      })
+    }
+
+    // Before their owners leave, or the devices look available until the heartbeat times out
+    reportAbsent()
+
+    // At once, as the time limits of the workers have to run out before the one of the shutdown
+    await Promise.all(Object.keys(workers).map(function(serial) {
       return workers[serial]!.stop()
     }))
+
+    // A last heartbeat of a worker can arrive after the first report, and makes its device present
+    reportAbsent()
+
+    // The socket is not closed, as that drops what it has not sent yet. Without a worker to wait
+    // for, the process would exit before anything is sent.
+    await new Promise(setImmediate)
   })
 }

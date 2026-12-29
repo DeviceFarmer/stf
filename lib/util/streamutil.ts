@@ -4,7 +4,6 @@
 
 import util from 'util'
 
-import Promise from 'bluebird'
 import split from 'split'
 import type {Readable} from 'stream'
 import type logger from './logger.js'
@@ -78,11 +77,13 @@ var findLine = function(stream: Readable, re: RegExp) {
     }
   }
 
+  stream.on('error', errorListener)
   piped.on('error', errorListener)
   piped.on('data', lineListener)
   piped.on('end', endListener)
 
   return promise.finally(function() {
+    stream.removeListener('error', errorListener)
     piped.removeListener('error', errorListener)
     piped.removeListener('data', lineListener)
     piped.removeListener('end', endListener)

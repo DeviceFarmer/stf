@@ -6,6 +6,8 @@ export interface LogcatMessage {
   priority: number
   tag: string
   message: string
+  // Missing or null from an older device unit
+  seq?: number | null
 }
 
 export interface LogEntry extends LogcatMessage {
@@ -74,6 +76,39 @@ export function enhanceEntry(data: LogcatMessage, id: number): LogEntry {
     , deviceLabel: 'Android'
     , priorityLabel: priorityLabels[data.priority] || priorityLabels[0]!
   }
+}
+
+// More than the pane keeps, so a bigger difference means a restarted device unit
+const maxLate = 10000
+
+/**
+ * Entries can overtake each other on their way. Moves those from `start` on that came too late back
+ * to their place. The ids stay where they are, in ascending order.
+ */
+export function placeLateEntries(entries: LogEntry[], start: number): void {
+  for (let i = start; i < entries.length; i++) {
+    const late = entries[i]!
+    let place = i
+    while (place > 0 && isLate(late, entries[place - 1]!)) {
+      place -= 1
+    }
+    if (place < i) {
+      const ids = entries.slice(place, i + 1).map((entry) => entry.id)
+      entries.splice(i, 1)
+      entries.splice(place, 0, late)
+      ids.forEach((id, offset) => {
+        entries[place + offset] = {...entries[place + offset]!, id}
+      })
+    }
+  }
+}
+
+function isLate(entry: LogEntry, previous: LogEntry): boolean {
+  if (typeof entry.seq !== 'number' || typeof previous.seq !== 'number') {
+    return false
+  }
+  const lead = previous.seq - entry.seq
+  return lead > 0 && lead < maxLate
 }
 
 type Matcher = (value: string) => boolean

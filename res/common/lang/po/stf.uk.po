@@ -15,7 +15,7 @@ msgstr "(Дата завершення - дата початку) має бут�
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "A folder with this name already exists."
-msgstr ""
+msgstr "Папка з такою назвою вже існує."
 
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
@@ -141,9 +141,17 @@ msgstr "Активація сповіщення"
 msgid "Alert message level"
 msgstr "Рівень сповіщення"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr "Усі пристрої"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr "Усі користувачі"
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
-msgstr ""
+msgstr "До цього пристрою відкрито ADB-тунель stc"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
@@ -175,9 +183,38 @@ msgstr "Загрузити додаток"
 msgid "App switch"
 msgstr "Перемикання додатків"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium could not start WebDriverAgent on the simulator. Check the provider "
+"log."
+msgstr ""
+"Appium не вдалося запустити WebDriverAgent на симуляторі. Перевірте журнал "
+"провайдера."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Appium could not start on the provider. Check the provider log."
+msgstr ""
+"Не вдалося запустити Appium на провайдері. Перевірте журнал провайдера."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium is not installed on the provider. Run \"npm install -g appium\" and "
+"\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+"Appium не встановлено на провайдері. Виконайте \"npm install -g appium\" і "
+"\"appium driver install xcuitest\", а потім перезапустіть STF."
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
+msgstr "Застосувати"
+
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "Додатки"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr "Ви дійсно хочете вимкнути Wi-Fi?"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
@@ -190,6 +227,10 @@ msgstr ""
 msgid "Are you sure you want to reboot this device?"
 msgstr "Ви впевнені що хочете перезавантажити пристрій?"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Attributes"
+msgstr "Атрибути"
+
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "Автопрокручування"
@@ -198,6 +239,10 @@ msgstr "Автопрокручування"
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
 msgstr "Автоматизовано"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr "Автоматично"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
@@ -315,6 +360,16 @@ msgstr "Камера"
 msgid "Cancel"
 msgstr "Скасувати"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Capture the UI hierarchy to browse elements and copy their locators."
+msgstr ""
+"Отримайте ієрархію інтерфейсу, щоб переглядати елементи й копіювати їхні "
+"локатори."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Captured {{time}}"
+msgstr "Отримано: {{time}}"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
@@ -359,9 +414,13 @@ msgstr "Видалити сполучені пристрої Bluetooth"
 msgid "Clear"
 msgstr "Очистити"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Click an element on the device screen to select it"
+msgstr "Натисніть елемент на екрані пристрою, щоб вибрати його"
+
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
-msgstr ""
+msgstr "Натисніть, щоб завершити обслуговування"
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -440,7 +499,7 @@ msgstr "Копіювати в буфер обміну"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Copying the file to the device timed out."
-msgstr ""
+msgstr "Минув час копіювання файлу на пристрій."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
@@ -479,6 +538,10 @@ msgstr "Критичний"
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "Поточна орієнтація:"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr "Інший період"
 
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
@@ -536,6 +599,14 @@ msgstr "Задайте власний роздільник адрес елект
 msgid "Define your own alert message"
 msgstr "Задайте власне сповіщення"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr "Видалений користувач"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr "Видалені користувачі"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "Щільність"
@@ -551,6 +622,8 @@ msgstr "Розробник"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "Пристрій"
@@ -605,9 +678,15 @@ msgstr "Стан присутності пристрою"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "Вибір пристроїв"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr "Використання пристроїв"
+
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "Пристрій було відключено"
@@ -620,6 +699,7 @@ msgstr "Пристрій було відключено через закінче
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "Пристрої"
@@ -629,8 +709,8 @@ msgid "Disable Bluetooth"
 msgstr "Вимкнути Bluetooth"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "Виключити WiFi"
+msgid "Disable Wi-Fi"
+msgstr "Вимкнути Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -644,6 +724,10 @@ msgstr "Відключено"
 msgid "Display"
 msgstr "Дисплей"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr "Завантажити CSV"
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "Завантаження..."
@@ -654,7 +738,7 @@ msgstr "Перетягніть файл для загрузки"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Drop files on the list to upload them to this folder."
-msgstr ""
+msgstr "Перетягніть файли до списку, щоб завантажити їх у цю папку."
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
@@ -662,6 +746,7 @@ msgstr "Макет"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "Тривалість"
@@ -670,8 +755,13 @@ msgstr "Тривалість"
 msgid "E-mail"
 msgstr "Електронна пошта"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Elements this locator finds on the current screen"
+msgstr "Елементи, які цей локатор знаходить на поточному екрані"
+
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -681,6 +771,10 @@ msgstr "Електронна пошта"
 #: res/app/src/features/settings/general/GeneralSettings.tsx
 msgid "Email address separator"
 msgstr "Роздільник адрес електронної пошти"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr "Лише екстрені виклики"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
@@ -693,8 +787,8 @@ msgstr ""
 " на iPhone."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "Включити WiFi"
+msgid "Enable Wi-Fi"
+msgstr "Увімкнути Wi-Fi"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -712,9 +806,17 @@ msgstr "Увімкнути/вимкнути підтвердження вида�
 msgid "Encrypted"
 msgstr "Зашифровано"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr "Кінець"
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
-msgstr ""
+msgstr "Завершити обслуговування"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
+msgstr "Вкажіть обидві дати"
 
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -754,7 +856,7 @@ msgstr "Не вдалося завантажити файл"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to upload {{name}}"
-msgstr ""
+msgstr "Не вдалося завантажити {{name}}"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
@@ -771,6 +873,14 @@ msgstr "Файловий менеджер"
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "File Name"
 msgstr "Ім'я файлу"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter by type, id, text…"
+msgstr "Фільтр за типом, id, текстом…"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter elements"
+msgstr "Фільтр елементів"
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -799,7 +909,7 @@ msgstr "Положення складаного пристрою"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Folders cannot be uploaded. Select the files inside them instead."
-msgstr ""
+msgstr "Папки завантажувати не можна. Виберіть натомість файли в них."
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -812,6 +922,10 @@ msgstr "Вільне місце"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "Частота"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr "Від"
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -1014,6 +1128,10 @@ msgstr ""
 "Якщо iPhone запитає код допуску, введіть його. Після перезавантаження iOS "
 "потребує його, перш ніж зможе розпочатися автоматизація інтерфейсу."
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr "У мережі"
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "Неактивна"
@@ -1029,6 +1147,18 @@ msgstr "Інформація"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "Інформація"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspect screen"
+msgstr "Дослідити екран"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspecting is available on iOS simulators only."
+msgstr "Інспектор доступний лише на симуляторах iOS."
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Inspector"
+msgstr "Інспектор"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
@@ -1094,6 +1224,22 @@ msgstr "Альбомний"
 msgid "Language"
 msgstr "Мова"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr "Останні 24 години"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr "Останні 30 днів"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr "Останні 7 днів"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr "Останні 90 днів"
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "Запустити додаток"
@@ -1104,7 +1250,7 @@ msgstr "Запуск додатку..."
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
-msgstr ""
+msgstr "Знову дозволити всім користуватися {{device}}?"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
@@ -1125,6 +1271,10 @@ msgstr "Локальні налаштування"
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "Місцезнаходження"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Locators"
+msgstr "Локатори"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1154,11 +1304,11 @@ msgstr "Підтримка"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Maintenance for {{device}}"
-msgstr ""
+msgstr "Обслуговування {{device}}"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
-msgstr ""
+msgstr "Обслуговування: {{reason}} ({{name}}, {{since}})"
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1172,6 +1322,10 @@ msgstr "Управління додатками"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "Режим дзвінка"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr "Вручну"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1234,9 +1388,15 @@ msgstr "Більше про ADB ключі"
 msgid "More about Access Tokens"
 msgstr "Більше про токени доступу"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "Вимкнути звук"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr "Мої сеанси"
 
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1244,6 +1404,7 @@ msgstr "Вимкнути звук"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1276,6 +1437,7 @@ msgid "No ADB keys"
 msgstr "Відсутні ADB ключі"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "Немає пристроїв"
 
@@ -1288,6 +1450,7 @@ msgstr "Немає груп"
 msgid "No Ports Forwarded"
 msgstr "Відсутні перенаправлені порти"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "Немає користувачів"
@@ -1322,6 +1485,10 @@ msgstr "Відсутній екран пристрою"
 msgid "No devices connected"
 msgstr "Немає підключених пристроїв"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "No elements match the filter."
+msgstr "Немає елементів, що відповідають фільтру."
+
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
 msgstr "У групі немає пристроїв"
@@ -1352,11 +1519,17 @@ msgstr "Немає результатів"
 msgid "No screenshots taken"
 msgstr "Відсутні знімки екрану"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr "За цей період сеансів немає"
+
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
 msgstr ""
+"До кінця обслуговування пристроєм може користуватися лише адміністратор. "
+"Той, хто користується ним зараз, збереже доступ, доки не закінчить."
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1375,6 +1548,10 @@ msgstr "Не знайдено"
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "Записки"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr "Нічого не записано."
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1430,8 +1607,20 @@ msgid "OpenGL ES version"
 msgstr "Версія OpenGL ES"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr "Оператор"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr "Вибір оператора"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "Орієнтація"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr "Немає мережі"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1477,6 +1666,10 @@ msgstr "У підготовці"
 msgid "Pending groups"
 msgstr "Групи в підготовці"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr "Період"
+
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
 msgstr "Дозволи"
@@ -1509,6 +1702,15 @@ msgstr "Місце"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "Платформа"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -1615,6 +1817,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr "Радіомодуль вимкнено"
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1650,7 +1856,7 @@ msgstr "Дійсно видалити цього користувача?"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "Причина"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1659,6 +1865,29 @@ msgstr "Недавні"
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
 msgstr "Повторне підключення..."
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr "Записати екран"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr "Запис стане доступним, щойно зʼявиться екран."
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr ""
+"Для запису потрібен екран у форматі H.264. Цей екран передається як JPEG."
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr "Запис зупинено"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Refresh"
+msgstr "Оновити"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1736,11 +1965,11 @@ msgstr "Кількість повторень має бути > 0 для цьо�
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "Замінити"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "Замінити файли?"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -1836,6 +2065,22 @@ msgstr "SDK"
 msgid "SIM"
 msgstr "SIM"
 
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid ""
+"STF reaches this device over the network. After the restart it may stay "
+"unavailable until someone sets up its connection again."
+msgstr ""
+"STF підключається до цього пристрою через мережу. Після перезавантаження він"
+" може бути недоступним, доки хтось не налаштує підключення знову."
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid ""
+"STF reaches this device over the network. Without Wi-Fi it may become "
+"unavailable until someone enables Wi-Fi on the device again."
+msgstr ""
+"STF підключається до цього пристрою через мережу. Без Wi-Fi він може стати "
+"недоступним, доки хтось знову не ввімкне Wi-Fi на пристрої."
+
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
 msgstr "Приклад формату логу"
@@ -1901,18 +2146,44 @@ msgstr "Виберіть коректний IPA для фізичного iPhone
 msgid "Select all"
 msgstr "Вибрати всі"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Select an element in the tree, or use Select element and click the device "
+"screen."
+msgstr ""
+"Виберіть елемент у дереві або скористайтеся «Вибрати елемент» і натисніть "
+"екран пристрою."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Select element"
+msgstr "Вибрати елемент"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "Серійний номер"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "Помилка сервера. Перевірте лог."
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr "Стан звʼязку"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr "Вибір сеансів"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr "Сеанси"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -1947,10 +2218,25 @@ msgstr ""
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
 msgstr ""
+"Кілька файлів мають однакову назву: {{names}}. Завантажте їх по одному."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "Струснути телефон"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr "Частка періоду"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr ""
+"Частка періоду — це частина всього періоду, вдень і вночі, протягом якої "
+"пристрій використовувався. Час, коли пристрій був не в мережі, не "
+"записується й вважається часом без використання."
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -2001,6 +2287,11 @@ msgstr "Socket підключення втрачене"
 msgid "Someone stole your device."
 msgstr "Хтось вкрав ваш пристрій"
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "Спеціальні кнопки"
@@ -2010,12 +2301,13 @@ msgid "Standard"
 msgstr "Стандартний"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "Запустити"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "Почати обслуговування"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2038,6 +2330,10 @@ msgstr "Дата початку >= дата завершення"
 msgid "Status"
 msgstr "Статус"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr "Ще триває"
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2049,12 +2345,22 @@ msgid "Stop Automation"
 msgstr "Зупинити автоматизацію"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
 #: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "Звільнити"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr "Зупинити запис"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr "Зупинити запис і зберегти відео"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2099,6 +2405,14 @@ msgstr "Температура"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Text"
 msgstr "Текст"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr ""
+"Файл CSV містить повну тривалість кожного сеансу, зокрема частину поза "
+"періодом."
 
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
@@ -2149,12 +2463,6 @@ msgstr ""
 msgid "The app was not found on the iPhone after installation."
 msgstr "Після установки додаток не знайдено на iPhone."
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr ""
-"Поточний перегляд відмічений як безпечний і до нього не можна отримати "
-"доступ віддалено."
-
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
 msgstr "Зараз неможливо звільнити пристрій."
@@ -2172,11 +2480,21 @@ msgid "The device could not download the uploaded file. Upload it again."
 msgstr ""
 "Пристрою не вдалося завантажити надісланий файл. Надішліть його знову."
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr ""
+"Не вдалося завантажити список пристроїв, тому тут немає пристроїв без "
+"сеансів"
+
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
 msgstr ""
+"Пристрій перестав відповідати. Можливо, на його провайдері працює версія STF"
+" без завантаження файлів."
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2188,11 +2506,19 @@ msgstr "Існуючий пакет не може бути видалений."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "Файл не можна зберегти в цьому місці."
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
+msgstr "Файл більший, ніж дозволяє сховище."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"The first inspection of a simulator starts WebDriverAgent through Appium, "
+"which can take a minute or more."
 msgstr ""
+"Під час першого дослідження симулятора WebDriverAgent запускається через "
+"Appium. Це може тривати хвилину або довше."
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2428,9 +2754,17 @@ msgstr ""
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "Синтаксичний аналізатор не зміг отримати файл AndroidManifest.xml"
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr "Максимальна тривалість періоду в днях: {{days}}"
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "Термін дії профілю забезпечення минув. Підпишіть IPA знову."
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr "Запис збережено, оскільки досягнуто граничного розміру."
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2439,6 +2773,30 @@ msgstr "Запитаного спільного користувача не іс
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "Розклад можна змінити, лише поки група в підготовці"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr ""
+"Екран зупинився, наприклад тому, що ця вкладка була у фоновому режимі. Запис"
+" до цього моменту збережено."
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr "Симулятор не повернув ієрархію інтерфейсу. Спробуйте ще раз."
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr "Початок має бути раніше за кінець"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
+msgstr "Початок має бути в минулому"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2467,7 +2825,7 @@ msgstr "Тест завершено. Візьміть керування, щоб
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
-msgstr ""
+msgstr "Завантаження перервано. Можливо, файл більший, ніж дозволяє сховище."
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2479,7 +2837,7 @@ msgstr "На iPhone недостатньо вільного місця."
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "Ці файли вже є в {{dir}} і будуть замінені: {{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2506,6 +2864,11 @@ msgstr "Цей iPhone не включено до профілю забезпеч
 msgid "Time"
 msgstr "Час"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr "Час за період"
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "Підказка:"
@@ -2513,6 +2876,10 @@ msgstr "Підказка:"
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "Заголовок"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr "До"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2552,6 +2919,10 @@ msgstr "Спробуйте підключитися"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "Тип"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "UI hierarchy"
+msgstr "Ієрархія інтерфейсу"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2607,19 +2978,19 @@ msgstr "Завантажте IPA, підписаний для цього iPhone.
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "Не вдалося завантажити"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "Завантажити файли в цю папку"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "Завантаження {{name}}"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "Завантаження {{name}} ({{index}} з {{total}})"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2630,12 +3001,17 @@ msgstr "Завантаження..."
 msgid "Usable Devices"
 msgstr "Доступні пристрої"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr "Використання"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "Використовувати"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "Користувач"
@@ -2645,6 +3021,7 @@ msgid "User list"
 msgstr "Список користувачів"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "Вибір користувачів"
@@ -2656,6 +3033,7 @@ msgstr "Ім'я користувача"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "Користувачі"
 
@@ -2759,12 +3137,15 @@ msgstr ""
 msgid "Weekly"
 msgstr "Щотижня"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr "Чиї сеанси показати"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
@@ -2831,9 +3212,23 @@ msgstr "Ви (або ще хтось) відключили пристрій."
 msgid "iPhone controls"
 msgstr "Керування iPhone"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "Стан iPhone"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "unique"
+msgstr "унікальний"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "{{count}} matches"
+msgstr "Збігів: {{count}}"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -2846,6 +3241,9 @@ msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
 msgstr ""
+"{{name}} переводить цей пристрій на обслуговування: {{reason}}. Ви можете й "
+"далі ним користуватися, але коли закінчите або він перезавантажиться, "
+"користуватися ним зможе лише адміністратор."
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"

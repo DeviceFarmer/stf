@@ -753,7 +753,9 @@ paths:
           description: >
             Unexpected Error:
               * 401: Unauthorized => bad credentials
+              * 404: Not Found => unknown user
               * 500: Internal Server Error
+              * 503: Service Unavailable => server too busy or a lock on a resource is pending
           schema:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
@@ -781,7 +783,9 @@ paths:
             Unexpected Error:
               * 400: Bad Request
               * 401: Unauthorized => bad credentials
+              * 404: Not Found => unknown user
               * 500: Internal Server Error
+              * 503: Service Unavailable => server too busy or a lock on a resource is pending
           schema:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
@@ -1048,6 +1052,17 @@ paths:
           description: Device controlling is OK
           schema:
             $ref: "#/definitions/Response"
+        "409":
+          description: A confirmed iPhone screen unlock refusal
+          schema:
+            allOf:
+              - $ref: "#/definitions/UnexpectedErrorResponse"
+              - type: object
+                properties:
+                  code:
+                    description: Present when the provider refuses a capture before acquiring the device
+                    type: string
+                    enum: [ios_screen_wake_failed]
         default:
           description: >
             Unexpected Error:
@@ -1414,14 +1429,96 @@ paths:
             - json
             - csv
           default: json
+        - name: search
+          in: query
+          description: Selects the sessions whose device name, serial, user name or email contains this text; a leading ! selects the other ones
+          required: false
+          type: string
+        - name: sort
+          in: query
+          description: What to order the sessions by; an open session counts as the latest end
+          required: false
+          type: string
+          enum:
+            - start
+            - end
+            - duration
+            - device
+            - serial
+            - name
+            - email
+          default: start
+        - name: order
+          in: query
+          description: Ascending or descending order
+          required: false
+          type: string
+          enum:
+            - asc
+            - desc
+          default: asc
+        - name: offset
+          in: query
+          description: Number of sessions to skip
+          required: false
+          type: integer
+          minimum: 0
+          default: 0
+        - name: limit
+          in: query
+          description: Maximum number of sessions to return; all of them when missing. The csv format is limited as well
+          required: false
+          type: integer
+          minimum: 1
       responses:
         "200":
           description: >
-            Device usage sessions, ordered by start. With format=csv the body is instead a
+            Device usage sessions, ordered by start unless sort says otherwise. With format=csv the body is instead a
             text/csv attachment with the columns id, serial, model, manufacturer, platform,
             provider, email, name, usage, automation, start, end, durationSeconds, endReason.
           schema:
             $ref: "#/definitions/DeviceUsageListResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/usage/totals:
+    x-swagger-router-controller: user
+    get:
+      summary: Gets the totals of your device usage history
+      description: Returns the number and the time of your device ownership sessions that overlap the time window [from, to), per device
+      operationId: getUserUsageTotals
+      tags:
+        - user
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: serial
+          in: query
+          description: Counts the sessions of this device only
+          required: false
+          type: string
+      responses:
+        "200":
+          description: Device usage totals
+          schema:
+            $ref: "#/definitions/DeviceUsageTotalsResponse"
         default:
           description: >
             Unexpected Error:
@@ -1534,6 +1631,17 @@ paths:
           description: Device controlling is OK
           schema:
             $ref: "#/definitions/AddUserDeviceResponse"
+        "409":
+          description: A confirmed iPhone screen unlock refusal
+          schema:
+            allOf:
+              - $ref: "#/definitions/UnexpectedErrorResponse"
+              - type: object
+                properties:
+                  code:
+                    description: Present when the provider refuses a capture before acquiring the device
+                    type: string
+                    enum: [ios_screen_wake_failed]
         default:
           description: >
             Unexpected Error:
@@ -1768,6 +1876,284 @@ paths:
               * 404: Not Found => unknown device 
               * 500: Internal Server Error
               * 504: Gateway Time-out => device is not responding
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/screenshot:
+    x-swagger-router-controller: device-actions
+    get:
+      summary: Screenshot
+      description: >
+        Takes a screenshot of a device you are using and returns the picture itself, in full size
+        and in the current orientation. It is a JPEG, or a PNG from an iPhone. An iPhone has to be
+        reserved with usage "manual".
+      operationId: getScreenshot
+      tags:
+        - user
+      produces:
+        - image/jpeg
+        - image/png
+        - application/json
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        "200":
+          description: The picture
+          schema:
+            type: file
+        default:
+          description: >
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error => also when the device or the storage reports an error
+              * 501: Not Implemented => the API unit has no --storage-url
+              * 503: Service Unavailable => the API unit is stopping
+              * 504: Gateway Time-out => device or storage is not responding, or the device went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/uiTree:
+    x-swagger-router-controller: device-actions
+    get:
+      summary: UI elements
+      description: >
+        Lists the visible elements of the screen of a device you are using. Bounds are pixels of the
+        screenshot in the current orientation. Of the iPhones only simulators can do this, reserved
+        with usage "manual".
+      operationId: getUiTree
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+      responses:
+        "200":
+          description: The elements
+          schema:
+            $ref: "#/definitions/UiTreeResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error => also when the device cannot read its UI, for example during an animation
+              * 501: Not Implemented => the UI of this iPhone cannot be inspected
+              * 503: Service Unavailable => the API unit is stopping
+              * 504: Gateway Time-out => device is not responding or went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/input/tap:
+    x-swagger-router-controller: device-actions
+    post:
+      summary: Tap
+      description: >
+        Taps a point of the screen of a device you are using, or holds it for a long press.
+        Coordinates are pixels of the screenshot in the current orientation.
+      operationId: tap
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+        - name: input
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/TapPayload"
+      responses:
+        "200":
+          description: Sent to the device, which does not confirm it
+          schema:
+            $ref: "#/definitions/Response"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid input
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => another touch of the API is running, device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error
+              * 501: Not Implemented => this iPhone does not take touches from the API
+              * 503: Service Unavailable => the API unit is stopping
+              * 504: Gateway Time-out => the device went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/input/swipe:
+    x-swagger-router-controller: device-actions
+    post:
+      summary: Swipe
+      description: >
+        Moves a finger from one point of the screen to another at an even speed. Coordinates are
+        pixels of the screenshot in the current orientation. Answers when the finger is lifted.
+      operationId: swipe
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+        - name: input
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/SwipePayload"
+      responses:
+        "200":
+          description: Sent to the device, which does not confirm it
+          schema:
+            $ref: "#/definitions/Response"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid input
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => another touch of the API is running, device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error
+              * 501: Not Implemented => this iPhone does not take touches from the API
+              * 503: Service Unavailable => the API unit is stopping
+              * 504: Gateway Time-out => the device went away
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/input/text:
+    x-swagger-router-controller: device-actions
+    post:
+      summary: Type text
+      description: >
+        Types into the field that has the focus. Android can type ASCII characters, line breaks and
+        tabs.
+      operationId: typeText
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+        - name: input
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/TextPayload"
+      responses:
+        "200":
+          description: Sent to the device, which does not confirm it
+          schema:
+            $ref: "#/definitions/Response"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid input
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error
+              * 503: Service Unavailable => the API unit is stopping
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
+  /user/devices/{serial}/input/key:
+    x-swagger-router-controller: device-actions
+    post:
+      summary: Press a key
+      description: >
+        Presses and releases a key. An iPhone only has home, del and enter.
+      operationId: pressKey
+      tags:
+        - user
+      parameters:
+        - name: serial
+          in: path
+          description: Device Serial
+          required: true
+          type: string
+        - name: reservationId
+          in: query
+          description: Only if this reservation still has the device
+          type: string
+          minLength: 1
+          maxLength: 128
+        - name: input
+          in: body
+          required: true
+          schema:
+            $ref: "#/definitions/KeyPayload"
+      responses:
+        "200":
+          description: Sent to the device, which does not confirm it
+          schema:
+            $ref: "#/definitions/Response"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid input
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => device is not controlled by the user
+              * 404: Not Found => unknown device
+              * 409: Conflict => device reservation changed, coordinator lease, or iPhone reserved for automation
+              * 500: Internal Server Error
+              * 501: Not Implemented => an iPhone does not have the key
+              * 503: Service Unavailable => the API unit is stopping
           schema:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
@@ -2638,10 +3024,51 @@ paths:
             - json
             - csv
           default: json
+        - name: search
+          in: query
+          description: Selects the sessions whose device name, serial, user name or email contains this text; a leading ! selects the other ones
+          required: false
+          type: string
+        - name: sort
+          in: query
+          description: What to order the sessions by; an open session counts as the latest end
+          required: false
+          type: string
+          enum:
+            - start
+            - end
+            - duration
+            - device
+            - serial
+            - name
+            - email
+          default: start
+        - name: order
+          in: query
+          description: Ascending or descending order
+          required: false
+          type: string
+          enum:
+            - asc
+            - desc
+          default: asc
+        - name: offset
+          in: query
+          description: Number of sessions to skip
+          required: false
+          type: integer
+          minimum: 0
+          default: 0
+        - name: limit
+          in: query
+          description: Maximum number of sessions to return; all of them when missing. The csv format is limited as well
+          required: false
+          type: integer
+          minimum: 1
       responses:
         "200":
           description: >
-            Device usage sessions, ordered by start. With format=csv the body is instead a
+            Device usage sessions, ordered by start unless sort says otherwise. With format=csv the body is instead a
             text/csv attachment with the columns id, serial, model, manufacturer, platform,
             provider, email, name, usage, automation, start, end, durationSeconds, endReason.
           schema:
@@ -2657,9 +3084,181 @@ paths:
             $ref: "#/definitions/UnexpectedErrorResponse"
       security:
         - accessTokenAuth: []
+  /usage/totals:
+    x-swagger-router-controller: usage
+    get:
+      summary: Gets the totals of the device usage history
+      description: Returns the number and the time of the device ownership sessions of all users that overlap the time window [from, to), per device and per user; this is a privileged operation reserved to the administrator user
+      operationId: getUsageTotals
+      tags:
+        - admin
+      parameters:
+        - name: from
+          in: query
+          description: Start of the time window (RFC 3339 date-time, such as 2026-12-01T00:00:00Z); defaults to 30 days before to
+          required: false
+          type: string
+          format: date-time
+        - name: to
+          in: query
+          description: End of the time window, excluded (RFC 3339 date-time); defaults to now
+          required: false
+          type: string
+          format: date-time
+        - name: email
+          in: query
+          description: Counts the sessions of this user only
+          required: false
+          type: string
+        - name: serial
+          in: query
+          description: Counts the sessions of this device only
+          required: false
+          type: string
+      responses:
+        "200":
+          description: Device usage totals
+          schema:
+            $ref: "#/definitions/DeviceUsageTotalsResponse"
+        default:
+          description: >
+            Unexpected Error:
+              * 400: Bad Request => invalid time window (from must be before to)
+              * 401: Unauthorized => bad credentials
+              * 403: Forbidden => privileged operation (admin)
+              * 500: Internal Server Error
+          schema:
+            $ref: "#/definitions/UnexpectedErrorResponse"
+      security:
+        - accessTokenAuth: []
   /swagger.json:
     x-swagger-pipe: swagger_raw
 definitions:
+  UiTreeResponse:
+    type: object
+    required: [success, description, screen, elements, truncated]
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      screen:
+        type: object
+        required: [width, height]
+        properties:
+          width:
+            type: integer
+          height:
+            type: integer
+      elements:
+        type: array
+        items:
+          type: object
+          required: [type, bounds]
+          properties:
+            type:
+              type: string
+            id:
+              type: string
+            text:
+              type: string
+            description:
+              type: string
+            clickable:
+              type: boolean
+            bounds:
+              type: object
+              required: [x, y, width, height]
+              properties:
+                x:
+                  type: integer
+                y:
+                  type: integer
+                width:
+                  type: integer
+                height:
+                  type: integer
+      truncated:
+        description: Some elements or a part of a text were left out
+        type: boolean
+  ScreenPoint:
+    type: object
+    required: [x, y]
+    additionalProperties: false
+    properties:
+      x: &pixel
+        description: Pixels of the screenshot, from its top left corner
+        type: number
+        minimum: 0
+        maximum: 100000
+      y: *pixel
+  TapPayload:
+    type: object
+    required: [x, y]
+    additionalProperties: false
+    properties:
+      x: *pixel
+      y: *pixel
+      duration:
+        description: How long to hold, in milliseconds. 0 if left out.
+        type: integer
+        minimum: 0
+        maximum: 5000
+  SwipePayload:
+    type: object
+    required: [from, to]
+    additionalProperties: false
+    properties:
+      from:
+        $ref: "#/definitions/ScreenPoint"
+      to:
+        $ref: "#/definitions/ScreenPoint"
+      duration:
+        description: In milliseconds. 300 if left out.
+        type: integer
+        minimum: 50
+        maximum: 5000
+  TextPayload:
+    type: object
+    required: [text]
+    additionalProperties: false
+    properties:
+      text:
+        type: string
+        minLength: 1
+        maxLength: 1000
+  KeyPayload:
+    type: object
+    required: [key]
+    additionalProperties: false
+    properties:
+      key:
+        type: string
+        enum:
+          - home
+          - back
+          - app_switch
+          - menu
+          - enter
+          - del
+          - forward_del
+          - tab
+          - escape
+          - dpad_up
+          - dpad_down
+          - dpad_left
+          - dpad_right
+          - dpad_center
+          - page_up
+          - page_down
+          - move_home
+          - move_end
+          - volume_up
+          - volume_down
+          - volume_mute
+          - power
+          - wakeup
+          - sleep
   UnexpectedErrorResponse:
     required:
       - success
@@ -3405,6 +4004,85 @@ definitions:
         type: array
         items:
           $ref: '#/definitions/DeviceUsage'
+      total:
+        description: Number of sessions that match, whatever offset and limit are
+        type: integer
+  DeviceUsageTotalsResponse:
+    required:
+      - success
+      - description
+      - totals
+    properties:
+      success:
+        type: boolean
+      description:
+        type: string
+      totals:
+        description: >
+          Sessions that overlap the time window. The seconds count only the part of a session
+          inside the window, and an open session up to now.
+        type: object
+        required:
+          - sessions
+          - seconds
+          - devices
+          - users
+        properties:
+          sessions:
+            type: integer
+          seconds:
+            type: number
+          devices:
+            description: One entry for each used device, ordered by serial
+            type: array
+            items:
+              type: object
+              required:
+                - serial
+                - sessions
+                - users
+                - seconds
+              properties:
+                serial:
+                  type: string
+                model:
+                  description: As in the latest session that knows it
+                  type: string
+                manufacturer:
+                  type: string
+                sessions:
+                  type: integer
+                users:
+                  description: Number of users; all deleted users count as one
+                  type: integer
+                seconds:
+                  type: number
+          users:
+            description: One entry for each user, ordered by email
+            type: array
+            items:
+              type: object
+              required:
+                - email
+                - name
+                - sessions
+                - devices
+                - seconds
+              properties:
+                email:
+                  description: Null for all deleted users together
+                  type: string
+                  x-nullable: true
+                name:
+                  type: string
+                  x-nullable: true
+                sessions:
+                  type: integer
+                devices:
+                  description: Number of devices
+                  type: integer
+                seconds:
+                  type: number
   DeviceResponse:
     required:
       - success
@@ -3625,3 +4303,7 @@ securityDefinitions:
     type: apiKey
     name: authorization
     in: header
+    description: >-
+      "Bearer" followed by an STF access token, generated in Settings > Keys. If the api unit
+      is started with --trusted-issuers-config, an OIDC ID token from a configured issuer
+      (such as GitLab CI or GitHub Actions) is also accepted; see doc/trusted-issuers.md.

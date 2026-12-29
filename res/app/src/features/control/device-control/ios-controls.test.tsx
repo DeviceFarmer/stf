@@ -1,6 +1,7 @@
 import {renderToStaticMarkup} from 'react-dom/server'
 import {describe, expect, it, vi} from 'vitest'
 import {AuthProviders} from '@/ui/AuthProviders'
+import {appState} from '@/core/app-state'
 import type {Device} from '@/core/devices/types'
 import type {Control} from '@/core/control'
 import type {DeviceActions} from './use-device-actions'
@@ -58,6 +59,26 @@ describe('iOS controls', () => {
       expect(page.querySelector(`[aria-label="${name}"]`)?.hasAttribute('disabled')).toBe(true)
     }
     expect(page.querySelector('[aria-label="Hide Screen"]')?.hasAttribute('disabled')).toBe(false)
+  })
+
+  it('only offers to stop using a device while its worker restarts', () => {
+    const {user} = appState
+    appState.user = {email: 'me@example.test', privilege: 'user'} as typeof appState.user
+    const waiting = {...device, platform: 'Android', present: true, ready: true, status: 4, channel: 'channel'
+      , owner: {email: 'me@example.test', reservationId: 'r'}} as Device
+    const html = renderToStaticMarkup(
+      <AuthProviders>
+        <DeviceToolbar device={waiting} actions={actions} readOnly showScreen onToggleScreen={() => {}} />
+        <Menu opened keepMounted withinPortal={false}><Menu.Dropdown>
+          <DeviceMenuItems device={waiting} control={{readOnly: true} as Control} onStopUsing={() => {}} />
+        </Menu.Dropdown></Menu>
+      </AuthProviders>
+    )
+    appState.user = user
+    const page = new DOMParser().parseFromString(html, 'text/html')
+    const enabled = Array.from(page.querySelectorAll('button:not([disabled]):not([data-disabled])'))
+      .map(button => button.getAttribute('aria-label') || button.textContent)
+    expect(enabled).toEqual(['iPhone 16 Plus', 'Hide Screen', 'Stop Using', 'Stop Using'])
   })
 
   it('preserves Android rotation buttons', () => {

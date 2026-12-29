@@ -338,7 +338,9 @@ The first reservation after the provider or iOS runtime reconnects explicitly
 wakes the phone because WDA can report a stale lock state. If wake fails before
 capture, the Coordinator releases the allocation. An exact-serial request
 reports `ios_screen_wake_failed`. A pool request can try other matching devices
-until its original queue deadline.
+until its original queue deadline. Other reservations through the API answer 409
+with the code `ios_screen_wake_failed`, and the STF page says that the screen
+could not be unlocked.
 
 The provider locks the screen 30 seconds after a manual reservation or
 Coordinator lease ends, or after an unowned phone registers on startup or
@@ -394,7 +396,9 @@ selected iPhone stays connected to its Linux USB node.
    ```
 
    The command reports `notDue` when the profile is outside the configured
-   renewal window.
+   renewal window. For automatic checks, [set up the optional macOS
+   LaunchAgent](../tools/wda-renewal/README.md#scheduled-renewal). It can
+   renew one idle iPhone per pass while the phones remain on the farm.
 
 3. For a one-iPhone run, look for `renewed: 1`. Confirm the new expiry on its
    Devices card and take a screenshot through WDA. Close any manual STF session,
@@ -404,9 +408,10 @@ On failure, add `--status` to the command to read the saved result and inspect
 the private attempt logs. Keep the drain, journal and signed artifact while
 resolving the reported cause, then rerun with the same configuration. If the
 runner was replaced manually, reconcile the installed app and profile with the
-journal before resuming. A saved installation can cause the worker to skip USB
-installation on retry. If the pending profile has expired, keep the operation
-drained while arranging signing and recovery for that iPhone.
+journal before resuming. A confirmed installation is reused on retry. If the
+result is unknown (`install_outcome_unknown`), both manual and scheduled retries
+block a second USB installation. Keep the operation drained while investigating
+an uncertain result or recovering an expired profile.
 
 ## Shake on physical iPhones
 

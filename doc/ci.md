@@ -18,7 +18,7 @@ described under Releasing below.
 | `lint` | `node build.mts lint` (eslint over `lib/`, the React/TypeScript UI in `res/app/src`, root JS, a `tsc` typecheck, plus jsonlint) |
 | `unit` | `mocha` over `test/` (`lib/util`, `lib/wire`) |
 | `component` | `vitest` + jsdom over the UI specs in `res/app/src/**/*.test.ts(x)` |
-| `integration` | `stf local` boots against a RethinkDB service, fake devices round-trip through STF's own db layer, and the Playwright web UI suite passes without any device |
+| `integration` | `stf local` boots against a RethinkDB service, fake devices round-trip through STF's own db layer, the Playwright web UI suite passes without any device, and maintenance mode, usage history, metrics and the cookie options work on a running STF (`test/playwright/device-less`, `cookie-leg.sh`) |
 | `android` (matrix) | one leg per Android release from 5.0 to 16: boot an emulator, attach `stf local` to it, and drive it from the browser |
 | `report` | aggregates everything into one sticky PR comment |
 
@@ -41,6 +41,16 @@ within another 5 seconds and preserves the test script's exit status. This
 prevents an emulator that acknowledges shutdown but stays alive from holding
 the action open until its 50 minute step timeout.
 
+The boot limit of the emulator action counts its tries to read `sys.boot_completed`,
+so it never ends when adb waits for ever in one of them. The action therefore starts
+`.github/scripts/boot-watchdog.sh` before the emulator. If the test script has not
+started 2 minutes after the boot limit, that stops the emulator and the action, and the
+attempt ends as after a boot timeout. It says so in the log of the step and in
+`boot-watchdog.txt`. Once the test script has started, it does nothing.
+
+The adb calls of these scripts have a time limit, because adbd can stop answering
+when it restarts, and adb would then wait for ever.
+
 Legs come from `.github/android-matrix.json`. To add or change one, edit that
 file only: the matrix is generated from it and the report uses the same file to
 decide which legs were required to report, so the two cannot drift apart. API
@@ -60,11 +70,41 @@ so adding a layer is one edit rather than four.
 3. `stf_device_present` : STF's provider registered the device
 4. `stf_device_usable` : STF marked it present and ready, offered it as
    available, and handed control over
-5. `screen_stream` : minicap frames reached the browser canvas and kept changing
-6. `touch_roundtrip` : a browser tap and swipe showed up in `getevent` on the
+5. `subscriber_properties` : the SIM identifiers reached the device document
+6. `screen_stream` : minicap frames reached the browser canvas and kept changing
+7. `touch_roundtrip` : a browser tap and swipe showed up in `getevent` on the
    device itself, at the coordinates they were aimed at
-7. `device_shell` : the dashboard shell widget ran a command on it
-8. `playwright_ui` : the rest of the web UI suite
+8. `device_shell` : the dashboard shell widget ran a command on it
+9. `h264_screen` : the browser drew the H.264 stream from scrcpy-server, and the
+   stream ran without a restart while the test used it. On API 21 and 22 minicap
+   may take over if the STF log names an encoder failure, or if three tries ended
+   without a frame
+10. `file_upload` : a file uploaded from the File Explorer arrived unchanged
+11. `app_install` : an APK dropped on the dashboard was installed, and STF started it
+12. `device_input` : typed text, Backspace, BACK and the mouse wheel reached that app
+13. `screenshot` : a screenshot had the size of the display and showed that app
+14. `device_logs` : a line logged on the device showed up in the Logs pane
+15. `playwright_ui` : the rest of the web UI suite
+16. `remote_adb` : `adb connect` to STF worked as adb on the device does
+17. `session_cleanup` : releasing the device removed what the session left, and so did STF
+   after a session that ended with `adb root`
+18. `battery_metrics` : `/api/v1/metrics` had the battery the device reports
+19. `screen_access` : the user of the device could open its screen stream, others could not
+20. `input_access` : taps and a shell command of the user of the device arrived on it, those
+   of another user did not
+21. `admin_release` : an administrator could take the device from its user, in the web UI and
+   through the API
+
+The app comes from `.github/scripts/build-test-apk.sh`, which compiles one small
+activity with the JDK and the build-tools of the runner. The app logs its state
+(tag `stf-ci-app`), and the checks read it with adb, so they see what reached the
+app and not what STF says it sent. Reading the log in STF clears it on the device,
+so `device_logs` comes last and attaches the earlier log to the Playwright report.
+
+A layer that was reached but cannot work on that Android version is recorded as
+`na: <reason>` rather than as a pass. It does not fail the leg, and the report
+marks it and prints the reason. `skip` still means the leg never got there, which
+does fail it.
 
 Notes that matter when changing the matrix:
 
@@ -87,11 +127,14 @@ Notes that matter when changing the matrix:
   `sys.boot_completed` on the current emulator binaries; it sat for the full 50
   minute step budget without booting. minicap and minitouch both ship `x86`
   prebuilts, so STF works fine on it.
-- The device needs `adb root` before `stf local` starts, because minitouch has
-  to open `/dev/input/event*` and the shell user cannot. Without it every
-  gesture is silently dropped and the device otherwise looks healthy. Taking
-  root before STF is watching matters too: `adb root` restarts adbd, and a
-  transport flap while the provider is tracking leaves a stale device record.
+- minitouch has to open `/dev/input/event*`. The shell user is in the `input`
+  group, but on many images SELinux refuses it (measured on the arm64 ones of API
+  31, 36 and 37; on 24 to 28 it does not). Without it every gesture is silently
+  dropped and the device otherwise looks healthy. `open-input.sh` therefore makes
+  SELinux permissive before `stf local` starts: `adb root`, `setenforce 0`,
+  `adb unroot`. Leaving adbd as root would not do: STF takes root for something a
+  session left behind, and switches adbd back before anybody gets the device. The
+  images below API 24 run adbd as root from boot, which STF leaves alone.
 - `@devicefarmer/minicap-prebuilt` only ships a native `minicap.so` up to
   `android-30`. Above that, STF's default `auto` screen grabber goes straight
   to the `app_process` apk grabber.
@@ -99,6 +142,64 @@ Notes that matter when changing the matrix:
   the report says so. The probe fails open: if `sdkmanager` cannot be read at
   all the leg still runs, because a probe that fails closed would let the whole
   matrix self-skip and report green.
+
+### Other users
+
+`session-checks.mts` runs after the Playwright suite. It starts with three users: the
+one from the suite, another ordinary one and the administrator that `stf migrate` creates
+(`STF_ADMIN_NAME` and `STF_ADMIN_EMAIL` if you changed it).
+
+- `battery_metrics` sets a battery level with `dumpsys battery`, waits for it in
+  the metrics and compares the other values with what the device says. It resets
+  the battery afterwards. STF leaves out the voltage and the temperature of a
+  device that reports no voltage, and the check expects that.
+- `screen_access` opens the screen WebSocket with the session cookies, as a
+  browser does. The other user sees the device in STF and still has to get a 403,
+  and so does a visitor without a session. The device is taken with `usage: manual`
+  for this, because a device in automated use is open to viewers.
+- `input_access` sends a shell command and a tap over the WebSocket of the web UI, first
+  as the other user and then as the user of the device. It looks on the device for the
+  files that the commands write, and at `getevent` for the taps. Only those of the user
+  of the device may be there, and they have to be, or the check could pass because
+  nothing works. It needs the permissive SELinux, so these checks come before the
+  sessions below.
+- `admin_release` has the other user try to release the device, which must fail,
+  and then the administrator. The screen that the first user had open must close at
+  once, and not only at the check that STF repeats every 30 seconds. Before that,
+  `release.spec.ts` in the Playwright suite releases the device of another user with
+  the menu of the device list.
+
+The Compose job runs `release.spec.ts` too, and has its own test of who may open the
+screen (`compose_screen_access`), which fails if the provider in `docker-compose.yaml`
+loses its `--screen-access-*` options.
+
+The list of open ADB tunnels is checked in the Compose job only
+(`compose_adb_gateway`), which runs the gateway that a tunnel needs.
+
+### Remote ADB and cleanup
+
+After the checks with other users, from API 24 on, the script takes the device
+through the API and connects to it, as a remote user would, writes a file
+and runs `adb root`. That restarts adbd, so the session ends without a release. While
+adbd is root, the script makes SELinux enforcing again, for the rest of the checks.
+Then it takes the device again: STF hands it over only after it has cleaned up and
+switched adbd back. That session leaves an app, a file and a background process
+behind, and releases the device. None of this may test touch, which needs the
+permissive SELinux.
+
+What it expects depends on the API level:
+
+| | API 21 to 23 | API 24 and up |
+|---|---|---|
+| `adb root` | does nothing, the images run adbd as root from boot | ends the session, undone before the next one |
+| `adb features` over Remote ADB | empty | lists `shell_v2` |
+| `adb shell "exit 7"` | exits 0, the old protocol has no exit code | exits 7 |
+| background process | started as the shell user with `su`, because STF does not kill root ones it cannot tell from services | started from a plain `adb shell` |
+
+adbd on Android 7 and 8 now and then ends an `adb shell` without its exit code
+(about 1 in 150 on an API 24 emulator), and adb then exits 255. The script asks
+again in that case only, and goes by a marker in the output everywhere else
+(`adb-shell.mts`, which the Playwright suite uses too).
 
 ### Android 4.1 to 4.4 are parked, and it is not the emulator's fault
 
@@ -189,7 +290,7 @@ any API 37 level has a `default` image. 36.1 and 37.0 publish a plain
 `google_apis` one; from `37.1` on Google publishes only the 16 KB page size
 variant, so those legs use `google_apis_ps16k`. Plain `android-37` does not
 exist. No `playstore` variant is usable here, because they block `adb root`,
-which minitouch needs to open `/dev/input`. `37.2` is additionally published only
+without which minitouch cannot open `/dev/input`. `37.2` is additionally published only
 on the `dev` SDK channel, which is why its leg carries `channel`/`channelId`;
 `--channel` is cumulative, so the stable legs are unaffected. The 37.2 beta
 images are deliberately left out: GA supersedes them, and Google prunes beta
@@ -235,6 +336,37 @@ Two things follow, and both are deliberate:
   every leg. `logcat.txt` in the leg's artifact is the only place it appears,
   which is the reason that file is collected.
 
+## The coordinator
+
+`.github/workflows/coordinator.yml` uses `stf coordinator` the way an Appium client
+does. It runs on pull requests and pushes that touch the coordinator, the automation
+leases or its own scripts, every night, and on demand. It is not part of the report
+and not a required check.
+
+On an API 36 emulator, `coordinator-checks.mts` starts Appium, a Selenium Grid with
+one relay slot and the coordinator. It then creates a lease with a project token,
+checks which capabilities are refused, opens a session through the lease's
+`webdriverUrl`, taps an entry in the Settings app, renews the lease, replaces a
+session that Appium has ended, closes one, and releases the lease. A second lease is left to
+expire. After both, STF must offer the device again, without the session, the Appium
+apps and a file left in `/data/local/tmp`.
+
+The leg does not run `adb root`, because the first release would undo it and start the
+device over. Appium and its driver are pinned by
+`.github/scripts/appium-grid/package-lock.json`, the Grid jar by the image digest in the
+`Dockerfile` next to it. Dependabot looks for new versions of both once a week, and its
+pull requests start this workflow. The `coordinator-logs` artifact has the log of each
+program and `source.xml`, the last page source.
+
+To run it against an emulator, with a built checkout, RethinkDB on its default port,
+Docker, Java and adb on the `PATH`, and `ANDROID_HOME` set:
+
+```bash
+export APPIUM_GRID_DIR="$HOME/.cache/appium-grid"
+bash .github/scripts/install-appium-grid.sh "$APPIUM_GRID_DIR"
+bash .github/scripts/coordinator-leg.sh      # STF_DEVICE_SERIAL picks the emulator
+```
+
 ## Running the tests locally
 
 ```bash
@@ -268,7 +400,7 @@ the jobs compile and bundle in their own steps, and `npm pack` and
 `npm publish` still build through `prepare`. The release workflow and the
 `Dockerfile` also use `npm ci`, and fall back to `npm install` for a tree
 without the lockfile. `test/playwright` has no lockfile; its cache key hashes
-its own `package.json`.
+its own `package.json`, and Dependabot raises the version there once a week.
 
 Every job reads its Node version from `.nvmrc` (26.13.1), which is also what the
 `Dockerfile` and `.semaphore/semaphore.yml` use, so CI tests the runtime the
@@ -281,7 +413,10 @@ unit specs on 22.18.0 and 24 as well.
 For the Playwright suite you need a running `stf local`:
 
 ```bash
-docker run -d --name rethinkdb -p 28015:28015 rethinkdb:2.4.2
+docker run -d --name rethinkdb -p 28015:28015 rethinkdb:2.4.4-bookworm-slim
+# optional, for the H.264 screen
+export STF_SCRCPY_SERVER="$HOME/.cache/scrcpy-server/scrcpy-server.jar"
+bash .github/scripts/fetch-scrcpy-server.sh "$STF_SCRCPY_SERVER"
 bash .github/scripts/start-stf.sh            # add a serial to limit it to one device
 node .github/scripts/stf-devices.mts list     # what STF thinks it has
 
@@ -291,7 +426,12 @@ npx playwright test ui.spec.ts               # no device needed
 STF_DEVICE_SERIAL=emulator-5554 npx playwright test
 ```
 
-`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set.
+`device.spec.ts` skips itself unless `STF_DEVICE_SERIAL` is set. It builds its app,
+so it needs `ANDROID_HOME` with build-tools and a platform, a JDK and `zip`. For its
+touch checks on an emulator, run `bash .github/scripts/open-input.sh emulator-5554`
+before you start STF. After the suite, with the device free again, `node
+.github/scripts/session-checks.mts emulator-5554 http://127.0.0.1:7100 out.json`
+runs the Remote ADB and cleanup checks and those with other users.
 
 ## The report
 
@@ -344,6 +484,19 @@ up instead of hiding behind a tick. The first attempt's logs are kept alongside
 the second's in the same artifact, as `stf-logs-attempt-1` and
 `checks-attempt-1.json`.
 
+GitHub ends only the action when an attempt runs into its step timeout. The leg
+script, `stf local` and the emulator go on, and the second attempt would then talk
+to the old STF. So `stop-attempt.sh` first kills everything the first attempt
+started, which it knows by `STF_CI_ATTEMPT` in the environment. The second attempt
+of a matrix leg also gets a database of its own, because the old one still says that
+the device is there and ready.
+
+A leg whose final verdict is a failure ends as a failed job, so **Re-run failed
+jobs** repeats that leg and the report. The report takes the newest verdict of each
+leg, and those of the legs that passed come from the earlier run attempt. They are
+kept for 3 days, and so is the front-end bundle that a leg needs. After that, use
+**Re-run all jobs**.
+
 The retry deliberately does not fire when a step before the emulator failed.
 There is nothing to retry in that case, and the in-step retries above are the
 fix. That case is also worth recognising in the report: an emulator step that
@@ -357,6 +510,14 @@ failures, which is a good way to spend an afternoon debugging the wrong thing.
 Every leg uploads `android-logs-api-<api>-<target>` containing `stf local`'s
 full stdout, `logcat`, `getprop`, `dumpsys window`, what STF had in its devices
 table, and the Playwright report. Start there rather than with the job log.
+
+The adbd of the Android 8.1 image sometimes hangs after `adb root`, and then nothing
+reaches the device through adb. That leg therefore has a shell on the serial console
+(`shell_port` in `android-matrix.json`). If a check failed and adb gets no answer,
+`hung-adbd.txt` has what that shell says: the threads of adbd with their stacks, its
+open files, the kernel log and logcat. It also lists who has `/dev/goldfish_pipe` open.
+A process that an earlier adbd started and that outlived it, so any that is not a
+service or an app, keeps the new adbd from connecting to the emulator.
 
 Under `test-results/playwright/artifacts` there are two kinds of video, and they
 answer different questions:

@@ -8,9 +8,9 @@ export interface RotationState {
   rotation: 0 | 90 | 180 | 270
 }
 
-// A --lock-rotation session keeps the device's own settings here until it puts them back, so a
-// session that ends without that (worker crash, device gone) does not make its lock look like the
-// device's own setting to the next session. The content is in the rotation settings format.
+// A session keeps the device's own settings here until it puts them back, so one that ends without
+// that (worker crash, device gone) does not make its rotation look like the device's own setting to
+// the next session. The content is in the rotation settings format.
 export const rotationBaselinePath = '/data/local/tmp/stf-rotation-baseline-v1'
 
 const liveSettingsCommand =
@@ -33,30 +33,28 @@ export function parseRotationSettings(output: string): RotationState | null {
   return {auto: auto === '1', rotation: user === 'null' ? 0 : degrees[Number(user)]!}
 }
 
-// Parses the output of rotationSettingsCommand. A valid saved baseline wins over the live
-// settings; an invalid one is ignored. With savedOnly, only the baseline counts. The live
+// Parses the output of rotationSettingsCommand. An invalid baseline counts as none. The live
 // settings never print a separator, so the last one is the command's own.
-export function parseRotationSettingsOutput(
-  output: string, savedOnly = false
-): RotationState | null {
+export function parseRotationSettingsOutput(output: string) {
   const separators = [...output.matchAll(/^--\r?$/mg)]
   const separator = separators.at(-1)
-  if (!separator) {
-    return null
+  return {
+    saved: separator ? parseRotationSettings(output.slice(0, separator.index)) : null
+  , live: separator ?
+      parseRotationSettings(output.slice(separator.index + separator[0].length)) : null
   }
-  const saved = parseRotationSettings(output.slice(0, separator.index))
-  return saved || savedOnly ? saved :
-    parseRotationSettings(output.slice(separator.index + separator[0].length))
 }
 
 export function formatRotationSettings(state: RotationState) {
   return `${state.auto ? 1 : 0} ${degrees.indexOf(state.rotation)}`
 }
 
-// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline.
+// Writes a temporary file and renames it, so a failed write cannot truncate a saved baseline. Until
+// the new file is in storage, a device that loses power loses it. Older devices have no fsync.
 export function persistRotationBaselineCommand(state: RotationState) {
   return `echo '${formatRotationSettings(state)}' > ${rotationBaselinePath}.tmp && ` +
-    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && echo ok`
+    `mv ${rotationBaselinePath}.tmp ${rotationBaselinePath} && ` +
+    `{ fsync ${rotationBaselinePath} >/dev/null 2>&1; echo ok; }`
 }
 
 // The live settings that match a saved state, as the shell prints them on one line. An unset
@@ -69,10 +67,15 @@ function liveSettingsPatterns(state: RotationState) {
 // The restore goes through the agent, which does not confirm it. Removes the baseline once the
 // live settings match it, waiting up to 2 seconds; otherwise the next session uses it again.
 // Prints "ok" once there is no baseline left (adb shell does not report exit codes).
+// Turning auto-rotate on makes Android save the rotation it has in memory, which can still be the
+// one from before the restore, so the saved one is written again.
 export function clearRotationBaselineCommand(state: RotationState) {
+  const repair = state.auto ? 'case "$(settings get system accelerometer_rotation)" in ' +
+    `1) settings put system user_rotation ${degrees.indexOf(state.rotation)};; esac; ` : ''
   return `[ -f ${rotationBaselinePath} ] || { echo ok; exit; }; i=0; while [ $i -lt 10 ]; do ` +
     `case "$(echo $(${liveSettingsCommand}))" in ${liveSettingsPatterns(state)}) ` +
-    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; sleep 0.2; i=$((i+1)); done; ` +
+    `rm -f ${rotationBaselinePath} && echo ok; exit;; esac; ${repair}` +
+    'sleep 0.2; i=$((i+1)); done; ' +
     'echo the settings did not come back'
 }
 

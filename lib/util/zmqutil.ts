@@ -17,7 +17,9 @@ var log = logger.createLogger('util:zmqutil')
 var socket = function(..._args: Parameters<typeof zmq.socket>) {
   var sock = zmq.socket.apply(zmq, arguments as unknown as Parameters<typeof zmq.socket>)
 
-  ;(['ZMQ_TCP_KEEPALIVE', 'ZMQ_TCP_KEEPALIVE_IDLE', 'ZMQ_IPV6'] as const).forEach(function(opt) {
+  ;([
+    'ZMQ_TCP_KEEPALIVE', 'ZMQ_TCP_KEEPALIVE_IDLE', 'ZMQ_TCP_KEEPALIVE_INTVL', 'ZMQ_IPV6'
+  ] as const).forEach(function(opt) {
     if (process.env[opt]) {
       try {
         sock.setsockopt(zmq[opt], Number(process.env[opt]))

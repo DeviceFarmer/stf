@@ -14,7 +14,6 @@ var dbapi: DbApi = Object.create(null)
 
 import * as uuid from 'uuid'
 import apiutil from '../util/apiutil.js'
-import Promise from 'bluebird'
 import _ from 'lodash'
 import logger from '../util/logger.js'
 import {cleanDisplay} from '../util/displayutil.js'
@@ -98,6 +97,9 @@ interface DbApi {
   sweepDeviceUsage(now: Date, heartbeatTimeout: number): Promise<{closed: number, opened: number}>
   pruneDeviceUsage(before: Date): Promise<r.WriteResult>
   listDeviceUsage(filter: DeviceUsageFilter): Promise<DeviceUsageDocument[]>
+  eachDeviceUsage(filter: DeviceUsageFilter, fields: string[]
+  , callback: (session: DeviceUsageDocument) => void): Promise<void>
+  loadDeviceUsage(ids: string[]): Promise<DeviceUsageDocument[]>
   getReadyGroupsOrderByIndex(index: string): Promise<GroupDocument[]>
   getGroupsByIndex(value: string, index: string): Promise<GroupDocument[]>
   getGroupByIndex(value: string, index: string): Promise<GroupDocument | undefined>
@@ -162,7 +164,7 @@ interface DbApi {
     serial: string
   , group: Pick<GroupDocument, 'name' | 'class' | 'isActive'>
   ): Promise<r.WriteResult>
-  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult>
+  updateDeviceCurrentGroupFromOrigin(serial: string): Promise<r.WriteResult | null>
   askUpdateDeviceOriginGroup(
     serial: string
   , group: GroupRef
@@ -196,9 +198,18 @@ interface DbApi {
   loadUserDevices(email: string): Promise<r.Cursor>
   saveDeviceLog(serial: string, entry: DeviceLogEntry): Promise<r.WriteResult>
   saveDeviceInitialState(serial: string, device: DeviceInitialState): Promise<DeviceDocument | null>
-  setDeviceConnectUrl(serial: string, url: string): Promise<r.WriteResult>
-  unsetDeviceConnectUrl(serial: string): Promise<r.WriteResult>
-  saveDeviceStatus(serial: string, status: number, statusTimeStamp: number): Promise<r.WriteResult>
+  setDeviceConnectUrl(
+    serial: string
+  , url: string
+  , reservationId?: string | null
+  ): Promise<r.WriteResult>
+  unsetDeviceConnectUrl(
+    serial: string
+  , reservationId?: string | null
+  ): Promise<r.WriteResult>
+  saveDeviceStatus(
+    serial: string, status: number, statusTimeStamp: number, providerChannel?: string | null
+  ): Promise<r.WriteResult>
   setDeviceIosStatus(serial: string, status: IosDeviceStatus): Promise<r.WriteResult>
   setDeviceOwner(
     serial: string, owner: DeviceOwner, usage?: string | null, automationLeaseId?: string | null
@@ -206,12 +217,18 @@ interface DbApi {
   ): Promise<DeviceOwnershipWriteResult>
   releaseDeviceOwner(
     serial: string, owner: DeviceOwner, automationLeaseId?: string | null, reason?: string | null
+  , reserveOnAbsent?: boolean
   ): Promise<DeviceOwnershipWriteResult>
   hasDeviceAutomationRelease(serial: string, email: string, leaseId: string): Promise<boolean>
   reserveDeviceOwner(serial: string): Promise<r.WriteResult>
+  requestDeviceRelease(channel: string, reservationId?: string | null): Promise<r.WriteResult>
   clearDeviceRestoreOwner(serial: string): Promise<r.WriteResult>
+  dropRestoreClaim(serial: string, email: string): Promise<boolean>
   setDevicePresent(serial: string): Promise<r.WriteResult>
   setDeviceAbsent(serial: string): Promise<r.WriteResult>
+  setProviderDeviceAbsent(
+    serial: string, providerChannel: string, reserveOwner: boolean
+  ): Promise<DeviceOwnershipWriteResult>
   setDeviceAirplaneMode(serial: string, enabled: boolean): Promise<r.WriteResult>
   setDeviceBattery(serial: string, battery: DeviceBattery): Promise<r.WriteResult>
   setDeviceBrowser(serial: string, browser: DeviceBrowser): Promise<r.WriteResult>
@@ -222,7 +239,9 @@ interface DbApi {
   setDeviceMaintenance(serial: string, maintenance: DeviceMaintenance | null):
     Promise<r.WriteResultWithChanges>
   setDeviceReverseForwards(serial: string, forwards: ReverseForwardFields[]): Promise<r.WriteResult>
-  setDeviceReady(serial: string, channel: string): Promise<r.WriteResultWithChanges>
+  setDeviceReady(
+    serial: string, channel: string, autoRestoreOwner?: boolean
+  ): Promise<r.WriteResultWithChanges>
   saveDeviceIdentity(serial: string, identity: DeviceIdentity): Promise<r.WriteResult>
   getDevices(): Promise<DeviceDocument[]>
   loadDevices(groups: string[]): Promise<DeviceDocument[]>
@@ -325,7 +344,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
 
   function updateDevicesForMigration() {
     return getDevices().then(function(devices) {
-      return Promise.map(devices, function(device) {
+      return Promise.all(devices.map(async function(device) {
         return db.run(r.table('devices').get<DeviceDocument>(device.serial).update({
           group: {
             name:
@@ -357,7 +376,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
               , r.row('group')('owner'))
           }
         }))
-      })
+      }))
     })
   }
 
@@ -369,7 +388,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
     }
 
     return dbapi.getGroups().then(function(groups: GroupDocument[]) {
-      return Promise.map(groups, function(group) {
+      return Promise.all(groups.map(async function(group) {
         return db.run(r.table('groups').get<GroupDocument>(group.id).update({
           name:
             r.branch(
@@ -397,7 +416,7 @@ dbapi.updateBootStrap = function(rootGroup, env) {
             , _.union([env.STF_ADMIN_EMAIL], _.difference(group.users, [rootGroup.owner.email]))
             , r.row('users'))
         }))
-      })
+      }))
     })
   }
 
@@ -439,7 +458,7 @@ dbapi.createBootStrap = function(env) {
 
   function updateUsersForMigration(group: GroupDocument) {
     return dbapi.getUsers().then(function(users: UserDocument[]) {
-      return Promise.map(users, function(user) {
+      return Promise.all(users.map(async function(user) {
         return db.run(r.table('users').get<UserDocument>(user.email).update({
           privilege: user.email !== group.owner.email ? apiutil.USER : apiutil.ADMIN
         , groups: {
@@ -473,13 +492,13 @@ dbapi.createBootStrap = function(env) {
           }
           return stats
         })
-      })
+      }))
     })
   }
 
   function updateDevicesForMigration(group: GroupDocument) {
     return getDevices().then(function(devices) {
-      return Promise.map(devices, function(device) {
+      return Promise.all(devices.map(async function(device) {
         return db.run(r.table('devices').get<DeviceDocument>(device.serial).update({
           group: {
             id: group.id
@@ -499,7 +518,7 @@ dbapi.createBootStrap = function(env) {
           }
           return stats
         })
-      })
+      }))
     })
   }
 
@@ -651,7 +670,7 @@ async function sweepDeviceUsage(now: Date, heartbeatTimeout: number) {
 // and opens the ones a failed recording left out. Uses the same idempotent writes as the live
 // recording, so it is safe to run next to it and from several reapers.
 dbapi.sweepDeviceUsage = function(now, heartbeatTimeout) {
-  return Promise.resolve(sweepDeviceUsage(now, heartbeatTimeout))
+  return sweepDeviceUsage(now, heartbeatTimeout)
 }
 
 dbapi.pruneDeviceUsage = function(before) {
@@ -664,9 +683,9 @@ async function rowsOf(query: r.Sequence) {
 
 // The sessions that overlap [from, to): started before to, and still open or ended after from.
 // One query uses one index, so each is bounded by the narrowest one it has: the user's or the
-// device's rows, or else the rows that ended after from plus the open ones. Never all history,
-// and sorted here: an orderBy without an index stops at 100,000 rows.
-async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
+// device's rows, or else the open rows plus the ones that ended after from. Never all history.
+// A session that closes between the last two can be in both.
+function overlappingUsage({from, to, email, serial}: DeviceUsageFilter): r.Sequence[] {
   const overlaps = function(session: r.Expression<any>) {
     let match = session('start').lt(to)
       .and(session.hasFields('end').not().or(session('end').gt(from)))
@@ -676,25 +695,67 @@ async function listDeviceUsage({from, to, email, serial}: DeviceUsageFilter) {
     return match
   }
   const table = r.table('deviceUsage')
-  let lists: DeviceUsageDocument[][]
   if (typeof email === 'string') {
-    lists = [await rowsOf(table.getAll(email, {index: 'email'}).filter(overlaps))]
+    return [table.getAll(email, {index: 'email'}).filter(overlaps)]
   }
-  else if (typeof serial === 'string') {
-    lists = [await rowsOf(table.getAll(serial, {index: 'serial'}).filter(overlaps))]
+  if (typeof serial === 'string') {
+    return [table.getAll(serial, {index: 'serial'}).filter(overlaps)]
   }
-  else {
-    lists = await Promise.all([
-      rowsOf(table.between(from, rx.maxval, {index: 'end', left_bound: 'open'}).filter(overlaps))
-    , rowsOf(table.between(rx.minval, rx.maxval, {index: 'open'}).filter(overlaps))
-    ])
-  }
-  // A session that closed between the two reads is in both
+  return [
+    table.between(rx.minval, rx.maxval, {index: 'open'}).filter(overlaps)
+  , table.between(from, rx.maxval, {index: 'end', left_bound: 'open'}).filter(overlaps)
+  ]
+}
+
+// Sorted here: an orderBy without an index stops at 100,000 rows
+async function listDeviceUsage(filter: DeviceUsageFilter) {
+  const lists = await Promise.all(overlappingUsage(filter).map(rowsOf))
   return _.sortBy(_.uniqBy(lists.flat(), 'id'), session => session.start.getTime(), 'id')
 }
 
 dbapi.listDeviceUsage = function(filter) {
-  return Promise.resolve(listDeviceUsage(filter))
+  return listDeviceUsage(filter)
+}
+
+// Hands over the same sessions one by one, unordered and with only the given fields, so that a
+// long period is never in memory as a whole. The open ones come first and completely: one that
+// closes meanwhile is left out of the second query's rows, and none is missed.
+async function eachDeviceUsage(filter: DeviceUsageFilter, fields: string[]
+, callback: (session: DeviceUsageDocument) => void) {
+  const open = new Set<string>()
+  for (const query of overlappingUsage(filter)) {
+    const cursor = await db.run(query.pluck(...fields)) as r.Cursor
+    await new Promise<void>((resolve, reject) => {
+      cursor.each((err: Error | null, session: DeviceUsageDocument) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        if (!open.has(session.id)) {
+          if (!session.end) {
+            open.add(session.id)
+          }
+          callback(session)
+        }
+      }, resolve)
+    })
+  }
+}
+
+dbapi.eachDeviceUsage = function(filter, fields, callback) {
+  return eachDeviceUsage(filter, fields, callback)
+}
+
+// In the order of the IDs, without the ones that are gone. RethinkDB takes up to 100,000 of them
+// at a time.
+dbapi.loadDeviceUsage = async function(ids) {
+  const rows = new Map<string, DeviceUsageDocument>()
+  for (const part of _.chunk(ids, 10000)) {
+    for (const row of await rowsOf(r.table('deviceUsage').getAll(rx.args(part)))) {
+      rows.set(row.id, row)
+    }
+  }
+  return ids.map(id => rows.get(id)).filter(row => typeof row !== 'undefined')
 }
 
 dbapi.getReadyGroupsOrderByIndex = function(index) {
@@ -1392,14 +1453,22 @@ dbapi.updateDeviceGroupName = function(serial, group) {
 
 dbapi.updateDeviceCurrentGroupFromOrigin = function(serial) {
   return db.run(r.table('devices').get<DeviceDocument>(serial)).then(function(device) {
-    return db.run(r.table('groups').get<GroupDocument>(device!.group.origin)).then(function(group) {
+    // A group can still list a device that was deleted
+    if (!device) {
+      return null
+    }
+    return db.run(r.table('groups').get<GroupDocument>(device.group.origin)).then(function(group) {
+      if (!group) {
+        log.warn('Unable to find the origin group "%s" of device "%s"', device.group.origin, serial)
+        return null
+      }
       return db.run(r.table('devices').get<DeviceDocument>(serial).update({group: {
         id: r.row('group')('origin')
       , name: r.row('group')('originName')
-      , owner: group!.owner
-      , lifeTime: group!.dates[0]
-      , class: group!.class
-      , repetitions: group!.repetitions
+      , owner: group.owner
+      , lifeTime: group.dates[0]
+      , class: group.class
+      , repetitions: group.repetitions
       }}))
     })
   })
@@ -1481,9 +1550,9 @@ dbapi.deleteUserGroup = function(id) {
   function deleteUserGroup(group: GroupDocument): Promise<'deleted'> {
     return dbapi.deleteGroup(group.id)
       .then(function() {
-        return Promise.map(group.users, function(email) {
+        return Promise.all(group.users.map(async function(email) {
           return dbapi.removeGroupUser(group.id, email)
-        })
+        }))
       })
       .then(function() {
         return dbapi.releaseUserGroupInstance(group.owner.email)
@@ -1812,41 +1881,42 @@ dbapi.saveDeviceInitialState = function(serial, device) {
   })
 }
 
-dbapi.setDeviceConnectUrl = function(serial, url) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    remoteConnectUrl: url
-  , remoteConnect: true
+// The device can report it after its owner left, or even when the next one has it. Older devices
+// do not say which reservation it is about, and it is '' when nobody had the device. A processor
+// older than the reservations stores an owner without one.
+function updateRemoteConnect(
+  serial: string
+, reservationId: string | null | undefined
+, state: Pick<DeviceDocument, 'remoteConnect' | 'remoteConnectUrl'>
+) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return typeof reservationId === 'string' ? r.branch(r.branch(
+      device('owner').default(null).eq(null)
+    , reservationId === ''
+    , reservationId !== '' &&
+        device('owner')('reservationId').default(reservationId).eq(reservationId)
+    ), state, {}) : state
   }))
 }
 
-dbapi.unsetDeviceConnectUrl = function(serial) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    remoteConnectUrl: null
-  , remoteConnect: false
-  }))
+dbapi.setDeviceConnectUrl = function(serial, url, reservationId) {
+  return updateRemoteConnect(serial, reservationId, {remoteConnectUrl: url, remoteConnect: true})
 }
 
-dbapi.saveDeviceStatus = function(serial, status, statusTimeStamp) {
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
-    status:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , status
-      , r.row('status')
-      )
-  , statusChangedAt:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , r.now()
-      , r.row('statusChangedAt')
-      )
-  , statusTimeStamp:
-      r.branch(
-        r.expr(statusTimeStamp).gt(r.row('statusTimeStamp'))
-      , statusTimeStamp
-      , r.row('statusTimeStamp')
-      )
-  }))
+dbapi.unsetDeviceConnectUrl = function(serial, reservationId) {
+  return updateRemoteConnect(serial, reservationId, {remoteConnectUrl: null, remoteConnect: false})
+}
+
+dbapi.saveDeviceStatus = function(serial, status, statusTimeStamp, providerChannel = null) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(
+    function(device: r.Expression<DeviceDocument>) {
+      const newer = r.expr(statusTimeStamp).gt(device('statusTimeStamp'))
+      const current = providerChannel === null ? newer :
+        newer.and(device('provider')('channel').default(null).eq(providerChannel))
+      return r.branch(current, {status, statusTimeStamp, statusChangedAt: r.now()}, {})
+    }))
 }
 
 function sameReservation(current: DeviceOwner | null | undefined, owner: DeviceOwner) {
@@ -1867,8 +1937,9 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
     // it, and continuing then would hand this owner the previous owner's session.
     const current = device('owner').default({})
     const stamp = device('ownerSession').default({})
-    const sameOwner = current('email').default(null).eq(owner.email)
+    const sameHolder = current('email').default(null).eq(owner.email)
       .and(current('reservationId').default('').eq(reservationId || ''))
+    const sameOwner = sameHolder
       .and(stamp('email').default(null).eq(owner.email))
       .and(stamp('reservationId').default('').eq(reservationId || ''))
     // A new reservation supersedes an older reboot/restore claim in the same write.
@@ -1877,6 +1948,9 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
     , automationLeaseId: automationLeaseId || null
     , ownerTimeout: timeout || null
     , restoreOwner: null
+      // Another processor may still have to store the leave that ended the previous Remote Debug
+    , remoteConnect: r.branch(sameHolder, device('remoteConnect').default(false), false)
+    , remoteConnectUrl: r.branch(sameHolder, device('remoteConnectUrl').default(null), null)
     , ownerSession: r.branch(sameOwner, device('ownerSession').default(null)
       , {id: sessionId, start: at, email: owner.email, reservationId})
     }
@@ -1920,11 +1994,52 @@ dbapi.setDeviceOwner = function(serial, owner, usage, automationLeaseId, timeout
   })
 }
 
+function restoreOwnerSnapshot(device: r.Expression<DeviceDocument>, expiresAt: number) {
+  return {
+    email: device('owner')('email')
+  , usage: device('usage').default(null)
+  , timeout: device('ownerTimeout').default(null)
+  , expiresAt: expiresAt
+  }
+}
+
+// Whether somebody asked to end the reservation that is still on the row
+function isReleaseRequested(device: r.Expression<DeviceDocument>) {
+  return device('owner').default(null).ne(null)
+    .and(device('releaseRequested').default(null).eq(device('owner')('reservationId').default('')))
+}
+
+function releaseRestoreOwner(
+  device: r.Expression<DeviceDocument>
+, leaseId: r.Expression<string | null>
+, expiresAt: number
+, reason?: string | null
+, reserveOnAbsent?: boolean
+) {
+  // Any release other than the device going away is the owner or a timeout letting go, so a claim
+  // taken for a reboot that never came ends too. On device_absent with --auto-restore-owner,
+  // snapshot the owner atomically before clearing it so a retiring worker's Leave cannot beat
+  // DeviceAbsentMessage and drop the lease.
+  if (reason && reason !== 'device_absent') {
+    return null
+  }
+  if (reserveOnAbsent && reason === 'device_absent') {
+    return r.branch(
+      leaseId.ne(null).or(device('maintenance').default(null).ne(null))
+        .or(isReleaseRequested(device))
+    , null
+    , restoreOwnerSnapshot(device, expiresAt)
+    )
+  }
+  return device('restoreOwner').default(null)
+}
+
 // Only a matching reservation may clear owner and usage. An early Leave from another
 // processor records its reservation so it cannot be reinstated by a delayed Join.
-dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
+dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason, reserveOnAbsent) {
   const reservationId = owner.reservationId || null
   const at = new Date()
+  const expiresAt = at.getTime() + deviceutil.OWNER_CLAIM_TIMEOUT
   return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
     device: r.Expression<DeviceDocument>
   ) {
@@ -1935,10 +2050,10 @@ dbapi.releaseDeviceOwner = function(serial, owner, automationLeaseId, reason) {
     const release = {
       owner: null, automationLeaseId: null, usage: null, ownerTimeout: null
     , usageChangedAt: r.now(), logs_enabled: false, ownerSession: null
-      // A device that leaves because it went away keeps its reboot claim. Any other release is
-      // the owner or a timeout letting go, so a claim taken for a reboot that never came ends too.
-    , restoreOwner: reason && reason !== 'device_absent' ? null :
-        device('restoreOwner').default(null)
+      // The device stops Remote Debug by itself when its owner leaves
+    , remoteConnect: false, remoteConnectUrl: null
+    , releaseRequested: null
+    , restoreOwner: releaseRestoreOwner(device, leaseId, expiresAt, reason, reserveOnAbsent)
     , automationRelease: r.branch(leaseId.ne(null)
       , {email: owner.email, leaseId}, device('automationRelease').default(null))
     }
@@ -1995,26 +2110,40 @@ dbapi.hasDeviceAutomationRelease = function(serial, email, leaseId) {
 // Snapshots the current owner so it can be handed back if the device returns before expiresAt.
 // Writing only, never clearing: a device that has already left fires this again when its old
 // worker retires, by which time the row is unowned and a clear would drop the live claim.
-dbapi.reserveDeviceOwner = function(serial) {
-  var expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+function ownerClaim(device: r.Expression<DeviceDocument>, expiresAt: number) {
+  // A device in maintenance is not given back after a reboot, so it is not claimed either
+  return r.branch(
+    device('automationLeaseId').default(null).ne(null)
+      .or(device('maintenance').default(null).ne(null))
+      .or(isReleaseRequested(device))
+  , {restoreOwner: null}
+  , r.branch(
+      device('owner').default(null).eq(null)
+    , {}
+    , {restoreOwner: restoreOwnerSnapshot(device, expiresAt)}
+    )
+  )
+}
 
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(device) {
-    // A device in maintenance is not given back after a reboot, so it is not claimed either
+dbapi.reserveDeviceOwner = function(serial) {
+  const expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+  return db.run(r.table('devices').get<DeviceDocument>(serial)
+    .update(device => ownerClaim(device, expiresAt)))
+}
+
+// Remembers that a reservation is to end. A worker that is there ends it by itself, and refuses the
+// same requests as this. Without one the owner stays on the row, and must not get the device back.
+dbapi.requestDeviceRelease = function(channel, reservationId) {
+  return db.run(r.table('devices').getAll(channel, {index: 'channel'}).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    const current = device('owner').default({})('reservationId').default('')
     return r.branch(
-      device('automationLeaseId').default(null).ne(null)
-        .or(device('maintenance').default(null).ne(null))
-    , {restoreOwner: null}
-    , r.branch(
-        device('owner').default(null).eq(null)
-      , {}
-      , {restoreOwner: {
-            email: device('owner')('email')
-          , usage: device('usage').default(null)
-          , timeout: device('ownerTimeout').default(null)
-          , expiresAt: expiresAt
-          }
-        }
-      )
+      device('owner').default(null).eq(null)
+        .or(device('automationLeaseId').default(null).ne(null))
+        .or(reservationId ? current.ne(reservationId) : false)
+    , {}
+    , {releaseRequested: current, restoreOwner: null}
     )
   }))
 }
@@ -2023,6 +2152,21 @@ dbapi.clearDeviceRestoreOwner = function(serial) {
   return db.run(r.table('devices').get<DeviceDocument>(serial).update({
     restoreOwner: null
   }))
+}
+
+// Gives up the claim of a user on a device that waits to go back to them. False if there is none
+// anymore, for example because they have the device again.
+dbapi.dropRestoreClaim = function(serial, email) {
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return r.branch(
+      device('owner').default(null).eq(null)
+        .and(device('restoreOwner').default({})('email').default(null).eq(email))
+    , {restoreOwner: null}
+    , {}
+    )
+  })).then(result => result.replaced > 0)
 }
 
 dbapi.setDevicePresent = function(serial) {
@@ -2040,6 +2184,25 @@ dbapi.setDeviceAbsent = function(serial) {
     present: false
   , presenceChangedAt: r.now()
   }))
+}
+
+// Check the channel in the update itself. A separate read would race a new introduction.
+dbapi.setProviderDeviceAbsent = function(serial, providerChannel, reserveOwner) {
+  const expiresAt = Date.now() + deviceutil.OWNER_CLAIM_TIMEOUT
+  const absent = {present: false, presenceChangedAt: r.now()}
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(function(
+    device: r.Expression<DeviceDocument>
+  ) {
+    return r.branch(
+      device('provider')('channel').default(null).eq(providerChannel)
+    , reserveOwner ? r.expr(absent).merge(ownerClaim(device, expiresAt)) : absent
+    , {}
+    )
+  }, {returnChanges: 'always'})).then(function(result) {
+    const applied = (result.changes || []).some(change =>
+      change.new_val?.provider?.channel === providerChannel)
+    return {...result, applied}
+  })
 }
 
 dbapi.setDeviceAirplaneMode = function(serial, enabled) {
@@ -2127,10 +2290,30 @@ dbapi.setDeviceReverseForwards = function(serial, forwards) {
   }))
 }
 
+// An owner who is still there when a new worker is ready had one that ended without a goodbye. An
+// earlier claim says nothing about how long ago that was, as the device can have been back since.
+// The new worker knows, and does not take the owner after too long.
+function claimAfterCrash(device: r.Expression<DeviceDocument>, at: number) {
+  const email = device('owner')('email')
+  const last = device('crashRestores').default({email: null, since: 0, count: 0})
+  const recent = last('email').eq(email)
+    .and(last('since').gt(at - deviceutil.CRASH_RESTORE_WINDOW))
+  const refused = device('automationLeaseId').default(null).ne(null)
+    .or(device('maintenance').default(null).ne(null))
+    .or(isReleaseRequested(device))
+    .or(recent.and(last('count').ge(deviceutil.MAX_CRASH_RESTORES)))
+  return r.branch(refused, {restoreOwner: null}, {
+    restoreOwner: restoreOwnerSnapshot(device, at + deviceutil.OWNER_CLAIM_TIMEOUT)
+  , crashRestores: r.branch(recent
+    , {count: last('count').add(1)}
+    , {email, since: at, count: 1})
+  })
+}
+
 // Returns the row it wrote, so the caller can settle a pending owner claim without reading it back
-dbapi.setDeviceReady = function(serial, channel) {
+dbapi.setDeviceReady = function(serial, channel, autoRestoreOwner) {
   const at = new Date()
-  return db.run(r.table('devices').get<DeviceDocument>(serial).update({
+  const ready = {
     channel: channel
   , ready: true
   , owner: null
@@ -2140,9 +2323,19 @@ dbapi.setDeviceReady = function(serial, channel) {
   , ownerTimeout: null
   , usageChangedAt: r.now()
   , logs_enabled: false
-  , restoreOwner: keepManualRestoreClaim()
   , reverseForwards: []
-  }, {returnChanges: 'always'})).then(async function(result) {
+  }
+  const kept = {...ready, restoreOwner: keepManualRestoreClaim()}
+  return db.run(r.table('devices').get<DeviceDocument>(serial).update(
+    autoRestoreOwner ? function(device: r.Expression<DeviceDocument>) {
+      return r.branch(
+        device('owner').default(null).eq(null)
+      , ready
+      , r.expr({...ready, releaseRequested: null}).merge(claimAfterCrash(device, at.getTime()))
+      )
+    } : kept
+  , {returnChanges: 'always'}
+  )).then(async function(result) {
     await deviceUsage.recordTransitions(result?.changes, 'device_ready', at)
     return result
   })
@@ -2292,6 +2485,12 @@ dbapi.loadDeviceByOrigin = function(groups, serial) {
   })
 }
 
+// RethinkDB errors quote the whole query in the message and the stack, and callers log those.
+// For queries that contain an access token.
+function withoutQuery(err: Error & {msg?: string}): never {
+  throw err.msg ? new Error(err.name + ': ' + err.msg) : err
+}
+
 dbapi.saveUserAccessToken = function(email, token) {
   return db.run(r.table('accessTokens').insert({
     email: email
@@ -2299,6 +2498,7 @@ dbapi.saveUserAccessToken = function(email, token) {
   , title: token.title
   , jwt: token.jwt
   }, {returnChanges: true}))
+    .catch(withoutQuery)
 }
 
 dbapi.removeUserAccessTokens = function(email) {
@@ -2315,6 +2515,7 @@ dbapi.removeUserAccessToken = function(email, title) {
 
 dbapi.removeAccessToken = function(id) {
   return db.run(r.table('accessTokens').get<AccessTokenDocument>(id).delete())
+    .catch(withoutQuery)
 }
 
 dbapi.loadAccessTokens = function(email) {
@@ -2325,6 +2526,7 @@ dbapi.loadAccessTokens = function(email) {
 
 dbapi.loadAccessToken = function(id) {
   return db.run(r.table('accessTokens').get<AccessTokenDocument>(id))
+    .catch(withoutQuery)
 }
 
 export default dbapi

@@ -1,4 +1,5 @@
 import {useEffect, useEffectEvent, useRef} from 'react'
+import {leftByItself} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {currentUser} from '@/core/user'
 
@@ -56,12 +57,12 @@ export function useRebootRestore({
       // If a background tab coalesced the whole reboot via requestAnimationFrame, lost never
       // became true; rebind when the worker channel or reboot reservation changed underneath us.
       const channelReplaced = Boolean(deviceChannel && deviceChannel !== joined.channel)
-      // leaveReason can still be 'device_absent' here: the websocket sends none when the device
+      // leaveReason can still tell that the device left here: the websocket sends none when it
       // returns to the same owner (see its JoinGroupMessage handler).
       const reservationReplacedAfterAbsence = Boolean(
         acceptedManual && ownerReservationId &&
         acceptedManual.reservationId !== ownerReservationId &&
-        leaveReason === 'device_absent'
+        leftByItself(leaveReason)
       )
       if (channelReplaced || reservationReplacedAfterAbsence) {
         const key = `${deviceChannel}:${ownerReservationId || 'owner'}`
@@ -80,7 +81,7 @@ export function useRebootRestore({
         lostToDeparture.current = true
       }
       else if (!freeWindowExpired.current &&
-          (leaveReason === 'device_absent' || Boolean(joined && deviceChannel !== joined.channel))) {
+          (leftByItself(leaveReason) || Boolean(joined && deviceChannel !== joined.channel))) {
         lostToDeparture.current = true
       }
     }

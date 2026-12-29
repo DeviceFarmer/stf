@@ -10,6 +10,9 @@ export interface IosDeviceState {
   automationLease?: string
   ios?: IosDeviceStatus
   info?: {ProductType?: string, ProductVersion?: string, DeviceName?: string}
+  screen?: 'mjpeg' | 'coredevice'
+  rotation?: number
+  simulator?: boolean
 }
 
 export class PrototypeClient {

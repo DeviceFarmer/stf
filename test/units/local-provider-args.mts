@@ -1,6 +1,10 @@
+import {once} from 'node:events'
+import net from 'node:net'
+
 import {expect} from 'chai'
 import yargs from 'yargs'
 
+import * as adbGateway from '../../lib/cli/adb-gateway/index.js'
 import * as local from '../../lib/cli/local/index.js'
 import * as device from '../../lib/cli/device/index.js'
 import * as provider from '../../lib/cli/provider/index.js'
@@ -42,6 +46,13 @@ describe('stf local provider args', function() {
     expect(providerSerials(['--no-screen-reset'])).to.deep.equal([])
   })
 
+  it('should pass --cleanup-restore-settings through, which is off by default', function() {
+    expect(providerArgv(['emulator-5554']).cleanupRestoreSettings).to.equal(false)
+    const argv = providerArgv(['emulator-5554', '--cleanup-restore-settings'])
+    expect(argv.serial).to.deep.equal(['emulator-5554'])
+    expect(argv.cleanupRestoreSettings).to.equal(true)
+  })
+
   it('should pass the screen codec and scrcpy-server through', function() {
     const argv = providerArgv([
       'emulator-5554', '--screen-codec', 'jpeg', '--scrcpy-server', '/opt/scrcpy-server'
@@ -49,6 +60,11 @@ describe('stf local provider args', function() {
     expect(argv.serial).to.deep.equal(['emulator-5554'])
     expect(argv.screenCodec).to.equal('jpeg')
     expect(argv.scrcpyServer).to.equal('/opt/scrcpy-server')
+  })
+
+  it('should offer the sound of devices only when asked to', function() {
+    expect(providerArgv(['emulator-5554']).deviceAudio).to.equal(false)
+    expect(providerArgv(['emulator-5554', '--device-audio']).deviceAudio).to.equal(true)
   })
 
   it('should default to auto codec without a scrcpy-server', function() {
@@ -67,6 +83,124 @@ describe('stf local provider args', function() {
         process.env.STF_SCRCPY_SERVER = saved
       }
     }
+  })
+})
+
+describe('stf local ADB gateway args', function() {
+  function gatewayArgs(...args: string[]) {
+    return local.adbGatewayArgs(parse(local, ['local', '--provider', 'lab-1'].concat(args)))
+  }
+
+  it('should be off by default', function() {
+    expect(parse(local, ['local']).adbGateway).to.equal(false)
+  })
+
+  it('should point the gateway at the local units', function() {
+    const argv = parse(adbGateway, gatewayArgs('--port', '8100', '--api-port', '8106'
+    , '--adb-gateway-port', '8107', '--provider-min-port', '8400', '--provider-max-port', '8500'))
+    expect(argv.listen).to.equal('127.0.0.1:8107')
+    expect(argv.stfUrl).to.equal('http://127.0.0.1:8106/')
+    expect(argv.publicUrl).to.equal('http://localhost:8100/')
+    expect(argv.provider).to.deep.equal(['lab-1=127.0.0.1:8400-8500'])
+  })
+
+  it('should accept another address only behind HTTPS', function() {
+    expect(() => gatewayArgs('--public-ip', '192.0.2.1'))
+      .to.throw(/cannot serve http:\/\/192\.0\.2\.1:7100\/.*loopback/)
+    expect(parse(adbGateway, gatewayArgs('--public-ip', '192.0.2.1'
+    , '--app-url', 'https://stf.example.org/')).publicUrl).to.equal('https://stf.example.org/')
+  })
+
+  it('should refuse a missing provider and a name the gateway does not accept', function() {
+    expect(() => local.adbGatewayArgs(parse(local, ['local', '--no-provider'])))
+      .to.throw(/local Android provider/)
+    expect(() => local.adbGatewayArgs(parse(local, ['local', '--provider', 'my mac'])))
+      .to.throw(/--provider name/)
+  })
+
+  it('should refuse ports the gateway does not accept', function() {
+    // Devices get every fourth port from the second one on for Remote ADB
+    expect(() => gatewayArgs('--provider-min-port', '5036', '--provider-max-port', '5100'))
+      .to.throw(/cannot use --provider-min-port 5036 with --provider-max-port 5100: .*not 5037/)
+    expect(() => gatewayArgs('--provider-min-port', '5037', '--provider-max-port', '5100'))
+      .to.not.throw()
+    expect(() => gatewayArgs('--provider-min-port', '7400', '--provider-max-port', '7402'))
+      .to.throw(/--provider-max-port 7402: .*at least one device/)
+    expect(() => gatewayArgs('--adb-gateway-port', '70000'))
+      .to.throw(/cannot use --adb-gateway-port 70000: The listen port must be a TCP port/)
+    expect(() => gatewayArgs('--api-port', '70000'))
+      .to.throw(/cannot use --api-port 70000: .*must be a TCP port/)
+  })
+
+  it('should leave the signals to the handlers of stf local', function() {
+    const before = process.listenerCount('SIGTERM')
+    gatewayArgs()
+    expect(process.listenerCount('SIGTERM')).to.equal(before)
+  })
+})
+
+describe('stf local port check', function() {
+  const servers: net.Server[] = []
+
+  async function listen(host?: string) {
+    const server = net.createServer()
+    servers.push(server)
+    server.listen({port: 0, host})
+    await once(server, 'listening')
+    return (server.address() as net.AddressInfo).port
+  }
+
+  // Port 0 is always free, so that the defaults do not depend on what else runs here
+  function busyPorts(...args: (string | number)[]) {
+    const defaults = parse(local, ['local'])
+    const free = Object.keys(defaults).flatMap(option => {
+      if (/^bind-/.test(option)) {
+        return ['--' + option, 'tcp://127.0.0.1:0']
+      }
+      return /-port$/.test(option) && !/^(adb|poorxy|provider-.*)-port$/.test(option) ?
+        ['--' + option, 0] : []
+    }).filter((_, index, all) => !args.includes(all[index - index % 2]!))
+    return local.busyPorts(parse(local, ['local', ...args.includes('--port') ? [] : ['--port', 0]
+    , ...free, ...args]))
+  }
+
+  afterEach(async function() {
+    await Promise.all(servers.splice(0).map(server => {
+      server.close()
+      return once(server, 'close')
+    }))
+  })
+
+  it('should name every option whose port is in use', async function() {
+    const [port, api, pub] = [await listen(), await listen(), await listen('127.0.0.1')]
+    expect(await busyPorts('--port', port, '--api-port', api, '--bind-dev-pub'
+    , 'tcp://127.0.0.1:' + pub)).to.have.members([
+      '--port ' + port, '--api-port ' + api, '--bind-dev-pub tcp://127.0.0.1:' + pub
+    ])
+  })
+
+  it('should find two options with the same port, and leave the ports free', async function() {
+    // Below the range the system picks port 0 from, or one of the other options could get this port
+    let port = 20000
+    while ((await busyPorts('--port', port)).length) {
+      port++
+    }
+    expect(await busyPorts('--app-port', port, '--auth-port', port)).to.have.length(1)
+    expect(await busyPorts('--app-port', port)).to.deep.equal([])
+  })
+
+  it('should check the ADB gateway port only when the gateway is on', async function() {
+    const port = await listen('127.0.0.1')
+    expect(await busyPorts('--adb-gateway-port', port)).to.deep.equal([])
+    expect(await busyPorts('--adb-gateway', '--adb-gateway-port', port))
+      .to.deep.equal(['--adb-gateway-port ' + port])
+  })
+
+  it('should ignore the ADB server, the device ports and what it cannot check', async function() {
+    const port = await listen()
+    expect(await busyPorts('--adb-port', port, '--provider-min-port', port
+    , '--provider-max-port', port, '--bind-dev-pub', 'ipc:///tmp/stf', '--api-port', 70000))
+      .to.deep.equal([])
   })
 })
 

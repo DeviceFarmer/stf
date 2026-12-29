@@ -3,6 +3,7 @@ import syrup from '@devicefarmer/stf-syrup'
 import logger from '../../../util/logger.js'
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
+import {withTimeout} from '../../../util/timeout.js'
 import type {
   DevicePluginOptions
 , Router
@@ -28,8 +29,7 @@ export default syrup.serial()
     router.on(wire.SdStatusMessage, function(channel, message) {
       var reply = wireutil.reply(options.serial)
       log.info('Getting SD card status')
-      service.getSdStatus(message)
-        .timeout(30000)
+      withTimeout(service.getSdStatus(message), 30000)
         .then(function(mounted) {
           push.send([
             channel

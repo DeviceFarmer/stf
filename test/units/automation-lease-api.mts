@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import events from 'node:events'
-import Bluebird from 'bluebird'
 import sinon from 'sinon'
 import type {Response} from 'express'
 import type {AddUserDeviceBody, ApiLock, ApiRequest, AutomationLeaseBody}
@@ -12,9 +11,9 @@ import wireutil from '../../lib/wire/util.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
 
 let device: any, receipt: string | null
-const loadDevice = sinon.spy(() => Bluebird.resolve({next(callback: any) {
-  callback(device ? null : new Error('missing'), device && {...device})
-}}))
+const loadDevice = sinon.spy(() => Promise.resolve({
+  toArray: async() => device ? [{...device}] : []
+}))
 const hasDeviceAutomationRelease = sinon.spy(
   async(serial: string, email: string, leaseId: string) => {
     return serial === 'device' && email === 'runner@example.test' && receipt === leaseId
@@ -27,7 +26,7 @@ const restoreLock = mockModule(new URL('../../lib/util/lockutil.js', import.meta
   unlockDevice
 , lockGenericDevice(_req: unknown, _res: unknown, lock: ApiLock) {
     lock.device = device
-    return Bluebird.resolve(true)
+    return Promise.resolve(true)
   }
 }})
 const {addUserDevice, renewAutomationLease, releaseAutomationLease, deleteUserDeviceBySerial,
@@ -36,7 +35,12 @@ const {addUserDevice, renewAutomationLease, releaseAutomationLease, deleteUserDe
   await importFresh(new URL('../../lib/units/api/controllers/user.js', import.meta.url))
 restoreMock()
 restoreLock()
-const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+// The database promises take a few turns of the event loop
+const flush = async() => {
+  for (let i = 0; i < 5; ++i) {
+    await new Promise<void>(resolve => setImmediate(resolve))
+  }
+}
 
 function fixture(body: AutomationLeaseBody = {leaseId: 'lease-a', timeout: 180000}) {
   const router = new events.EventEmitter()
@@ -302,6 +306,55 @@ describe('Automation lease API', function() {
     }
   })
 
+  it('confirms a release that the device did not live to answer', async function() {
+    receipt = null
+    const f = fixture({leaseId: 'lease-a'})
+    releaseAutomationLease(f.req, f.res)
+    await flush()
+    const {channel} = wire.Envelope.decode(f.push.send.firstCall.args[0][1])
+    const left = (leaseId: string) => f.router.emit(wireutil.global, wireutil.global
+      , wireutil.envelope(new wire.LeaveGroupMessage(
+        'device', new wire.OwnerMessage('runner@example.test', 'Runner', 'runner-group')
+        , 'automation_release', leaseId)))
+    left('lease-b')
+    assert.equal(f.router.listenerCount(channel!), 1)
+    left('lease-a')
+    receipt = 'lease-a'
+    await delay(60)
+    assert.deepEqual([f.status(), f.result()], [200, {success: true, leaseId: 'lease-a'}])
+    assert.equal(f.router.listenerCount(channel!), 0)
+    assert.equal(f.router.listenerCount(wireutil.global), 0)
+  })
+
+  for (const [what, message] of [
+    ['the device goes away', (serial: string) => new wire.DeviceAbsentMessage(serial)]
+  , ['a new worker is ready', (serial: string) => new wire.DeviceReadyMessage(serial, 'channel')]
+  ] as const) {
+    it(`soon answers when ${what} before the release reached it`, async function() {
+      const f = fixture({leaseId: 'lease-a'})
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+      try {
+        releaseAutomationLease(f.req, f.res)
+        await flush()
+        f.router.emit(wireutil.global, wireutil.global
+        , wireutil.envelope(message('other')))
+        await clock.tickAsync(15000)
+        assert.equal(f.result(), null)
+        f.router.emit(wireutil.global, wireutil.global
+        , wireutil.envelope(message('device')))
+        await clock.tickAsync(14999)
+        assert.equal(f.result(), null)
+        await clock.tickAsync(1)
+      }
+      finally {
+        clock.restore()
+      }
+      assert.equal(f.status(), 504)
+      assert.equal(f.result().description, 'Device went away before it was released')
+      assert.equal(f.router.listenerCount(wireutil.global), 0)
+    })
+  }
+
   it('keeps legacy release available for an unfenced automation reservation', async function() {
     device.automationLeaseId = null
     const f = fixture()
@@ -329,6 +382,27 @@ describe('Automation lease API', function() {
       assert.equal(f.push.send.callCount, 0)
       assert.equal(f.sub.subscribe.callCount, 0)
     }
+  })
+
+  it('asks for a reboot only in the reservation of the owner who wants it', async function() {
+    async function requested(owner: object, privilege = 'user') {
+      Object.assign(device, {usage: null, automationLeaseId: null, owner})
+      const f = fixture()
+      f.req.user.privilege = privilege
+      rebootUserDeviceBySerial(f.req, f.res)
+      await flush()
+      assert.equal(f.status(), 200)
+      const [channel, data] = f.push.send.firstCall.args[0]
+      assert.equal(channel, 'device-channel')
+      return wire.RebootMessage.decode(wire.Envelope.decode(data).message).reservationId
+    }
+    const own = {email: 'runner@example.test', reservationId: 'r'}
+    assert.equal(await requested(own), 'r')
+    assert.equal(await requested(own, 'admin'), 'r')
+    // From a device unit that does not send any
+    assert.equal(await requested({email: own.email}), null)
+    // An administrator wants it whoever has the device by then
+    assert.equal(await requested({email: 'other@example.test', reservationId: 'o'}, 'admin'), null)
   })
 
   it('allows the owner to read a coordinator device without changing its lease', async function() {

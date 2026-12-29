@@ -1,9 +1,14 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Device} from './devices/types'
 
-const calls = vi.hoisted(() => ({remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
-vi.mock('./api', () => ({api: {delete: calls.remove}}))
-vi.mock('./socket', () => ({emit: calls.emit}))
+type Handler = (event: unknown) => void
+const handlers = vi.hoisted(() => new Map<Handler, string>())
+const calls = vi.hoisted(() => ({get: vi.fn(), remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
+vi.mock('./api', () => ({api: {get: calls.get, delete: calls.remove}}))
+vi.mock('./socket', () => ({emit: calls.emit, getSocket: () => ({
+  on: (event: string, handler: Handler) => handlers.set(handler, event)
+  , off: (_event: string, handler: Handler) => handlers.delete(handler)
+})}))
 vi.mock('./transaction', () => ({createTransaction: calls.transaction
   , TransactionError: class extends Error {
     code: unknown
@@ -12,7 +17,7 @@ vi.mock('./transaction', () => ({createTransaction: calls.transaction
       this.code = code
     }
   }}))
-import {inviteDevice, releaseDevice} from './group'
+import {inviteDevice, kickDevice, releaseDevice} from './group'
 import {TransactionError} from './transaction'
 
 beforeEach(() => {
@@ -37,6 +42,17 @@ describe('conditional device release', () => {
   ])('does not fall back to an unfenced release when ownership is incomplete: %j', async(fields) => {
     await expect(releaseDevice({serial: 'phone', ...fields} as Device)).rejects.toThrow('ownership is unavailable')
     expect(calls.remove).not.toHaveBeenCalled()
+  })
+  it('gives up a device that is kept for this user without naming a reservation', async() => {
+    const kept = {serial: 'phone/one', channel: 'channel', owner: null, claimedByYou: true
+      , claimExpiresAt: Date.now() + 60000} as Device
+    calls.get.mockResolvedValueOnce({device: {owner: null}})
+    await releaseDevice(kept)
+    expect(calls.remove).toHaveBeenCalledExactlyOnceWith('/api/v1/user/devices/phone%2Fone')
+    // Somebody else has it by now
+    calls.get.mockResolvedValueOnce({device: {owner: {email: 'other@example.test'}}})
+    await expect(releaseDevice(kept)).rejects.toThrow('ownership is unavailable')
+    expect(calls.remove).toHaveBeenCalledTimes(1)
   })
   it('retains a server rejection when the reservation changed after confirmation', async() => {
     const error = new Error('Reservation changed')
@@ -63,6 +79,57 @@ describe('confirmed ownership acknowledgement', () => {
   })
 })
 
+describe('release of a device that goes away', () => {
+  const device = {serial: 'phone', channel: 'channel', usable: true, owner: {email: 'a@example.test'}} as Device
+  const fire = (event: string, data: unknown) => handlers.forEach((name, handler) => name === event && handler(data))
+  const release = (serial: string) => fire('device.released', {serial})
+  const change = (data: Partial<Device>) => fire('device.change', {data: {serial: 'phone', ...data}})
+  const disconnected = () => calls.transaction.mockReturnValue({channel: 'tx.test'
+    , promise: Promise.reject(new (TransactionError as any)('Device was disconnected'))})
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([0, 14000])('succeeds when the release is reported %d ms after that', async(wait) => {
+    disconnected()
+    const kick = kickDevice(device)
+    await vi.advanceTimersByTimeAsync(wait)
+    release('phone')
+    expect(await kick).toBe(device)
+    expect(handlers.size).toBe(0)
+  })
+
+  it('succeeds with an older websocket unit', async() => {
+    disconnected()
+    const kick = kickDevice(device)
+    change({owner: null, likelyLeaveReason: 'ungroup_request'})
+    expect(await kick).toBe(device)
+    expect(handlers.size).toBe(0)
+  })
+
+  it('fails when it was never released', async() => {
+    disconnected()
+    const kick = kickDevice(device).catch((error) => error)
+    release('other')
+    change({serial: 'other', owner: null, likelyLeaveReason: 'ungroup_request'})
+    // The end of the worker, and the next one
+    change({owner: null, likelyLeaveReason: 'device_absent'})
+    change({owner: null, ready: true})
+    await vi.advanceTimersByTimeAsync(15000)
+    expect((await kick).message).toBe('Device was disconnected')
+    expect(handlers.size).toBe(0)
+  })
+
+  it('fails at once when it is refused', async() => {
+    calls.transaction.mockReturnValue({channel: 'tx.test'
+      , promise: Promise.reject(new (TransactionError as any)('Device access denied'))})
+    await expect(kickDevice(device)).rejects.toThrow('Device refused')
+  })
+})
+
 describe('refused invitations', () => {
   const device = {serial: 'phone', channel: 'channel', usable: true, owner: null} as Device
 
@@ -76,6 +143,12 @@ describe('refused invitations', () => {
     calls.transaction.mockReturnValue({channel: 'tx.test'
       , promise: Promise.reject(new (TransactionError as any)('Device is under maintenance'))})
     await expect(inviteDevice(device)).rejects.toThrow('Device is under maintenance')
+  })
+
+  it('explains that the screen of an iPhone could not be unlocked', async() => {
+    calls.transaction.mockReturnValue({channel: 'tx.test'
+      , promise: Promise.reject(new (TransactionError as any)('ios_screen_wake_failed'))})
+    await expect(inviteDevice(device)).rejects.toThrow('iPhone screen could not be unlocked')
   })
 
   it('keeps the generic message for other refusals', async() => {

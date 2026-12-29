@@ -5,6 +5,7 @@ import sinon from 'sinon'
 import {WebSocket} from 'ws'
 import wire from '../../lib/wire/index.js'
 import wireutil from '../../lib/wire/util.js'
+import {numbered, orderWaitMs} from '../../lib/wire/ordered.js'
 import {IosBridge, type BridgeOptions} from '../../lib/units/ios-provider/bridge.js'
 import {PrototypeClient, type IosDeviceState} from '../../lib/units/ios-provider/client.js'
 import type {IosDeviceStatus} from '../../lib/util/ios-device-status.js'
@@ -74,6 +75,8 @@ describe('Linux iOS integration', function() {
     const errors: unknown[] = []
     const screens: http.ServerResponse[] = []
     const wdaScreens: http.ServerResponse[] = []
+    const logStreams: http.ServerResponse[] = []
+    const source = {status: 200, body: {source: '<AppiumAUT/>'} as object}
     const sent: {channel: string, envelope: ReturnType<typeof wire.Envelope.decode>}[] = []
     const png = Buffer.alloc(24)
     Buffer.from('89504e470d0a1a0a', 'hex').copy(png)
@@ -108,6 +111,15 @@ describe('Linux iOS integration', function() {
         res.writeHead(200, {'Content-Type': 'multipart/x-mixed-replace; boundary=frame'})
         wdaScreens.push(res)
         res.write(jpegPart)
+      }
+      else if (req.url === '/logs') {
+        res.writeHead(200, {'Content-Type': 'application/x-ndjson'})
+        res.flushHeaders()
+        logStreams.push(res)
+      }
+      else if (req.url === '/source') {
+        requests.push({path: req.url, body: null})
+        res.writeHead(source.status).end(JSON.stringify(source.body))
       }
       else if (req.method === 'GET') {
         requests.push({path: req.url!, body: null})
@@ -181,6 +193,10 @@ describe('Linux iOS integration', function() {
         else if (req.url === '/unlock') {
           response = {locked: false}
         }
+        else if (req.url === '/rotate') {
+          state.rotation = body.rotation
+          response = {rotation: body.rotation}
+        }
         res.end(JSON.stringify(response))
       }
     })
@@ -250,7 +266,7 @@ describe('Linux iOS integration', function() {
     , connectInput: (id, signal, fail) => bridge.connectCoreDeviceInput(id, signal, fail)
     })
     return {bridge, state, requests, sent, send, transact, register, join, requestGroup, gesture
-      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens
+      , errors, activateInput, expectTouches, screenServer, screens, wdaScreens, logStreams, source
       , holdAutomation: () => {
         let finish!: (status: number) => void
         appiumResponse = new Promise(resolve => {
@@ -293,6 +309,176 @@ describe('Linux iOS integration', function() {
     assert.deepEqual(frames, [jpegFrame, jpegFrame])
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Length: 99999999\r\n\r\n')))
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Type: image/jpeg\r\n\r\n')))
+  })
+
+  // What a sender puts on the wire, to be delivered in any order
+  function inOrder(channel: string, ...messages: Buffer[]) {
+    const sent: Buffer[] = []
+    const push = numbered({send: ([, data]) => sent.push(data as Buffer)})
+    messages.forEach(message => push.send([channel, message]))
+    return sent
+  }
+
+  it('runs commands in the order they were sent', async() => {
+    const f = await fixture()
+    await f.join()
+    const typed = () => f.requests.filter(r => r.path === '/text').map(r => r.body.text)
+    const sent = inOrder(f.bridge.channel
+    , ...['S', 't', 'f'].map(text => wireutil.envelope(new wire.TypeMessage(text))))
+    for (const index of [2, 0, 1]) {
+      f.bridge.handle(f.bridge.channel, sent[index]!)
+    }
+    await until(() => typed().length === 3)
+    assert.deepEqual(typed(), ['S', 't', 'f'])
+  })
+
+  it('goes on after a lost command, also when the next one cannot be read', async() => {
+    const f = await fixture()
+    await f.join()
+    const broken = new wire.Envelope(wire.TypeMessage.$code, Buffer.from([255])).encodeNB()
+    const sent = inOrder(f.bridge.channel, broken, broken
+    , wireutil.envelope(new wire.TypeMessage('a')))
+    f.bridge.handle(f.bridge.channel, sent[1]!)
+    f.bridge.handle(f.bridge.channel, sent[2]!)
+    assert.deepEqual(f.requests.filter(r => r.path === '/text'), [])
+    await until(() => f.requests.some(r => r.path === '/text' && r.body.text === 'a'))
+  })
+
+  it('does not run a command that waited in an earlier session', async() => {
+    const f = await fixture()
+    await f.join()
+    const [lost, waiting] = inOrder(f.bridge.channel
+    , wireutil.envelope(new wire.TypeMessage('lost'))
+    , wireutil.transaction('waiting', new wire.PasteMessage('waiting')))
+    f.bridge.handle(f.bridge.channel, waiting!)
+    await f.bridge.leave('ungroup_request')
+    f.requestGroup(900000)
+    await until(() => f.bridge.owner !== null)
+    await new Promise(resolve => setTimeout(resolve, orderWaitMs + 50))
+    f.bridge.handle(f.bridge.channel, lost!)
+    const reply = f.sent.find(({channel}) => channel === 'waiting')
+    assert.equal(wire.TransactionDoneMessage.decode(reply!.envelope.message).success, false)
+    assert.equal((await f.transact(new wire.PasteMessage('next'))).success, true)
+    assert.deepEqual(f.requests.filter(r => r.path === '/text').map(r => r.body.text), ['next'])
+  })
+
+  it('rotates a Mac iPhone and reports the rotation its frames show', async() => {
+    const f = await fixture()
+    f.state.screen = 'mjpeg'
+    f.state.rotation = 0
+    await f.join()
+    const rotations = () => f.sent.filter(item => item.envelope.type === wire.RotationEvent.$code)
+      .map(item => wire.RotationEvent.decode(item.envelope.message).rotation)
+    f.send(new wire.RotateMessage({rotation: 45}))
+    f.send(new wire.RotateMessage({rotation: 90}))
+    await until(() => rotations().length === 1)
+    assert.deepEqual(f.requests.filter(r => r.path === '/rotate').map(r => r.body)
+      , [{rotation: 90}])
+    assert.deepEqual(rotations(), [90])
+
+    // A turn the app makes by itself arrives with the next poll; an unchanged one stays quiet.
+    f.state.rotation = 0
+    await f.bridge.poll()
+    await f.bridge.poll()
+    assert.deepEqual(rotations(), [90, 0])
+  })
+
+  it('streams iOS logs to the owner group until logging stops or the owner leaves', async() => {
+    const f = await fixture()
+    const logs = new wire.LogcatStartMessage([])
+    f.send(logs, true)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(f.logStreams.length, 0)
+    await f.join()
+    assert.equal((await f.transact(logs)).success, true)
+    assert.equal(f.logStreams.length, 1)
+    const entries = () => f.sent.filter(item =>
+      item.envelope.type === wire.DeviceLogcatEntryMessage.$code)
+      .map(item => ({channel: item.channel
+        , ...wire.DeviceLogcatEntryMessage.decode(item.envelope.message)}))
+    const line = (tag: string, priority: number, message: string) => JSON.stringify({
+      date: 1766226000.25, pid: 42, tid: 7, priority, tag, message
+    }) + '\n'
+    const [first, second] = [line('SpringBoard', 4, 'hello'), line('Preferences', 6, 'boom')]
+    f.logStreams[0]!.write(first.slice(0, 20))
+    f.logStreams[0]!.write(first.slice(20) + 'not json\n' + second)
+    await until(() => entries().length === 2)
+    assert.deepEqual(entries().map(({channel, serial, date, pid, tid, priority, tag, message}) =>
+      ({channel, serial, date, pid, tid, priority, tag, message})), [
+      {channel: owner.group, serial, date: 1766226000.25, pid: 42, tid: 7, priority: 4
+        , tag: 'SpringBoard', message: 'hello'}
+    , {channel: owner.group, serial, date: 1766226000.25, pid: 42, tid: 7, priority: 6
+        , tag: 'Preferences', message: 'boom'}
+    ])
+
+    assert.equal((await f.transact(new wire.LogcatApplyFiltersMessage([
+      new wire.LogcatFilter('*', 6)
+    ]))).success, true)
+    f.logStreams[0]!.write(line('SpringBoard', 4, 'quiet') + line('SpringBoard', 7, 'loud'))
+    await until(() => entries().length === 3)
+    assert.equal(entries()[2]!.message, 'loud')
+    const [start, ...rest] = entries().map(entry => entry.seq!)
+    assert.deepEqual(rest, [start! + 1, start! + 2])
+
+    assert.equal((await f.transact(new wire.LogcatStopMessage())).success, true)
+    await until(() => f.logStreams[0]!.destroyed)
+    assert.equal((await f.transact(new wire.LogcatApplyFiltersMessage([]))).success, false)
+
+    assert.equal((await f.transact(logs)).success, true)
+    await f.bridge.leave('ungroup_request')
+    await until(() => f.logStreams[1]!.destroyed)
+    assert.deepEqual(f.errors, [])
+  })
+
+  it('returns the simulator UI hierarchy to its owner only', async() => {
+    const f = await fixture()
+    f.send(new wire.IosSourceMessage(), true)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    assert.equal(f.requests.length, 0)
+    await f.join()
+    const hierarchy = '<AppiumAUT><XCUIElementTypeApplication name="Settings"/></AppiumAUT>'
+    f.source.body = {source: hierarchy}
+    const done = await f.transact(new wire.IosSourceMessage())
+    assert.equal(done.success, true)
+    assert.deepEqual(JSON.parse(done.body!), {source: hierarchy})
+    assert.deepEqual(f.requests.map(req => req.path), ['/source'])
+
+    f.source.status = 409
+    f.source.body = {error: 'IOS_SOURCE_UNSUPPORTED'}
+    const unsupported = await f.transact(new wire.IosSourceMessage())
+    assert.equal(unsupported.success, false)
+    assert.equal(unsupported.data, 'IOS_SOURCE_UNSUPPORTED')
+
+    f.source.status = 200
+    f.source.body = {}
+    const missing = await f.transact(new wire.IosSourceMessage())
+    assert.equal(missing.data, 'IOS_SOURCE_UNAVAILABLE')
+    assert.deepEqual(f.errors, [])
+  })
+
+  it('records the portrait panel size when the iPhone starts in landscape', async() => {
+    const f = await fixture()
+    f.state.rotation = 90
+    await f.register()
+    f.send(new wire.ProbeMessage())
+    const identity = f.sent.find(item => item.envelope.type === wire.DeviceIdentityMessage.$code)
+    const {display} = wire.DeviceIdentityMessage.decode(identity!.envelope.message)
+    assert.deepEqual([display.width, display.height, display.rotation], [1290, 2796, 90])
+  })
+
+  it('reports the latest rotation when probed after a turn', async() => {
+    const f = await fixture()
+    f.state.screen = 'mjpeg'
+    f.state.rotation = 0
+    await f.join()
+    f.send(new wire.RotateMessage({rotation: 90}))
+    await until(() => f.sent.some(item => item.envelope.type === wire.RotationEvent.$code))
+    f.sent.length = 0
+    f.send(new wire.ProbeMessage())
+    await until(() => f.sent.some(item => item.envelope.type === wire.DeviceIdentityMessage.$code))
+    const identity = f.sent.find(item => item.envelope.type === wire.DeviceIdentityMessage.$code)
+    const {display} = wire.DeviceIdentityMessage.decode(identity!.envelope.message)
+    assert.equal(display.rotation, 90)
   })
 
   it('uses WDA frames and completed gestures for a locked iPhone on iOS 26', async() => {
@@ -342,6 +528,20 @@ describe('Linux iOS integration', function() {
       const {from, to, durationMs} = f.requests[1]!.body
       assert.deepEqual({from, to}, {from: {x: 0.5, y: 0.75}, to: {x: 0.5, y: 0.25}})
       assert.ok(durationMs >= 50 && durationMs <= 5000)
+
+      const press = f.gesture(3, null)
+      f.send(new wire.GestureStartMessage({seq: 0, ...press}))
+      f.send(new wire.TouchDownMessage({seq: 1, contact: 0, x: 0.375, y: 0.625, ...press}))
+      f.send(new wire.TouchCommitMessage({seq: 2, ...press}))
+      await new Promise(resolve => setTimeout(resolve, 400))
+      f.send(new wire.TouchUpMessage({seq: 3, contact: 0, ...press}))
+      f.send(new wire.GestureStopMessage({seq: 4, ...press}))
+      await until(() => f.requests.length === 3)
+      assert.equal(f.requests[2]!.path, '/swipe')
+      const held = f.requests[2]!.body
+      const spot = {x: 0.375, y: 0.625}
+      assert.deepEqual({from: held.from, to: held.to}, {from: spot, to: spot})
+      assert.ok(held.durationMs >= 300 && held.durationMs <= 5000)
 
       const closed = once(f.wdaScreens[0]!, 'close')
       ws.send('off')
@@ -665,7 +865,7 @@ describe('Linux iOS integration', function() {
       }
     })
 
-  it('returns a definite refusal when a passcode blocks a managed capture', async() => {
+  it('returns a definite refusal when a passcode blocks a capture', async() => {
     const f = await fixture({autoScreenSleep: true})
     f.requirePasscode()
     await f.bridge.poll()
@@ -677,7 +877,7 @@ describe('Linux iOS integration', function() {
     assert.equal(f.bridge.owner, null)
     const manual = await f.transact(new wire.GroupMessage(owner, 900000, []))
     assert.equal(manual.success, false)
-    assert.equal(manual.data, 'iPhone requires a physical unlock')
+    assert.equal(manual.data, 'ios_screen_wake_failed')
     assert.deepEqual(f.requests.map(request => request.path), ['/unlock', '/unlock'])
     assert.ok(f.sent.every(item => item.envelope.type !== wire.JoinGroupMessage.$code))
   })
@@ -1056,6 +1256,19 @@ describe('Linux iOS integration', function() {
     assert.ok(f.sent.some(item => item.channel === 'reply' &&
       item.envelope.type === wire.TransactionDoneMessage.$code &&
       wire.TransactionDoneMessage.decode(item.envelope.message).success))
+  })
+
+  it('takes text and keys only for the reservation they name', async function() {
+    const f = await fixture()
+    await f.join()
+    const {reservationId} = f.bridge.owner!
+    f.send(new wire.TypeMessage('late', 'earlier'))
+    f.send(new wire.KeyPressMessage('home', 'earlier'))
+    f.send(new wire.TypeMessage('now', reservationId))
+    f.send(new wire.KeyPressMessage('home', reservationId))
+    await until(() => f.requests.length === 2)
+    assert.deepEqual(f.requests.map(req => [req.path, req.body.text]), [['/text', 'now']
+      , ['/home', undefined]])
   })
 
   it('resolves a known iPhone model without a manual market-name override', async function() {

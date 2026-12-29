@@ -103,7 +103,8 @@ function finish(ok: boolean) {
   // The db keeps a live connection open, so exit rather than waiting for the
   // event loop to drain.
   process.exitCode = ok ? 0 : 1
-  db.close()
+  // A failure to close must not change the exit code
+  db.close().catch(function() {})
   setTimeout(function() {
     process.exit(ok ? 0 : 1)
   }, 500)

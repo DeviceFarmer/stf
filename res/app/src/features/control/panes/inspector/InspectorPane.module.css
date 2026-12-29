@@ -1,0 +1,121 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  height: 100%;
+  min-height: 360px;
+}
+
+.toolbar {
+  flex: 0 0 auto;
+  padding: 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+}
+
+.grow {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.panels {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(260px, 3fr);
+  gap: var(--mantine-spacing-xs);
+}
+
+@media (max-width: 900px) {
+  .panels {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(200px, 1fr) minmax(200px, 1fr);
+  }
+}
+
+.tree,
+.detailsScroll {
+  min-height: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding-right: 8px;
+  font-size: var(--mantine-font-size-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+}
+
+.selected,
+.selected:hover {
+  background: var(--mantine-primary-color-light);
+}
+
+.spacer {
+  flex: 0 0 18px;
+}
+
+.type {
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mantine-color-dimmed);
+}
+
+.details {
+  padding: var(--mantine-spacing-xs);
+}
+
+.strategy {
+  width: 1%;
+  white-space: nowrap;
+  font-family: var(--mantine-font-family-monospace);
+}
+
+.value {
+  word-break: break-all;
+}
+
+.locator {
+  padding: 6px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+}
+
+.locator + .locator {
+  margin-top: 6px;
+}
+
+.badge {
+  flex: 0 0 auto;
+}
+
+.copy {
+  margin-left: auto;
+}
+
+.code {
+  margin-top: 4px;
+  padding: 4px 6px;
+  font-size: var(--mantine-font-size-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+td.copy {
+  width: 1%;
+  margin: 0;
+}

@@ -6,6 +6,7 @@
 /.env
 /ios.local.json
 /.gitignore
+/.github/scripts/appium-grid/
 /.github/scripts/docker-compose-smoke.py
 /.github/scripts/docker-npmrc-smoke.py
 /.github/scripts/docker-runtime-smoke.mjs

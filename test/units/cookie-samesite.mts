@@ -18,6 +18,9 @@ import {authArgs} from '../../lib/cli/local/index.js'
 import type AuthMock from '../../lib/units/auth/mock.js'
 import type AppUnit from '../../lib/units/app/index.js'
 import {importFresh, mockModule} from '../helpers/module-mock.mts'
+import {onLoopback} from '../helpers/on-loopback.mts'
+// Express would load it for the first page, within the time limit of a test
+import 'pug'
 
 function parseCli(module: any, args: string[]): any {
   let parsed: any
@@ -91,6 +94,59 @@ function findCookie(cookies: string[], name: string): string | null {
   }
   return null
 }
+
+// Loaded here, as it takes longer than a test may on a busy machine
+const restoreDbIndex = mockModule(new URL('../../lib/db/index.js', import.meta.url), {
+  default: {
+    run: function() {
+      return Promise.resolve({})
+    }
+  }
+})
+const restoreDbApi = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
+  default: {
+    checkUserBeforeLogin: function() {
+      return Promise.resolve(true)
+    }
+  , getRootGroup: function() {
+      return Promise.resolve({owner: 'admin@example.com'})
+    }
+  }
+})
+
+const authMock: typeof AuthMock = (await importFresh(
+  new URL('../../lib/units/auth/mock.js', import.meta.url)
+)).default
+restoreDbIndex()
+restoreDbApi()
+
+const restoreDb = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
+  default: {
+    saveUserAfterLogin: function() {
+      return Promise.resolve({})
+    }
+  , loadUser: function() {
+      return Promise.resolve({
+        email: 'user@example.com'
+      , name: 'User'
+      , privilege: 'user'
+      , settings: {}
+      })
+    }
+  }
+})
+const freshAuth = await importFresh(
+  new URL('../../lib/units/app/middleware/auth.js', import.meta.url)
+)
+const restoreAuth = mockModule(
+  new URL('../../lib/units/app/middleware/auth.js', import.meta.url)
+, freshAuth
+)
+const appUnit: typeof AppUnit = (await importFresh(
+  new URL('../../lib/units/app/index.js', import.meta.url)
+)).default
+restoreAuth()
+restoreDb()
 
 describe('Cookie SameSite and Secure configuration', function() {
   describe('cookieutil helpers', function() {
@@ -170,7 +226,9 @@ describe('Cookie SameSite and Secure configuration', function() {
     var originalEnv: NodeJS.ProcessEnv
 
     beforeEach(function() {
-      originalEnv = {...process.env}
+      // Only the original object sets the variables that child processes see
+      originalEnv = process.env
+      process.env = {...originalEnv}
     })
 
     afterEach(function() {
@@ -356,40 +414,8 @@ describe('Cookie SameSite and Secure configuration', function() {
   })
 
   describe('auth-mock cookie headers and CSRF verification', function() {
-    var authMock: typeof AuthMock
-      , restoreDbIndex: (() => void) | undefined
-      , restoreDbApi: (() => void) | undefined
     var server: http.Server | null = null
     var port = 0
-
-    before(async function() {
-      restoreDbIndex = mockModule(new URL('../../lib/db/index.js', import.meta.url), {
-        default: {
-          run: function() {
-            return Promise.resolve({})
-          }
-        }
-      })
-      restoreDbApi = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
-        default: {
-          checkUserBeforeLogin: function() {
-            return Promise.resolve(true)
-          }
-        , getRootGroup: function() {
-            return Promise.resolve({owner: 'admin@example.com'})
-          }
-        }
-      })
-
-      authMock = (await importFresh(
-        new URL('../../lib/units/auth/mock.js', import.meta.url)
-      )).default
-    })
-
-    after(function() {
-      restoreDbIndex?.()
-      restoreDbApi?.()
-    })
 
     afterEach(function(done) {
       if (server) {
@@ -410,7 +436,7 @@ describe('Cookie SameSite and Secure configuration', function() {
       return new Promise(function(resolve) {
         var createServer = http.createServer
         var serverStub = sinon.stub(http, 'createServer').callsFake(function(...args: any[]) {
-          server = createServer.apply(http, args as any)
+          server = onLoopback(createServer.apply(http, args as any))
           return server
         })
 
@@ -549,10 +575,7 @@ describe('Cookie SameSite and Secure configuration', function() {
   })
 
   describe('app unit cookie headers', function() {
-    var appUnit: typeof AppUnit
-      , existsStub: sinon.SinonStub
-      , restoreDb: (() => void) | undefined
-      , restoreAuth: (() => void) | undefined
+    var existsStub: sinon.SinonStub
     var server: http.Server | null = null
     var port = 0
     var token = jwtutil.encode({
@@ -560,41 +583,13 @@ describe('Cookie SameSite and Secure configuration', function() {
     , secret: 'test-secret'
     })
 
-    before(async function() {
+    before(function() {
       existsStub = sinon.stub(fs, 'existsSync').callThrough()
       existsStub.withArgs(pathutil.resource('build')).returns(true)
-
-      restoreDb = mockModule(new URL('../../lib/db/api.js', import.meta.url), {
-        default: {
-          saveUserAfterLogin: function() {
-            return Promise.resolve({})
-          }
-        , loadUser: function() {
-            return Promise.resolve({
-              email: 'user@example.com'
-            , name: 'User'
-            , privilege: 'user'
-            , settings: {}
-            })
-          }
-        }
-      })
-      const freshAuth = await importFresh(
-        new URL('../../lib/units/app/middleware/auth.js', import.meta.url)
-      )
-      restoreAuth = mockModule(
-        new URL('../../lib/units/app/middleware/auth.js', import.meta.url)
-      , freshAuth
-      )
-      appUnit = (await importFresh(
-        new URL('../../lib/units/app/index.js', import.meta.url)
-      )).default
     })
 
     after(function() {
       existsStub.restore()
-      restoreAuth?.()
-      restoreDb?.()
     })
 
     afterEach(function(done) {
@@ -616,7 +611,7 @@ describe('Cookie SameSite and Secure configuration', function() {
       return new Promise(function(resolve) {
         var createServer = http.createServer
         var serverStub = sinon.stub(http, 'createServer').callsFake(function(...args: any[]) {
-          server = createServer.apply(http, args as any)
+          server = onLoopback(createServer.apply(http, args as any))
           return server
         })
 

@@ -1,3 +1,5 @@
+import {PassThrough} from 'node:stream'
+
 import * as chai from 'chai'
 var expect = chai.expect
 
@@ -11,6 +13,23 @@ describe('streamutil', function() {
       expect(err).to.be.an.instanceof(Error)
       expect(err.message).to.equal('no such line')
       expect(err.stack).to.match(/^NoSuchLineError: no such line/)
+    })
+  })
+
+  describe('findLine', function() {
+    it('should find a line and leave no listeners behind', async function() {
+      const stream = new PassThrough()
+      const found = streamutil.findLine(stream, /^b/)
+      stream.write('abc\nbcd\n')
+      expect(await found).to.equal('bcd')
+      expect(stream.listenerCount('error')).to.equal(0)
+    })
+
+    it('should fail when the stream does', async function() {
+      const stream = new PassThrough()
+      const found = streamutil.findLine(stream, /^b/)
+      stream.destroy(new Error('gone'))
+      expect(await found.catch((err: Error) => err.message)).to.equal('gone')
     })
   })
 })

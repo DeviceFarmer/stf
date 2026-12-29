@@ -6,7 +6,6 @@ import util from 'util'
 import {setTimeout as delay} from 'node:timers/promises'
 
 import _ from 'lodash'
-import Promise from 'bluebird'
 import * as uuid from 'uuid'
 import adbutil from '../../../util/adbutil.js'
 import dbapi from '../../../db/api.js'
@@ -21,9 +20,11 @@ import {
 import wire from '../../../wire/index.js'
 import wireutil from '../../../wire/util.js'
 import wirerouter from '../../../wire/router.js'
+import {numbered} from '../../../wire/ordered.js'
 
 import apiutil from '../../../util/apiutil.js'
-import {getUserUsage} from './usage.js'
+import {deviceCleanupTimeoutMs} from '../../../util/cleanup-timeout.js'
+import {getUserUsage, getUserUsageTotals} from './usage.js'
 import jwtutil from '../../../util/jwtutil.js'
 import type {AccessTokenDocument, DeviceDocument, UserDocument} from '../../../types/stf.js'
 import lockutil from '../../../util/lockutil.js'
@@ -40,6 +41,14 @@ var adb = adbutil()
 
 var log = logger.createLogger('api:controllers:user')
 
+// How long a release can still arrive after its device went away. The provider gives the worker 10 s
+// to end.
+const absentReleaseTimeoutMs = 15000
+
+// How long the owner of a device whose worker is back can take to get it again. It is well below a
+// second, unless the processor or the database is slow.
+const handBackTimeoutMs = 5000
+
 const missingAdbReservationCapability =
   new grouputil.RequirementMismatchError(adbReservationCapability.name).message
 
@@ -49,6 +58,11 @@ function reservationTimeout(device: DeviceDocument, screenLifecycle = false) {
     return screenLifecycle ? iosScreenLifecycleCaptureTimeoutMs : iosAutomationCaptureTimeoutMs
   }
   return 5000
+}
+
+function releaseTimeout(device: DeviceDocument) {
+  // An Android device first cleans up after its owner.
+  return device.platform === 'iOS' ? reservationTimeout(device) : deviceCleanupTimeoutMs + 5000
 }
 
 function getUser(req: ApiRequest, res: Response) {
@@ -65,8 +79,8 @@ function getUserDevices(req: ApiRequest, res: Response) {
 
   dbapi.loadUserDevices(req.user.email)
     .then(function(cursor) {
-      return Promise.promisify<DeviceDocument[]>(cursor.toArray, {context: cursor})()
-        .then(function(list) {
+      return cursor.toArray()
+        .then(function(list: DeviceDocument[]) {
           var deviceList: Partial<DeviceDocument>[] = []
 
           list.forEach(function(device) {
@@ -100,21 +114,20 @@ function withVisibleDevice(
 , serial: string
 , handler: (device: DeviceDocument) => unknown
 ) {
-  const fail = (err: Error) =>
-    apiutil.internalError(res, 'Failed to load device "%s": ', serial, err.stack)
   return dbapi.loadDevice(req.user.groups.subscribed, serial)
     .then(function(cursor) {
-      cursor.next(function(err: Error, device: DeviceDocument) {
-        if (err || !device) {
-          apiutil.respond(res, 404, 'Device not found')
-          return
-        }
-
-        datautil.normalize(device, req.user)
-        Promise.try(() => handler(device)).catch(fail)
-      })
+      return cursor.toArray()
     })
-    .catch(fail)
+    .then(function([device]) {
+      if (!device) {
+        return apiutil.respond(res, 404, 'Device not found')
+      }
+      datautil.normalize(device, req.user)
+      return handler(device)
+    })
+    .catch(function(err) {
+      apiutil.internalError(res, 'Failed to load device "%s": ', serial, err.stack)
+    })
 }
 
 function withOwnedDevice(
@@ -125,21 +138,76 @@ function withOwnedDevice(
 , handler: (device: DeviceDocument) => void
 , access: 'manual' | 'read' = 'manual'
 ) {
-  return withVisibleDevice(req, res, serial, device => {
-    if (!deviceutil.isOwnedByUser(device, req.user)) {
-      apiutil.respond(res, 403, typeof notOwnedMessage === 'function' ?
-        notOwnedMessage(device) :
-        notOwnedMessage)
-      return
-    }
+  return withVisibleDevice(req, res, serial, device =>
+    handleOwnedDevice(req, res, device, notOwnedMessage, handler, access))
+}
 
-    if (device.automationLeaseId && access === 'manual') {
-      apiutil.respond(res, 409,
-        'Device has a coordinator lease; use its fenced automation release endpoint')
+function handleOwnedDevice(
+  req: ApiRequest
+, res: Response
+, device: DeviceDocument
+, notOwnedMessage: string | ((device: DeviceDocument) => string)
+, handler: (device: DeviceDocument) => void
+, access: 'manual' | 'read' = 'manual'
+) {
+  if (!deviceutil.isOwnedByUser(device, req.user)) {
+    apiutil.respond(res, 403, typeof notOwnedMessage === 'function' ?
+      notOwnedMessage(device) :
+      notOwnedMessage)
+    return
+  }
+
+  if (device.automationLeaseId && access === 'manual') {
+    apiutil.respond(res, 409,
+      'Device has a coordinator lease; use its fenced automation release endpoint')
+    return
+  }
+  handler(device)
+}
+
+// Like withVisibleDevice, but a device that waits to go back to the requester is released right
+// away: nobody has it, so there is no worker to ask, and it would be theirs again later. A request
+// for one reservation leaves that alone, as a claim does not tell which one it comes from.
+function withoutOwnClaim(
+  req: ApiRequest
+, res: Response
+, serial: string
+, reservationId: string | undefined
+, handler: (device: DeviceDocument) => void
+) {
+  type VisibleDevice = DeviceDocument & {claimedByYou?: boolean}
+  const deadline = Date.now() + handBackTimeoutMs
+  const attempt = (): Promise<unknown> => withVisibleDevice(req, res, serial
+  , async(device: VisibleDevice) => {
+    if (!device.claimedByYou || reservationId) {
+      handler(device)
       return
     }
-    handler(device)
+    // With its worker ready, the processor may be handing the device over already. Then there is an
+    // owner to release soon.
+    const handingBack = device.present && device.ready &&
+      device.status === wire.DeviceStatus.ONLINE
+    if (!handingBack || Date.now() >= deadline) {
+      if (await dbapi.dropRestoreClaim(serial, req.user.email)) {
+        // No worker leaves a group, which is what others would hear of otherwise
+        req.options.pushdev.send([
+          wireutil.global
+        , wireutil.envelope(new wire.DeviceClaimDroppedMessage(serial))
+        ])
+        apiutil.respond(res, 200, 'Device successfully removed')
+        return
+      }
+      // The owner has the device again, or is still on the row of an absent device until the old
+      // worker has said goodbye
+      if (Date.now() >= deadline + 1000) {
+        apiutil.respond(res, 409, 'Device reservation changed')
+        return
+      }
+    }
+    await delay(100)
+    await attempt()
   })
+  return attempt()
 }
 
 function getUserDeviceBySerial(req: ApiRequest, res: Response) {
@@ -171,9 +239,20 @@ function authorizeAutomationLease(
   return false
 }
 
-function ungroupDevice(req: ApiRequest, serial: string, channel: string, reservationId?: string) {
+// Names the session a request is for, as it can reach the device after a release and the next
+// reservation. An administrator may act on the device of somebody else, whoever has it by then.
+function ownReservation(req: ApiRequest, device: DeviceDocument) {
+  return device.owner?.email === req.user.email ? device.owner.reservationId : null
+}
+
+function ungroupDevice(
+  push: ReturnType<typeof numbered>
+, serial: string
+, channel: string
+, reservationId?: string | null
+) {
   const requirements = wireutil.toDeviceRequirements({serial: {value: serial, match: 'exact'}})
-  req.options.push.send([
+  push.send([
     channel, wireutil.envelope(new wire.UngroupMessage(requirements, reservationId))
   ])
 }
@@ -257,7 +336,7 @@ async function captureUserDevice(
         }
 
         const adbReservationId = usage === 'adb' ? uuid.v4() : null
-        const responseChannel = adbReservationId || (device.platform === 'iOS' && leaseId) ?
+        const responseChannel = adbReservationId || device.platform === 'iOS' ?
           'txn_' + uuid.v4() : null
 
         // Stop waiting if the provider has not acknowledged the reservation.
@@ -356,19 +435,20 @@ async function captureUserDevice(
         , leaseId
         , device.platform === 'iOS' && screenLifecycle === true ? true : null
         )
+        const push = numbered(req.options.push)
         if (adbReservationId) {
-          // A disconnect can arrive before the worker publishes the owner. The push
-          // channel preserves order and the worker waits for its pending join.
+          // A disconnect can arrive before the worker publishes the owner. The numbers
+          // preserve the order and the worker waits for its pending join.
           cancelAdbReservation = () => {
             try {
-              ungroupDevice(req, serial, device.channel, adbReservationId)
+              ungroupDevice(push, serial, device.channel, adbReservationId)
             }
             catch (error) {
               log.warn('Could not cancel an unconfirmed ADB reservation: %s', error)
             }
           }
         }
-        req.options.push.send([device.channel, responseChannel ?
+        push.send([device.channel, responseChannel ?
           wireutil.transaction(responseChannel, group) : wireutil.envelope(group)])
       }
     })
@@ -462,47 +542,53 @@ function automationLeaseOperation(
       pending.abort()
       clearTimeout(timer)
       res.off('close', cleanup)
-      req.options.channelRouter.removeListener(responseChannel, listener)
+      stopListening()
       req.options.sub.unsubscribe(responseChannel)
     }
-    const timer = setTimeout(() => {
+    const giveUp = (description: string) => {
       cleanup()
-      apiutil.respond(res, 504, 'Device is not responding')
-    }, releasing ? automationReleaseTimeoutMs : 5000)
+      apiutil.respond(res, 504, description)
+    }
+    let timer = setTimeout(giveUp, releasing ? automationReleaseTimeoutMs : 5000
+    , 'Device is not responding')
+    let absent = false
+    const confirmRelease = (message: {success: boolean, data?: string | null}) => {
+      const confirm = async() => {
+        let retryMs = 50
+        // A different STF processor may still be committing the matching LeaveGroup.
+        while (!pending.signal.aborted) {
+          const released = await hasReceipt()
+          if (pending.signal.aborted) {
+            return
+          }
+          if (released || !message.success) {
+            cleanup()
+            if (released) {
+              res.json({success: true, leaseId})
+            }
+            else {
+              apiutil.respond(res, 409, message.data || 'Stale automation lease')
+            }
+            return
+          }
+          await delay(retryMs, null, {signal: pending.signal})
+          retryMs = Math.min(500, retryMs * 2)
+        }
+      }
+      confirm().catch(error => {
+        if (!pending.signal.aborted) {
+          cleanup()
+          apiutil.internalError(res, 'Failed to confirm automation release: ', error.stack)
+        }
+      })
+    }
     const listener = wirerouter().on(wire.TransactionDoneMessage, (_channel, message) => {
       if (message.source !== serial) {
         return
       }
       if (releasing) {
-        req.options.channelRouter.removeListener(responseChannel, listener)
-        const confirm = async() => {
-          let retryMs = 50
-          // A different STF processor may still be committing the matching LeaveGroup.
-          while (!pending.signal.aborted) {
-            const released = await hasReceipt()
-            if (pending.signal.aborted) {
-              return
-            }
-            if (released || !message.success) {
-              cleanup()
-              if (released) {
-                res.json({success: true, leaseId})
-              }
-              else {
-                apiutil.respond(res, 409, message.data || 'Stale automation lease')
-              }
-              return
-            }
-            await delay(retryMs, null, {signal: pending.signal})
-            retryMs = Math.min(500, retryMs * 2)
-          }
-        }
-        confirm().catch(error => {
-          if (!pending.signal.aborted) {
-            cleanup()
-            apiutil.internalError(res, 'Failed to confirm automation release: ', error.stack)
-          }
-        })
+        stopListening()
+        confirmRelease(message)
         return
       }
       cleanup()
@@ -513,9 +599,33 @@ function automationLeaseOperation(
       const body = message.body ? JSON.parse(message.body) : {}
       res.json({success: true, leaseId, ...body})
     }).handler()
+    // As in the release of a device without a lease
+    const wentAway = (_channel: unknown, message: {serial: string}) => {
+      if (releasing && device.platform !== 'iOS' && message.serial === serial && !absent) {
+        absent = true
+        clearTimeout(timer)
+        timer = setTimeout(giveUp, absentReleaseTimeoutMs
+        , 'Device went away before it was released')
+      }
+    }
+    // A device that goes away during its release leaves, but does not answer
+    const leaveListener = wirerouter().on(wire.LeaveGroupMessage, (_channel, message) => {
+      if (releasing && device.platform !== 'iOS' && message.serial === serial &&
+          message.leaseId === leaseId) {
+        stopListening()
+        confirmRelease({success: true})
+      }
+    }).on(wire.DeviceAbsentMessage, wentAway)
+      // A new worker: the one that was asked is gone
+      .on(wire.DeviceReadyMessage, wentAway).handler()
+    const stopListening = () => {
+      req.options.channelRouter.removeListener(responseChannel, listener)
+      req.options.channelRouter.removeListener(wireutil.global, leaveListener)
+    }
     res.once('close', cleanup)
     req.options.sub.subscribe(responseChannel)
     req.options.channelRouter.on(responseChannel, listener)
+    req.options.channelRouter.on(wireutil.global, leaveListener)
     req.options.push.send([device.channel, wireutil.transaction(responseChannel,
       new wire.AutomationLeaseMessage(serial, new wire.OwnerMessage(
         req.user.email, req.user.name, req.user.group
@@ -541,10 +651,13 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     return
   }
 
-  withOwnedDevice(req, res, serial, device => device.owner ?
+  const notOwned = (device: DeviceDocument) => device.owner ?
     'You cannot release this device. Not owned by you' :
     'You cannot release this device. It is not in use'
-  , function(device) {
+  withoutOwnClaim(req, res, serial, reservationId, device =>
+    handleOwnedDevice(req, res, device, notOwned, release))
+
+  function release(device: DeviceDocument) {
     if (reservationId && (device.owner?.reservationId !== reservationId ||
         device.channel !== deviceChannel)) {
       apiutil.respond(res, 409, 'Device reservation changed')
@@ -552,35 +665,85 @@ function deleteUserDeviceBySerial(req: ApiRequest, res: Response) {
     }
     var messageListener: MessageListener
 
-    // Stop waiting if the provider has not acknowledged release.
-    var responseTimer = setTimeout(function() {
+    let absent = false
+    let answered = false
+    function stopWaiting() {
+      answered = true
+      clearTimeout(responseTimer)
       req.options.channelRouter.removeListener(wireutil.global, messageListener)
+    }
+    function giveUp(description: string) {
+      stopWaiting()
       return res.status(504).json({
           success: false
-        , description: 'Device is not responding'
+        , description
       })
-    }, reservationTimeout(device))
+    }
+
+    function succeed() {
+      stopWaiting()
+      res.json({
+        success: true
+      , description: 'Device successfully removed'
+      })
+    }
+    function wentAway() {
+      if (!absent && !answered) {
+        absent = true
+        clearTimeout(responseTimer)
+        responseTimer = setTimeout(
+          giveUp, absentReleaseTimeoutMs, 'Device went away before it was released'
+        )
+      }
+    }
+
+    // Stop waiting if the provider has not acknowledged release.
+    var responseTimer = setTimeout(giveUp, releaseTimeout(device), 'Device is not responding')
 
     messageListener = wirerouter()
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (message.serial === serial &&
             (!reservationId || message.owner.reservationId === reservationId) &&
             (message.owner.email === req.user.email || req.user.privilege === 'admin')) {
-          clearTimeout(responseTimer)
-          req.options.channelRouter.removeListener(wireutil.global, messageListener)
-
-          res.json({
-            success: true
-          , description: 'Device successfully removed'
-          })
+          succeed()
         }
+      })
+      .on(wire.DeviceAbsentMessage, function(channel, message) {
+        // The request can be lost with the device. If it was not, the release is on its way.
+        if (message.serial === serial && device.platform !== 'iOS') {
+          wentAway()
+        }
+      })
+      .on(wire.DeviceReadyMessage, function(channel, message) {
+        if (message.serial !== serial || device.platform === 'iOS') {
+          return
+        }
+        // The worker that was asked is gone without a goodbye. That ended the reservation, unless
+        // its owner gets the device back.
+        dbapi.loadDeviceBySerial(serial)
+          .then(function(current) {
+            const holder = current && (current.owner || current.restoreOwner)
+            if (current && holder?.email !== device.owner!.email) {
+              if (!answered) {
+                succeed()
+              }
+            }
+            else {
+              wentAway()
+            }
+          })
+          .catch(function(err) {
+            log.error('Failed to load device "%s": ', serial, err.stack)
+            wentAway()
+          })
       })
       .handler()
 
     req.options.channelRouter.on(wireutil.global, messageListener)
 
-    ungroupDevice(req, serial, device.channel, reservationId)
-  })
+    ungroupDevice(req.options.push, serial, device.channel, reservationId ||
+      (device.platform === 'iOS' ? null : ownReservation(req, device)))
+  }
 }
 
 function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
@@ -601,7 +764,7 @@ function rebootUserDeviceBySerial(req: ApiRequest, res: Response) {
       .then(function() {
         req.options.push.send([
           device.channel
-        , wireutil.envelope(new wire.RebootMessage())
+        , wireutil.envelope(new wire.RebootMessage(ownReservation(req, device)))
         ])
 
         let message = 'Device reboot requested'
@@ -629,9 +792,11 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
     req.options.sub.subscribe(responseChannel)
 
     var messageListener: MessageListener
+    var timedOut = false
 
 	// Timer will be called if no JoinGroupMessage is received till 5 seconds
     var timer = setTimeout(function() {
+      timedOut = true
       req.options.channelRouter.removeListener(responseChannel, messageListener)
       req.options.sub.unsubscribe(responseChannel)
       return res.status(504).json({
@@ -663,13 +828,24 @@ function remoteConnectUserDeviceBySerial(req: ApiRequest, res: Response) {
         return []
       })
       .then(function(adbPublicKeys) {
+        if (timedOut) {
+          return
+        }
         req.options.push.send([
           device.channel
         , wireutil.transaction(
             responseChannel
-          , new wire.ConnectStartMessage(req.user.email, adbPublicKeys)
+          , new wire.ConnectStartMessage(
+              req.user.email, adbPublicKeys, ownReservation(req, device)
+            )
           )
         ])
+      })
+      .catch(function(err) {
+        clearTimeout(timer)
+        req.options.sub.unsubscribe(responseChannel)
+        req.options.channelRouter.removeListener(responseChannel, messageListener)
+        apiutil.internalError(res, 'Failed to connect to device "%s": ', serial, err.stack)
       })
   })
 }
@@ -714,7 +890,7 @@ function remoteDisconnectUserDeviceBySerial(req: ApiRequest, res: Response) {
       device.channel
     , wireutil.transaction(
         responseChannel
-      , new wire.ConnectStopMessage()
+      , new wire.ConnectStopMessage(ownReservation(req, device))
       )
     ])
   })
@@ -723,8 +899,8 @@ function remoteDisconnectUserDeviceBySerial(req: ApiRequest, res: Response) {
 function getUserAccessTokens(req: ApiRequest, res: Response) {
   dbapi.loadAccessTokens(req.user.email)
     .then(function(cursor) {
-      return Promise.promisify<AccessTokenDocument[]>(cursor.toArray, {context: cursor})()
-        .then(function(list) {
+      return cursor.toArray()
+        .then(function(list: AccessTokenDocument[]) {
           var titles: string[] = []
           list.forEach(function(token) {
             titles.push(token.title)
@@ -756,7 +932,7 @@ function adbKeysUpdated(req: ApiRequest, removedFingerprint?: string) {
 
 function addAdbPublicKey(req: ApiRequest, res: Response) {
   var data = req.swagger.params.adb.value
-  Promise.try(function() {
+  Promise.resolve().then(function() {
     return adb.util.parsePublicKey(data.publickey)
   })
     .catch(function(err) {
@@ -805,7 +981,11 @@ function addAdbPublicKey(req: ApiRequest, res: Response) {
             })
         })
     })
-    .catch(InvalidAdbKeyError, function(err) {
+    // Kept apart from the next catch, which also covers a failure to answer here
+    .catch(function(err) {
+      if (!(err instanceof InvalidAdbKeyError)) {
+        throw err
+      }
       apiutil.respond(res, 400, 'Bad Request (invalid adb public key: ' + err.message + ')')
     })
     .catch(function(err) {
@@ -856,15 +1036,13 @@ function getAccessToken(req: ApiRequest, res: Response) {
     }
   })
   .catch(function(err) {
-    apiutil.internalError(res, 'Failed to delete access token "%s": ', id, err.stack)
+    apiutil.internalError(res, 'Failed to get an access token: ', err.stack)
   })
 }
 
 function getAccessTokens(req: ApiRequest, res: Response) {
   dbapi.loadAccessTokens(req.user.email).then(function(cursor) {
-    Promise.promisify<
-      AccessTokenDocument[]
-    >(cursor.toArray, {context: cursor})().then(function(tokens) {
+    return cursor.toArray().then(function(tokens: AccessTokenDocument[]) {
       const tokenList: Partial<AccessTokenDocument>[] = []
 
       tokens.forEach(function(token) {
@@ -930,30 +1108,27 @@ function deleteAccessToken(req: ApiRequest, res: Response) {
 
   dbapi.loadAccessToken(id).then(function(token) {
     if (!token || token.email !== req.user.email) {
-      apiutil.respond(res, 404, 'Not Found (access token)')
+      return apiutil.respond(res, 404, 'Not Found (access token)')
     }
-    else {
-      dbapi.removeAccessToken(id).then(function(stats) {
-        if (!stats.deleted) {
-          apiutil.respond(res, 404, 'Not Found (access token)')
-        }
-        else {
-          req.options.pushdev.send([
-            req.user.group
-          , wireutil.envelope(new wire.UpdateAccessTokenMessage())
-          ])
-          apiutil.respond(res, 200, 'Deleted (access token)')
-        }
-      })
-    }
+    return dbapi.removeAccessToken(id).then(function(stats) {
+      if (!stats.deleted) {
+        return apiutil.respond(res, 404, 'Not Found (access token)')
+      }
+      req.options.pushdev.send([
+        req.user.group
+      , wireutil.envelope(new wire.UpdateAccessTokenMessage())
+      ])
+      return apiutil.respond(res, 200, 'Deleted (access token)')
+    })
   })
   .catch(function(err) {
-    apiutil.internalError(res, 'Failed to delete access token "%s": ', id, err.stack)
+    apiutil.internalError(res, 'Failed to delete an access token: ', err.stack)
   })
 }
 
 export {
-  getUser
+  withOwnedDevice
+, getUser
 , getUserDevices
 , addUserDevice
 , reserveAdbDevice
@@ -975,4 +1150,5 @@ export {
 , deleteAccessToken
 , deleteAccessTokens
 , getUserUsage
+, getUserUsageTotals
 }

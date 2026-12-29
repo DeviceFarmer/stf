@@ -6,12 +6,8 @@ import {createRequire} from 'module'
 
 import yargs from 'yargs'
 import {hideBin} from 'yargs/helpers'
-import Promise from 'bluebird'
 
 var require = createRequire(import.meta.url)
-
-Promise.config({cancellation: true})
-Promise.longStackTraces()
 
 var _argv = yargs(hideBin(process.argv))
   .usage('Usage: $0 <command> [options]')
@@ -34,7 +30,6 @@ var _argv = yargs(hideBin(process.argv))
   .command(require('./local/index.js'))
   .command(require('./log-rethinkdb/index.js'))
   .command(require('./migrate/index.js'))
-  .command(require('./notify-hipchat/index.js'))
   .command(require('./notify-slack/index.js'))
   .command(require('./poorxy/index.js'))
   .command(require('./processor/index.js'))

@@ -10,6 +10,7 @@ import jwtutil from '../../../lib/util/jwtutil.js'
 import logger from '../../../lib/util/logger.js'
 import pathutil from '../../../lib/util/pathutil.js'
 import {importFresh, mockModule} from '../../helpers/module-mock.mts'
+import {onLoopback} from '../../helpers/on-loopback.mts'
 
 const endpoint = '/app/api/v1/adb-tunnel/active'
 const secret = 'adb-tunnel-status-test'
@@ -37,46 +38,46 @@ type GatewayOptions = Pick<
   Parameters<typeof App>[0], 'adbTunnelGatewayUrl' | 'adbTunnelGatewayToken'
 >
 
+let createApp: typeof App
+ , lookups: Array<{groups: string[], serials: string[]}>
+
+// Loaded here, as it takes longer than a test may on a busy machine
+const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {
+  async saveUserAfterLogin() {}
+  , async loadUser(email: string) {
+    return [account, admin, other, unsubscribed].find(user => user.email === email) ?? null
+  }
+  , async loadAdbTunnelStatusDevices(groups: string[], serials: string[]) {
+    lookups.push({groups, serials})
+    return storedDevices.filter(device =>
+      groups.includes(device.group.id) && serials.includes(device.serial))
+  }
+}})
+const authUrl = new URL('../../../lib/units/app/middleware/auth.js', import.meta.url)
+const statusUrl = new URL('../../../lib/units/app/middleware/adb-tunnel-status.js'
+, import.meta.url)
+const appUrl = new URL('../../../lib/units/app/index.js', import.meta.url)
+try {
+  const restoreAuth = mockModule(authUrl, {default: (await importFresh(authUrl)).default})
+  const restoreStatus = mockModule(statusUrl, {default: (await importFresh(statusUrl)).default})
+  try {
+    createApp = (await importFresh(appUrl)).default
+  }
+  finally {
+    restoreStatus()
+    restoreAuth()
+  }
+}
+finally {
+  restoreDb()
+}
+
 describe('STF browser ADB tunnel status', function() {
-  let createApp: typeof App
-   , app: http.Server
+  let app: http.Server
    , gateway: http.Server
    , gatewayRequests: http.IncomingMessage[]
    , gatewayResponse: unknown
-   , lookups: Array<{groups: string[], serials: string[]}>
    , originalEnv: NodeJS.ProcessEnv
-
-  before(async function() {
-    const restoreDb = mockModule(new URL('../../../lib/db/api.js', import.meta.url), {default: {
-      async saveUserAfterLogin() {}
-      , async loadUser(email: string) {
-        return [account, admin, other, unsubscribed].find(user => user.email === email) ?? null
-      }
-      , async loadAdbTunnelStatusDevices(groups: string[], serials: string[]) {
-        lookups.push({groups, serials})
-        return storedDevices.filter(device =>
-          groups.includes(device.group.id) && serials.includes(device.serial))
-      }
-    }})
-    const authUrl = new URL('../../../lib/units/app/middleware/auth.js', import.meta.url)
-    const statusUrl = new URL('../../../lib/units/app/middleware/adb-tunnel-status.js'
-    , import.meta.url)
-    const appUrl = new URL('../../../lib/units/app/index.js', import.meta.url)
-    try {
-      const restoreAuth = mockModule(authUrl, {default: (await importFresh(authUrl)).default})
-      const restoreStatus = mockModule(statusUrl, {default: (await importFresh(statusUrl)).default})
-      try {
-        createApp = (await importFresh(appUrl)).default
-      }
-      finally {
-        restoreStatus()
-        restoreAuth()
-      }
-    }
-    finally {
-      restoreDb()
-    }
-  })
 
   function origin(server: http.Server) {
     return 'http://127.0.0.1:' + (server.address() as AddressInfo).port
@@ -87,6 +88,9 @@ describe('STF browser ADB tunnel status', function() {
   }) {
     const hasBuild = sinon.stub(fs, 'existsSync').callThrough()
     hasBuild.withArgs(pathutil.resource('build')).returns(true)
+    const createServer = http.createServer
+    const capture = sinon.stub(http, 'createServer').callsFake((app: any) =>
+      onLoopback(createServer(app)))
     try {
       app = createApp({
         port: 0, ssid: 'adb-tunnel-status', secret
@@ -95,6 +99,7 @@ describe('STF browser ADB tunnel status', function() {
       })
     }
     finally {
+      capture.restore()
       hasBuild.restore()
     }
     await once(app, 'listening')

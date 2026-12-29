@@ -2,15 +2,18 @@
 * Copyright © 2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 **/
 
+import {randomUUID} from 'crypto'
 import util from 'util'
+import {Readable} from 'stream'
+import {buffer} from 'stream/consumers'
 
 import syrup from '@devicefarmer/stf-syrup'
 
 import logger from '../../../../util/logger.js'
 import wire from '../../../../wire/index.js'
 import wireutil from '../../../../wire/util.js'
-import type {Duplex, Readable} from 'stream'
-import type Bluebird from 'bluebird'
+import {openWithTimeout, withTimeout} from '../../../../util/timeout.js'
+import type {Duplex} from 'stream'
 import adbSyrup from '../../support/adb.js'
 import routerSyrup from '../../support/router.js'
 import pushSyrup from '../../support/push.js'
@@ -33,11 +36,11 @@ interface StorageMeta {
 }
 
 interface Storage {
-  store(type: string, stream: Readable, meta: StorageMeta): Bluebird<unknown>
+  store(type: string, stream: Readable, meta: StorageMeta, timeoutMs: number): Promise<unknown>
 }
 
 interface Minicap {
-  run(mode: string, cmd: string): Bluebird<Duplex>
+  run(mode: string, cmd: string): Promise<Duplex>
 }
 
 interface Display {
@@ -49,8 +52,14 @@ interface Display {
 }
 
 interface CapturePlugin {
-  capture(): Bluebird<unknown>
+  capture(): Promise<unknown>
 }
+
+// A capture normally takes a second or two, even on a slow device.
+const captureTimeoutMs = 30000
+// For each way of the picture, from the device and to the storage: several megabytes, maybe over a
+// slow connection.
+const transferTimeoutMs = 120000
 
 export default syrup.serial()
   .dependency(adbSyrup)
@@ -82,34 +91,55 @@ export default syrup.serial()
       )
     }
 
-    plugin.capture = function() {
+    // Reads a stream of the device to the end. Closing it ends a command that is still running.
+    async function finish<T extends Readable>(
+      opening: Promise<T>
+    , read: (stream: T) => Promise<Buffer>
+    , timeoutMs: number
+    , message: string
+    ): Promise<Buffer> {
+      const stream = await openWithTimeout(opening, captureTimeoutMs, message)
+      try {
+        return await withTimeout(read(stream), timeoutMs, message)
+      }
+      finally {
+        stream.destroy()
+      }
+    }
+
+    plugin.capture = async function() {
       log.info('Capturing screenshot')
-
-      var file = util.format('/data/local/tmp/minicap_%d.jpg', Date.now())
-      return minicap.run('minicap-apk', util.format(
-          '-P %s -s >%s', projectionFormat(), file))
-        .then(adb.util.readAll)
-        .then(function() {
-          return adb.stat(options.serial, file)
-        })
-        .then(function(stats) {
-          if (stats.size === 0) {
-            throw new Error('Empty screenshot; possibly secure screen?')
-          }
-
-          return adb.pull(options.serial, file)
-            .then(function(transfer) {
-              return storage.store('image', transfer, {
-                filename: util.format('%s.jpg', options.serial)
-              , contentType: 'image/jpeg'
-              , knownLength: stats.size
-              })
-            })
-        })
-        .finally(function() {
-          return adb.shell(options.serial, ['rm', '-f', file])
-            .then(adb.util.readAll)
-        })
+      const file = util.format('/data/local/tmp/minicap_%s.jpg', randomUUID())
+      try {
+        await finish(
+          minicap.run('minicap-apk', util.format('-P %s -s >%s', projectionFormat(), file))
+        , adb.util.readAll
+        , captureTimeoutMs
+        , 'The device did not take the screenshot in time'
+        )
+        const image = await finish(
+          adb.pull(options.serial, file)
+        , buffer
+        , transferTimeoutMs
+        , 'The device did not send the screenshot in time'
+        )
+        if (image.length === 0) {
+          throw new Error('Empty screenshot; possibly secure screen?')
+        }
+        return await storage.store('image', Readable.from([image]), {
+          filename: util.format('%s.jpg', options.serial)
+        , contentType: 'image/jpeg'
+        , knownLength: image.length
+        }, transferTimeoutMs)
+      }
+      finally {
+        await finish(
+          adb.shell(options.serial, ['rm', '-f', file])
+        , adb.util.readAll
+        , captureTimeoutMs
+        , 'The device did not remove the screenshot in time'
+        )
+      }
     }
 
     router.on(wire.ScreenCaptureMessage, function(channel) {

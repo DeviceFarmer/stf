@@ -12,7 +12,7 @@ import {
 } from '@tabler/icons-react'
 import type {Device} from '@/core/devices/types'
 import {canStopAdbTunnel, matchesAdbReservation} from '@/core/devices/adb-tunnels'
-import {isAutomated} from '@/core/devices/enhance'
+import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
 import {useTranslation} from '@/core/i18n'
 import type {DeviceActions} from './use-device-actions'
 import classes from './DeviceControlPanel.module.css'
@@ -74,7 +74,7 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
 }
 
 export function DeviceToolbar({
-  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons
+  device, actions, showScreen, onToggleScreen, readOnly = false, postureButtons, recordButton, soundButton
 }: {
   device: Device
   actions: DeviceActions
@@ -82,6 +82,8 @@ export function DeviceToolbar({
   showScreen: boolean
   onToggleScreen: () => void
   postureButtons?: ReactNode
+  recordButton?: ReactNode
+  soundButton?: ReactNode
 }) {
   const {t} = useTranslation()
   const rotationSuffix = actions.rotation === null ? '' :
@@ -93,9 +95,9 @@ export function DeviceToolbar({
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
       <DeviceNameMenu device={device} actions={actions} />
-      <Group gap={6} wrap={postureButtons ? 'wrap' : 'nowrap'} justify='flex-end'
+      <Group gap={6} justify='flex-end'
         className={`${rightButtons} stf-vnc-right-buttons`}>
-        {device.platform !== 'iOS' && <>
+        {(device.platform !== 'iOS' || device.ios?.rotatable) && <>
         <ActionIcon.Group>
           <Tooltip label={`${t('Portrait')}${rotationSuffix}`} position='bottom'>
             <ActionIcon
@@ -149,6 +151,8 @@ export function DeviceToolbar({
         {postureButtons}
         <Divider orientation='vertical' />
         </>}
+        {soundButton}
+        {recordButton}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
             size='md'
@@ -167,7 +171,7 @@ export function DeviceToolbar({
             variant='light'
             color='red'
             className='stop-using btn-danger-outline'
-            disabled={readOnly && !stopAdb}
+            disabled={readOnly && !stopAdb && !canReleaseWithoutWorker(device)}
             aria-label={t('Stop Using')}
             onClick={(event) => {
               event.stopPropagation()

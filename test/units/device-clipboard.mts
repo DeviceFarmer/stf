@@ -4,7 +4,6 @@ import path from 'node:path'
 import {Duplex, PassThrough} from 'node:stream'
 
 import {expect} from 'chai'
-import Promise from 'bluebird'
 import sinon from 'sinon'
 
 import pathutil from '../../lib/util/pathutil.js'
@@ -261,6 +260,46 @@ describe('device clipboard', function() {
 
     clock.tick(5000)
     expect(await copied).to.equal('from service')
+    expect(device.service.requests).to.have.length(1)
+  })
+
+  it('should paste half a second after the clipboard is set', async function() {
+    var device = await connect({sdk: 30, agentClipboard: true, service: null})
+    var clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    try {
+      var pasted = device.plugin.paste('text').then(() => 'pasted', (err: Error) => err.message)
+      // The service does not answer, so nothing may be pasted
+      await clock.tickAsync(9999)
+      expect(device.agent.requests).to.have.length(0)
+      await clock.tickAsync(1)
+      expect(await pasted).to.equal('operation timed out')
+
+      sinon.stub(device.plugin, 'setClipboard').resolves()
+      pasted = device.plugin.paste('text').then(() => 'pasted', (err: Error) => err.message)
+      await clock.tickAsync(499)
+      expect(device.agent.requests).to.have.length(0)
+      await clock.tickAsync(1)
+      expect(await pasted).to.equal('pasted')
+      expect(device.agent.requests).to.have.length(1)
+    }
+    finally {
+      clock.restore()
+    }
+  })
+
+  it('should not paste once the device is released', async function() {
+    const device = await connect({sdk: 30, agentClipboard: true, service: {success: true}})
+    const released = new Error('released')
+    const session = new AbortController()
+    const failure = (promise: Promise<void>) => promise.then(() => null, (err: Error) => err)
+
+    const pasted = failure(device.plugin.paste('text', session.signal))
+    setTimeout(() => session.abort(released), 50)
+    expect(await pasted).to.equal(released)
+    expect(device.agent.requests).to.have.length(0)
+    expect(device.service.requests).to.have.length(1)
+
+    expect(await failure(device.plugin.paste('text', session.signal))).to.equal(released)
     expect(device.service.requests).to.have.length(1)
   })
 

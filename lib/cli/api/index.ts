@@ -61,11 +61,22 @@ var builder = function(yargs: Argv) {
     , type: 'string'
     , default: process.env.SSID || 'ssid'
     })
+    .option('storage-url', {
+      alias: 'r'
+    , describe: 'URL to the storage unit. Needed for the screenshots of the API.'
+    , type: 'string'
+    })
     .option('automation-lease-accounts', {
       type: 'string'
     , default: ''
     , describe: 'Comma-separated STF service account emails authorized to create and renew ' +
         'managed automation leases.'
+    })
+    .option('trusted-issuers-config', {
+      describe: 'Path to a JSON file listing OIDC issuers (such as GitLab CI or GitHub ' +
+        'Actions) whose ID tokens are accepted as bearer tokens. See ' +
+        'doc/trusted-issuers.md. Not set: only STF access tokens are accepted.'
+    , type: 'string'
     })
     .epilog('Each option can be be overwritten with an environment variable ' +
       'by converting the option to uppercase, replacing dashes with ' +
@@ -78,8 +89,10 @@ var handler = function(argv: CommandArgv<typeof builder>) {
     port: argv.port
   , ssid: argv.ssid
   , secret: argv.secret
+  , storageUrl: argv.storageUrl
   , automationLeaseAccounts: argv.automationLeaseAccounts.split(',').map(email => email.trim())
       .filter(Boolean)
+  , trustedIssuersConfig: argv.trustedIssuersConfig
   , endpoints: {
       push: argv.connectPush
     , sub: argv.connectSub

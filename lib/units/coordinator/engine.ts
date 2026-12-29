@@ -11,7 +11,7 @@ import type {StateStore} from './state.js'
 import type {
   AdbPool, AllocationInput, AllocationRequest, CaptureReconciliationInput, CoordinatorOptions
 , CoordinatorState, FarmBackend
-, FarmDevice, GridStatus, Lease, UpstreamResponse
+, FarmDevice, ForcedReleaseInput, GridStatus, Lease, UpstreamResponse
 } from './types.js'
 
 const log = logger.createLogger('coordinator')
@@ -26,8 +26,8 @@ function matchesAdbRoute(capabilities: Record<string, unknown>, pool: AdbPool) {
     (typeof port === 'undefined' || port === pool.port)
 }
 
-/** The message of a W3C error reply to a new-session request that names no session. */
-function w3cCreationError(response: UpstreamResponse, status: number, error: string) {
+/** The message of a W3C error reply that names no session. */
+function w3cError(response: UpstreamResponse, status: number, error: string) {
   if (response.status !== status ||
       !/^application\/json(?:\s*;|$)/i.test(response.contentType)) {
     return null
@@ -55,7 +55,7 @@ function w3cCreationError(response: UpstreamResponse, status: number, error: str
 
 /** An explicit W3C argument rejection proves that no session was created. */
 function rejectedSessionCreation(response: UpstreamResponse) {
-  return w3cCreationError(response, 400, 'invalid argument') !== null
+  return w3cError(response, 400, 'invalid argument') !== null
 }
 
 // Selenium's relay wraps the error reply of the service it relays to (Appium) as
@@ -72,8 +72,16 @@ const driverRefusal = new RegExp('^(?:Could not start a new session\\. )*' +
  * driver times out, and the driver may still finish that session without Grid knowing it.
  */
 function driverRefusedSession(response: UpstreamResponse) {
-  const message = w3cCreationError(response, 500, 'session not created')
+  const message = w3cError(response, 500, 'session not created')
   return message !== null && driverRefusal.test(message)
+}
+
+/**
+ * The reply for a session that Appium ended or Grid can't route. In a web context
+ * Chromedriver sends the same one for its own session while Appium's is alive.
+ */
+function unknownSession(response: UpstreamResponse) {
+  return w3cError(response, 404, 'invalid session id') !== null
 }
 
 export class Coordinator {
@@ -227,7 +235,9 @@ export class Coordinator {
     , ...(lease.sessionId ? {sessionId: lease.sessionId} : {})
     , ...(lease.error ? {error: lease.error} : {})
     , ...(lease.captureReconciliation ? {captureReconciliation: {...lease.captureReconciliation
-      , at: new Date(lease.captureReconciliation.at).toISOString()}} : {})}
+      , at: new Date(lease.captureReconciliation.at).toISOString()}} : {})
+    , ...(lease.forcedRelease ? {forcedRelease: {...lease.forcedRelease
+      , at: new Date(lease.forcedRelease.at).toISOString()}} : {})}
   }
 
   leasesView(projectId?: string) {
@@ -343,9 +353,10 @@ export class Coordinator {
     })
   }
 
-  async recover(id: string, reconciliation?: CaptureReconciliationInput) {
-    if (reconciliation !== undefined) {
-      return this.reconcileUnowned(id, reconciliation)
+  async recover(id: string, input?: CaptureReconciliationInput | ForcedReleaseInput) {
+    if (input !== undefined) {
+      return input && 'deviceChecked' in input ? this.forceRelease(id, input) :
+        this.reconcileUnowned(id, input)
     }
     const lease = await this.exclusive(async() => {
       this.assertReady()
@@ -360,6 +371,68 @@ export class Coordinator {
       await this.save()
       return current
     })
+    await this.cleanup(lease)
+    return this.leaseView(id)
+  }
+
+  private forceRelease(id: string, input: ForcedReleaseInput) {
+    if (this.reconciliations.has(id)) {
+      throw new CoordinatorError(409, 'recovery_in_progress', 'Lease reconciliation is running')
+    }
+    // Registered like a reconciliation, so no other recovery of the lease can interleave.
+    const operation = this.releaseUnresolvedSession(id, input).finally(() => {
+      this.reconciliations.delete(id)
+    })
+    this.reconciliations.set(id, {fingerprint: 'forced release', operation})
+    return operation
+  }
+
+  private assertForcedRelease(lease: Lease, serial: string) {
+    this.assertReady()
+    if (lease.state !== 'quarantined') {
+      throw new CoordinatorError(409, 'not_quarantined', 'Lease is not quarantined')
+    }
+    if (lease.device.serial !== serial || !(lease.creatingSession || lease.commandInFlight) ||
+        lease.sessionId || lease.captureUncertain ||
+        this.allocations.has(lease.id) || this.commands.has(lease.id) ||
+        this.cleanups.has(lease.id)) {
+      throw new CoordinatorError(409, 'forced_release_unavailable',
+        'Only an idle lease with an unresolved session creation can be released by force')
+    }
+  }
+
+  /**
+   * Releases a lease whose session creation has an unknown outcome while Grid lists no session
+   * to end. The driver may still run one that Grid never saw, so the operator has to check the
+   * device first.
+   */
+  private async releaseUnresolvedSession(id: string, input: ForcedReleaseInput) {
+    const lease = await this.exclusive(async() => {
+      const current = this.lease(id)
+      this.assertForcedRelease(current, input.serial)
+      return current
+    })
+    if (!await this.gridListsNoDeviceSession(lease, false)) {
+      throw new CoordinatorError(409, 'device_busy',
+        'Grid may hold a session for the device or shows no idle slot for it')
+    }
+    await this.exclusive(async() => {
+      this.assertForcedRelease(lease, input.serial)
+      const {deviceChecked, reason, actor, projectId} = input
+      const candidate: Lease = {...lease, state: 'cleaning', forcedRelease: {at: this.now()
+        , previousError: lease.error || 'cleanup_unconfirmed'
+        , deviceChecked, reason, actor, projectId}}
+      delete candidate.creatingSession
+      delete candidate.commandInFlight
+      // Keep the quarantine until the operator's statement is durable.
+      await this.save({...this.state, leases: this.state.leases.map(item =>
+        item === lease ? candidate : item)})
+      Object.assign(lease, candidate)
+      delete lease.creatingSession
+      delete lease.commandInFlight
+    })
+    log.warn('Operator forced the release of lease %s on device %s for project %s: %s', id
+      , lease.device.serial, lease.projectId || 'legacy', input.reason)
     await this.cleanup(lease)
     return this.leaseView(id)
   }
@@ -979,10 +1052,7 @@ export class Coordinator {
         return
       }
       if (lease.creatingSession) {
-        const grid = await this.backend.grid({allowBusy: true})
-        const sessions = grid.nodes.flatMap(node => node.slots.flatMap(slot =>
-          slot.session && slot.session.capabilities['stf:leaseId'] === lease.id ?
-            [{id: slot.session.sessionId, nodeId: node.id}] : []))
+        const sessions = await this.leaseSessions(lease)
         if (sessions.length !== 1) {
           throw new Error('Uncertain Appium session creation')
         }
@@ -999,16 +1069,14 @@ export class Coordinator {
           await this.save()
         })
       }
-      if (lease.sessionId) {
-        const session = lease.sessionId
-        const response = await this.backend.webdriver('DELETE',
-          '/session/' + encodeURIComponent(session))
-        const unknownSession = response.status === 404
-        if (response.status >= 300 && (!unknownSession || !lease.appiumNodeId)) {
-          throw new Error('Appium session cleanup failed')
+      if (lease.forcedRelease) {
+        // Grid may list the session after all, for example before a retried cleanup.
+        for (const {id, nodeId} of await this.leaseSessions(lease)) {
+          await this.endAppiumSession(id, nodeId)
         }
-        await this.confirmAppiumSessionEnded(session,
-          unknownSession ? lease.appiumNodeId : undefined)
+      }
+      if (lease.sessionId) {
+        await this.endAppiumSession(lease.sessionId, lease.appiumNodeId)
         const settled = await this.exclusive(async() => {
           // Preserve the SID until an accepted command settles; a late failure must
           // retain the identity needed to reconfirm termination on the next cleanup.
@@ -1065,6 +1133,61 @@ export class Coordinator {
     }
   }
 
+  /** The sessions that Grid lists with the lease's tag. */
+  private async leaseSessions(lease: Lease) {
+    const grid = await this.backend.grid({allowBusy: true})
+    return grid.nodes.flatMap(node => node.slots.flatMap(slot =>
+      slot.session && slot.session.capabilities['stf:leaseId'] === lease.id ?
+        [{id: slot.session.sessionId, nodeId: node.id}] : []))
+  }
+
+  private async endAppiumSession(sessionId: string, nodeId?: string) {
+    const response = await this.backend.webdriver('DELETE',
+      '/session/' + encodeURIComponent(sessionId))
+    const unknown = response.status === 404
+    if (response.status >= 300 && (!unknown || !nodeId)) {
+      throw new Error('Appium session cleanup failed')
+    }
+    await this.confirmAppiumSessionEnded(sessionId, unknown ? nodeId : undefined)
+  }
+
+  /**
+   * Ends the lease's session if Appium dropped it, for example after newCommandTimeout, and
+   * returns whether that is confirmed. Grid keeps the slot of such a session until a DELETE.
+   * An unknown session may only mean that Grid lost the route, so without a confirmation
+   * from its node the session stays bound to its active lease.
+   */
+  private async endDroppedSession(lease: Lease) {
+    const {sessionId, appiumNodeId} = lease
+    if (!sessionId || !appiumNodeId) {
+      return false
+    }
+    const fenced = await this.exclusive(async() => {
+      // Cleanup of a lease that is no longer active ends the session itself.
+      if (lease.state !== 'active') {
+        return false
+      }
+      this.closingSessions.add(lease.id)
+      return true
+    })
+    if (!fenced) {
+      return false
+    }
+    try {
+      // Appium answers this route itself in every context, so the reply is about its session.
+      const probe = await this.backend.webdriver('GET',
+        '/session/' + encodeURIComponent(sessionId) + '/context')
+      if (!unknownSession(probe)) {
+        return false
+      }
+      await this.endAppiumSession(sessionId, appiumNodeId)
+      return true
+    }
+    catch {
+      return false
+    }
+  }
+
   private async confirmAppiumSessionEnded(sessionId: string, expectedNodeId?: string) {
     // Grid updates the Distributor's slot after the relay acknowledges the DELETE.
     for (const delay of [0, 50, 100, 200, 400, 800]) {
@@ -1091,8 +1214,10 @@ export class Coordinator {
    * device's route: every node with a slot for the device is UP, and there is at least one.
    * Like allocation, a session counts when it is tagged with the lease, names the device's
    * UDID, or holds a slot for that UDID, which covers a slot Grid reserved while creating.
+   * A reserved slot that names no UDID may be for any device on its route. Unless the
+   * creation is known to be over, such a slot counts too, and the route needs an idle slot.
    */
-  private async gridListsNoDeviceSession(lease: Lease) {
+  private async gridListsNoDeviceSession(lease: Lease, creationOver = true) {
     const record = (value: unknown): value is Record<string, unknown> =>
       value !== null && typeof value === 'object' && !Array.isArray(value)
     const {device} = lease
@@ -1121,10 +1246,13 @@ export class Coordinator {
           return false
         }
         if (node.slots.some(slot => routes(slot.stereotype))) {
-          if (node.availability !== 'UP') {
+          if (node.availability !== 'UP' || !creationOver && node.slots.some(slot =>
+            routes(slot.stereotype) && slot.session !== null &&
+              typeof slot.session.capabilities['appium:udid'] !== 'string')) {
             return false
           }
-          visible = true
+          visible ||= creationOver ||
+            node.slots.some(slot => routes(slot.stereotype) && slot.session === null)
         }
       }
       return visible
@@ -1214,14 +1342,16 @@ export class Coordinator {
     if (!create && !route.startsWith('/session/')) {
       throw new CoordinatorError(404, 'webdriver_route', 'Unsupported WebDriver route')
     }
+    const sessionExists = () => new CoordinatorError(409, 'session_exists',
+      'Lease already has an Appium session')
     const closingSession = method === 'DELETE' && parts.length === 2 ? parts[1] : undefined
     const operation = async(): Promise<UpstreamResponse> => {
       let payload = body
       await this.exclusive(async() => {
         this.assertActive(lease)
         if (create) {
-          if (lease.sessionId || lease.creatingSession) {
-            throw new CoordinatorError(409, 'session_exists', 'Lease already has an Appium session')
+          if (lease.creatingSession || lease.sessionId && !lease.appiumNodeId) {
+            throw sessionExists()
           }
           payload = this.createCapabilities(lease, body)
         }
@@ -1233,9 +1363,15 @@ export class Coordinator {
         }
       })
       await this.refreshOwnership(lease)
+      if (create && lease.sessionId && !await this.endDroppedSession(lease)) {
+        this.assertActive(lease)
+        throw sessionExists()
+      }
       await this.exclusive(async() => {
         this.assertActive(lease)
         if (create) {
+          delete lease.sessionId
+          delete lease.appiumNodeId
           lease.creatingSession = true
         }
         lease.commandInFlight = true
@@ -1256,6 +1392,13 @@ export class Coordinator {
         if (closingSession && response.status >= 200 && response.status < 300) {
           await this.confirmAppiumSessionEnded(closingSession)
           sessionClosed = true
+        }
+        else if (closingSession && response.status === 404 && lease.appiumNodeId) {
+          sessionClosed = await this.confirmAppiumSessionEnded(closingSession, lease.appiumNodeId)
+            .then(() => true, () => false)
+        }
+        else if (!create && !closingSession && unknownSession(response)) {
+          sessionClosed = await this.endDroppedSession(lease)
         }
         if (create && response.status < 300) {
           try {
@@ -1319,9 +1462,7 @@ export class Coordinator {
     }
     const previous = this.commands.get(id) || Promise.resolve()
     const result = previous.catch(() => {}).then(operation).finally(() => {
-      if (closingSession) {
-        this.closingSessions.delete(lease.id)
-      }
+      this.closingSessions.delete(lease.id)
     })
     this.commands.set(id, result)
     try {

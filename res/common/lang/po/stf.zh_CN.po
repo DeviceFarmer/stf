@@ -15,7 +15,7 @@ msgstr "（到期日期 - 开始日期）必须 <= 类别时长"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "A folder with this name already exists."
-msgstr ""
+msgstr "已存在同名文件夹。"
 
 #: res/app/src/ui/version-update.tsx
 msgid "A new version of STF is available"
@@ -137,9 +137,17 @@ msgstr "启用警示消息"
 msgid "Alert message level"
 msgstr "警示消息级别"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All devices"
+msgstr "所有设备"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "All users"
+msgstr "所有用户"
+
 #: res/app/src/ui/AdbTunnelBadge.tsx
 msgid "An stc ADB tunnel is open to this device"
-msgstr ""
+msgstr "有一条 stc ADB 隧道已连接到此设备"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Annotated"
@@ -171,9 +179,35 @@ msgstr "上传 APP"
 msgid "App switch"
 msgstr "切换应用"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium could not start WebDriverAgent on the simulator. Check the provider "
+"log."
+msgstr "Appium 无法在模拟器上启动 WebDriverAgent。请检查 provider 日志。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Appium could not start on the provider. Check the provider log."
+msgstr "Appium 无法在 provider 上启动。请检查 provider 日志。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Appium is not installed on the provider. Run \"npm install -g appium\" and "
+"\"appium driver install xcuitest\", then restart STF."
+msgstr ""
+"provider 上未安装 Appium。请运行 \"npm install -g appium\" 和 \"appium driver install"
+" xcuitest\"，然后重启 STF。"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Apply"
+msgstr "应用"
+
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 msgid "Apps"
 msgstr "应用程序"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid "Are you sure you want to disable Wi-Fi?"
+msgstr "确定要关闭 WLAN 吗？"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid ""
@@ -184,6 +218,10 @@ msgstr "你确定要重启这台设备并在重启后继续使用么？"
 msgid "Are you sure you want to reboot this device?"
 msgstr "你确定要重启这台设备么？"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Attributes"
+msgstr "属性"
+
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr "自动滚动"
@@ -192,6 +230,10 @@ msgstr "自动滚动"
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
 msgstr "自动化中"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Automatic"
+msgstr "自动"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Automatic screen lock failed after three attempts."
@@ -309,6 +351,14 @@ msgstr "相机"
 msgid "Cancel"
 msgstr "取消"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Capture the UI hierarchy to browse elements and copy their locators."
+msgstr "捕获 UI 层级，以浏览元素并复制其定位器。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Captured {{time}}"
+msgstr "捕获时间：{{time}}"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
@@ -353,9 +403,13 @@ msgstr "清除已配对的蓝牙设备"
 msgid "Clear"
 msgstr "清除"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Click an element on the device screen to select it"
+msgstr "点击设备屏幕上的元素以选中它"
+
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Click to end maintenance"
-msgstr ""
+msgstr "点击以结束维护"
 
 #: res/app/src/features/control/panes/dashboard/clipboard/ClipboardCard.tsx
 msgid "Clipboard"
@@ -434,7 +488,7 @@ msgstr "复制到剪贴板"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Copying the file to the device timed out."
-msgstr ""
+msgstr "将文件复制到设备超时。"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Cores"
@@ -468,6 +522,10 @@ msgstr "严重"
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Current rotation:"
 msgstr "当前角度："
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Custom range"
+msgstr "自定义范围"
 
 #: res/app/src/ui/ColumnChoice.tsx
 msgid "Customize"
@@ -525,6 +583,14 @@ msgstr "自定义邮件地址分隔符"
 msgid "Define your own alert message"
 msgstr "自定义警示消息"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted user"
+msgstr "已删除的用户"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Deleted users"
+msgstr "已删除的用户"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Density"
 msgstr "密度"
@@ -540,6 +606,8 @@ msgstr "开发者选项"
 #: res/app/src/features/control/panes/advanced/PortForwardingCard.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/modals.tsx
 msgid "Device"
 msgstr "设备"
@@ -594,9 +662,15 @@ msgstr "设备在线状态"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Device selection"
 msgstr "筛选设备"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Device usage"
+msgstr "设备使用情况"
+
+#: res/app/src/core/group.ts res/app/src/core/transaction.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Device was disconnected"
 msgstr "设备已断开连接"
@@ -609,6 +683,7 @@ msgstr "设备由于超时已被移出"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Devices"
 msgstr "设备"
@@ -618,8 +693,8 @@ msgid "Disable Bluetooth"
 msgstr "关闭蓝牙"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Disable WiFi"
-msgstr "关闭 WiFi"
+msgid "Disable Wi-Fi"
+msgstr "关闭 WLAN"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Discharging"
@@ -633,6 +708,10 @@ msgstr "未连接"
 msgid "Display"
 msgstr "显示"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Download CSV"
+msgstr "下载 CSV"
+
 #: res/app/src/core/install.ts
 msgid "Downloading..."
 msgstr "下载中..."
@@ -643,7 +722,7 @@ msgstr "拖放文件到这里以上传"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Drop files on the list to upload them to this folder."
-msgstr ""
+msgstr "将文件拖放到列表中，即可上传到此文件夹。"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Dummy"
@@ -651,6 +730,7 @@ msgstr "Dummy"
 
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Duration"
 msgstr "时长"
@@ -659,8 +739,13 @@ msgstr "时长"
 msgid "E-mail"
 msgstr "电子邮件"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Elements this locator finds on the current screen"
+msgstr "此定位器在当前屏幕上找到的元素"
+
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
@@ -671,6 +756,10 @@ msgstr "电子邮件"
 msgid "Email address separator"
 msgstr "邮件地址分隔符"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Emergency Calls Only"
+msgstr "仅限紧急呼叫"
+
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Enable Bluetooth"
 msgstr "启用蓝牙"
@@ -680,8 +769,8 @@ msgid "Enable Developer Mode in Settings, Privacy & Security on the iPhone."
 msgstr "请在 iPhone 的“设置”>“隐私与安全性”中开启“开发者模式”。"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
-msgid "Enable WiFi"
-msgstr "启用 WiFi"
+msgid "Enable Wi-Fi"
+msgstr "启用 WLAN"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Enable/Disable confirmation for device removing"
@@ -699,9 +788,17 @@ msgstr "启用/关闭移除用户时的确认"
 msgid "Encrypted"
 msgstr "加密的"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "End"
+msgstr "结束"
+
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "End maintenance"
-msgstr ""
+msgstr "结束维护"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "Enter both dates"
+msgstr "请输入两个日期"
 
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -741,7 +838,7 @@ msgstr "文件下载失败"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Failed to upload {{name}}"
-msgstr ""
+msgstr "无法上传 {{name}}"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "False"
@@ -758,6 +855,14 @@ msgstr "文件管理器"
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "File Name"
 msgstr "文件名"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter by type, id, text…"
+msgstr "按类型、ID、文本筛选…"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Filter elements"
+msgstr "筛选元素"
 
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Filter on user group ownership"
@@ -786,7 +891,7 @@ msgstr "折叠屏姿态"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "Folders cannot be uploaded. Select the files inside them instead."
-msgstr ""
+msgstr "无法上传文件夹。请改为选择其中的文件。"
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Follow hinge"
@@ -799,6 +904,10 @@ msgstr "可用存储空间"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Frequency"
 msgstr "频率"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "From"
+msgstr "从"
 
 #: res/app/src/core/devices/enhance.ts res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
@@ -999,6 +1108,10 @@ msgid ""
 "before UI automation can start."
 msgstr "如果 iPhone 要求输入密码，请输入。重启后 iOS 需要密码才能开始 UI 自动化。"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "In Service"
+msgstr "服务中"
+
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Inactive"
 msgstr "非活动"
@@ -1014,6 +1127,18 @@ msgstr "信息"
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr "信息"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspect screen"
+msgstr "检查屏幕"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Inspecting is available on iOS simulators only."
+msgstr "仅 iOS 模拟器支持检查功能。"
+
+#: res/app/src/features/control/ControlPage.tsx
+msgid "Inspector"
+msgstr "检查器"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Install the signed WebDriverAgent runner."
@@ -1077,6 +1202,22 @@ msgstr "水平"
 msgid "Language"
 msgstr "语言"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 24 hours"
+msgstr "过去 24 小时"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 30 days"
+msgstr "过去 30 天"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 7 days"
+msgstr "过去 7 天"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Last 90 days"
+msgstr "过去 90 天"
+
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Launch Activity"
 msgstr "启动 Activity"
@@ -1087,7 +1228,7 @@ msgstr "正在启动应用..."
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
-msgstr ""
+msgstr "要重新允许所有人使用 {{device}} 吗？"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/control/panes/logs/LogTable.tsx
@@ -1108,6 +1249,10 @@ msgstr "本地设置"
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "Location"
 msgstr "位置"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Locators"
+msgstr "定位器"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1137,11 +1282,11 @@ msgstr "维护"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Maintenance for {{device}}"
-msgstr ""
+msgstr "{{device}} 的维护"
 
 #: res/app/src/ui/MaintenanceBadge.tsx
 msgid "Maintenance: {{reason}} ({{name}}, {{since}})"
-msgstr ""
+msgstr "维护：{{reason}}（{{name}}，{{since}}）"
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid ""
@@ -1155,6 +1300,10 @@ msgstr "管理应用"
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Manner Mode"
 msgstr "礼貌模式"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Manual"
+msgstr "手动"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
@@ -1217,9 +1366,15 @@ msgstr "更多关于 ADB Keys"
 msgid "More about Access Tokens"
 msgstr "关于身份验证凭证"
 
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/SoundButton.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Mute"
 msgstr "静音"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "My sessions"
+msgstr "我的会话"
 
 #: res/app/src/features/auth/SignInForm.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
@@ -1227,6 +1382,7 @@ msgstr "静音"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/groups/GroupUsers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Name"
@@ -1259,6 +1415,7 @@ msgid "No ADB keys"
 msgstr "没有 ADB keys"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "No Devices"
 msgstr "没有设备"
 
@@ -1271,6 +1428,7 @@ msgstr "没有组"
 msgid "No Ports Forwarded"
 msgstr "没有端口转发"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "No Users"
 msgstr "没有用户"
@@ -1305,6 +1463,10 @@ msgstr "没有设备画面"
 msgid "No devices connected"
 msgstr "没有已连接的设备"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "No elements match the filter."
+msgstr "没有符合筛选条件的元素。"
+
 #: res/app/src/features/settings/groups/GroupDevices.tsx
 msgid "No group devices"
 msgstr "没有组设备"
@@ -1335,11 +1497,15 @@ msgstr "没有结果"
 msgid "No screenshots taken"
 msgstr "没有截图"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "No sessions in this period"
+msgstr "此时间段内没有会话"
+
 #: res/app/src/ui/maintenance.tsx
 msgid ""
 "Nobody but an administrator can use the device until maintenance ends. "
 "Whoever uses it now keeps it until they stop."
-msgstr ""
+msgstr "维护结束前，只有管理员可以使用此设备。当前的使用者可以继续使用，直到停止为止。"
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
@@ -1358,6 +1524,10 @@ msgstr "未找到"
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
 msgstr "备注"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Nothing was recorded."
+msgstr "没有录制到任何内容。"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Number"
@@ -1413,8 +1583,20 @@ msgid "OpenGL ES version"
 msgstr "OpenGL ES 版本"
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator"
+msgstr "运营商"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Operator Selection"
+msgstr "运营商选择"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Orientation"
 msgstr "旋转角度"
+
+#: res/app/src/core/devices/enhance.ts
+msgid "Out of Service"
+msgstr "无服务"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Over Voltage"
@@ -1460,6 +1642,10 @@ msgstr "待定"
 msgid "Pending groups"
 msgstr "待定的组"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Period"
+msgstr "时间段"
+
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Permissions"
 msgstr "权限"
@@ -1492,6 +1678,15 @@ msgstr "位置"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
 msgstr "平台"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+msgid "Play sound"
+msgstr ""
+
+#: res/app/src/features/control/device-control/SoundButton.tsx
+msgid ""
+"Play the sound of the device here. Its own speaker is silent meanwhile."
+msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Play/Pause"
@@ -1596,6 +1791,10 @@ msgstr "RAM"
 msgid "ROM"
 msgstr "ROM"
 
+#: res/app/src/core/devices/enhance.ts
+msgid "Radio Off"
+msgstr "无线电已关闭"
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Ready"
@@ -1631,7 +1830,7 @@ msgstr "确定要删除此用户吗？"
 
 #: res/app/src/ui/maintenance.tsx
 msgid "Reason"
-msgstr ""
+msgstr "原因"
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 msgid "Recents"
@@ -1640,6 +1839,28 @@ msgstr "最近任务"
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Reconnecting…"
 msgstr "正在重新连接…"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Record screen"
+msgstr "录制屏幕"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording is available once the screen is shown."
+msgstr "屏幕显示后即可录制。"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Recording needs the H.264 screen. This screen is streamed as JPEG."
+msgstr "录制需要 H.264 屏幕。此屏幕以 JPEG 传输。"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "Recording stopped"
+msgstr "录制已停止"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Refresh"
+msgstr "刷新"
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 #: res/app/src/features/settings/users/CreateUserForm.tsx
@@ -1715,11 +1936,11 @@ msgstr "此类别的重复次数必须 > 0"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace"
-msgstr ""
+msgstr "替换"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Replace files?"
-msgstr ""
+msgstr "要替换文件吗？"
 
 #: res/app/src/core/install.ts
 msgid "Replacing WebDriverAgent from this panel is not allowed."
@@ -1813,6 +2034,18 @@ msgstr "SDK"
 msgid "SIM"
 msgstr "SIM"
 
+#: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
+msgid ""
+"STF reaches this device over the network. After the restart it may stay "
+"unavailable until someone sets up its connection again."
+msgstr "STF 通过网络连接此设备。重启后，设备可能不可用，直到有人重新设置连接。"
+
+#: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
+msgid ""
+"STF reaches this device over the network. Without Wi-Fi it may become "
+"unavailable until someone enables Wi-Fi on the device again."
+msgstr "STF 通过网络连接此设备。没有 WLAN 时，设备可能不可用，直到有人在设备上重新启用 WLAN。"
+
 #: res/app/src/features/control/panes/logs/SaveLogModal.tsx
 msgid "Sample of log format"
 msgstr "日志格式示例"
@@ -1878,18 +2111,42 @@ msgstr "请选择适用于实体 iPhone 的有效 IPA。"
 msgid "Select all"
 msgstr "全选"
 
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"Select an element in the tree, or use Select element and click the device "
+"screen."
+msgstr "请在树中选择元素，或使用“选择元素”并点击设备屏幕。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "Select element"
+msgstr "选择元素"
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 #: res/app/src/features/device-list/columns.tsx
 #: res/app/src/features/group-list/GroupMembers.tsx
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDevices.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Serial"
 msgstr "序列号"
 
 #: res/app/src/features/auth/SignInForm.tsx
 msgid "Server error. Check log output."
 msgstr "服务器错误，请参考输出的日志。"
+
+#: res/app/src/features/control/panes/info/InfoPane.tsx
+msgid "Service State"
+msgstr "服务状态"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Session selection"
+msgstr "会话选择"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Sessions"
+msgstr "会话"
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Set filters for device removing"
@@ -1921,11 +2178,22 @@ msgstr "有多个 WDA 描述文件与此设备匹配。显示的是最早的到�
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "Several files have the same name: {{names}}. Upload them one at a time."
-msgstr ""
+msgstr "有多个文件同名：{{names}}。请逐个上传。"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Shake phone"
 msgstr "摇动手机"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Share of period"
+msgstr "占时间段比例"
+
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid ""
+"Share of period is the part of the whole period, day and night, in which the"
+" device was in use. Time when a device was offline is not recorded and "
+"counts as not used."
+msgstr "占时间段比例是指在整个时间段（包括白天和夜晚）中，设备处于使用状态的部分。设备离线的时间不会记录，并计为未使用。"
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
 msgid "Shell"
@@ -1976,6 +2244,11 @@ msgstr "Socket 连接丢失"
 msgid "Someone stole your device."
 msgstr "设备被他人占用。"
 
+#: res/app/src/features/control/device-control/SoundButton.tsx
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "Sound"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr "特殊按钮"
@@ -1985,12 +2258,13 @@ msgid "Standard"
 msgstr "标准"
 
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
 msgstr "开始"
 
 #: res/app/src/ui/MaintenanceBadge.tsx res/app/src/ui/maintenance.tsx
 msgid "Start maintenance"
-msgstr ""
+msgstr "开始维护"
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Start/Stop Logging"
@@ -2013,6 +2287,10 @@ msgstr "开始日期 >= 到期日期"
 msgid "Status"
 msgstr "状态"
 
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Still running"
+msgstr "仍在进行"
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -2024,12 +2302,22 @@ msgid "Stop Automation"
 msgstr "停止自动化"
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/features/control/device-control/use-device-actions.ts
 #: res/app/src/features/device-list/cells.tsx res/app/src/ui/kick-owner.ts
 msgid "Stop Using"
 msgstr "停止使用"
+
+#: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording"
+msgstr "停止录制"
+
+#: res/app/src/features/control/device-control/RecordButton.tsx
+msgid "Stop recording and save the video"
+msgstr "停止录制并保存视频"
 
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Stop this automation from its test runner."
@@ -2075,6 +2363,12 @@ msgstr "温度"
 msgid "Text"
 msgstr "文字"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The CSV file has the full duration of each session, including any part "
+"outside the period."
+msgstr "CSV 文件包含每个会话的完整时长，包括时间段以外的部分。"
+
 #: res/app/src/core/install.ts
 msgid "The IPA exceeds the 1 GiB limit."
 msgstr "IPA 超出 1 GiB 的限制。"
@@ -2115,10 +2409,6 @@ msgstr "应用已安装但无法打开。请在 iPhone 上打开它并检查开�
 msgid "The app was not found on the iPhone after installation."
 msgstr "安装后在 iPhone 上找不到该应用。"
 
-#: res/app/src/features/control/screen/DeviceScreen.tsx
-msgid "The current view is marked secure and cannot be viewed remotely."
-msgstr "当前view有安全标记，并且不能远程查看"
-
 #: res/app/src/ui/kick-owner.ts
 msgid "The device can't be released right now."
 msgstr "目前无法释放该设备。"
@@ -2133,11 +2423,17 @@ msgstr "在你确认期间设备已易主。未释放任何设备。"
 msgid "The device could not download the uploaded file. Upload it again."
 msgstr "设备无法下载已上传的文件。请重新上传。"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid ""
+"The device list could not be loaded, so devices without sessions are missing"
+" here"
+msgstr "无法加载设备列表，因此这里缺少没有会话的设备"
+
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The device stopped responding. Its provider may run an STF version without "
 "file upload."
-msgstr ""
+msgstr "设备已停止响应。其 provider 运行的 STF 版本可能不支持文件上传。"
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "The device will be unavailable for a moment."
@@ -2149,11 +2445,17 @@ msgstr "无法删除已安装的应用。"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file cannot be saved to this location."
-msgstr ""
+msgstr "无法将文件保存到此位置。"
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The file is larger than the storage allows."
-msgstr ""
+msgstr "文件超过了存储允许的大小。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid ""
+"The first inspection of a simulator starts WebDriverAgent through Appium, "
+"which can take a minute or more."
+msgstr "首次检查模拟器时会通过 Appium 启动 WebDriverAgent，可能需要一分钟或更长时间。"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "The iOS developer image could not be mounted."
@@ -2359,9 +2661,17 @@ msgstr "解析器所获得的是一个路径而不是一个文件，或者文件
 msgid "The parser was unable to retrieve the AndroidManifest.xml file."
 msgstr "分析器无法检索AndroidManifest.xml文件。"
 
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The period can be up to {{days}} days long"
+msgstr "时间段最长为 {{days}} 天"
+
 #: res/app/src/core/install.ts
 msgid "The provisioning profile has expired. Sign the IPA again."
 msgstr "描述文件已过期。请重新签名 IPA。"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid "The recording was saved because it reached the size limit."
+msgstr "录制内容已达到大小上限，因此已保存。"
 
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
@@ -2370,6 +2680,28 @@ msgstr "所请求的共享用户不存在"
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "The schedule can only be changed while the group is pending"
 msgstr "只有在组处于待定状态时才能更改日程"
+
+#: res/app/src/features/control/device-control/use-screen-recording.ts
+msgid ""
+"The screen stopped, for example because this tab was in the background. The "
+"recording up to then was saved."
+msgstr "屏幕已停止，例如因为此标签页在后台。在此之前的录制内容已保存。"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "The simulator did not return its UI hierarchy. Try again."
+msgstr "模拟器未返回 UI 层级。请重试。"
+
+#: res/app/src/features/control/device-control/use-device-audio.ts
+msgid "The sound of the device could not be played."
+msgstr ""
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be before the end"
+msgstr "开始时间必须早于结束时间"
+
+#: res/app/src/features/settings/usage/usage-stats.ts
+msgid "The start must be in the past"
+msgstr "开始时间必须是过去的时间"
 
 #: res/app/src/core/install.ts
 msgid ""
@@ -2394,7 +2726,7 @@ msgstr "测试已结束。获取控制权以操作设备。"
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid ""
 "The upload was interrupted. The file may be larger than the storage allows."
-msgstr ""
+msgstr "上传已中断。文件可能超过了存储允许的大小。"
 
 #: res/app/src/core/install.ts
 msgid "The uploaded file is no longer available. Upload it again."
@@ -2406,7 +2738,7 @@ msgstr "iPhone 上的可用空间不足。"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "These files already exist in {{dir}} and will be replaced: {{names}}"
-msgstr ""
+msgstr "这些文件已存在于 {{dir}}，将被替换：{{names}}"
 
 #: res/app/src/core/install.ts
 msgid "This app is not compatible with a physical iPhone."
@@ -2433,6 +2765,11 @@ msgstr "此 iPhone 未包含在描述文件中。"
 msgid "Time"
 msgstr "时间"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
+msgid "Time in period"
+msgstr "时间段内使用时长"
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Tip:"
 msgstr "提示："
@@ -2440,6 +2777,10 @@ msgstr "提示："
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Title"
 msgstr "标题"
+
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "To"
+msgstr "到"
 
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid ""
@@ -2477,6 +2818,10 @@ msgstr "尝试重新连接"
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Type"
 msgstr "类型"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "UI hierarchy"
+msgstr "UI 层级"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "USB"
@@ -2532,19 +2877,19 @@ msgstr "请上传为此 iPhone 签名的 IPA。STF 不会对应用进行签名�
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload failed"
-msgstr ""
+msgstr "上传失败"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Upload files to this folder"
-msgstr ""
+msgstr "上传文件到此文件夹"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}}"
-msgstr ""
+msgstr "正在上传 {{name}}"
 
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 msgid "Uploading {{name}} ({{index}} of {{total}})"
-msgstr ""
+msgstr "正在上传 {{name}}（{{index}}/{{total}}）"
 
 #: res/app/src/core/install.ts
 #: res/app/src/features/control/device-control/install-file.ts
@@ -2555,12 +2900,17 @@ msgstr "上传中..."
 msgid "Usable Devices"
 msgstr "可用的设备"
 
+#: res/app/src/features/settings/SettingsPage.tsx
+msgid "Usage"
+msgstr "使用情况"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr "使用"
 
 #: res/app/src/features/device-list/columns.tsx
+#: res/app/src/features/settings/usage/UsageSettings.tsx
 #: res/app/src/features/user/UserPage.tsx
 msgid "User"
 msgstr "用户"
@@ -2570,6 +2920,7 @@ msgid "User list"
 msgstr "用户列表"
 
 #: res/app/src/features/group-list/GroupMembers.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "User selection"
 msgstr "筛选用户"
@@ -2581,6 +2932,7 @@ msgstr "用户名"
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
+#: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Users"
 msgstr "用户"
 
@@ -2682,12 +3034,15 @@ msgstr "WebDriverAgent 正在重启。请检查设备解锁状态和开发者信
 msgid "Weekly"
 msgstr "每周"
 
+#: res/app/src/features/settings/usage/UsageSettings.tsx
+msgid "Whose sessions to show"
+msgstr "显示谁的会话"
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
-#: res/app/src/features/control/panes/info/InfoPane.tsx
-msgid "WiFi"
-msgstr "WiFi"
+msgid "Wi-Fi"
+msgstr "WLAN"
 
 #: res/app/src/core/devices/enhance.ts
 msgid "WiMAX"
@@ -2754,9 +3109,23 @@ msgstr "你（或别人）已移出了该设备。"
 msgid "iPhone controls"
 msgstr "iPhone 控制"
 
+#: res/app/src/core/group.ts
+msgid ""
+"iPhone screen could not be unlocked. If it needs a passcode, unlock it by "
+"hand."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "iPhone status"
 msgstr "iPhone 状态"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "unique"
+msgstr "唯一"
+
+#: res/app/src/features/control/panes/inspector/InspectorPane.tsx
+msgid "{{count}} matches"
+msgstr "{{count}} 个匹配项"
 
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
@@ -2768,7 +3137,7 @@ msgstr "已选择 {{count}} 项"
 msgid ""
 "{{name}} put this device into maintenance: {{reason}}. You can keep using "
 "it, but once you stop or it restarts, only an administrator can use it."
-msgstr ""
+msgstr "{{name}} 已将此设备设为维护状态：{{reason}}。您可以继续使用，但在您停止使用或设备重启后，只有管理员可以使用。"
 
 #: res/app/src/features/group-list/GroupStats.tsx
 msgid "{{user.name}} groups duration use"

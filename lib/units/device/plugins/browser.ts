@@ -10,6 +10,7 @@ import type {BrowserApp, BrowserPackageEventFields} from '../../../types/stfserv
 import type {
   Adb
 , DevicePluginOptions
+, GroupPlugin
 , Router
 , ServicePlugin
 , ZmqSocket
@@ -18,20 +19,25 @@ import routerSyrup from '../support/router.js'
 import pushSyrup from '../support/push.js'
 import adbSyrup from '../support/adb.js'
 import serviceSyrup from './service.js'
+import groupSyrup from './group.js'
+import {followSession} from './util/session.js'
 
 export default syrup.serial()
   .dependency(routerSyrup)
   .dependency(pushSyrup)
   .dependency(adbSyrup)
   .dependency(serviceSyrup)
+  .dependency(groupSyrup)
   .define(function(
     options: DevicePluginOptions
   , router: Router
   , push: ZmqSocket
   , adb: Adb
   , service: ServicePlugin
+  , group: GroupPlugin
   ) {
     var log = logger.createLogger('device:plugins:browser')
+    const session = followSession(group)
 
     function pkg(component: string) {
       return component.split('/', 1)[0]!
@@ -97,24 +103,31 @@ export default syrup.serial()
       return (url.indexOf('://') === -1 ? 'http://' : '') + url
     }
 
+    async function open(url: string, browser: string | null) {
+      session().throwIfAborted()
+      await adb.startActivity(options.serial, {
+        action: 'android.intent.action.VIEW'
+      , component: browser as string
+      , data: url
+      })
+    }
+
+    async function clear(browser: string) {
+      session().throwIfAborted()
+      await adb.clear(options.serial, pkg(browser))
+    }
+
     service.on('browserPackageChange', updateBrowsers)
 
     router.on(wire.BrowserOpenMessage, function(channel, message) {
-      message.url = ensureHttpProtocol(message.url)
+      const url = ensureHttpProtocol(message.url)
+      const browser = message.browser || 'the default browser'
 
-      if (message.browser) {
-        log.info('Opening "%s" in "%s"', message.url, message.browser)
-      }
-      else {
-        log.info('Opening "%s"', message.url)
-      }
+      // The address can include a password or a token, so it is not logged
+      log.info('Opening a page in "%s"', browser)
 
       var reply = wireutil.reply(options.serial)
-      adb.startActivity(options.serial, {
-          action: 'android.intent.action.VIEW'
-        , component: message.browser as string
-        , data: message.url
-        })
+      open(url, message.browser)
         .then(function() {
           push.send([
             channel
@@ -122,17 +135,9 @@ export default syrup.serial()
           ])
         })
         .catch(function(err) {
-          if (message.browser) {
-            log.error(
-              'Failed to open "%s" in "%s"'
-            , message.url
-            , message.browser
-            , err.stack
-            )
-          }
-          else {
-            log.error('Failed to open "%s"', message.url, err.stack)
-          }
+          // Android prints the address in its own way, as the first part of the intent
+          log.error('Failed to open a page in "%s"', browser
+          , err.stack.replaceAll(url, '<url>').replace(/ dat=.*/, ' ...'))
           push.send([
             channel
           , reply.fail()
@@ -143,7 +148,7 @@ export default syrup.serial()
     router.on(wire.BrowserClearMessage, function(channel, message) {
       log.info('Clearing "%s"', message.browser)
       var reply = wireutil.reply(options.serial)
-      adb.clear(options.serial, pkg(message.browser!))
+      clear(message.browser!)
         .then(function() {
           push.send([
             channel

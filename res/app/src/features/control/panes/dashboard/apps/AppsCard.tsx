@@ -43,7 +43,7 @@ const shortcuts: AppShortcut[] = [
     , open: (control) => control.openStore()
   }
   , {
-    title: gettext('WiFi')
+    title: gettext('Wi-Fi')
     , icon: IconWifi
     , color: 'cyan'
     , open: (control) => runActivity(control, 'am start -a android.settings.WIFI_SETTINGS')

@@ -58,7 +58,15 @@ class HIDService:
 
 
 class UniversalHIDServiceService(HIDService):
-    pass
+    async def list_connected_services(self):
+        return {"connectedServices": [
+            {"_ServiceID": 257, "displayUUID": "outer"},
+            {"_ServiceID": 258, "displayUUID": "inner"},
+            {"_ServiceID": 512},
+        ]}
+
+    async def send_touchscreen(self, state, x, y, service_id=257):
+        self.rsd.touches.append((x, y, service_id))
 
 
 class IndigoHIDService(HIDService):
@@ -68,6 +76,7 @@ class IndigoHIDService(HIDService):
 class UpstreamScreenServer:
     def __init__(self, rsd, **kwargs):
         self._rsd = rsd
+        self.display_id = kwargs["display_id"]
         self._shared_session_id = uuid.uuid4()
         self._stop_active_stream = AsyncMock()
         self._stop_audio_stream = AsyncMock()
@@ -98,6 +107,7 @@ screen_stream = SimpleNamespace(
 core_device = SimpleNamespace(screen_stream=screen_stream)
 with patch.dict(sys.modules, {
     "pymobiledevice3.remote.core_device": core_device,
+    "pymobiledevice3.remote.core_device.device_info": SimpleNamespace(DeviceInfoService=None),
     "pymobiledevice3.remote.core_device.display_service": SimpleNamespace(DisplayService=DisplayService),
     "pymobiledevice3.remote.remote_service_discovery": SimpleNamespace(RemoteServiceDiscoveryService=None),
 }):
@@ -282,6 +292,71 @@ class TouchInputTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.rsd.hid_services[0].closed)
         self.assertEqual(len(logs.records), 1)
         self.assertIsNotNone(logs.records[0].exc_info)
+
+
+class DisplayTest(unittest.IsolatedAsyncioTestCase):
+    outer = {"displayId": 1, "uniqueId": "outer", "active": True}
+    inner = {"displayId": 2, "uniqueId": "inner", "active": True}
+
+    @staticmethod
+    def info(*replies):
+        return SimpleNamespace(get_display_info=AsyncMock(side_effect=[
+            reply if isinstance(reply, Exception) else {"displays": reply} for reply in replies
+        ]))
+
+    async def touched(self, display):
+        rsd = SimpleNamespace(hid_opened=[], hid_services=[], hid_error=None, hid_gate=None, touches=[])
+        reservation = SimpleNamespace(getsockname=lambda: ("127.0.0.1", 7400))
+        server = worker["ScreenServer"](rsd, reservation, "password", None, display)
+        self.assertEqual(server.display_id, display["displayId"])
+        service = server.touch_service()(rsd)
+        await service.connect()
+        # Upstream always names the touchscreen of the main display.
+        await service.send_touchscreen(1, 10, 20, service_id=257)
+        return rsd.touches
+
+    async def test_touches_go_to_the_touchscreen_of_the_streamed_display(self):
+        self.assertEqual(await self.touched(self.inner), [(10, 20, 258)])
+        self.assertEqual(await self.touched(self.outer), [(10, 20, 257)])
+        self.assertEqual(await self.touched(worker["MAIN_DISPLAY"]), [(10, 20, 257)])
+
+    async def test_active_display(self):
+        off = {**self.outer, "active": False}
+        self.assertEqual(await worker["active_display"](self.info([off, self.inner])), self.inner)
+        self.assertIsNone(await worker["active_display"](self.info([off])))
+
+    async def watched(self, *replies):
+        info = self.info(*replies)
+        opened = []
+
+        class DeviceInfoService:
+            def __init__(self, rsd):
+                opened.append(self)
+
+            async def __aenter__(self):
+                return info
+
+            async def __aexit__(self, *exception):
+                pass
+
+        watch = worker["stop_when_display_changes"]
+        stop = asyncio.Event()
+        with patch.object(asyncio, "sleep", new=AsyncMock()), \
+                patch.dict(watch.__globals__, DeviceInfoService=DeviceInfoService):
+            await watch(None, self.outer, stop)
+        self.assertTrue(stop.is_set())
+        self.assertEqual(info.get_display_info.await_count, len(replies))
+        return len(opened)
+
+    async def test_session_ends_when_another_display_becomes_active(self):
+        off = {**self.outer, "active": False}
+        self.assertEqual(await self.watched([self.outer], [off], [off, self.inner]), 1)
+
+    async def test_display_is_still_watched_after_failed_checks(self):
+        with self.assertLogs(level="WARNING") as logs:
+            opened = await self.watched(OSError("gone"), OSError("gone"), [self.outer], [self.inner])
+        self.assertEqual(opened, 3)
+        self.assertEqual(len(logs.records), 1)
 
 
 if __name__ == "__main__":

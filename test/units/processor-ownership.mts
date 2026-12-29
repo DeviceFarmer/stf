@@ -31,7 +31,12 @@ class Dealer extends EventEmitter {
 const dealers: Dealer[] = []
 const setDeviceOwner = sinon.stub()
 const releaseDeviceOwner = sinon.stub()
+const reserveDeviceOwner = sinon.stub()
+const requestDeviceRelease = sinon.stub()
+const setDeviceAbsent = sinon.stub()
+const setProviderDeviceAbsent = sinon.stub()
 const setDeviceReady = sinon.stub()
+const saveDeviceStatus = sinon.stub()
 const loadUser = sinon.stub()
 const clearDeviceRestoreOwner = sinon.stub()
 const loadDeviceBySerial = sinon.stub()
@@ -43,9 +48,10 @@ const mocks = [
     ensureConnectivity: (start: unknown) => start
   }})
 , mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
-    setDeviceOwner, releaseDeviceOwner, setDeviceReady, loadUser, clearDeviceRestoreOwner
-  , loadDeviceBySerial, lookupUserByAdbFingerprint, lookupUserByVncAuthResponse
-  , MultipleAdbKeyOwnersError
+    setDeviceOwner, releaseDeviceOwner, reserveDeviceOwner, requestDeviceRelease, setDeviceAbsent
+  , setDeviceReady, setProviderDeviceAbsent, saveDeviceStatus
+  , loadUser, clearDeviceRestoreOwner, loadDeviceBySerial, lookupUserByAdbFingerprint
+  , lookupUserByVncAuthResponse, MultipleAdbKeyOwnersError
   }})
 , mockModule(new URL('../../lib/util/adbutil.js', import.meta.url), {default: () => ({})})
 , mockModule(new URL('../../lib/util/lifecycle.js', import.meta.url), {default: {observe() {}}})
@@ -64,9 +70,9 @@ finally {
   mocks.forEach(restore => restore())
 }
 
-function fixture() {
+function fixture(autoRestoreOwner = false) {
   const offset = dealers.length
-  startProcessor({autoRestoreOwner: false, endpoints: {appDealer: [], devDealer: []}})
+  startProcessor({autoRestoreOwner, endpoints: {appDealer: [], devDealer: []}})
   return {app: dealers[offset]!, device: dealers[offset + 1]!}
 }
 
@@ -82,7 +88,12 @@ describe('processor ownership', function() {
   beforeEach(function() {
     setDeviceOwner.reset()
     releaseDeviceOwner.reset()
+    reserveDeviceOwner.reset()
+    requestDeviceRelease.reset()
+    setDeviceAbsent.reset()
+    setProviderDeviceAbsent.reset()
     setDeviceReady.reset()
+    saveDeviceStatus.reset()
     loadUser.reset()
     clearDeviceRestoreOwner.reset()
     loadDeviceBySerial.reset()
@@ -101,6 +112,13 @@ describe('processor ownership', function() {
     assert.equal(setDeviceOwner.callCount, 1)
     assert.deepEqual(setDeviceOwner.firstCall.args.slice(2), ['automation', 'lease', null])
     assert.deepEqual(processor.app.packets, [[wireutil.global, join]])
+  })
+
+  it('forwards that a device is not kept anymore', function() {
+    const processor = fixture()
+    const dropped = wireutil.envelope(new wire.DeviceClaimDroppedMessage('phone'))
+    processor.device.emit('message', wireutil.global, dropped)
+    assert.deepEqual(processor.app.packets, [[wireutil.global, dropped]])
   })
 
   it('forwards a transaction reply after the durable join on the same processor', async() => {
@@ -170,7 +188,7 @@ describe('processor ownership', function() {
     leaving.device.emit('message', wireutil.global, leave)
     await nextTurn()
     assert.deepEqual(releaseDeviceOwner.firstCall.args.slice(1)
-      , [owner, 'lease', 'automation_release'])
+      , [owner, 'lease', 'automation_release', false])
     finishJoin()
     await nextTurn()
     assert.deepEqual(joining.app.packets, [])
@@ -216,6 +234,93 @@ describe('processor ownership', function() {
     processor.device.emit('message', wireutil.global, join)
     await published
     assert.deepEqual(setDeviceOwner.firstCall.args.slice(2), ['automation', null, 180000])
+  })
+
+  it('forwards autoRestoreOwner when releasing on leave and reserves on absence', async function() {
+    releaseDeviceOwner.resolves({errors: 0, replaced: 1, applied: true})
+    reserveDeviceOwner.resolves({errors: 0, replaced: 1})
+    setDeviceAbsent.resolves({errors: 0, replaced: 1})
+
+    const leaveAbsent = wireutil.envelope(new wire.LeaveGroupMessage(
+      'phone', owner, 'device_absent', null
+    ))
+    const absent = wireutil.envelope(new wire.DeviceAbsentMessage('phone'))
+
+    const withRestore = fixture(true)
+    const published = withRestore.app.whenSent(leaveAbsent)
+    withRestore.device.emit('message', wireutil.global, leaveAbsent)
+    await published
+    assert.deepEqual(releaseDeviceOwner.firstCall.args.slice(1)
+      , [owner, null, 'device_absent', true])
+
+    withRestore.device.emit('message', wireutil.global, absent)
+    assert.equal(reserveDeviceOwner.callCount, 1)
+    assert.deepEqual(reserveDeviceOwner.firstCall.args, ['phone'])
+
+    const withoutRestore = fixture(false)
+    const publishedOff = withoutRestore.app.whenSent(leaveAbsent)
+    withoutRestore.device.emit('message', wireutil.global, leaveAbsent)
+    await publishedOff
+    assert.deepEqual(releaseDeviceOwner.secondCall.args.slice(1)
+      , [owner, null, 'device_absent', false])
+
+    withoutRestore.device.emit('message', wireutil.global, absent)
+    assert.equal(reserveDeviceOwner.callCount, 1)
+  })
+
+  it('only publishes an absence confirmed by the current provider write', async function() {
+    const processor = fixture(true)
+    const stale = wireutil.envelope(new wire.DeviceAbsentMessage('phone', 'previous'))
+    const current = wireutil.envelope(new wire.DeviceAbsentMessage('phone', 'current'))
+    setProviderDeviceAbsent.onFirstCall().resolves({errors: 0, applied: false})
+    setProviderDeviceAbsent.onSecondCall().resolves({errors: 1, applied: true, first_error: 'db'})
+    setProviderDeviceAbsent.onThirdCall().resolves({errors: 0, applied: true})
+    processor.device.emit('message', wireutil.global, stale)
+    processor.device.emit('message', wireutil.global, current)
+    await nextTurn()
+    assert.deepEqual(processor.app.packets, [])
+    assert.deepEqual(setProviderDeviceAbsent.firstCall.args, ['phone', 'previous', true])
+    assert.equal(reserveDeviceOwner.callCount, 0)
+    assert.equal(setDeviceAbsent.callCount, 0)
+    processor.device.emit('message', wireutil.global, current)
+    await nextTurn()
+    assert.deepEqual(processor.app.packets, [[wireutil.global, current]])
+  })
+
+  it('checks which provider sent a status, unless the device is online', async function() {
+    const processor = fixture()
+    const {ONLINE, CONNECTING} = wire.DeviceStatus
+    saveDeviceStatus.resolves({errors: 0, replaced: 0})
+    const reports = [[CONNECTING, 'a'], [ONLINE, 'a'], [CONNECTING, null]] as const
+    for (const [status, channel] of reports) {
+      processor.device.emit('message', wireutil.global
+      , wireutil.envelope(new wire.DeviceStatusMessage('phone', status, 1, channel)))
+    }
+    await nextTurn()
+    assert.deepEqual(saveDeviceStatus.args, [
+      ['phone', CONNECTING, 1, 'a'], ['phone', ONLINE, 1, null], ['phone', CONNECTING, 1, null]
+    ])
+    // Nothing was written, so nobody hears about it
+    assert.deepEqual(processor.app.packets, [])
+  })
+
+  it('remembers a requested release for a device whose worker is gone', async() => {
+    requestDeviceRelease.resolves({errors: 0, replaced: 1})
+    const requests = [
+      wireutil.envelope(new wire.UngroupMessage([], 'reservation-a'))
+    , wireutil.transaction('reply-channel', new wire.UngroupMessage([]))
+    , wireutil.envelope(new wire.RebootMessage(null))
+    , Buffer.from('junk')
+    ]
+    for (const autoRestoreOwner of [false, true]) {
+      const processor = fixture(autoRestoreOwner)
+      for (const data of requests) {
+        processor.app.emit('message', Buffer.from('phone-channel'), data)
+      }
+      assert.deepEqual(processor.device.packets.map(([, data]) => data), requests)
+      assert.deepEqual(requestDeviceRelease.args, autoRestoreOwner ?
+        [['phone-channel', 'reservation-a'], ['phone-channel', null]] : [])
+    }
   })
 
   describe('restoring an owner after a reboot', function() {

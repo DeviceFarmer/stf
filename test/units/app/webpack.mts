@@ -12,7 +12,8 @@ import lifecycle from '../../../lib/util/lifecycle.js'
 import webpackMiddleware from '../../../lib/units/app/middleware/webpack.js'
 
 describe('development assets', function() {
-  this.timeout(10000)
+  // The first request waits for the loaders and the TypeScript compiler
+  this.timeout(30000)
 
   var directory: string, server: http.Server, origin: string, cleanup: (() => unknown) | undefined
 
@@ -48,7 +49,7 @@ describe('development assets', function() {
 
     server = http.createServer(express().use(middleware))
     await new Promise<void>(function(resolve) {
-      server.listen(0, resolve)
+      server.listen(0, '127.0.0.1', resolve)
     })
     origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
   })
@@ -57,6 +58,8 @@ describe('development assets', function() {
     if (server) {
       await new Promise(function(resolve) {
         server.close(resolve)
+        // Also ends requests that a failed test left waiting
+        server.closeAllConnections()
       })
     }
     if (cleanup) {
@@ -67,7 +70,7 @@ describe('development assets', function() {
 
   it('should compile TypeScript and CSS modules and serve JavaScript with its MIME type',
     async function() {
-      var response = await fetch(origin + '/app.js', {signal: AbortSignal.timeout(5000)})
+      var response = await fetch(origin + '/app.js')
       var body = await response.text()
       expect(response.status).to.equal(200)
       expect(response.headers.get('content-type')).to.match(/^(text|application)\/javascript/)

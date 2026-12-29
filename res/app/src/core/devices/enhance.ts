@@ -77,8 +77,15 @@ export const networkTypes: Record<string, string> = {
   , mobile_hipri: gettext('Mobile High Priority')
   , mobile_mms: gettext('Mobile MMS')
   , mobile_supl: gettext('Mobile SUPL')
-  , mobile_wifi: gettext('WiFi')
+  , wifi: gettext('Wi-Fi')
   , wimax: gettext('WiMAX')
+}
+
+export const networkServiceStates: Record<string, string> = {
+  emergency_only: gettext('Emergency Calls Only')
+  , in_service: gettext('In Service')
+  , out_of_service: gettext('Out of Service')
+  , power_off: gettext('Radio Off')
 }
 
 export function statusNameAction(state: string): string {
@@ -87,6 +94,11 @@ export function statusNameAction(state: string): string {
 
 export function statusNamePassive(state: string): string {
   return translate(statePassives[state as DeviceState] || gettext('Unknown'))
+}
+
+/** Whether the device or its worker ended the session, and not somebody. */
+export function leftByItself(reason?: string): boolean {
+  return reason === 'device_absent' || reason === 'status_change'
 }
 
 export function likelyLeaveReason(reason?: string): string {
@@ -116,6 +128,22 @@ export function hasControlAccess(device: Pick<Device, 'using' | 'adminAccess'>):
   return Boolean(device.using || device.adminAccess)
 }
 
+/** Kept for the current user while the device or its worker restarts: nobody has it meanwhile. */
+export function isClaimedByYou(device: Device, now = Date.now()): boolean {
+  return Boolean(device.claimedByYou && !device.owner &&
+    typeof device.claimExpiresAt === 'number' && device.claimExpiresAt > now)
+}
+
+/**
+ * Held by or kept for the current user while its next worker starts. It cannot be controlled then,
+ * but the API still releases it.
+ */
+export function canReleaseWithoutWorker(device: Device): boolean {
+  return isClaimedByYou(device) || Boolean(device.present && device.ready && device.status === 4 &&
+    device.platform !== 'iOS' && !isAutomated(device) && device.channel &&
+    device.owner?.reservationId && device.owner.email === appState.user?.email)
+}
+
 export function canViewDevice(device: Device): boolean {
   return Boolean(device.present && device.status === 3 && device.ready &&
     (hasControlAccess(device) || isAutomated(device)))
@@ -135,6 +163,14 @@ export function isInMaintenance(device: Pick<Device, 'maintenance'>): boolean {
 /** A device in maintenance that the current user may not take. */
 export function isKeptForMaintenance(device: Pick<Device, 'maintenance'>): boolean {
   return isInMaintenance(device) && appState.user?.privilege !== 'admin'
+}
+
+/**
+ * Whether adb reaches the device over the network. The serial is then an address, such as
+ * 192.168.1.123:5555, or the mDNS name of a device with wireless debugging.
+ */
+export function isNetworkSerial(serial: string): boolean {
+  return serial.includes(':') || /\._adb(-tls-connect)?\._tcp\.?$/.test(serial)
 }
 
 export function computeState(device: Device): DeviceState {

@@ -23,7 +23,6 @@ var handler = function() {
   var dbapi: typeof import('../../db/api.js').default = require('../../db/api.js').default
   const apiutil: typeof import('../../util/apiutil.js').default =
     require('../../util/apiutil.js').default
-  const Promise: typeof import('bluebird') = require('bluebird')
 
   return db.setup()
     .then(function() {

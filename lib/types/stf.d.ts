@@ -129,6 +129,10 @@ export interface DeviceDocument {
   ownerSession?: {id: string, start: Date, email: string, reservationId: string | null} | null
   logs_enabled: boolean
   restoreOwner?: DeviceRestoreOwner | null
+  // The reservation somebody asked to end, in case no worker is there to do it
+  releaseRequested?: string | null
+  // Counts how often the device was given back after its worker ended without a goodbye
+  crashRestores?: {email: string, since: number, count: number} | null
   // Set by an administrator: nobody may take the device, see doc/device-states.md
   maintenance?: DeviceMaintenance | null
   airplaneMode?: boolean

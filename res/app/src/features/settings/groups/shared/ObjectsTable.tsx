@@ -1,4 +1,4 @@
-import {useMemo, useState, type ReactNode} from 'react'
+import {useEffect, useMemo, useState, type ReactNode} from 'react'
 import {Checkbox, Group, Stack, Table, Text, UnstyledButton} from '@mantine/core'
 import {useTranslation} from '@/core/i18n'
 import {useSetting} from '@/core/settings'
@@ -26,6 +26,15 @@ function compareValues(a: string | number | undefined, b: string | number | unde
   return collator.compare(String(a ?? ''), String(b ?? ''))
 }
 
+export interface TableView {
+  search: string
+  // Name of the column
+  sort: string
+  descending: boolean
+  page: number
+  perPage: number
+}
+
 export interface ObjectsTableProps<T> {
   rows: T[]
   rowKey: (row: T) => string
@@ -40,6 +49,11 @@ export interface ObjectsTableProps<T> {
   rowAction?: (row: T) => ReactNode
   actions?: (selected: T[], clearSelection: () => void) => ReactNode
   withSelection?: boolean
+  // False for tables that can have too many rows to show on one page
+  withAllPerPage?: boolean
+  // For tables the server searches, sorts and pages: the rows are then those of the current page,
+  // total counts all of them, and onView gets each change of the view. It must not change itself.
+  remote?: {total: number, onView: (view: TableView) => void}
 }
 
 export function ObjectsTable<T>({
@@ -56,6 +70,8 @@ export function ObjectsTable<T>({
   , rowAction
   , actions
   , withSelection = true
+  , withAllPerPage = true
+  , remote
 }: ObjectsTableProps<T>) {
   const {t} = useTranslation()
   const [storedData, setData] = useSetting<unknown>(settingKey, defaultData)
@@ -64,7 +80,11 @@ export function ObjectsTable<T>({
   const [perPage, setPerPage] = useState(defaultItemsPerPage.value)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
 
+  const isRemote = Boolean(remote)
   const filtered = useMemo(() => {
+    if (isRemote) {
+      return rows
+    }
     const matching = searchFilter(rows, search).slice()
     const column = columns[data.sort.index]
     if (!column) {
@@ -72,9 +92,15 @@ export function ObjectsTable<T>({
     }
     const sorted = matching.sort((a, b) => compareValues(column.sortValue(a), column.sortValue(b)))
     return data.sort.reverse ? sorted.reverse() : sorted
-  }, [rows, search, columns, data.sort.index, data.sort.reverse])
+  }, [isRemote, rows, search, columns, data.sort.index, data.sort.reverse])
 
-  const {items: pageItems, page, pageCount, setPage} = usePaged(filtered, perPage)
+  const {items: pageItems, page, pageCount, setPage} = usePaged(filtered, perPage, remote?.total)
+  const onView = remote?.onView
+  const sort = columns[data.sort.index]?.name ?? ''
+  const descending = data.sort.reverse
+  useEffect(() => {
+    onView?.({search, sort, descending, page, perPage})
+  }, [onView, search, sort, descending, page, perPage])
   const selectable = filtered.filter(canSelect)
   const selectedRows = selectable.filter((row) => selected.has(rowKey(row)))
   const allSelected = selectable.length > 0 && selectedRows.length === selectable.length
@@ -117,6 +143,7 @@ export function ObjectsTable<T>({
           )}
           <PerPageSelect
             value={perPage}
+            withAll={withAllPerPage}
             onChange={(value) => {
               setPerPage(value)
               setPage(1)
@@ -194,7 +221,12 @@ export function ObjectsTable<T>({
         <Text size='xs' c='dimmed'>
           {selectedRows.length ? t('{{count}} selected', {count: selectedRows.length}) : ''}
         </Text>
-        <PageControls page={page} pageCount={pageCount} onPageChange={setPage} total={filtered.length} />
+        <PageControls
+          page={page}
+          pageCount={pageCount}
+          onPageChange={setPage}
+          total={remote?.total ?? filtered.length}
+        />
       </Group>
     </Stack>
   )

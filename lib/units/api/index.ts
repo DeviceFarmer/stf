@@ -11,7 +11,6 @@ import express from 'express'
 import swaggerExpress from 'autodesk-forks-swagger-express-mw'
 import swaggerUi from '@targetprocess/swagger-tools/middleware/swagger-ui.js'
 import cookieSession from 'cookie-session'
-import Promise from 'bluebird'
 import _ from 'lodash'
 
 import logger from '../../util/logger.js'
@@ -19,17 +18,50 @@ import zmqutil from '../../util/zmqutil.js'
 import srv from '../../util/srv.js'
 import lifecycle from '../../util/lifecycle.js'
 import wireutil from '../../wire/util.js'
+import {numbered} from '../../wire/ordered.js'
+import {delay} from '../../util/timeout.js'
 import type {ApiUnitOptions} from '../../types/units-api.js'
+import {loadTrustedIssuersConfig, TrustedIssuersConfigError} from './trusted-issuers/config.js'
+import {TrustedIssuerVerifier} from './trusted-issuers/verifier.js'
 
 export default function(options: ApiUnitOptions) {
   var log = logger.createLogger('api')
+
+  // Read once, before anything else starts: with --trusted-issuers-config set, any problem
+  // with the files stops the unit. The issuers themselves aren't contacted until first use.
+  var trustedIssuers: TrustedIssuerVerifier | undefined
+  if (options.trustedIssuersConfig) {
+    try {
+      var trustedIssuersConfig = loadTrustedIssuersConfig(options.trustedIssuersConfig)
+      trustedIssuersConfig.warnings.forEach(function(warning) {
+        log.warn('Trusted issuers config: %s', warning)
+      })
+      trustedIssuers = new TrustedIssuerVerifier(trustedIssuersConfig)
+      log.info('Accepting ID tokens from trusted issuers: %s',
+        Array.from(trustedIssuersConfig.issuers.values(), function(entry) {
+          return `${entry.issuer} (audience ${JSON.stringify(entry.audience)})`
+        }).join(', '))
+    }
+    catch (err) {
+      // A config error already names the file and the problem.
+      if (err instanceof TrustedIssuersConfigError) {
+        log.fatal('%s', err.message)
+      }
+      else {
+        log.fatal('Unable to load the trusted issuers config: %s', (err as Error).stack)
+      }
+      lifecycle.fatal()
+      return
+    }
+  }
+
   var app = express()
   var server = http.createServer(app)
   var channelRouter = new events.EventEmitter()
   channelRouter.setMaxListeners(0)
 
   var push = zmqutil.socket('push')
-  Promise.map(options.endpoints.push, function(endpoint) {
+  Promise.all(options.endpoints.push.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -37,15 +69,18 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to push endpoint', err)
     lifecycle.fatal()
   })
 
+  const commands = numbered(push)
+  const stopping = new AbortController()
+
   // Input
   var sub = zmqutil.socket('sub')
-  Promise.map(options.endpoints.sub, function(endpoint) {
+  Promise.all(options.endpoints.sub.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -53,14 +88,14 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to sub endpoint', err)
     lifecycle.fatal()
   })
 
   var pushdev = zmqutil.socket('push')
-  Promise.map(options.endpoints.pushdev, function(endpoint) {
+  Promise.all(options.endpoints.pushdev.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Sending output to "%s"', record.url)
@@ -68,14 +103,14 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to pushdev endpoint', err)
     lifecycle.fatal()
   })
 
   var subdev = zmqutil.socket('sub')
-  Promise.map(options.endpoints.subdev, function(endpoint) {
+  Promise.all(options.endpoints.subdev.map(async function(endpoint) {
     return srv.resolve(endpoint).then(function(records) {
       return srv.attempt(records, function(record) {
         log.info('Receiving input from "%s"', record.url)
@@ -83,7 +118,7 @@ export default function(options: ApiUnitOptions) {
         return Promise.resolve(true)
       })
     })
-  })
+  }))
   .catch(function(err) {
     log.fatal('Unable to connect to subdev endpoint', err)
     lifecycle.fatal()
@@ -132,10 +167,13 @@ export default function(options: ApiUnitOptions) {
   app.use(function(req, res, next) {
     var reqOptions = _.merge(options, {
       push: push
+    , commands: commands
+    , stopping: stopping.signal
     , sub: sub
     , channelRouter: channelRouter
     , pushdev: pushdev
     , subdev: subdev
+    , trustedIssuers: trustedIssuers
     })
 
     req.options = reqOptions
@@ -150,8 +188,11 @@ export default function(options: ApiUnitOptions) {
 
   app.disable('x-powered-by')
 
-  lifecycle.observe(function() {
-    [push, sub, pushdev, subdev].forEach(function(sock) {
+  lifecycle.observe(async function() {
+    // Ends running touches, and leaves them a moment to get out
+    stopping.abort()
+    await delay(100)
+    ;[push, sub, pushdev, subdev].forEach(function(sock) {
       try {
         sock.close()
       }

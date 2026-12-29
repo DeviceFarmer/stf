@@ -1,4 +1,6 @@
 import {v4 as uuidv4} from 'uuid'
+import type {Device} from './devices/types'
+import {translate} from './i18n'
 import {emit, getSocket} from './socket'
 
 export interface TransactionMessage {
@@ -148,6 +150,8 @@ class PendingResult<S> {
   }
 }
 
+const lateAnswerMs = 1000
+
 function listen(
   channel: string
 , handlers: {
@@ -155,6 +159,7 @@ function listen(
     progress: (data: TransactionMessage) => void
     cancel: (data: TransactionMessage) => void
   }
+, device?: Partial<Device> | null
 ): () => void {
   const socket = getSocket()
   const done = (someChannel: string, data: TransactionMessage) => {
@@ -172,10 +177,51 @@ function listen(
       handlers.cancel(data)
     }
   }
+  // Nobody answers once the worker of the device ended: the device went away, waits for a worker,
+  // or has a new one. An iPhone can go away and still answer.
+  let gone: ReturnType<typeof setTimeout> | undefined
+  let present = true
+  let online = true
+  let replaced = false
+  let statusTime = device?.statusTimeStamp
+  const deviceChange = ({data}: {data: Partial<Device>}) => {
+    if (device?.platform === 'iOS' || data.serial !== device?.serial) {
+      return
+    }
+    if (data.statusTimeStamp) {
+      if (statusTime && statusTime > data.statusTimeStamp) {
+        return
+      }
+      statusTime = data.statusTimeStamp
+    }
+    present = data.present ?? present
+    online = data.status === undefined ? online : data.status === 3
+    // From then on there is another worker, whatever else is told about the device
+    replaced ||= data.ready !== undefined
+    if (present && online && !replaced) {
+      // It was only away for a moment, if at all
+      clearTimeout(gone)
+      gone = undefined
+    }
+    else {
+      // An answer that is already on its way still counts
+      gone ??= setTimeout(() => handlers.cancel({
+        source: String(data.serial), seq: 0, success: false
+        , data: translate('Device was disconnected')
+      }), lateAnswerMs)
+    }
+  }
+  socket.on('device.add', deviceChange)
+  socket.on('device.change', deviceChange)
+  socket.on('device.remove', deviceChange)
   socket.on('tx.done', done)
   socket.on('tx.progress', progress)
   socket.on('tx.cancel', cancel)
   return () => {
+    clearTimeout(gone)
+    socket.off('device.add', deviceChange)
+    socket.off('device.change', deviceChange)
+    socket.off('device.remove', deviceChange)
     socket.off('tx.done', done)
     socket.off('tx.progress', progress)
     socket.off('tx.cancel', cancel)
@@ -216,7 +262,7 @@ export function createTransaction<S = any>(
       pending.progress(data)
     }
     , cancel: (data) => pending.cancel(data)
-  })
+  }, target as Partial<Device> | null)
 
   let timer: ReturnType<typeof setTimeout> | undefined
   function startTimer() {

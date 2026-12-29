@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto'
 import {getSystemErrorMap} from 'node:util'
 import logger from '../../lib/util/logger.js'
 import {iosScreenWakeFailed} from '../../lib/util/automation-lease.js'
+import {withTimeout} from '../../lib/util/timeout.js'
 import {Coordinator} from '../../lib/units/coordinator/engine.js'
 import {HttpFarmBackend} from '../../lib/units/coordinator/backend.js'
 import {createCoordinatorApp} from '../../lib/units/coordinator/http.js'
@@ -331,6 +332,34 @@ describe('coordinator HTTP and real upstream adapters', function() {
       assert.deepEqual(f.store.state, original)
     })
 
+  it('accepts a forced release only from the operator with a complete statement', async() => {
+    const f = await uncertainCapture()
+    const lease = f.engine.leaseView(f.id)
+    const body = {forceRelease: true, deviceChecked: true, serial: 'phone-a', reason: 'Rebooted'}
+    const seen: unknown[] = []
+    f.engine.recover = async(id, input) => {
+      seen.push([id, input])
+      return lease
+    }
+    for (const invalid of [{...body, extra: true}, {...body, forceRelease: false}
+      , {...body, deviceChecked: false}, {...body, deviceChecked: 'true'}, {...body, serial: ''}
+      , {...body, reason: ' '}, {...body, reason: 'a\nb'}, {...body, reason: 'x'.repeat(1025)}
+      , {...body, actor: 'operator'}, {forceRelease: true, serial: 'phone-a', reason: 'Rebooted'}
+      , {...f.body, forceRelease: true}]) {
+      const response = await f.call(f.route, 'POST', invalid)
+      assert.equal(response.status, 400)
+      assert.equal(response.body.error.code, 'invalid_forced_release')
+    }
+    assert.equal((await f.call(f.route, 'POST', body, null)).status, 401)
+    for (const token of [projectA, projectB]) {
+      assert.equal((await f.call(f.route, 'POST', body, 'Bearer ' + token)).status, 403)
+    }
+    assert.deepEqual(seen, [])
+    assert.equal((await f.call(f.route, 'POST', body)).status, 202)
+    assert.deepEqual(seen, [[f.id, {serial: 'phone-a', reason: 'Rebooted', deviceChecked: true
+      , actor: 'operator', projectId: 'legacy'}]])
+  })
+
   it('keeps ordinary cleanup conservative and explicitly audits operator reconciliation',
     async function() {
       const f = await uncertainCapture()
@@ -598,11 +627,9 @@ describe('coordinator HTTP and real upstream adapters', function() {
       await pause.entered.promise
       try {
         f.advance(60000)
-        const heartbeat = await Promise.race([
+        const heartbeat = await withTimeout(
           f.call('/api/v1/leases/' + active.id + '/renew', 'POST', {})
-        , new Promise<never>((_resolve, reject) => {
-          setTimeout(() => reject(new Error('HTTP heartbeat blocked by scheduling IO')), 500)
-        })])
+        , 500, 'HTTP heartbeat blocked by scheduling IO')
         assert.equal(heartbeat.status, 200)
         assert.ok(Date.parse(heartbeat.body.lease.expiresAt) > Date.parse(active.expiresAt))
         const source = await f.call(gateway + '/session/' +
@@ -628,11 +655,9 @@ describe('coordinator HTTP and real upstream adapters', function() {
     await pause.entered.promise
     try {
       f.advance(60000)
-      const heartbeat = await Promise.race([
+      const heartbeat = await withTimeout(
         f.call('/api/v1/leases/' + second.id + '/renew', 'POST', {})
-      , new Promise<never>((_resolve, reject) => {
-        setTimeout(() => reject(new Error('HTTP heartbeat blocked by gateway fence IO')), 500)
-      })])
+      , 500, 'HTTP heartbeat blocked by gateway fence IO')
       assert.equal(heartbeat.status, 200)
     }
     finally {

@@ -165,4 +165,120 @@ describe('Metrics', function() {
         })
     })
   })
+
+  describe('battery', function() {
+    var battery = {
+      status: 'charging'
+    , health: 'good'
+    , source: 'usb'
+    , level: 80
+    , scale: 100
+    , temp: 31.5
+    , voltage: 4.2
+    }
+
+    function scrape(devices: object[]) {
+      metrics.update(devices as Parameters<typeof metrics.update>[0], [], [])
+      return metrics.register.metrics()
+    }
+
+    it('should export the battery readings of a present device by serial', function() {
+      return scrape([device({serial: 'a', battery})]).then(function(body) {
+        expect(body).to.contain('stf_device_battery_level_ratio{serial="a",app="stf"} 0.8')
+        expect(body).to.contain(
+          'stf_device_battery_temperature_celsius{serial="a",app="stf"} 31.5')
+        expect(body).to.contain('stf_device_battery_voltage_volts{serial="a",app="stf"} 4.2')
+      })
+    })
+
+    it('should zero fill every known health and drop the unknown ones', function() {
+      return scrape([
+        device({serial: 'a', battery})
+      , device({serial: 'b', battery: Object.assign({}, battery, {health: 'unknown_42'})})
+      ]).then(function(body) {
+        expect(body).to.contain('stf_device_battery_health{serial="a",health="good",app="stf"} 1')
+        expect(body).to.contain(
+          'stf_device_battery_health{serial="a",health="overheat",app="stf"} 0')
+        metrics.BATTERY_HEALTHS.forEach(function(health) {
+          expect(body).to.contain(
+            `stf_device_battery_health{serial="b",health="${health}",app="stf"} 0`)
+        })
+        expect(body).not.to.contain('unknown_42')
+      })
+    })
+
+    // An unplugged device keeps its last reading in the database, which would never change again
+    it('should not export the battery of an absent device', function() {
+      return scrape([device({serial: 'a', present: false, battery})]).then(function(body) {
+        expect(body).not.to.contain('serial="a"')
+      })
+    })
+
+    // STFService reads every battery extra with a default of 0, so 0 means not reported
+    it('should skip the readings a device did not report', function() {
+      return scrape([
+        device({serial: 'a'})
+      , device({serial: 'b', battery: Object.assign({}, battery, {scale: 0})})
+      , device({serial: 'c', battery: Object.assign({}, battery, {temp: 0, voltage: 0})})
+      ]).then(function(body) {
+        expect(body).not.to.match(/stf_device_battery_\w+\{serial="a"/)
+        expect(body).not.to.contain('stf_device_battery_level_ratio{serial="b"')
+        expect(body).to.contain('stf_device_battery_voltage_volts{serial="b",app="stf"} 4.2')
+        expect(body).to.contain('stf_device_battery_level_ratio{serial="c",app="stf"} 0.8')
+        expect(body).not.to.contain('stf_device_battery_temperature_celsius{serial="c"')
+        expect(body).not.to.contain('stf_device_battery_voltage_volts{serial="c"')
+      })
+    })
+
+    it('should keep a real temperature of zero when the voltage is reported', function() {
+      return scrape([device({serial: 'a', battery: Object.assign({}, battery, {temp: 0})})])
+        .then(function(body) {
+          expect(body).to.contain('stf_device_battery_temperature_celsius{serial="a",app="stf"} 0')
+        })
+    })
+
+    // STFService only runs on an online and ready device, so any other one holds an old reading
+    it('should not export the battery of a device STFService does not run on', function() {
+      return scrape([
+        device({serial: 'a', status: wire.DeviceStatus.UNAUTHORIZED, battery})
+      , device({serial: 'b', ready: false, battery})
+      , device({serial: 'c', owner: {email: 'someone@example.org'}, battery})
+      ]).then(function(body) {
+        expect(body).not.to.match(/stf_device_battery_\w+\{serial="[ab]"/)
+        expect(body).to.contain('stf_device_info{serial="a"')
+        expect(body).to.contain('stf_device_battery_level_ratio{serial="c",app="stf"} 0.8')
+      })
+    })
+
+    it('should drop the series of a device which went away since the last scrape', function() {
+      return scrape([device({serial: 'a', battery})])
+        .then(function() {
+          return scrape([device({serial: 'b', battery})])
+        })
+        .then(function(body) {
+          expect(body).not.to.contain('serial="a"')
+          expect(body).to.contain('stf_device_battery_level_ratio{serial="b",app="stf"} 0.8')
+        })
+    })
+  })
+
+  describe('device info', function() {
+    it('should describe every present device for joins on the serial', function() {
+      metrics.update([
+        device({
+          serial: 'a'
+        , model: 'Model A'
+        , manufacturer: 'Maker'
+        , provider: {name: 'provider1'}
+        })
+      , device({serial: 'b', present: false, provider: {name: 'provider1'}})
+      ], [], [])
+
+      return metrics.register.metrics().then(function(body) {
+        expect(body).to.contain('stf_device_info{serial="a",model="Model A",manufacturer="Maker",' +
+          'provider="provider1",app="stf"} 1')
+        expect(body).not.to.contain('serial="b"')
+      })
+    })
+  })
 })
