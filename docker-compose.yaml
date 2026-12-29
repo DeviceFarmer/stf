@@ -133,7 +133,7 @@ services:
 
   storage:
     <<: *http
-    command: stf storage-temp
+    command: stf storage-temp --api-url http://api:7100
 
   storage-image:
     <<: *http

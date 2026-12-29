@@ -511,6 +511,11 @@ class ChartTest(unittest.TestCase):
         command = api['command']
         self.assertEqual(command[command.index('--storage-url') + 1], 'http://stf-storage:7100/')
 
+    def test_storage_asks_the_api_who_wants_a_download(self):
+        storage = obj(render({}), 'Deployment', 'stf-storage')['spec']['template']['spec']['containers'][0]
+        command = storage['command']
+        self.assertEqual(command[command.index('--api-url') + 1], 'http://stf-api:7100')
+
     def test_android_install_fetches_via_complete_gateway_not_raw_storage(self):
         provider = {'name': 'a', 'externalAdb': {'host': 'adb'}}
         def storage(values):

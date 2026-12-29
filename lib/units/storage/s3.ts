@@ -19,10 +19,10 @@ import s3sdk from '@aws-sdk/client-s3'
 import credentialProviders from '@aws-sdk/credential-providers'
 
 import logger from '../../util/logger.js'
-import download from '../../util/download.js'
 import requtil from '../../util/requtil.js'
 import {UPLOAD_TIMEOUT, parseForm, sendUploadError} from './form.js'
 import {setFileHeaders} from './headers.js'
+import {NotAnAppError, downloadApp, requireUser} from './from-url.js'
 
 var require = createRequire(import.meta.url)
 var formidable: typeof Formidable = require('formidable')
@@ -36,6 +36,7 @@ interface S3StorageOptions {
   region: string
   maxFileSize: number
   cacheDir?: string
+  apiUrl?: string | undefined
 }
 
 interface UploadedFile {
@@ -200,12 +201,13 @@ export default function(options: S3StorageOptions) {
       })
   })
 
-  app.post('/s/download/:plugin', bodyParser.json(), requtil.validators.tempUrlValidator,
+  app.post('/s/download/:plugin', requireUser(options.apiUrl, log), bodyParser.json(),
+    requtil.validators.tempUrlValidator,
     function(req: express.Request<{plugin: string}>, res: express.Response) {
       var plugin = req.params.plugin
       requtil.validate(req)
         .then(function() {
-          return download(req.body.url, {
+          return downloadApp(req.body.url, {
             dir: options.cacheDir
           })
         })
@@ -233,6 +235,11 @@ export default function(options: S3StorageOptions) {
             })
         })
         .catch(function(err) {
+          if (err instanceof NotAnAppError) {
+            res.status(400)
+              .json({success: false, error: 'InvalidDownload', description: err.message})
+            return
+          }
           if (!(err instanceof requtil.ValidationError)) {
             throw err
           }

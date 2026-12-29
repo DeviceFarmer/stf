@@ -741,6 +741,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
     , procutil.fork(path.resolve(import.meta.dirname, '..'), [
           util.format('storage-%s', argv.storageType)
         , '--port', argv.storagePort
+        , '--api-url', util.format('http://127.0.0.1:%d', argv.apiPort)
         ].concat(JSON.parse(argv.storageOptions)))
 
       // image processor
