@@ -566,7 +566,7 @@ describe('api/trusted-issuers/verifier', function() {
       const v = verifier()
       for (const ahead of [CLOCK_TOLERANCE_SECONDS + 1, 60]) {
         await rejects(v.verify(await sign({...gitlabClaims, nbf: nowSeconds() + ahead})),
-          'not_yet_valid', /^"nbf" claim timestamp check failed$/)
+          'not_yet_valid', /^"\\"nbf\\" claim timestamp check failed"$/)
       }
     })
 
@@ -575,18 +575,18 @@ describe('api/trusted-issuers/verifier', function() {
       await rejects(v.verify(await sign({...gitlabClaims, nbf: nowSeconds() + 60})),
         'not_yet_valid')
       assertLogged(logger.Level.INFO,
-        literal(`(not_yet_valid) for ${GITLAB}: "nbf" claim timestamp check failed.`))
+        literal(`(not_yet_valid) for ${GITLAB}: "\\"nbf\\" claim timestamp check failed".`))
       assert.ok(!logged(logger.Level.INFO, /"iat" claim/))
     })
 
     it('rejects a token without iat', async() => {
       await rejects(verifier().verify(await sign(gitlabClaims, {iat: null})),
-        'missing_exp_iat', /missing required "iat" claim/)
+        'missing_exp_iat', /missing required \\"iat\\" claim/)
     })
 
     it('rejects a token without exp', async() => {
       await rejects(verifier().verify(await sign(gitlabClaims, {exp: null})),
-        'missing_exp_iat', /missing required "exp" claim/)
+        'missing_exp_iat', /missing required \\"exp\\" claim/)
     })
 
     it('rejects a bad signature', async() => {
@@ -1414,7 +1414,7 @@ describe('api/trusted-issuers/verifier', function() {
         await rejects(v.verify(await sign({...gitlabClaims, aud: 'x', secret: 'hunter2'})),
           'audience')
         assertLogged(logger.Level.INFO,
-          literal(`(audience) for ${GITLAB}: unexpected "aud" claim value.`))
+          literal(`(audience) for ${GITLAB}: "unexpected \\"aud\\" claim value".`))
         assert.ok(!logged(logger.Level.INFO, /hunter2|Alice/))
       })
 
@@ -1446,6 +1446,22 @@ describe('api/trusted-issuers/verifier', function() {
           literal('"https://evil.test/\\u001b[31m\\u0085\\u202e\\u2028\\u2029\\u{e0001}xxx'))
         assert.ok(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(entry.message))
         assert.ok(!entry.message.includes('x'.repeat(200)))
+      })
+
+      // jose's message for an unknown name in the crit header contains the name, and jose checks
+      // crit before the signature. So anyone could otherwise write lines of their own to the log.
+      it('escapes and shortens jose\'s message, which can contain text from the token', async() => {
+        const line = '\n2026-12-29T00:00:00.000Z INF/api:trusted-issuers 1 [*] ID token accepted'
+        const name = `x${line}\r\u001B[2K\u2028${'y'.repeat(500)}`
+        const token = `${b64url({alg: 'RS256', crit: [name]})}.${b64url(gitlabClaims)}.AAAA`
+        await rejects(verifier().verify(token), 'invalid_token')
+        const [entry] = entries(/invalid_token/)
+        assert.ok(entry)
+        assert.match(entry.message, literal(`(invalid_token) for ${GITLAB}: "Extension Header ` +
+          'Parameter \\"x\\n2026-12-29T00:00:00.000Z INF/api:trusted-issuers 1 [*] ID token ' +
+          'accepted\\r\\u001b[2K\\u2028yyy'))
+        assert.ok(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(entry.message))
+        assert.ok(!entry.message.includes('y'.repeat(200)))
       })
 
       it('logs outcomes decided by the handler through the same buckets', async() => {

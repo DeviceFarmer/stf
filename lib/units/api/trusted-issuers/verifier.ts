@@ -220,8 +220,9 @@ export class TrustedIssuerVerifier {
       if (err instanceof IssuerUnavailableError) {
         throw err
       }
-      // Before verification, only jose's own message: nothing from the token.
-      const message = err instanceof errors.JOSEError ? err.message : 'verification failed'
+      // Before verification, only jose's own message. It can contain text from the token (an
+      // unknown name in the crit header), so it is quoted like any other value from a token.
+      const message = err instanceof errors.JOSEError ? safe(err.message) : 'verification failed'
       throw new TokenRejectedError(joseCode(err), message, entry.issuer)
     }
 
