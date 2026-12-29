@@ -51,9 +51,20 @@ limits apply:
 - A job can register and delete ADB public keys (`POST` and `DELETE /user/adbPublicKeys`). With
   this, a job can add a temporary ADB key for the user who started the job, and delete the key at
   the end.
-  - If the job fails before it deletes the key, the key stays registered. The key works only over
-    ADB, and only for devices that the user has reserved. We recommend that you remove these keys
-    regularly.
+  - A key can stay registered after the job. This occurs if the job fails before it deletes the
+    key. A malicious job can also leave its own key on purpose. The key does not expire with the
+    ID token. It works only over ADB, and only for devices that the user has reserved. We
+    recommend that you check for these keys regularly and remove them.
+- If the ID token expires during the job, STF rejects new requests with it. For ADB, this has
+  these effects:
+  - A tunnel through the [ADB gateway](adb-gateway.md) closes. The gateway checks the ID token
+    again every few seconds.
+  - Remote ADB stays on until the device is released. The gateway cannot turn it off with an
+    expired ID token. Direct ADB connections to the device also stay open. The user, or a job with
+    a new ID token, can turn off Remote ADB or release the device earlier.
+  - STF releases a device automatically if there is no activity for some time (15 minutes by
+    default). But data that a client sends on a direct ADB connection is activity. Thus a job that
+    keeps such a connection open can keep the device after the ID token expires.
 
 All other operations work as they do with an access token for the same STF user. Send the ID
 token in the same way as an access token:
@@ -735,5 +746,5 @@ STF logs these lines:
 - **Write the emails in user tables exactly as STF has them**, with the same upper case and lower
   case letters.
 - **Do not print ID tokens in CI logs.**
-- **Find ADB keys from failed jobs and remove them.** See
-  [What an ID token can do](#what-an-id-token-can-do).
+- **Find ADB keys that jobs left and remove them.** A failed job can leave its key, and a malicious
+  job can leave one on purpose. See [What an ID token can do](#what-an-id-token-can-do).
