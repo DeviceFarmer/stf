@@ -50,6 +50,11 @@ export function auditKey(issuer: string, jti: unknown, token: string) {
   return crypto.createHash('sha256').update(input).digest('base64url')
 }
 
+type Level = 'info' | 'warn' | 'error'
+
+// What requests served with stale keys are counted as.
+const STALE_KEYS = 'served with stale keys'
+
 // What happened in one bucket in the current minute: which codes have had their line, and how
 // many events were only counted. Counts are kept until they are taken, even after the minute.
 class MinuteCounts {
@@ -65,16 +70,19 @@ class MinuteCounts {
     this.minuteStart = now()
   }
 
-  // Starts a new minute if the current one is over. Returns the counts to write as a summary,
-  // or '' if there are none or the minute isn't over.
-  nextMinute() {
+  // Starts a new minute if the current one is over. Returns the summary to write, or null if
+  // nothing was counted or the minute isn't over. A summary with 503s or stale keys is a warning.
+  nextMinute(): {level: Level, counts: string} | null {
     const now = this.now()
     if (now - this.minuteStart < SUMMARY_INTERVAL_MS) {
-      return ''
+      return null
     }
     this.minuteStart = now
     this.logged.clear()
-    return this.take()
+    const warn = [...this.counts.keys()]
+      .some(category => category === STALE_KEYS || category.startsWith('503 '))
+    const counts = this.take()
+    return counts ? {level: warn ? 'warn' : 'info', counts} : null
   }
 
   minuteEnd() {
@@ -141,8 +149,6 @@ class AcceptedTokens {
   }
 }
 
-type Level = 'info' | 'warn' | 'error'
-
 export class TrustedIssuerLog {
   private readonly log = logger.createLogger('api:trusted-issuers')
   private readonly now: () => number
@@ -176,7 +182,7 @@ export class TrustedIssuerLog {
 
   // A request served with stale keys during an outage. Only counted.
   staleKeys(issuer: string) {
-    this.countsFor(issuer).count('served with stale keys')
+    this.countsFor(issuer).count(STALE_KEYS)
   }
 
   // Logs an accepted token, unless it was already logged and is still remembered.
@@ -215,8 +221,7 @@ export class TrustedIssuerLog {
     }
     const summary = counts.nextMinute()
     if (summary) {
-      const level = summary.includes('503') || summary.includes('stale') ? 'warn' : 'info'
-      this.log[level]('Trusted issuer summary for %s: %s', bucket, summary)
+      this.log[summary.level]('Trusted issuer summary for %s: %s', bucket, summary.counts)
     }
     return counts
   }

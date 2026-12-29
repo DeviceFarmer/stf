@@ -218,6 +218,50 @@ describe('api/trusted-issuers/log', () => {
       }
     }
 
+    // The start time in this summary ends in .503Z, which must not be taken for a 503.
+    it('writes a summary without 503s or stale keys as info, whatever its start time', () => {
+      const seen: {priority: number, message: string}[] = []
+      const collect = (entry: {priority: number, message: string}) => seen.push(entry)
+      let now = 503
+      logger.on('entry', collect)
+      try {
+        quietly(() => {
+          const log = new TrustedIssuerLog(() => now)
+          log.rejected('https://a.test', 401, 'expired', 'detail')
+          log.rejected('https://a.test', 401, 'expired', 'detail')
+          now += SUMMARY_INTERVAL_MS
+          log.accepted(token('https://a.test', 'a-1'))
+        })
+      }
+      finally {
+        logger.off('entry', collect)
+      }
+      assert.equal(seen[1]!.message, 'Trusted issuer summary for https://a.test: since ' +
+        '1970-01-01T00:00:00.503Z: 401 expired x1')
+      assert.equal(seen[1]!.priority, logger.Level.INFO)
+    })
+
+    it('writes a summary with only stale keys as a warning', () => {
+      const seen: {priority: number, message: string}[] = []
+      const collect = (entry: {priority: number, message: string}) => seen.push(entry)
+      let now = 0
+      logger.on('entry', collect)
+      try {
+        quietly(() => {
+          const log = new TrustedIssuerLog(() => now)
+          log.staleKeys('https://a.test')
+          now = SUMMARY_INTERVAL_MS
+          log.staleKeys('https://a.test')
+        })
+      }
+      finally {
+        logger.off('entry', collect)
+      }
+      assert.deepEqual(seen.map(entry => [entry.priority, entry.message]), [[logger.Level.WARNING
+      , 'Trusted issuer summary for https://a.test: since 1970-01-01T00:00:00.000Z: served with ' +
+        'stale keys x1']])
+    })
+
     it('writes the summary before the line of an accepted token after the minute', () => {
       const seen: string[] = []
       const collect = (entry: {message: string}) => seen.push(entry.message)
