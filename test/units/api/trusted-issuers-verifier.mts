@@ -742,6 +742,12 @@ describe('api/trusted-issuers/verifier', function() {
       assert.equal(count(jwksKey(GITHUB)), 0)
     })
 
+    it('refuses a redirect that names no location', async() => {
+      handlers.set(discoveryKey(GITLAB), (req, res) => res.writeHead(302).end())
+      await unavailable(verifier().verify(await sign(gitlabClaims)), 30,
+        /redirects aren't followed: .*openid-configuration answered HTTP 302$/, 'issuer_unusable')
+    })
+
     const failures: [string, Handler, RegExp][] = [
       ['HTTP 500', json({}, 500), /became unreachable: .* answered HTTP 500/]
     , ['HTTP 503', json({}, 503), /became unreachable: .* answered HTTP 503/]
@@ -761,6 +767,20 @@ describe('api/trusted-issuers/verifier', function() {
           assertLogged(ERROR, message)
         })
     }
+
+    it('uses the global fetch when none is given', async() => {
+      // The stub server doesn't speak TLS, so a real HTTPS request to it fails.
+      const issuer = `https://127.0.0.1:${port}`
+      const v = new TrustedIssuerVerifier(configOf({...gitlabEntry, issuer}))
+      await unavailable(v.verify(await sign({...gitlabClaims, iss: issuer})), 30,
+        /openid-configuration: "fetch failed/, 'issuer_unreachable')
+    })
+
+    it('treats anything else that fetch throws as an outage, and quotes it', async() => {
+      const odd: FetchFunction = () => Promise.reject('not an\nError')
+      await unavailable(verifier({fetch: odd}).verify(await sign(gitlabClaims)), 30,
+        literal('openid-configuration: "not an\\nError"'), 'issuer_unreachable')
+    })
 
     it('times out a discovery request that never answers', async() => {
       handlers.set(discoveryKey(GITLAB), hang)
@@ -1018,6 +1038,20 @@ describe('api/trusted-issuers/verifier', function() {
       })
     }
 
+    it('answers 401 when more than one cached key fits the token', async() => {
+      const second = await makeKey('RS256', 'rsa-2')
+      handlers.set(jwksKey(GITLAB), json(jwksOf(rsa, second)))
+      const v = stale()
+      await v.verify(await sign(gitlabClaims))
+      handlers.set(jwksKey(GITLAB), down)
+      advance(1_000)
+      const noKid = await new SignJWT({...gitlabClaims, iat: nowSeconds(), exp: nowSeconds() + 300})
+        .setProtectedHeader({alg: 'RS256'})
+        .sign(rsa.privateKey)
+      await rejects(v.verify(noKid), 'invalid_token', /multiple matching keys/)
+      assertLogged(WARNING, /became unreachable/)
+    })
+
     const unusable: [string, Handler][] = [
       ['HTTP 404', json({}, 404)]
     , ['a redirect', (req, res) => res.writeHead(302, {location: 'https://x.test/'}).end()]
@@ -1170,6 +1204,41 @@ describe('api/trusted-issuers/verifier', function() {
       await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'issuer_unusable')
       assertLogged(ERROR, new RegExp('is now unusable \\(was unreachable\\): .*keys" answered ' +
         'HTTP 404\\. Cached keys fetched 5m ago are not used after an unusable response'))
+    })
+
+    // An unusable answer counts as the first failure, so the grace period starts there.
+    it('logs a switch from unusable to unreachable, when stale keys can be used again', async() => {
+      const v = stale()
+      await v.verify(await sign(gitlabClaims))
+      handlers.set(jwksKey(GITLAB), json({}, 404))
+      advance(1_000)
+      const firstFailure = clock
+      await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'issuer_unusable')
+
+      handlers.set(jwksKey(GITLAB), down)
+      clock += STATE_CHANGE_INTERVAL_MS
+      assert.equal((await v.verify(await sign(gitlabClaims))).keys.stale, true)
+      assertLogged(WARNING, new RegExp('is now unreachable \\(was unusable\\): .*keys": "fetch ' +
+        `failed.*Cached keys fetched 5m ago will be used until ${
+          iso(firstFailure + STALE_KEYS_GRACE_MS)}\\. Retrying in 30 s`))
+    })
+
+    it('says in that switch if the grace period is already over', async() => {
+      const v = stale()
+      await v.verify(await sign(gitlabClaims))
+      handlers.set(jwksKey(GITLAB), json({}, 404))
+      advance(1_000)
+      const firstFailure = clock
+      await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'issuer_unusable')
+
+      handlers.set(jwksKey(GITLAB), down)
+      clock = firstFailure + STALE_KEYS_GRACE_MS
+      await unavailable(v.verify(await sign(gitlabClaims)), 30, null, 'grace_expired')
+      assertLogged(ERROR, /is now unreachable \(was unusable\)/)
+      assertLogged(ERROR, literal('Cached keys fetched 1h0m ago are not used: the 1-hour grace ' +
+        `period after the first failure at ${iso(firstFailure)} ended at ${
+          iso(firstFailure + STALE_KEYS_GRACE_MS)}. Retrying in 30 s`))
+      assert.equal(entries(/stopped using cached keys/).length, 0)
     })
 
     it('limits failure messages for a flapping issuer and counts the rest', async() => {
