@@ -1,8 +1,10 @@
 import {act} from 'react'
 import {createRoot} from 'react-dom/client'
 import {MemoryRouter} from 'react-router'
+import {fireEvent, screen} from '@testing-library/react'
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import type {Control} from '@/core/control'
+import * as adbTunnels from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {AuthProviders} from '@/ui/AuthProviders'
 import type {FoldablePostureMode} from '../../../../../../lib/types/android-display'
@@ -25,9 +27,10 @@ vi.mock('@/core/devices/store', () => ({useUserDevices: () => ({devices: []})}))
 vi.mock('@/ui/notify', () => ({notifyFailure}))
 vi.mock('../screen/DeviceScreen', async() => {
   const {useEffect, useImperativeHandle} = await import('react')
-  function DeviceScreen({onAndroidDisplayChange, onAndroidInputReady, foldSwitchRef}: {
+  function DeviceScreen({onAndroidDisplayChange, onAndroidInputReady, onAndroidAudioChange, foldSwitchRef}: {
     onAndroidDisplayChange?: (state: AndroidDisplayState | null) => void
     onAndroidInputReady?: (revision: string | null) => void
+    onAndroidAudioChange?: (offered: boolean) => void
     foldSwitchRef?: Ref<FoldSwitchScreen>
   }) {
     useImperativeHandle(foldSwitchRef, () => ({
@@ -36,13 +39,14 @@ vi.mock('../screen/DeviceScreen', async() => {
     , cancelFoldSwitch: stream.cancel
     }), [])
     useEffect(() => {
+      onAndroidAudioChange?.(true)
       stream.publish = onAndroidDisplayChange ?? null
       stream.ready = onAndroidInputReady ?? null
       return () => {
         stream.publish = null
         stream.ready = null
       }
-    }, [onAndroidDisplayChange, onAndroidInputReady])
+    }, [onAndroidDisplayChange, onAndroidInputReady, onAndroidAudioChange])
     return null
   }
   return {DeviceScreen}
@@ -86,15 +90,17 @@ describe('Foldable posture controls', () => {
     await act(async() => root.unmount())
     host.remove()
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
   async function render(readOnly = false, platform = 'Android', standalone = false) {
-    const owner = {email: 'operator@example.test'}
+    const owner = {email: 'operator@example.test', reservationId: 'session'}
     const device: Device = {
       platform, serial: 'foldable', channel: 'foldable-channel', present: true, ready: true, status: 3
-      , state: 'using', using: true, owner, group: {id: 'group', name: 'Group', owner}, display: main
-      , enhancedName: 'Foldable', enhancedModel: 'Foldable', enhancedImage120: '', enhancedImage24: ''
+      , state: 'using', using: true, owner, group: {id: 'group', name: 'Group', owner}
+      , display: {...main, url: 'wss://screen.example.test/'}
+      , enhancedName: 'Galaxy Z Fold4 with a long name', enhancedModel: 'Foldable', enhancedImage120: '', enhancedImage24: ''
       , enhancedStateAction: '', enhancedStatePassive: ''
     }
     const control = {readOnly, setFoldablePosture, rotate} as unknown as Control
@@ -105,7 +111,7 @@ describe('Foldable posture controls', () => {
 
   const postureGroup = () => host.querySelector('[role="group"][aria-label="Foldable posture"]')
   const postureButton = (label: string) =>
-    Array.from(postureGroup()!.querySelectorAll('button')).find(button => button.textContent === label)!
+    postureGroup()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
   const toolbarButton = (label: string) =>
     host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
 
@@ -139,6 +145,51 @@ describe('Foldable posture controls', () => {
 
     await render(false, 'iOS')
     expect(postureGroup()).toBeNull()
+  })
+
+  it.each(['Fold', 'Unfold', 'Follow hinge'])('labels the compact %s icon and shows its tooltip', async(label) => {
+    await render()
+    await publish('sensor')
+    const button = postureButton(label)
+    expect(button.textContent).toBe('')
+    expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    fireEvent.mouseEnter(button)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(label)
+  })
+
+  it('keeps the name, device tools and session actions together without scrolling', async() => {
+    vi.spyOn(adbTunnels, 'useActiveAdbTunnels').mockReturnValue(new Map([['foldable', 'session']]))
+    await render()
+    await publish('unfolded')
+    const stop = toolbarButton('Stop Using')
+    const session = stop.parentElement!
+    const tools = postureGroup()!.parentElement!
+    const toolbar = session.parentElement!
+    expect(toolbar).toBe(tools.parentElement)
+    expect(tools.contains(toolbarButton('Sound'))).toBe(true)
+    expect(tools.querySelector('button')?.title).toBe('Galaxy Z Fold4 with a long name')
+    expect(getComputedStyle(toolbar).display).toBe('flex')
+    expect(getComputedStyle(toolbar).flexWrap).toBe('nowrap')
+    expect(getComputedStyle(tools).flexWrap).toBe('nowrap')
+    expect(getComputedStyle(tools).flexShrink).toBe('0')
+    expect(getComputedStyle(tools).overflowX).not.toMatch(/auto|scroll|hidden|clip/)
+    expect(tools.hasAttribute('tabindex')).toBe(false)
+    const name = tools.querySelector('.stf-vnc-device-name')!
+    expect(getComputedStyle(name).flexShrink).toBe('0')
+    expect(name.querySelector('img')).not.toBeNull()
+    expect(name.querySelector('.device-name-text')?.textContent).toBe('Galaxy Z Fold4 with a long name')
+    expect(name.textContent).toContain('ADB')
+    expect(getComputedStyle(host.querySelector('.stf-device-context-menu')!).contain).toBe('inline-size')
+    expect(getComputedStyle(postureGroup()!).flexShrink).toBe('0')
+    expect(session.style.getPropertyValue('--group-wrap')).toBe('nowrap')
+    expect(getComputedStyle(session).flexShrink).toBe('0')
+    expect(toolbarButton('Record screen').parentElement).toBe(session)
+    expect(stop.previousElementSibling).toBe(toolbarButton('Hide Screen'))
+
+    await act(async() => toolbarButton('Hide Screen').click())
+    expect(postureGroup()).toBeNull()
+    expect(stop.previousElementSibling).toBe(toolbarButton('Show Screen'))
+    expect(stop.disabled).toBe(false)
   })
 
   it('locks the posture controls until the confirmed panel finishes drawing', async() => {
@@ -296,11 +347,17 @@ describe('Foldable posture controls', () => {
     expect(postureButton('Unfold').disabled).toBe(true)
   })
 
-  it('blocks posture changes in read-only Control', async() => {
+  it.each(['Fold', 'Unfold', 'Follow hinge'])('allows focus but blocks %s in read-only Control', async(label) => {
     await render(true)
-    await publish('sensor')
-    expect(postureButton('Fold').disabled).toBe(true)
-    await act(async() => postureButton('Fold').click())
+    await publish(label === 'Follow hinge' ? 'unfolded' : 'sensor')
+    const button = postureButton(label)
+    expect(button.tabIndex).toBe(0)
+    await act(async() => button.focus())
+    expect(document.activeElement).toBe(button)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect((await screen.findByRole('tooltip')).textContent).toBe(label)
+    await act(async() => button.click())
+    expect(stream.prepare).not.toHaveBeenCalled()
     expect(setFoldablePosture).not.toHaveBeenCalled()
   })
 })
