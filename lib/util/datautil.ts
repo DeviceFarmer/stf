@@ -88,21 +88,39 @@ function applyDisplayInches(display?: DisplayView) {
   }
 }
 
+function isDefaultImage(image: string | undefined, catalog: string, generated: string | undefined) {
+  // The provider may have appended display metrics to the image name.
+  const file = image?.trim().split('?', 1)[0]
+  if (!file || file === fallbackDeviceImage || file === generated) {
+    return true
+  }
+
+  // Upgrade only versions of this model's own artwork.
+  const version = /^(.+)-v(\d+)\.webp$/
+  const existing = version.exec(file)
+  const current = version.exec(catalog)
+  return !!existing && !!current && existing[1] === current[1] &&
+    Number(existing[2]) <= Number(current[2])
+}
+
 datautil.applyData = function<D extends DeviceView>(device: D) {
   applyDisplayInches(device.display)
 
   var local = findCatalogDevice(device)
-  if (local) {
-    device.name = local.name
-    device.image = local.image
-  }
-
   var match = deviceData.find({
     model: device.model
   , name: device.product
   , manufacturer: device.manufacturer
   , platform: device.platform
   })
+
+  if (local) {
+    device.name = local.name
+    const generated = local.platform === 'ios' ? 'iOS.jpg' : match?.image
+    if (isDefaultImage(device.image, local.image, generated)) {
+      device.image = local.image
+    }
+  }
 
   if (match) {
     if (!local) {

@@ -1,3 +1,5 @@
+import deviceData from '@devicefarmer/stf-device-db'
+
 interface CatalogDevice {
   platform: string
   manufacturers: string[]
@@ -41,7 +43,7 @@ export const deviceCatalog: CatalogDevice[] = [
   , products: ['hwctrn-q'], name: 'Huawei nova 12i', image: 'huawei-nova-12i-v2.webp'
   }
 , {
-    platform: 'android', manufacturers: ['nothing'], models: ['a001']
+    platform: 'android', manufacturers: ['nothing', 'cmf', 'cmf by nothing'], models: ['a001']
   , products: ['galaga'], name: 'CMF Phone 2 Pro', image: 'cmf-phone-2-pro-v2.webp'
   }
 , {
@@ -50,8 +52,8 @@ export const deviceCatalog: CatalogDevice[] = [
   , name: 'Redmi Note 10 Pro', image: 'redmi-note-10-pro-v2.webp'
   }
 , {
-    platform: 'android', manufacturers: ['lge'], models: ['nexus 4']
-  , products: ['occam'], name: 'Nexus 4', image: 'nexus-4-v1.webp'
+    platform: 'android', manufacturers: ['lge', 'lg', 'lg electronics'], models: ['nexus 4']
+  , products: ['occam', 'mako'], name: 'Nexus 4', image: 'nexus-4-v1.webp'
   }
 ]
 
@@ -65,8 +67,21 @@ export function findCatalogDevice(device: {
   const manufacturer = device.manufacturer?.trim().toLowerCase()
   const model = device.model?.trim().toLowerCase()
   const product = device.product?.trim().toLowerCase()
-  return deviceCatalog.find(entry =>
+  const compatible = (entry: CatalogDevice) =>
     (!platform || entry.platform === platform) &&
-    (!manufacturer || entry.manufacturers.includes(manufacturer)) &&
-    ((!!model && entry.models.includes(model)) || (!!product && entry.products?.includes(product))))
+    (!manufacturer || entry.manufacturers.includes(manufacturer))
+  const exact = deviceCatalog.find(entry => model && compatible(entry) &&
+    entry.models.includes(model))
+  if (exact || !product) {
+    return exact
+  }
+
+  // ROMs can share a product name across different models, e.g. Redmi Note 10 Pro and Pro Max.
+  return deviceCatalog.find(entry => {
+    if (!compatible(entry) || !entry.products?.includes(product)) {
+      return false
+    }
+    const known = model && deviceData.find({model, platform, manufacturer})
+    return !known || known.marketName === entry.name
+  })
 }
