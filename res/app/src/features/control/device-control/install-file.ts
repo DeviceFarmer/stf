@@ -40,7 +40,7 @@ export function installDroppedFiles(control: Control, files: File[]): Promise<vo
       , autoClose: 8000
       , withCloseButton: true
       , color: 'red'
-      , message: installFailureText(String(installation.error))
+      , message: installFailureText(String(installation.error), control.target)
     })
   })
 }

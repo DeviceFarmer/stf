@@ -73,6 +73,23 @@ const orientations: Record<number, string> = {
 }
 const rotationSettleMs = 700
 
+// How simctl names what the screen shows. An app or a phone may not follow a requested orientation.
+const interfaceOrientations: Record<string, number> = {
+  Portrait: 0, 'Landscape Right': 90, 'Portrait Upside Down': 180, 'Landscape Left': 270
+}
+
+export function interfaceRotation(screens: string): number | null {
+  const name = /UI Orientation: *(.+?) *$/m.exec(screens)?.[1]
+  return interfaceOrientations[name ?? ''] ?? null
+}
+
+// The first of the likely rotations that fits the shape of a picture, as the screen may have turned
+// since it told its orientation.
+export function pictureRotation(size: {width: number, height: number}, likely: Array<number | null>) {
+  const possible = size.width > size.height ? [90, 270] : [0, 180]
+  return likely.find((rotation): rotation is number => rotation !== null && possible.includes(rotation)) ?? possible[0]!
+}
+
 function imageSize(image: Buffer) {
   if (image.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') {
     return {width: image.readUInt32BE(16), height: image.readUInt32BE(20)}
@@ -217,27 +234,36 @@ export class MacIosRuntime {
   // Captures are upright, as the screen stream promises STF. It needs their rotation to turn
   // touches back to the portrait panel: an iPhone tells it, a simulator's follows from the shape.
   async screenshot(format: 'png' | 'jpeg') {
+    return (await this.capture(format)).image
+  }
+
+  // With the rotation of this very picture, as `rotation` may already belong to a later one
+  async capture(format: 'png' | 'jpeg'): Promise<{image: Buffer, rotation: number}> {
     const base = path.join(os.tmpdir(), `stf-mac-${this.udid}-${randomUUID()}`)
     const files = [base + '.png', base + '.jpg']
     try {
-      let image: Buffer
       if (this.kind === 'simulator') {
         const file = format === 'png' ? files[0]! : files[1]!
-        await run('xcrun', [
-          'simctl', 'io', this.udid, 'screenshot', ...(format === 'jpeg' ? ['--type=jpeg'] : []), file
-        ], 15000)
-        image = await fs.readFile(file)
+        const told = async() => interfaceRotation(
+          await run('xcrun', ['simctl', 'io', this.udid, 'enumerate'], 15000).catch(() => ''))
+        const [before] = await Promise.all([
+          told()
+        , run('xcrun', [
+            'simctl', 'io', this.udid, 'screenshot', ...(format === 'jpeg' ? ['--type=jpeg'] : []), file
+          ], 15000)
+        ])
+        const image = await fs.readFile(file)
+        const size = imageSize(image)
+        // Another shape than told: the screen turned in between
+        const turned = size && before !== null && pictureRotation(size, [before]) !== before
+        return {image, rotation: this.frameRotation(size, turned ? await told() : before)}
       }
-      else {
-        image = await this.captureActiveDisplay(files[0]!)
-        if (format === 'jpeg') {
-          await run('sips', ['-s', 'format', 'jpeg', files[0]!, '--out', files[1]!], 15000)
-          return await fs.readFile(files[1]!)
-        }
-        return image
+      const captured = await this.captureActiveDisplay(files[0]!)
+      if (format === 'jpeg') {
+        await run('sips', ['-s', 'format', 'jpeg', files[0]!, '--out', files[1]!], 15000)
+        return {...captured, image: await fs.readFile(files[1]!)}
       }
-      this.frameRotation(imageSize(image))
-      return image
+      return captured
     }
     finally {
       await Promise.all(files.map(file => fs.rm(file, {force: true})))
@@ -255,13 +281,12 @@ export class MacIosRuntime {
       const image = await fs.readFile(file)
       const now = await this.activeDisplay()
       if (!now) {
-        this.frameRotation(imageSize(image))
-        return image
+        return {image, rotation: this.frameRotation(imageSize(image))}
       }
       // Turned or folded during the capture: the image may still be from before.
       if (now.id === display?.id && now.rotation === display.rotation || attempt === 2) {
         this.rotation = now.rotation
-        return image
+        return {image, rotation: now.rotation}
       }
       display = now
     }
@@ -285,10 +310,13 @@ export class MacIosRuntime {
   }
 
   // A landscape frame shows the app followed the device; which way comes from the last request.
-  private frameRotation(size: {width: number, height: number} | null) {
+  private frameRotation(size: {width: number, height: number} | null, told: number | null = null) {
     if (size) {
-      this.rotation = size.width <= size.height ? 0 : this.orientation === 270 ? 270 : 90
+      // Few devices turn upside down, so a mere request for it does not count.
+      const requested = this.orientation === 180 ? 0 : this.orientation
+      this.rotation = pictureRotation(size, [told, requested, this.rotation])
     }
+    return this.rotation
   }
 
   async rotate(rotation: number) {
@@ -406,7 +434,7 @@ export class MacIosRuntime {
     }
     this.locked = await this.readLockState()
     if (this.locked) {
-      throw new Error('Unlock the iPhone on the device')
+      throw new Error('Unlock the device by hand')
     }
     await realHid.run({op: 'button', name: 'home'})
     return {locked: false}
@@ -515,13 +543,18 @@ export class MacIosRuntime {
   private async readInfo(): Promise<MacDeviceInfo> {
     if (this.kind === 'simulator') {
       const json = JSON.parse(await run('xcrun', ['simctl', 'list', 'devices', 'available', '-j'], 15000)) as {
-        devices: Record<string, Array<{udid: string, name: string}>>
+        devices: Record<string, Array<{udid: string, name: string, deviceTypeIdentifier?: string}>>
       }
       for (const [runtime, devices] of Object.entries(json.devices)) {
         const match = devices.find(device => device.udid === this.udid)
         if (match) {
           const version = /iOS[- ]([\d-]+)/i.exec(runtime)?.[1]?.replace(/-/g, '.') || 'unknown'
-          return {ProductType: match.name, ProductVersion: version, DeviceName: match.name}
+          const types = JSON.parse(await run('xcrun', ['simctl', 'list', 'devicetypes', '-j'], 15000).catch(() => '{}')) as {
+            devicetypes?: Array<{identifier: string, name: string}>
+          }
+          // Its name can be anything, while the type tells an iPad from an iPhone.
+          const type = types.devicetypes?.find(({identifier}) => identifier === match.deviceTypeIdentifier)
+          return {ProductType: type?.name || match.name, ProductVersion: version, DeviceName: match.name}
         }
       }
       throw new Error('Simulator ' + this.udid + ' is not available')

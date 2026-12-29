@@ -2,6 +2,7 @@ import {emit, getSocket} from './socket'
 import {api} from './api'
 import {appState} from './app-state'
 import {createTransaction, TransactionError} from './transaction'
+import {translateFor} from './devices/ipad'
 import type {Device} from './devices/types'
 import {isAutomated, isClaimedByYou, leftByItself} from './devices/enhance'
 import {gettext, translate} from './i18n'
@@ -40,7 +41,7 @@ function request(action: 'group.invite' | 'group.kick', device: Device): Promise
         if (error.code === translate('Device was disconnected')) {
           throw error
         }
-        throw new Error(Object.hasOwn(refusals, error.code) ? translate(refusals[error.code]!) :
+        throw new Error(Object.hasOwn(refusals, error.code) ? translateFor(device, refusals[error.code]!) :
           'Device refused to join the group')
       }
       throw error

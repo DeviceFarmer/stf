@@ -155,12 +155,15 @@
   --iphone-bezel: 10px;
   --iphone-radius: 46px;
   --iphone-screen-radius: 36px;
+  /* The screen of the device; the page sets it once it knows it. */
+  --panel-width: 1206;
+  --panel-height: 2622;
 
   position: relative;
   box-sizing: border-box;
   width: min(
     100%,
-    calc(100cqh * 1206 / 2622 + 2 * var(--iphone-bezel))
+    calc(100cqh * var(--panel-width) / var(--panel-height) + 2 * var(--iphone-bezel))
   );
   padding: var(--iphone-bezel);
   border-radius: var(--iphone-radius);
@@ -172,10 +175,21 @@
     0 18px 40px rgba(0, 0, 0, 0.55);
 }
 
+.ipadChassis {
+  --iphone-bezel: 16px;
+  --iphone-radius: 30px;
+  --iphone-screen-radius: 14px;
+
+  width: min(
+    100%,
+    calc((100cqh - 2 * var(--iphone-bezel)) * var(--panel-width) / var(--panel-height) + 2 * var(--iphone-bezel))
+  );
+}
+
 .iphoneScreen {
   position: relative;
   width: 100%;
-  aspect-ratio: 1206 / 2622;
+  aspect-ratio: var(--panel-width) / var(--panel-height);
   overflow: hidden;
   border-radius: var(--iphone-screen-radius);
   background: #000;
@@ -230,12 +244,12 @@
 .iphoneLandscape {
   width: min(
     100%,
-    calc((100cqh - 2 * var(--iphone-bezel)) * 2622 / 1206 + 2 * var(--iphone-bezel))
+    calc((100cqh - 2 * var(--iphone-bezel)) * var(--panel-height) / var(--panel-width) + 2 * var(--iphone-bezel))
   );
 }
 
 .iphoneLandscape .iphoneScreen {
-  aspect-ratio: 2622 / 1206;
+  aspect-ratio: var(--panel-height) / var(--panel-width);
 }
 
 .iphoneLandscape .iphoneSilent,

@@ -1952,7 +1952,7 @@ msgid "Restart iPhone"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Restart this iPhone? Control will end. After startup, iOS may require the first unlock on the phone."
+msgid "Restart this iPhone? Control will end. After startup, iOS may require the first unlock on the device."
 msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
@@ -2148,7 +2148,7 @@ msgid "Several files have the same name: {{names}}. Upload them one at a time."
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
+msgid "Shake device"
 msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
