@@ -2,6 +2,33 @@
 
 ## 3.13.0 (2026-12-29)
 
+### Highlights
+
+**New**
+
+* CI jobs can call the API with their own ID token instead of a stored access token, for example from GitLab CI or GitHub Actions (#1448). See `doc/trusted-issuers.md`.
+* The browser can play the media sound of Android devices, if you turn it on with `--device-audio` (#1447).
+* `--cleanup-restore-settings` puts device settings back when the device is released (#1442).
+* Foldable iPhones show the active screen and can be controlled on it (#1456, #1457).
+* `adb reverse` works through the ADB gateway (#1468).
+
+**Better**
+
+* Rotating a busy device from the page gets lost much less often (#1464).
+* A provider notices within about a minute that adb stopped reporting devices, and a phone that moves to another provider stays available there (#1462, #1466).
+* The network type is that of the SIM used for data (STFService 3.1.0).
+* Touches count as fingers on devices that also support a pen (minitouch 1.3.5).
+* iOS tools run from the npm package (#1446), and Macs show the real battery of an iPhone (#1455).
+
+**Before you upgrade**
+
+* Installing an app from a URL now needs a login, and the storage unit needs the new option `--api-url`. Docker Compose, the Helm chart and `stf local` set it. In your own deployment add it to `storage-temp` or `storage-s3`, or installing from a URL is refused (#1467).
+* `adb reverse` over Remote ADB needs an adb server on the same host as the provider (#1468).
+* Update the processors first, then all providers, then the ADB gateway.
+* The new Compose file and Helm chart need the new image. Compose now uses RethinkDB 2.4.4 (#1452).
+
+### All changes
+
 * chore(deps): Bump node-forge from 1.4.4 to 1.5.0 by @dependabot[bot] in https://github.com/DeviceFarmer/stf/pull/1444
 * feat: play the media sound of Android devices in the browser by @koral-- in https://github.com/DeviceFarmer/stf/pull/1447
 * fix(ios): start compiled iOS tools so that they run from the npm package by @koral-- in https://github.com/DeviceFarmer/stf/pull/1446
