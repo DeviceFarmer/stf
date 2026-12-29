@@ -36,6 +36,7 @@ const requestDeviceRelease = sinon.stub()
 const setDeviceAbsent = sinon.stub()
 const setProviderDeviceAbsent = sinon.stub()
 const setDeviceReady = sinon.stub()
+const saveDeviceStatus = sinon.stub()
 const loadUser = sinon.stub()
 const clearDeviceRestoreOwner = sinon.stub()
 const loadDeviceBySerial = sinon.stub()
@@ -48,7 +49,7 @@ const mocks = [
   }})
 , mockModule(new URL('../../lib/db/api.js', import.meta.url), {default: {
     setDeviceOwner, releaseDeviceOwner, reserveDeviceOwner, requestDeviceRelease, setDeviceAbsent
-  , setDeviceReady, setProviderDeviceAbsent
+  , setDeviceReady, setProviderDeviceAbsent, saveDeviceStatus
   , loadUser, clearDeviceRestoreOwner, loadDeviceBySerial, lookupUserByAdbFingerprint
   , lookupUserByVncAuthResponse, MultipleAdbKeyOwnersError
   }})
@@ -92,6 +93,7 @@ describe('processor ownership', function() {
     setDeviceAbsent.reset()
     setProviderDeviceAbsent.reset()
     setDeviceReady.reset()
+    saveDeviceStatus.reset()
     loadUser.reset()
     clearDeviceRestoreOwner.reset()
     loadDeviceBySerial.reset()
@@ -283,6 +285,23 @@ describe('processor ownership', function() {
     processor.device.emit('message', wireutil.global, current)
     await nextTurn()
     assert.deepEqual(processor.app.packets, [[wireutil.global, current]])
+  })
+
+  it('checks which provider sent a status, unless the device is online', async function() {
+    const processor = fixture()
+    const {ONLINE, CONNECTING} = wire.DeviceStatus
+    saveDeviceStatus.resolves({errors: 0, replaced: 0})
+    const reports = [[CONNECTING, 'a'], [ONLINE, 'a'], [CONNECTING, null]] as const
+    for (const [status, channel] of reports) {
+      processor.device.emit('message', wireutil.global
+      , wireutil.envelope(new wire.DeviceStatusMessage('phone', status, 1, channel)))
+    }
+    await nextTurn()
+    assert.deepEqual(saveDeviceStatus.args, [
+      ['phone', CONNECTING, 1, 'a'], ['phone', ONLINE, 1, null], ['phone', CONNECTING, 1, null]
+    ])
+    // Nothing was written, so nobody hears about it
+    assert.deepEqual(processor.app.packets, [])
   })
 
   it('remembers a requested release for a device whose worker is gone', async() => {
