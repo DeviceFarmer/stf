@@ -571,10 +571,27 @@ export default syrup.serial()
     }
 
     // Unlocking makes Android write back the rotation it has in memory, which it only refreshes
-    // some time after a lock. Unlocked at once, the screen often returns to the old rotation.
+    // some time after a lock. Unlocked at once, the screen often returns to the old rotation. On a
+    // busy device that also happens after a while, so check it, and lock once more for longer. All
+    // of it has to be over before a stopping worker gives up waiting, or the device stays locked.
     const unlockDelayMs = 200
+    const rotationCheckDelayMs = 300
+    const rotationCheckTimeoutMs = 400
+    const retryUnlockDelayMs = 800
     let rotationSettled = Promise.resolve()
     let rotationRequests = 0
+
+    async function wasRotationLost(rotation: number) {
+      try {
+        const output = await rotationShell('settings get system user_rotation'
+        , AbortSignal.timeout(rotationCheckTimeoutMs))
+        return /^[0-3]$/.test(output.trim()) && Number(output) * 90 !== rotation
+      }
+      catch (err) {
+        log.debug('Unable to check the rotation', err)
+        return false
+      }
+    }
 
     // A newer rotation replaces what is left of an older one. One that comes while the agent is
     // relaunched is sent afterwards, or the device could stay locked or keep a wrong rotation.
@@ -595,8 +612,15 @@ export default syrup.serial()
 
       async function run() {
         await send(true)
-        if (!lock) {
-          await delay(unlockDelayMs)
+        if (lock) {
+          return
+        }
+        await delay(unlockDelayMs)
+        await send(false)
+        await delay(rotationCheckDelayMs)
+        if (await wasRotationLost(rotation) && id === rotationRequests) {
+          await send(true)
+          await delay(retryUnlockDelayMs)
           await send(false)
         }
       }
