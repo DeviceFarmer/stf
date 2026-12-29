@@ -1,5 +1,5 @@
-// Makes values safe and readable for the log. Used for every value that comes from a token, an
-// issuer response or a header.
+// Makes values safe and readable for the log: safe() for every value that comes from a token, an
+// issuer response or a header, and small functions for times.
 
 // Longest value (in characters, quotes included) written to the log.
 export const MAX_LOGGED_LENGTH = 200
@@ -44,6 +44,18 @@ export function formatAge(ms: number) {
     return `${Math.floor(s / 60)}m`
   }
   return `${Math.floor(s / 3600)}h${Math.floor(s % 3600 / 60)}m`
+}
+
+export function formatTime(ms: number) {
+  return new Date(ms).toISOString()
+}
+
+// Rounded up. Its main use is the Retry-After header, which HTTP allows only in whole seconds;
+// rounding down would tell clients to retry before the wait is over, and get another 503. The
+// log messages that use it give constants that are whole seconds anyway; only tests, with
+// shorter timeouts, see rounding there.
+export function wholeSeconds(ms: number) {
+  return Math.ceil(ms / 1000)
 }
 
 // Formats identifying claims (already chosen by the verifier) as name="value" pairs.

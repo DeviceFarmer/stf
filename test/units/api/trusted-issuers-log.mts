@@ -4,10 +4,10 @@ import sinon from 'sinon'
 
 import logger from '../../../lib/util/logger.js'
 import {formatAge, MAX_LOGGED_LENGTH, safe} from '../../../lib/units/api/trusted-issuers/format.js'
+import {STATE_CHANGE_INTERVAL_MS} from '../../../lib/units/api/trusted-issuers/issuer-health.js'
 import {
   AUDIT_MEMORY_SIZE
 , auditKey
-, STATE_CHANGE_INTERVAL_MS
 , SUMMARY_INTERVAL_MS
 , TrustedIssuerLog
 } from '../../../lib/units/api/trusted-issuers/log.js'

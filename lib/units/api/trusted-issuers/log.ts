@@ -10,7 +10,7 @@
 // - refusals (401, 403, 503): the first with each code in each minute gets a line, and the rest
 //   are counted (see MinuteCounts);
 // - accepted tokens: one line per token, not per request (see AcceptedTokens);
-// - issuer events, such as an outage: decided by keys.ts, and always written.
+// - issuer events, such as an outage: decided by issuer-health.ts, and always written.
 //
 // Counts are kept for each configured issuer, and in UNKNOWN_ISSUER_BUCKET for everything else.
 // They are written as a summary with the next request for the issuer after the minute is over,
@@ -24,8 +24,6 @@ import {formatAge, formatClaims, safe} from './format.js'
 
 // How often an issuer's counts may be written as a summary.
 export const SUMMARY_INTERVAL_MS = 60_000
-// How often an issuer's failure may be logged as a state change.
-export const STATE_CHANGE_INTERVAL_MS = 5 * 60_000
 // How many accepted tokens are remembered, so each is logged only once.
 export const AUDIT_MEMORY_SIZE = 10_000
 

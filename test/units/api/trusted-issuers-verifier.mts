@@ -23,19 +23,20 @@ import type {
   RejectCode
 , UnavailableCode
 } from '../../../lib/units/api/trusted-issuers/errors.js'
+import {FETCH_TIMEOUT_MS} from '../../../lib/units/api/trusted-issuers/issuer-client.js'
+import type {FetchFunction} from '../../../lib/units/api/trusted-issuers/issuer-client.js'
 import {
   FAILURE_WAIT_MS
-, FETCH_TIMEOUT_MS
-, JWKS_CACHE_MAX_AGE_MS
-, JWKS_COOLDOWN_MS
+, STATE_CHANGE_INTERVAL_MS
+} from '../../../lib/units/api/trusted-issuers/issuer-health.js'
+import {
+  JWKS_CACHE_MAX_AGE_MS
 , STALE_KEYS_GRACE_MS
 , STALE_KEYS_MAX_AGE_MS
-} from '../../../lib/units/api/trusted-issuers/keys.js'
-import type {FetchFunction, IssuerKeysOptions} from '../../../lib/units/api/trusted-issuers/keys.js'
-import {
-  SUMMARY_INTERVAL_MS
-, STATE_CHANGE_INTERVAL_MS
-} from '../../../lib/units/api/trusted-issuers/log.js'
+} from '../../../lib/units/api/trusted-issuers/key-limits.js'
+import {JWKS_COOLDOWN_MS} from '../../../lib/units/api/trusted-issuers/keys.js'
+import type {IssuerKeysOptions} from '../../../lib/units/api/trusted-issuers/keys.js'
+import {SUMMARY_INTERVAL_MS} from '../../../lib/units/api/trusted-issuers/log.js'
 import {
   ALLOWED_ALGORITHMS
 , CLOCK_TOLERANCE_SECONDS
