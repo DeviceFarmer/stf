@@ -68,28 +68,38 @@ const KEEPALIVE_DELAY = 60 * 1000
 const KEEPALIVE_INTERVAL = 30 * 1000
 const KEEPALIVE_COUNT = 10
 
-function keepConnectionsAlive(client: Client) {
+function configureConnections(client: Client, trackerSignal?: AbortSignal) {
+  if (trackerSignal) {
+    client.options.signal = trackerSignal
+  }
   // Older Node.js versions can't set the interval and count, and would give up after 10 seconds.
   // An idle connection survives longer outages than that without any probes.
-  if (net.Socket.prototype.setKeepAlive.length < 4) {
+  const keepAlive = net.Socket.prototype.setKeepAlive.length >= 4
+  if (!keepAlive && !trackerSignal) {
     return
   }
   const connection = client.connection
   client.connection = async function() {
     const conn = await connection.call(client)
-    conn.socket.setKeepAlive(true, KEEPALIVE_DELAY, KEEPALIVE_INTERVAL, KEEPALIVE_COUNT)
+    if (keepAlive) {
+      conn.socket.setKeepAlive(true, KEEPALIVE_DELAY, KEEPALIVE_INTERVAL, KEEPALIVE_COUNT)
+    }
+    if (trackerSignal) {
+      // adbkit ends the writable side on tracker.end(). Don't wait for a silent server's FIN.
+      conn.socket.once('finish', () => conn.destroy())
+    }
     return conn
   }
 }
 
-function createClient(options?: AdbOptions): Client {
+function createClient(options?: AdbOptions, trackerSignal?: AbortSignal): Client {
   const client = typeof options === 'undefined' ?
     adbkit.Adb.createClient() :
     adbkit.Adb.createClient({
       host: options.adbHost
     , port: options.adbPort
     })
-  keepConnectionsAlive(client)
+  configureConnections(client, trackerSignal)
   return client
 }
 
@@ -156,9 +166,7 @@ export default function(options?: AdbOptions): AdbWrapper {
       }
       // adbkit has no tracker to end until ADB replies OKAY. Give this connection its own
       // signal without changing the options of concurrent connections.
-      const client = createClient(options)
-      client.options.signal = signal
-      return client.trackDevices()
+      return createClient(options, signal).trackDevices()
     }
   }
 }

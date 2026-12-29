@@ -3,6 +3,7 @@ import net from 'node:net'
 
 import {expect} from 'chai'
 import sinon from 'sinon'
+import {Client} from '@devicefarmer/adbkit'
 
 import adbutil from '../../lib/util/adbutil.js'
 import trackDevices, {type DeviceTracker} from '../../lib/units/provider/tracker.js'
@@ -191,6 +192,24 @@ describe('Provider device tracker', function() {
     expect(takeEvents()).to.eql([])
   })
 
+  it('should reset the retry delay when refreshing a stable connection', async function() {
+    // Reach the maximum delay through several short-lived connections.
+    for (const wait of [500, 1000, 2000, 4000]) {
+      (await connect({a: 'device'})).emit('end')
+      expect(await untilAttempt()).to.equal(wait)
+    }
+    await connect({a: 'device'})
+    await clock.tickAsync(60000)
+    const refreshed = await connect({a: 'device'})
+    refreshed.emit('end')
+    // Two retries at the old maximum delay would remove the device after ten seconds.
+    expect(await untilAttempt()).to.equal(500)
+    attempts.at(-1)!.refuse('refused')
+    expect(await untilAttempt()).to.equal(1000)
+    await connect({a: 'device'})
+    expect(takeEvents()).to.eql(['add a device'])
+  })
+
   it('should give up on an attempt that gets no answer', async function() {
     (await connect({a: 'device'})).emit('end')
     await clock.tickAsync(500)
@@ -300,6 +319,40 @@ describe('Provider device tracker', function() {
 })
 
 describe('Provider device tracker with adbkit', function() {
+  it('should release retired sockets even when ADB never closes its side', async function() {
+    const peers: net.Socket[] = []
+    const server = net.createServer({allowHalfOpen: true}, function(socket) {
+      peers.push(socket)
+      socket.once('data', () => socket.write('OKAY0009a\tdevice\n'))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const {port} = server.address() as net.AddressInfo
+    const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const connections = sinon.spy(Client.prototype, 'connection')
+    const tracker = trackDevices(adbutil({adbHost: '127.0.0.1', adbPort: port}))
+    try {
+      await new Promise<void>(resolve => tracker.on('add', () => resolve()))
+      const old = await connections.firstCall.returnValue
+      const retired = once(peers[0]!, 'end')
+      await clock.tickAsync(60000)
+      await retired
+      expect(old.socket.destroyed).to.equal(true)
+      const current = await connections.lastCall.returnValue
+      expect(current.socket.destroyed).to.equal(false)
+      const stopped = once(peers[1]!, 'end')
+      tracker.end()
+      await stopped
+      expect(current.socket.destroyed).to.equal(true)
+    }
+    finally {
+      tracker.end()
+      connections.restore()
+      clock.restore()
+      peers.forEach(socket => socket.destroy())
+      server.close()
+    }
+  })
+
   it('should close a socket still waiting for the ADB handshake on shutdown', async function() {
     const server = net.createServer()
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))

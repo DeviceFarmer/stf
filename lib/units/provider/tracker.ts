@@ -114,6 +114,10 @@ export default function(adb: Adb): DeviceTracker {
       }
       if (active?.close === close) {
         active = null
+        // A planned refresh also retires a stable connection.
+        if (listedAt !== null && Date.now() - listedAt > MAX_RECONNECT_DELAY) {
+          delay = RECONNECT_DELAY
+        }
       }
       if (connection) {
         connection.end()
@@ -147,9 +151,6 @@ export default function(adb: Adb): DeviceTracker {
       if (first && listedAt === null) {
         events.emit('error', err)
         return
-      }
-      if (listedAt !== null && Date.now() - listedAt > MAX_RECONNECT_DELAY) {
-        delay = RECONNECT_DELAY
       }
       lost(err)
     }

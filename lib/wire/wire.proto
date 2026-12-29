@@ -395,6 +395,8 @@ message DevicePresentMessage {
 
 message DeviceAbsentMessage {
   required string serial = 1;
+  // The provider instance that introduced the device. Missing on e.g. heartbeat timeouts.
+  optional string providerChannel = 2;
 }
 
 message DeviceReadyMessage {

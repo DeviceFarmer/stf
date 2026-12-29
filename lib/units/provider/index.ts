@@ -540,7 +540,7 @@ export default function(options: ProviderOptions) {
               push.send([
                 wireutil.global
                 , wireutil.envelope(new wire.DeviceAbsentMessage(
-                  device.id
+                  device.id, solo
                 ))
               ])
               if (wanted()) {
@@ -654,7 +654,7 @@ export default function(options: ProviderOptions) {
           push.send([
             wireutil.global
           , wireutil.envelope(new wire.DeviceAbsentMessage(
-              device.id
+              device.id, solo
             ))
           ])
 
@@ -708,7 +708,7 @@ export default function(options: ProviderOptions) {
       registered.forEach(function(serial) {
         push.send([
           wireutil.global
-        , wireutil.envelope(new wire.DeviceAbsentMessage(serial))
+        , wireutil.envelope(new wire.DeviceAbsentMessage(serial, solo))
         ])
       })
     }

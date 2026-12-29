@@ -369,6 +369,16 @@ export default db.ensureConnectivity(function(options: ProcessorOptions) {
       appDealer.send([channel, data])
     })
     .on(wire.DeviceAbsentMessage, function(channel, message, data) {
+      // A missed unplug may be discovered after another provider has taken over the phone.
+      // Only a matching provider may change its presence, claim its owner or notify clients.
+      const {serial, providerChannel} = message
+      if (providerChannel !== null) {
+        persistOwnership(serial
+        , () => dbapi.setProviderDeviceAbsent(serial, providerChannel, options.autoRestoreOwner)
+        , () => appDealer.send([channel, data]))
+        return
+      }
+
       // Off by default: a device that disappears releases its owner, as it always has. Turned on,
       // every departure of a device in use is treated as a reboot it will come back from, whether
       // that was a reboot, a pulled cable or a reaped heartbeat.

@@ -490,6 +490,8 @@ The provider unit connects to ADB and start worker processes for each device. It
 
 After a minute without a device list update, the provider opens a fresh ADB subscription to catch any missed connections or disconnections. It keeps the old subscription until the new one returns a complete list. Devices whose state is unchanged keep their sessions.
 
+When a phone moves between ADB servers, a delayed disconnect from its previous provider must not take it offline. Upgrade the processors before the Android providers so that they can check which provider currently serves the phone. Processors still accept disconnects from older providers without this check.
+
 If the provider loses its connection to ADB, it connects again, and devices that are still there keep their sessions. If ADB itself does not answer for 10 seconds, all devices of the provider go away until it does. After 2 minutes the provider exits with an error, so run it with a restart policy, as below.
 
 While somebody uses a device, `/data/local/tmp/stf-session-v1` on the device lists the apps, files and processes that were there before. If the provider or its host goes down in that time, the next provider uses the list to clean up before anybody else gets the device, also if the device moved to another provider. Apps that you installed by hand in between are removed as well. To keep them, delete the file before you connect the device to STF again. A provider that has been running all the time knows the list without the file, so restart it as well. With `--no-cleanup`, the provider deletes the file and leaves the device as it is.

@@ -52,6 +52,21 @@ try {
     assert.equal(row.usage, 'automation')
   }
 
+  // Provider A missed an unplug. Its next full list arrives after B took the device.
+  await seed('moved', {provider: {channel: 'A'}, present: true})
+  await r.table('devices').get('moved').update({
+    provider: {channel: 'B'}, ready: true, owner: B
+  }).run(connections[1]!)
+  const moved = await read('moved')
+  applied(await a.setProviderDeviceAbsent('moved', 'A', true), false)
+  assert.deepEqual(await read('moved'), moved)
+  applied(await b.setProviderDeviceAbsent('moved', 'B', true), true)
+  const gone = await read('moved')
+  assert.equal(gone.present, false)
+  assert.equal(gone.ready, true)
+  assert.equal(gone.restoreOwner.email, B.email)
+  applied(await a.setProviderDeviceAbsent('missing', 'A', true), false)
+
   // Leave may reach one processor before another commits the corresponding Join.
   // Older providers omit the leaseId on Leave; the matching late Join supplies it.
   for (const leaseId of ['lease-a', null]) {

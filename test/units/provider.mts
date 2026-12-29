@@ -189,6 +189,8 @@ describe('Provider', function() {
       var absences = sent(wire.DeviceAbsentMessage)
       expect(absences).to.have.length(1)
       expect(absences[0]!.serial).to.equal('serial1')
+      expect(absences[0]!.providerChannel)
+        .to.equal(sent(wire.DeviceIntroductionMessage)[0]!.provider.channel)
     }
   )
 
@@ -461,6 +463,8 @@ describe('Provider', function() {
       // never while the new one runs
       var absences = sent(wire.DeviceAbsentMessage).length
       expect(absences).to.equal(absencesBefore + 1)
+      const channel = sent(wire.DeviceIntroductionMessage)[0]!.provider.channel
+      expect(sent(wire.DeviceAbsentMessage).at(-1)!.providerChannel).to.equal(channel)
       await settle()
       expect(sent(wire.DeviceAbsentMessage)).to.have.length(absences)
 
@@ -468,6 +472,8 @@ describe('Provider', function() {
       slowKill = false
       await cleanup!()
       cleanup = null
+      expect(sent(wire.DeviceAbsentMessage).slice(absences).map(event => event.providerChannel))
+        .to.deep.equal([channel, channel])
       expect(procs[1]!.kill.calledWith('SIGTERM')).to.equal(true)
       expect(procs[0]!.kill.callCount).to.equal(1)
       expect(alive()).to.have.length(0)
