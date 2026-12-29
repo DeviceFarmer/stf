@@ -32,7 +32,7 @@ function fakeDevice() {
   , psOutput: null as string | null
   , readdirGate: null as Promise<void> | null
     // An adb call that never gets an answer
-  , stuck: null as 'ps' | 'readdir' | 'getPackages' | null
+  , stuck: null as 'ps' | 'readdir' | 'getPackages' | 'reverse' | null
   , events: [] as string[]
     // Processes that ignore SIGHUP, or null if that cannot be told
   , ignoring: [] as number[] | null
@@ -115,6 +115,15 @@ function fakeDevice() {
       await answered('readdir')
       await device.readdirGate
       return Array.from(device.files, (file) => ({name: file.slice(TMP.length + 1)}))
+    }
+  , openLocal: async(_serial: string, service: string) => {
+      await answered('reverse')
+      if (service === 'reverse:list-forward') {
+        const list = '0033host-1 tcp:1 tcp:5\nhost-1 localabstract:a b tcp:6\n'
+        return Readable.from([Buffer.from(list)])
+      }
+      device.events.push(service)
+      return Readable.from([Buffer.from('OKAY')])
     }
   , getPackages: async() => {
       await answered('getPackages')
@@ -271,6 +280,33 @@ describe('device cleanup steps', () => {
     assert.deepEqual(device.events.filter((event) => /b(onds|luetooth|oard)/.test(event)), [
       'clipboard ""', 'bonds removed', 'bluetooth false'
     ])
+  })
+
+  it('removes reverse forwards, once the connection of the user has ended', async() => {
+    const {device, group} = await start()
+    const removal = [
+      'reverse:forward:keep:tcp:5;tcp:5', 'reverse:killforward:tcp:1'
+    , 'reverse:killforward:keep:tcp:5'
+    , 'reverse:forward:keep:tcp:6;tcp:6', 'reverse:killforward:localabstract:a b'
+    , 'reverse:killforward:keep:tcp:6'
+    ]
+    const reverses = () => device.events.filter((event) => event.startsWith('reverse:'))
+    assert.deepEqual(reverses(), removal, 'when the worker starts')
+    await group.join()
+    device.events.length = 0
+    await group.leave()
+    assert.deepEqual(reverses(), removal)
+    assert.ok(device.events.indexOf(removal[0]!) > device.events.indexOf('bridge stopped'))
+  })
+
+  it('goes on when the device does not remove reverse forwards', async() => {
+    cleanupTimings.reversesMs = 5
+    const {device, group} = await start()
+    await group.join()
+    device.stuck = 'reverse'
+    device.packages.push('com.left')
+    await group.leave()
+    assert.ok(!device.packages.includes('com.left'))
   })
 
   it('goes on after a step that fails or throws', async() => {
@@ -545,7 +581,8 @@ describe('device cleanup plugin', () => {
     assert.deepEqual(device.procs.map((p) => p.pid), [1, 191, 518, 600, 702])
     // adbd restarts, ending this device worker, only once the device is released
     await new Promise((resolve) => setTimeout(resolve, 5))
-    assert.deepEqual(device.events.slice(-3), ['kill 700 701', 'released', 'unroot'])
+    assert.deepEqual(device.events.filter((event) => !event.startsWith('reverse:')).slice(-3)
+    , ['kill 700 701', 'released', 'unroot'])
     assert.equal(gate.state, 'closed')
     assert.equal(gate.record?.cleaned, true)
   })

@@ -47,6 +47,7 @@ function setup() {
   , files: [`${TMP}/minitouch`, `${TMP}/left`]
   , pids: [518, 700]
   , proxy: 'null', proxyWorks: true, size: ''
+  , reverses: ['tcp:1']
   , events: [] as string[]
     // The copy of the session
   , copy: null as string | null
@@ -128,6 +129,12 @@ function setup() {
         transfer.emit('end')
       }, 5)
       return transfer
+    }
+  , openLocal: async(_serial: string, service: string) => {
+      device.reverses = device.reverses.filter((remote) =>
+        service !== `reverse:killforward:${remote}`)
+      return Readable.from([Buffer.from(service === 'reverse:list-forward' ?
+        device.reverses.map((remote) => `0016host-1 ${remote} tcp:5\n`).join('') : 'OKAY')])
     }
   , readdir: async() => device.files.map((file) => ({name: file.slice(TMP.length + 1)}))
   , getPackages: async() => device.packages.slice()
@@ -359,6 +366,7 @@ describe('a session that was cut off', () => {
     await wait(80)
     assert.ok(context.device.packages.includes('com.left'))
     assert.deepEqual(context.device.events, [])
+    assert.deepEqual(context.device.reverses, [], 'they lead to the worker that is gone')
     assert.deepEqual(statuses, [])
     await group.leave()
     assertClean()

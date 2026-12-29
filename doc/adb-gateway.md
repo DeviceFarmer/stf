@@ -25,7 +25,9 @@ The gateway lets developers use farm devices with their own Android Debug Bridge
 4. While the tunnel is open, the gateway rechecks every few seconds that the user still holds the device. **Stop Using** in STF, an expired reservation or a revoked token ends the tunnel.
 5. When the last tunnel of the reservation ends, the gateway turns Remote ADB off again if it turned it on for that reservation. The reservation stays until the user releases it with **Stop Using**. A revoked token is the exception: the tunnel ends, but STF no longer accepts that token to turn Remote ADB off, so it stays on until **Stop Using**.
 
-Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer and debugging work through the tunnel. `adb reverse` does not: it fails with `error: closed`, and the gateway logs a warning about it.
+Each tunnel ends one hour after it was opened; run `stc adb connect DEVICE_SERIAL` again to continue. Shell, installs, file transfer, debugging and `adb reverse` work through the tunnel.
+
+With `adb reverse`, apps on the device can connect to a server on your computer, for example `adb reverse tcp:8081 tcp:8081` for a development server. The forwards are removed when the tunnel ends. The providers need STF 3.13.0 or newer, so update them before the gateway. It also needs a provider that uses an ADB server on its own host. If `--adb-host` points to another host, as in Docker Compose and the Helm chart, `adb reverse` fails with `adb reverse needs an adb server on the same host as the bridge`.
 
 ## Install the CLI
 

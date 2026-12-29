@@ -8,9 +8,15 @@ const CLIENT_COMMANDS = new Set(['CNXN', 'AUTH', 'OPEN', 'OKAY', 'WRTE', 'CLSE']
 // for them, but they are no reason to end the user's other streams.
 const UNSUPPORTED_SERVICES =
   /^(?:tcpip|usb|dev|dev-raw|backup|restore|disable-verity|enable-verity):/
+// The requests of `adb reverse` that adbkit handles. It must never see one that it would pass on to
+// the device.
+const REVERSE_SERVICE = new RegExp('^reverse:(?:list-forward|killforward-all' +
+  '|killforward:[^;\\s\\p{Cc}]{1,1024}' +
+  '|forward:(?:norebind:)?[^;\\s\\p{Cc}]{1,1024}' +
+  ';[^;*\\p{Cc}\\p{Zl}\\p{Zp}][^;\\p{Cc}\\p{Zl}\\p{Zp}]*)$', 'u')
 // No adbd knows it, so the device closes the stream as it does for any unknown service.
 const REFUSED_SERVICE = Buffer.from('stf-refused:\0')
-const utf8 = new TextDecoder('utf-8', {fatal: true})
+const utf8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true})
 
 export interface AdbGuardOptions {
   maxPayload?: number
@@ -64,12 +70,15 @@ function checkHeader(header: Buffer, maxPayload: number): {command: string, leng
       }
       break
     case 'OPEN':
-      if (!arg0 || arg1 !== 0 || length < 2) {
+      // With adb's delayed_ack feature, the second argument is how many bytes the device may send
+      // before the first OKAY.
+      if (!arg0 || length < 2) {
         throw new Error('Invalid ADB service open packet')
       }
       break
     case 'OKAY':
-      if (!arg0 || !arg1 || length !== 0) {
+      // With delayed_ack, it says in 4 bytes how much more the device may send.
+      if (!arg0 || !arg1 || (length !== 0 && length !== 4)) {
         throw new Error('Invalid ADB acknowledgement packet')
       }
       break
@@ -108,9 +117,13 @@ function checkService(payload: Buffer): void {
     throw new AdbServiceError('ADB server commands are forbidden in a device tunnel', payload)
   }
   if (service.startsWith('reverse:')) {
-    throw new AdbServiceError(
-      'ADB reverse is unsupported: this bridge connects to the farm, not the developer computer',
-      payload, true)
+    // The provider's adbkit handles these itself. A connection from the device goes back through
+    // this tunnel to the client, never to a host of the farm.
+    if (REVERSE_SERVICE.test(service)) {
+      return
+    }
+    throw new AdbServiceError('ADB reverse request is not permitted in a device tunnel', payload,
+      true)
   }
 
   if (/^shell(?:,[A-Za-z0-9_=./-]+(?:,[A-Za-z0-9_=./-]+)*)?:/.test(service) ||

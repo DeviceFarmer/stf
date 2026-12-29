@@ -617,12 +617,24 @@ test('logs why a tunnel was closed with the prefix of the service only', async t
   }
 })
 
+test('logs why it closed a tunnel with an invalid packet', async t => {
+  const f = await fixture(t)
+  const warnings = collectWarnings(t)
+  const ws = await f.connect(await f.issue())
+  const closed = once(ws, 'close')
+  const packet = adbPacket('OPEN', 'shell:secret\0', 1)
+  packet.writeUInt32LE(0, 20)
+  ws.send(packet)
+  await closed
+  assert.deepEqual(warnings, ['Closing the ADB tunnel to "phone-1": Invalid ADB packet magic'])
+})
+
 test('keeps the tunnel when it refuses a service that it does not support', async t => {
   const f = await fixture(t)
   const warnings = collectWarnings(t)
   const ws = await f.connect(await f.issue())
   for (const [service, forwarded] of [
-    ['reverse:forward:tcp:12345;tcp:54321\0', 'stf-refused:\0'], ['sync:\0', 'sync:\0']
+    ['reverse:other:tcp:12345;tcp:54321\0', 'stf-refused:\0'], ['sync:\0', 'sync:\0']
   ] as const) {
     const answer = once(ws, 'message')
     ws.send(adbPacket('OPEN', service, 1))
@@ -630,7 +642,7 @@ test('keeps the tunnel when it refuses a service that it does not support', asyn
   }
   assert.equal(ws.readyState, WebSocket.OPEN)
   assert.equal(warnings.length, 1)
-  assert.match(warnings[0]!, /stream .*"phone-1", refused service "reverse:": ADB reverse/)
+  assert.match(warnings[0]!, /stream .*"phone-1", refused service "reverse:": ADB reverse request/)
   assert.doesNotMatch(warnings[0]!, /12345|54321/)
 })
 

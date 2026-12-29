@@ -102,6 +102,8 @@ export const cleanupTimings = {
 , settingsMs: 3000
   // Changing Wi-Fi can take 10 seconds. The other steps of the cleanup need time too.
 , settingsRestoreMs: 20000
+  // How long removing the reverse forwards may take, which a device does at once.
+, reversesMs: 5000
   // How long a new session waits for its copy on the device.
 , copyWaitMs: 2000
   // How long the last messages get to go out before the device worker ends.
@@ -258,6 +260,36 @@ export default syrup.serial()
         })
     }
 
+    // What `adb reverse` set up stays on the device when its client is gone.
+    function removeReverses() {
+      let late = false
+      async function ask(service: string) {
+        if (late) {
+          // It could remove one of the next user
+          throw new Error('Out of time')
+        }
+        return (await adb.util.readAll(
+          await adb.openLocal(options.serial, `reverse:${service}`)
+        )).toString()
+      }
+      async function removeAll() {
+        // Lines of <transport> <remote> <target>
+        const list = (await ask('list-forward')).matchAll(/^\S+ (.+) (\S+)$/gm)
+        for (const [, remote, target] of list) {
+          // The adb server updates its record before the device does. The old target is kept under a
+          // remote that no device can listen on until the forward is gone, so the two stay in step.
+          await ask(`forward:keep:${target};${target}`)
+          await ask(`killforward:${remote}`)
+          await ask(`killforward:keep:${target}`)
+        }
+      }
+      return withTimeout(removeAll(), cleanupTimings.reversesMs)
+        .catch(function(err) {
+          late = true
+          log.warn('Unable to remove reverse forwards', err)
+        })
+    }
+
     function nonEmpty(procs: DeviceProcess[]) {
       if (!procs.length) {
         throw new Error('ps listed no processes')
@@ -372,8 +404,10 @@ export default syrup.serial()
     }
 
     // Without an answer the provider starts the worker again
-    return withTimeout(startingBaseline(), cleanupTimings.baselineMs
-    , 'Unable to list what is on the device in time')
+    // Those of the last worker lead nowhere now, also if its session goes on
+    return removeReverses()
+      .then(() => withTimeout(startingBaseline(), cleanupTimings.baselineMs
+      , 'Unable to list what is on the device in time'))
       .then(function(initialPackages) {
         if (!initialPackages.includes(stfservice.pkg)) {
           initialPackages.push(stfservice.pkg)
@@ -735,6 +769,7 @@ export default syrup.serial()
 
           var steps: Array<() => PromiseLike<unknown>> = [
             killLeftovers
+          , removeReverses
           , function() {
               return savedSettings ? withTimeout(
                 restoreSettings(savedSettings, AbortSignal.any([
