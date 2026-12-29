@@ -40,6 +40,19 @@ export const deviceCatalog: CatalogDevice[] = [
     platform: 'android', manufacturers: ['huawei'], models: ['ctr-l81']
   , products: ['hwctrn-q'], name: 'Huawei nova 12i', image: 'huawei-nova-12i-v2.webp'
   }
+, {
+    platform: 'android', manufacturers: ['nothing'], models: ['a001']
+  , products: ['galaga'], name: 'CMF Phone 2 Pro', image: 'cmf-phone-2-pro-v1.webp'
+  }
+, {
+    platform: 'android', manufacturers: ['xiaomi', 'redmi'], models: ['m2101k6g']
+  , products: ['sweet', 'lineage_sweet']
+  , name: 'Redmi Note 10 Pro', image: 'redmi-note-10-pro-v1.webp'
+  }
+, {
+    platform: 'android', manufacturers: ['lge'], models: ['nexus 4']
+  , products: ['occam'], name: 'Nexus 4', image: 'nexus-4-v1.webp'
+  }
 ]
 
 export function findCatalogDevice(device: {

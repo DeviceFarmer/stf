@@ -1,9 +1,8 @@
 # Device catalogue artwork
 
-This directory contains original, generated model-representative illustrations,
-created with the built-in imagegen tool on 2026-10-16/17. They are not manufacturer
-photographs or screenshots from connected phones. Wallpapers are illustrative;
-the artwork is intended for identifying devices, not measuring their hardware.
+This directory contains original illustrations created with the built-in imagegen
+tool. They represent each model for identification in STF. The wallpapers are
+illustrative and the dimensions are approximate.
 The prompts and final background-extraction instructions are in `prompts.json`.
 It retains the original front-reference prompts used to create the active pairs.
 These project assets are supplied under the repository's Apache-2.0 license.
@@ -18,6 +17,9 @@ These project assets are supplied under the repository's Apache-2.0 license.
 | Mi A2 | Xiaomi / Android / Mi A2 | mi-a2-v2.webp |
 | Redmi Note 13 | Xiaomi or Redmi / Android / 23124RA7EO; product sapphiren | redmi-note-13-v2.webp |
 | Huawei nova 12i | Huawei / Android / CTR-L81; product HWCTRN-Q | huawei-nova-12i-v2.webp |
+| CMF Phone 2 Pro | Nothing / Android / A001, product Galaga | cmf-phone-2-pro-v1.webp |
+| Redmi Note 10 Pro | Xiaomi or Redmi / Android / M2101K6G, products sweet and lineage_sweet | redmi-note-10-pro-v1.webp |
+| Nexus 4 | LGE / Android / Nexus 4, product occam | nexus-4-v1.webp |
 
 Regional variants are added explicitly; the resolver does not guess a nearby
 model from a partial identifier. Both A55 variants use the same artwork.
