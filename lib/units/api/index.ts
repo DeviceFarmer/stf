@@ -21,9 +21,40 @@ import wireutil from '../../wire/util.js'
 import {numbered} from '../../wire/ordered.js'
 import {delay} from '../../util/timeout.js'
 import type {ApiUnitOptions} from '../../types/units-api.js'
+import {loadTrustedIssuersConfig, TrustedIssuersConfigError} from './trusted-issuers/config.js'
+import {TrustedIssuerVerifier} from './trusted-issuers/verifier.js'
 
 export default function(options: ApiUnitOptions) {
   var log = logger.createLogger('api')
+
+  // Read once, before anything else starts: with --trusted-issuers-config set, any problem
+  // with the files stops the unit. The issuers themselves aren't contacted until first use.
+  var trustedIssuers: TrustedIssuerVerifier | undefined
+  if (options.trustedIssuersConfig) {
+    try {
+      var trustedIssuersConfig = loadTrustedIssuersConfig(options.trustedIssuersConfig)
+      trustedIssuersConfig.warnings.forEach(function(warning) {
+        log.warn('Trusted issuers config: %s', warning)
+      })
+      trustedIssuers = new TrustedIssuerVerifier(trustedIssuersConfig)
+      log.info('Accepting ID tokens from trusted issuers: %s',
+        Array.from(trustedIssuersConfig.issuers.values(), function(entry) {
+          return `${entry.issuer} (audience ${JSON.stringify(entry.audience)})`
+        }).join(', '))
+    }
+    catch (err) {
+      // A config error already names the file and the problem.
+      if (err instanceof TrustedIssuersConfigError) {
+        log.fatal('%s', err.message)
+      }
+      else {
+        log.fatal('Unable to load the trusted issuers config: %s', (err as Error).stack)
+      }
+      lifecycle.fatal()
+      return
+    }
+  }
+
   var app = express()
   var server = http.createServer(app)
   var channelRouter = new events.EventEmitter()
@@ -142,6 +173,7 @@ export default function(options: ApiUnitOptions) {
     , channelRouter: channelRouter
     , pushdev: pushdev
     , subdev: subdev
+    , trustedIssuers: trustedIssuers
     })
 
     req.options = reqOptions

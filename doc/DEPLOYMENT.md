@@ -861,6 +861,8 @@ ExecStart=/usr/bin/docker run --rm \
 ExecStop=-/usr/bin/docker stop -t 10 %p-%i
 ```
 
+Optional: to let CI jobs call the API with OIDC ID tokens from GitLab CI or GitHub Actions instead of access tokens, mount a config file into the container and add `--trusted-issuers-config` (or set `STF_API_TRUSTED_ISSUERS_CONFIG`). `stf local` takes the same option. See [Trusted issuers](trusted-issuers.md).
+
 ### `stf-groups-engine.service`
 
 **Requires** the `rethinkdb-proxy-28015.service` unit on the same host.

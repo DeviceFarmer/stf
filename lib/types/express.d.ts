@@ -1,6 +1,7 @@
 import events from 'events'
 import type {numbered} from '../wire/ordered.js'
 import zmq from 'zeromq/v5-compat.js'
+import type {TrustedIssuerVerifier} from '../units/api/trusted-issuers/verifier.js'
 
 declare global {
   namespace Express {
@@ -17,6 +18,8 @@ declare global {
       stopping: AbortSignal
       storageUrl?: string | undefined
       automationLeaseAccounts?: readonly string[]
+      // Set when --trusted-issuers-config is given.
+      trustedIssuers?: TrustedIssuerVerifier | undefined
     }
 
     interface Request {

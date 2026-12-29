@@ -318,6 +318,12 @@ var builder = function(yargs: Argv) {
     , choices: ['temp', 's3']
     , default: 'temp'
     })
+    .option('trusted-issuers-config', {
+      describe: 'Path to a JSON file listing OIDC issuers (such as GitLab CI or GitHub ' +
+        'Actions) whose ID tokens the API accepts as bearer tokens. Passed to the api ' +
+        'unit. See doc/trusted-issuers.md.'
+    , type: 'string'
+    })
     .option('user-profile-url', {
       describe: 'URL to external user profile page'
     , type: 'string'
@@ -458,6 +464,25 @@ var adbGatewayArgs = function(argv: Pick<CommandArgv<typeof builder>, 'adbGatewa
   , '--public-url', publicUrl
   , '--provider', route
   ]
+}
+
+// --trusted-issuers-config is passed only when set, so the api unit's own default (and its
+// STF_API_ environment variable) apply otherwise.
+var apiArgs = function(argv: CommandArgv<typeof builder>) {
+  var util = require('util')
+  return ([
+      'api'
+    , '--port', argv.apiPort
+    , '--secret', argv.authSecret
+    , '--storage-url'
+    , util.format('http://localhost:%d/', argv.port)
+    , '--connect-push', argv.bindAppPull
+    , '--connect-sub', argv.bindAppPub
+    , '--connect-push-dev', argv.bindDevPull
+    , '--connect-sub-dev', argv.bindDevPub
+    ] as CliArg[])
+    .concat(argv.trustedIssuersConfig ?
+      ['--trusted-issuers-config', argv.trustedIssuersConfig] : [])
 }
 
 var authArgs = function(
@@ -690,17 +715,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
         })()), gatewayEnv)
 
       // api
-    , procutil.fork(path.resolve(import.meta.dirname, '..'), [
-          'api'
-        , '--port', argv.apiPort
-        , '--secret', argv.authSecret
-        , '--storage-url'
-        , util.format('http://localhost:%d/', argv.port)
-        , '--connect-push', argv.bindAppPull
-        , '--connect-sub', argv.bindAppPub
-        , '--connect-push-dev', argv.bindDevPull
-        , '--connect-sub-dev', argv.bindDevPub
-      ])
+    , procutil.fork(path.resolve(import.meta.dirname, '..'), apiArgs(argv))
 
       // groups engine
     , procutil.fork(path.resolve(import.meta.dirname, '..'), [
@@ -830,5 +845,5 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
 }
 
 export {
-  command, describe, builder, handler, providerArgs, adbGatewayArgs, authArgs, busyPorts
+  command, describe, builder, handler, providerArgs, apiArgs, adbGatewayArgs, authArgs, busyPorts
 }
