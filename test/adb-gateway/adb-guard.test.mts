@@ -134,10 +134,27 @@ describe('ADB device tunnel guard', () => {
     })
   }
 
-  it('refuses only the stream of a service that the gateway does not support', async() => {
+  it('accepts the requests of adb reverse', async() => {
     for (const service of [
       'reverse:forward:tcp:12345;tcp:54321'
+      , 'reverse:forward:norebind:tcp:0;tcp:54321'
+      , 'reverse:forward:localabstract:app;localfilesystem:/tmp/my socket'
       , 'reverse:list-forward'
+      , 'reverse:killforward:tcp:12345'
+      , 'reverse:killforward-all'
+    ]) {
+      const input = open(service)
+      assert.deepEqual(await inspect([input]), input)
+    }
+  })
+
+  it('refuses only the stream of a service that the gateway does not support', async() => {
+    for (const service of [
+      'reverse:unknown:tcp:12345'
+      , 'reverse:forward:tcp:12345'
+      , 'reverse:forward:tcp:12345;tcp:54321;tcp:5555'
+      , 'reverse:forward:tcp:12345;*'
+      , 'reverse:killforward:'
       , 'tcpip:5555'
       , 'usb:'
       , 'disable-verity:'
