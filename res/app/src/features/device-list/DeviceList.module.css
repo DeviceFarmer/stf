@@ -212,7 +212,7 @@
 .tileMeta {
   container-type: inline-size;
   align-self: stretch;
-  margin-inline: calc(4px - var(--mantine-spacing-sm));
+  margin-inline: calc(2px - var(--mantine-spacing-sm));
   min-height: 18px;
   margin-top: 4px;
 }
@@ -220,9 +220,10 @@
 .chip {
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 1px 6px;
+  /* Grow gradually so widening the card never costs the OS label space at a breakpoint. */
+  padding: 1px clamp(1px, 10cqi - 13px, 6px);
   border-radius: var(--mantine-radius-xl);
-  font-size: 11px;
+  font-size: clamp(10px, 6.5cqi, 11px);
   line-height: 16px;
   white-space: nowrap;
   color: var(--mantine-color-dimmed);
@@ -233,14 +234,7 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 2px;
-}
-
-@container (max-width: 154px) {
-  .chip {
-    padding-inline: 2px;
-    font-size: 10px;
-  }
+  gap: 1px;
 }
 
 .tileFooter > :first-child {

@@ -15,25 +15,29 @@ import {IosHealthBadge} from '@/ui/IosDeviceHealth'
 import classes from './DeviceList.module.css'
 
 function TileMeta({device, adbActive}: {device: Device, adbActive: boolean}) {
-  const os = device.platform ? `${device.platform} ${device.version}` : device.version
+  const os = device.version && (device.platform ? `${device.platform} ${device.version}` : device.version)
   const battery = device.ios?.battery?.level ??
     (device.battery ? Math.floor(device.battery.level / device.battery.scale * 100) : null)
+  const editable = isAdmin()
+  const showDetails = os || battery !== null || device.maintenance || editable
   return (
-    <Group gap={4} justify='center' className={classes.tileMeta}>
-      <Group gap={3} wrap='nowrap' miw={0}>
-        {device.version && (
-          <span className={classes.chip} title={device.sdk ? `${os} (SDK ${device.sdk})` : os}>
-            {os}
-          </span>
-        )}
-        {battery !== null && (
-          <span className={`${classes.chip} ${classes.battery}`}>
-            <IconBattery2 size={12} />
-            {battery}%
-          </span>
-        )}
-        <MaintenanceBadge device={device} editable={isAdmin()} />
-      </Group>
+    <Group gap={4} justify='center' wrap='wrap' className={classes.tileMeta}>
+      {showDetails && (
+        <Group gap={2} wrap='nowrap' miw={0}>
+          {os && (
+            <span className={classes.chip} title={device.sdk ? `${os} (SDK ${device.sdk})` : os}>
+              {os}
+            </span>
+          )}
+          {battery !== null && (
+            <span className={`${classes.chip} ${classes.battery}`}>
+              <IconBattery2 size={12} />
+              {battery}%
+            </span>
+          )}
+          <MaintenanceBadge device={device} editable={editable} />
+        </Group>
+      )}
       <AdbTunnelBadge device={device} active={adbActive} />
     </Group>
   )
