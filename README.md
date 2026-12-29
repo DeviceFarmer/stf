@@ -369,6 +369,13 @@ Below are the most common errors that do require manual intervention.
 * A device that should be online is not showing up in the list or is showing up as disconnected
   - See [troubleshooting](#troubleshooting).
 
+### Why is the screen black in some apps?
+
+Apps can protect a window from screenshots and screen recording (`FLAG_SECURE`). Login, payment and video apps often do this. What STF shows depends on the Android version:
+
+* Android 11 and older: the screen shows protected windows like any other window.
+* Android 12 and newer: protected windows are black, because Android no longer lets tools like STF show them. If it's your own app, turn `FLAG_SECURE` off in your test builds.
+
 ### How do I uninstall STF from my device?
 
 When you unplug your device, all STF utilities except STFService stop running automatically. It doesn't do any harm to force stop or uninstall it.
