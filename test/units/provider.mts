@@ -61,7 +61,8 @@ describe('Provider', function() {
       cleanup = fn
     })
     sinon.stub(adbkit.Adb, 'createClient').returns({
-      trackDevices: function() {
+      options: {}
+    , trackDevices: function() {
         return Promise.resolve(tracker)
       }
     } as unknown as ReturnType<typeof adbkit.Adb.createClient>)

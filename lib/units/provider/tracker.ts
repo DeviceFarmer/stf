@@ -15,6 +15,9 @@ const MAX_RECONNECT_DELAY = 5 * 1000
 // How long a new connection may take until it has listed the devices
 const CONNECT_TIMEOUT = 10 * 1000
 
+// A quiet track-devices stream may have stopped delivering updates without an error or EOF.
+const REFRESH_AFTER = 60 * 1000
+
 // Without a device list for this long the ADB server itself is gone, and with it every connection
 // of the device workers. The devices then count as removed, so that nobody waits for them.
 const REMOVE_TIME = 10 * 1000
@@ -48,8 +51,9 @@ export default function(adb: Adb): DeviceTracker {
     giveUp: NodeJS.Timeout
   } | null = null
   let lastError: Error
-  // Drops the current connection, or the attempt to make one
-  let disconnect = () => {}
+  // Keep the current subscription until its replacement has supplied a complete list.
+  let active: {close(): void, scheduleRefresh(): void} | null = null
+  let cancelPending: (() => void) | null = null
 
   function removeExcept(ids: Set<string>) {
     for (const [id, type] of [...known]) {
@@ -71,7 +75,8 @@ export default function(adb: Adb): DeviceTracker {
 
   function end() {
     endOutage()
-    disconnect()
+    cancelPending?.()
+    active?.close()
   }
 
   function lost(err: Error) {
@@ -93,7 +98,8 @@ export default function(adb: Adb): DeviceTracker {
   }
 
   function connect() {
-    const first = !outage
+    const first = !outage && !active
+    const controller = new AbortController()
     let connection: Connection | null = null
     let timer: NodeJS.Timeout | undefined
     let listedAt: number | null = null
@@ -103,7 +109,26 @@ export default function(adb: Adb): DeviceTracker {
     function close() {
       over = true
       clearTimeout(timer)
-      connection?.end()
+      if (cancelPending === close) {
+        cancelPending = null
+      }
+      if (active?.close === close) {
+        active = null
+      }
+      if (connection) {
+        connection.end()
+      }
+      else {
+        controller.abort()
+      }
+    }
+
+    function scheduleRefresh() {
+      // An update on the original connection supersedes a refresh still in flight.
+      cancelPending?.()
+      clearTimeout(timer)
+      timer = setTimeout(connect, REFRESH_AFTER)
+      timer.unref()
     }
 
     // A connection that ends can report an error, an end, or both
@@ -112,6 +137,13 @@ export default function(adb: Adb): DeviceTracker {
         return
       }
       close()
+      if (active) {
+        // A failed refresh says nothing about the health of the current subscription.
+        log.debug('Could not refresh the ADB device list: %s', err.message)
+        active.scheduleRefresh()
+        return
+      }
+      cancelPending?.()
       if (first && listedAt === null) {
         events.emit('error', err)
         return
@@ -122,12 +154,12 @@ export default function(adb: Adb): DeviceTracker {
       lost(err)
     }
 
-    disconnect = close
+    cancelPending = close
     timer = setTimeout(function() {
       fail(new Error('the ADB server does not answer'))
     }, first ? GIVE_UP_TIME : CONNECT_TIMEOUT)
 
-    adb.trackDevices().then(function(tracker) {
+    adb.trackDevices(controller.signal).then(function(tracker) {
       connection = tracker
       if (over) {
         tracker.end()
@@ -139,25 +171,29 @@ export default function(adb: Adb): DeviceTracker {
         events.emit(event, device)
       }
 
-      const listed = new Set<string>()
+      const listed = new Map<string, Device>()
 
       // A new connection reports every device as added
       tracker.on('add', function(device: Device) {
-        listed.add(device.id)
-        if (over || known.get(device.id) === device.type) {
+        if (over) {
           return
         }
-        report(known.has(device.id) ? 'change' : 'add', device)
+        if (listedAt === null) {
+          listed.set(device.id, device)
+        }
+        else if (known.get(device.id) !== device.type) {
+          report(known.has(device.id) ? 'change' : 'add', device)
+        }
       })
 
       tracker.on('change', function(device: Device) {
-        if (!over) {
+        if (!over && listedAt !== null) {
           report('change', device)
         }
       })
 
       tracker.on('remove', function(device: Device) {
-        if (!over) {
+        if (!over && listedAt !== null) {
           known.delete(device.id)
           events.emit('remove', device)
         }
@@ -165,14 +201,30 @@ export default function(adb: Adb): DeviceTracker {
 
       // Comes after the events of each list
       tracker.on('changeSet', function() {
-        if (over || listedAt !== null) {
+        if (over) {
           return
         }
+        if (listedAt !== null) {
+          scheduleRefresh()
+          return
+        }
+        const refreshing = !!active
+        active?.close()
+        cancelPending = null
+        active = {close, scheduleRefresh}
         listedAt = Date.now()
-        clearTimeout(timer)
+        scheduleRefresh()
         endOutage()
-        removeExcept(listed)
-        log.info('Tracking devices')
+        for (const [id, device] of listed) {
+          if (known.get(id) !== device.type) {
+            report(known.has(id) ? 'change' : 'add', device)
+          }
+        }
+        removeExcept(new Set(listed.keys()))
+        listed.clear()
+        if (!refreshing) {
+          log.info('Tracking devices')
+        }
       })
 
       tracker.on('error', fail)

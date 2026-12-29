@@ -58,7 +58,7 @@ interface AdbWrapper {
     serial: string
   , options: SocketOptions
   ): ReturnType<Client['createTcpUsbBridge']>
-  trackDevices(): ReturnType<Client['trackDevices']>
+  trackDevices(signal?: AbortSignal): ReturnType<Client['trackDevices']>
 }
 
 // Firewalls and NAT forget a TCP connection that stays idle for too long, and its next use then
@@ -150,8 +150,15 @@ export default function(options?: AdbOptions): AdbWrapper {
   , createTcpUsbBridge: function(serial, options) {
       return this.client.createTcpUsbBridge(serial, options)
     }
-  , trackDevices: function() {
-      return this.client.trackDevices()
+  , trackDevices: function(signal) {
+      if (!signal) {
+        return this.client.trackDevices()
+      }
+      // adbkit has no tracker to end until ADB replies OKAY. Give this connection its own
+      // signal without changing the options of concurrent connections.
+      const client = createClient(options)
+      client.options.signal = signal
+      return client.trackDevices()
     }
   }
 }
