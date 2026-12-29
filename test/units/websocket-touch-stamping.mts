@@ -60,8 +60,9 @@ finally {
 }
 
 type Listener = (...args: any[]) => void
-function fixture() {
-  device = {serial: 'PHONE', channel: 'runtime', present: true, ready: true
+function fixture(platform = 'Android') {
+  device = {serial: 'PHONE', channel: platform === 'iOS' ? 'ios:PHONE' : 'runtime'
+    , platform, present: true, ready: true
     , group: {id: 'shared'}, usage: null
     , owner: {email: 'owner@example.test', name: 'Owner', group: 'private', reservationId: 'first'}}
   transports.length = 0
@@ -121,6 +122,12 @@ function fixture() {
         resolve()
       }))
     }
+    , cleanup() {
+      guard(['tx.cleanup', 'tx.posture'], error => {
+        assert.ifError(error)
+        listeners.get('tx.cleanup')!('tx.posture')
+      })
+    }
     , owner(reservationId: string) {
       device = {...device, owner: {...device.owner, reservationId}}
       transports[1]!.emit('message', Buffer.from(wireutil.global), wireutil.envelope(
@@ -145,6 +152,46 @@ function fixture() {
     }
   }
 }
+
+describe('manual device reservations', function() {
+  for (const action of ['group.invite', 'group.kick']) {
+    it(`does not subscribe or send ${action} if cleanup overtakes authorization`, async function() {
+      const f = fixture()
+      try {
+        const command = f.transaction(action, {requirements: {}})
+        f.cleanup()
+        await assert.rejects(command, /Transaction closed/)
+        await new Promise(resolve => setImmediate(resolve))
+        assert.equal(f.envelopes().length, 0)
+        f.publish('tx.posture', wireutil.reply('PHONE').okay())
+        assert.deepEqual(f.emitted.filter(([event]) => String(event).startsWith('tx.')), [])
+      }
+      finally {
+        await f.close()
+      }
+    })
+  }
+
+  for (const platform of ['Android', 'iOS']) {
+    it(`forwards only the requested ${platform} reservation on release`, async function() {
+      const f = fixture(platform)
+      try {
+        const release = {requirements: {}, reservationId: 'first'}
+        await f.transaction('group.kick', release)
+        const [envelope] = f.envelopes()
+        assert.equal(envelope?.type, wire.UngroupMessage.$code)
+        assert.equal(wire.UngroupMessage.decode(envelope!.message).reservationId, 'first')
+        f.owner('second')
+        await assert.rejects(f.transaction('group.kick', release), /Device access denied/)
+        assert.equal(f.emitted.at(-1)?.[0], 'tx.cancel')
+        assert.equal(f.envelopes().length, 1)
+      }
+      finally {
+        await f.close()
+      }
+    })
+  }
+})
 
 describe('Order of commands', function() {
   it('is numbered for each connection, except for touches', async function() {

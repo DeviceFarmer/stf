@@ -4,8 +4,13 @@ import {appState} from './app-state'
 import {createTransaction, TransactionError} from './transaction'
 import {translateFor} from './devices/ipad'
 import type {Device} from './devices/types'
-import {isAutomated, isClaimedByYou, leftByItself} from './devices/enhance'
+import {computeState, isAutomated, isClaimedByYou, leftByItself} from './devices/enhance'
 import {gettext, translate} from './i18n'
+
+const groupTimeout = 'GROUP_REQUEST_TIMEOUT'
+const notSent = 'GROUP_REQUEST_NOT_SENT'
+
+export class GroupRequestTimeoutError extends Error {}
 
 // The websocket's refusal of an invite for a device kept for someone else (CLAIMED_FOR_OTHER)
 const claimedForOther = 'Device is kept for its previous user'
@@ -23,25 +28,91 @@ const refusals: Record<string, string> = {
   , [iosScreenWakeFailed]: gettext('iPhone screen could not be unlocked. If it needs a passcode, unlock it by hand.')
 }
 
+// A lost reply does not tell us whether the operation took effect. Report the latest
+// ownership without adopting or releasing a reservation that might belong to another tab.
+async function timeoutMessage(device: Pick<Device, 'serial' | 'channel'>): Promise<string> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 3000)
+  try {
+    const response = await fetch(`/api/v1/devices/${encodeURIComponent(device.serial)}`, {
+      cache: 'no-store', redirect: 'error', signal: controller.signal
+    })
+    if (response.ok) {
+      const {device: current}: {device: Device} = await response.json()
+      if (current?.serial === device.serial && current.channel === device.channel) {
+        const state = computeState(current)
+        if (state === 'available' && current.owner === null && !current.claimed) {
+          return translate('The request timed out. The device is unreserved. Refresh the device list.')
+        }
+        if (state === 'using' && current.owner) {
+          return translate('The request timed out. You have a reservation for this device. Refresh the device list.')
+        }
+        if (state === 'busy' || state === 'automation') {
+          return translate('The request timed out. The device is busy. Refresh the device list.')
+        }
+      }
+    }
+  }
+  catch {
+    // The device API can be unavailable as well.
+  }
+  finally {
+    clearTimeout(timer)
+  }
+  return translate('The request timed out. Refresh the device list to check the reservation before trying again.')
+}
+
 function request(
   action: 'group.invite' | 'group.kick', device: Device, signal?: AbortSignal
 ): Promise<Device> {
-  const tx = createTransaction(device)
+  // Android may spend a minute preparing or cleaning up a session. Include the
+  // baseline copy on entry and match releaseTimeout() in the API on exit.
+  // An iPhone may need to take WDA back from Appium and wake the screen.
+  const androidTimeout = action === 'group.invite' ? 70000 : 65000
+  const timeout = device.platform === 'iOS' ? 60000 : androidTimeout
+  const deadline = Date.now() + timeout
+  const {channel, serial} = device
+  const reservationId = action === 'group.kick' ? device.owner?.reservationId : null
+  const socket = getSocket()
+  // The user may leave the page or enter Watch before a reconnect.
+  if (!socket.connected) {
+    return Promise.reject(new Error(translate('Device was disconnected')))
+  }
+  const tx = createTransaction(device, timeout, groupTimeout)
   const cancel = () => tx.cancel('Invite cancelled')
   signal?.addEventListener('abort', cancel, {once: true})
-  emit(action, device.channel, tx.channel, {
-    requirements: {
-      serial: {
-        value: device.serial
-        , match: 'exact'
-      }
-    }
+  emit(action, channel, tx.channel, {
+    requirements: {serial: {value: serial, match: 'exact'}}
+    , ...(reservationId ? {reservationId} : {})
   })
+  // Socket.IO may discover a lost heartbeat inside emit(), before disconnect.
+  // Remove only this unsent packet. The buffer flushes before the connect event.
+  const queued = socket.sendBuffer.findIndex(packet =>
+    packet.data[0] === action && packet.data[2] === tx.channel)
+  if (queued !== -1) {
+    socket.sendBuffer.splice(queued, 1)
+    tx.cancel(notSent)
+  }
+  async function timedOut(): Promise<never> {
+    throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
+  }
   return tx.promise
-    .then((result) => action === 'group.invite' && result.body?.owner ?
-      {...result.device, owner: result.body.owner} : result.device)
+    .then((result) => {
+      // On wake, a reply can arrive before the suspended transaction timer fires.
+      if (Date.now() >= deadline) {
+        return timedOut()
+      }
+      return action === 'group.invite' && result.body?.owner ?
+        {...result.device, owner: result.body.owner} : result.device
+    })
     .catch((error) => {
       if (error instanceof TransactionError) {
+        if (error.code === notSent) {
+          throw new Error(translate('Device was disconnected'))
+        }
+        if (error.code === groupTimeout || Date.now() >= deadline) {
+          return timedOut()
+        }
         if (error.code === translate('Device was disconnected')) {
           throw error
         }

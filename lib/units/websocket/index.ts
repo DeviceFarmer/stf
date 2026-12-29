@@ -91,6 +91,7 @@ interface GroupInviteData {
 }
 
 interface GroupKickData {
+  reservationId?: string
   requirements: DeviceRequirements
 }
 
@@ -1352,7 +1353,7 @@ export default function(options: WebsocketOptions) {
               responseChannel
             , new wire.UngroupMessage(
                 wireutil.toDeviceRequirements(data.requirements)
-              , reservations.get(channel)
+              , data.reservationId ?? reservations.get(channel)
               )
             )
           ])
