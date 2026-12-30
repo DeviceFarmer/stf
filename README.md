@@ -27,7 +27,7 @@
 
 When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
 
-When a test reserves a phone through STF, you can [watch the Appium session live](doc/automation-media/README.md#android). Once the test releases the phone, you can take control in the same browser tab.
+STF also serves as a shared device hub for [automated UI testing](#booking-and-automation) and [AI-assisted debugging](doc/ai-agents.md). If an Appium test fails, you can ask an AI agent to repeat the steps on the same device and inspect the screen.
 
 <p align="center">
   <a href="doc/stf-demo.gif">
