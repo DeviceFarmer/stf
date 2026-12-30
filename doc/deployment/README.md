@@ -19,7 +19,13 @@ before replacing any images.
 
 - **USB.** Use powered hubs that can transfer data and charge all attached
   phones at once. If several phones drop offline together, check the shared
-  hub and the host controller's capacity.
+  hub and the host controller's capacity. With many phones, the controller
+  can run out of resources. On Linux, `dmesg` shows these errors.
+- **Batteries.** Phones that are always charging wear out their batteries.
+  Check them regularly and replace a swollen battery right away. Some phones
+  have a setting that limits charging, for example to 80%. For others,
+  consider an external charge limiter, but check that it keeps the USB data
+  connection working.
 - **Android over TCP/IP.** [Connect the ADB server to the phones](../DEPLOYMENT.md#devices-connected-over-the-network)
   using your own keys. Restrict access to each phone's ADB port to the provider
   host. Turning off Wi-Fi on a phone can disconnect it from STF.
