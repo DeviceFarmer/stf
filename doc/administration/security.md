@@ -1,5 +1,8 @@
 # Secure a shared farm
 
+STF is designed for teams that trust their users. Do not offer a farm to
+the public or to people you do not trust.
+
 The default mock login needs only a name and email, even for an administrator.
 Keep the quick start on an isolated test network. Before sharing STF, replace
 mock login, enable HTTPS and restrict access to internal services.
@@ -17,7 +20,8 @@ mock login, enable HTTPS and restrict access to internal services.
 ## Network and screen access
 
 Keep RethinkDB, ZeroMQ, provider ports and USB ADB servers on a private
-network. HTTPS at the proxy protects traffic only as far as the proxy.
+network. STF does not encrypt traffic between its services, and HTTPS at
+the proxy protects traffic only as far as the proxy.
 Use [your own persistent ADB keys](../../docker/compose/README.md#production-settings).
 On Kubernetes, check that your network plugin enforces the chart's
 [NetworkPolicies](../../kubernetes/helm/README.md#network-isolation).
