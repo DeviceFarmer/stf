@@ -101,22 +101,41 @@ describe('stf local ADB gateway args', function() {
     expect(parse(local, ['local']).adbGateway).to.equal(false)
   })
 
-  it('uses the same default hostname for the gateway and the Android provider', function() {
-    const hostname = os.hostname
+  for (const extra of [[], ['--provider']]) {
+    const option = extra.length ? 'with a bare --provider' : 'without --provider'
+    it('keeps the gateway and Android on the same host ' + option, function() {
+      const hostname = os.hostname
+      const saved = process.env.STF_LOCAL_PROVIDER
+      delete process.env.STF_LOCAL_PROVIDER
+      os.hostname = () => 'lab.local'
+      try {
+        const argv = parse(local, ['local', '--adb-gateway', ...extra])
+        // The hostname can change between initial validation and starting either unit.
+        local.adbGatewayArgs(argv)
+        os.hostname = () => 'other.local'
+        const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
+        expect(gateway.provider[0]).to.match(/^lab\.local=/)
+        expect(parse(provider, local.providerArgs(argv)).name).to.equal('lab.local')
+      }
+      finally {
+        os.hostname = hostname
+        if (typeof saved === 'string') {
+          process.env.STF_LOCAL_PROVIDER = saved
+        }
+      }
+    })
+  }
+
+  it('uses the provider name from the environment for both units', function() {
     const saved = process.env.STF_LOCAL_PROVIDER
-    delete process.env.STF_LOCAL_PROVIDER
-    os.hostname = () => 'lab.local'
     try {
-      const argv = parse(local, ['local', '--adb-gateway'])
-      expect(argv.provider).to.be.undefined
-      const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
-      expect(providerArgv([]).name).to.equal('lab.local')
-      expect(gateway.provider[0]).to.match(/^lab\.local=/)
       process.env.STF_LOCAL_PROVIDER = 'test-lab'
-      expect(parse(local, ['local']).provider).to.equal('test-lab')
+      const argv = parse(local, ['local', '--adb-gateway'])
+      const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
+      expect(gateway.provider[0]).to.match(/^test-lab=/)
+      expect(parse(provider, local.providerArgs(argv)).name).to.equal('test-lab')
     }
     finally {
-      os.hostname = hostname
       if (typeof saved === 'string') {
         process.env.STF_LOCAL_PROVIDER = saved
       }

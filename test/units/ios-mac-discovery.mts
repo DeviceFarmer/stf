@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import os from 'node:os'
 
-import {isReachable, macProviderName} from '../../lib/units/ios-provider/mac-local.js'
+import yargs from 'yargs'
+
+import * as ios from '../../lib/cli/ios-provider/index.js'
+import {
+  isReachable, macProviderArgs, macProviderName
+} from '../../lib/units/ios-provider/mac-local.js'
 
 describe('Place for local iOS devices on macOS', function() {
   it('uses the computer name, including spaces and non-ASCII characters', async function() {
@@ -33,6 +38,23 @@ describe('Place for local iOS devices on macOS', function() {
       throw new Error('scutil timed out')
     }), os.hostname())
     assert.equal(await macProviderName({}, async() => '  \n'), os.hostname())
+  })
+
+  it('passes the Mac and device names intact through the ios-provider CLI', async function() {
+    for (const name of ['"Mac Studio"', "'Mac Studio'", '""', '-Éva’s Mac', 'Lab Mac']) {
+      const providerName = await macProviderName({}, async() => name + '\n')
+      const device = {udid: 'TEST01', name: '"Lab iPhone"', kind: 'real' as const}
+      const args = macProviderArgs(device, {
+        providerName, tokenFile: '/tmp/test.token', api: 7400, screen: 7401
+      , publicOrigin: 'http://localhost:7100/', apiPort: 7106, storagePort: 7102
+      , push: 'tcp://127.0.0.1:7116', sub: 'tcp://127.0.0.1:7114'
+      })
+      assert.equal(args[0], ios.command)
+      const parsed = ios.builder(yargs(args.slice(1)).exitProcess(false)).parseSync()
+      assert.equal(parsed.name, name)
+      assert.equal(parsed.marketName, device.name)
+      assert.equal(parsed.serial, device.udid)
+    }
   })
 })
 

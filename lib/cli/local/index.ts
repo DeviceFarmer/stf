@@ -216,6 +216,11 @@ var builder = function(yargs: Argv) {
         'computer name for local iOS devices. Use --no-provider to disable Android only.'
     , type: 'string'
     })
+    .middleware(argv => {
+      // Resolve the Android name once, before migration. A bare --provider parses as ''.
+      // Keep the original option for Mac discovery and --no-provider.
+      argv.androidProviderName = String(argv.provider || os.hostname())
+    })
     .option('ios-config', {
       describe: 'JSON configuration of explicitly selected Linux USB iPhones.'
     , type: 'string'
@@ -359,7 +364,10 @@ var builder = function(yargs: Argv) {
 
 type CliArg = string | number
 // yargs also returns false for --no-provider, even though --provider takes a string.
-type LocalArgs = CommandArgv<typeof builder, {provider: string | false | undefined}>
+type LocalArgs = CommandArgv<typeof builder, {
+  provider: string | false | undefined
+  androidProviderName: string
+}>
 
 // The serials go right after the command name. Placed last they would be
 // swallowed by an array option such as --cleanup-folder, and the provider
@@ -372,7 +380,7 @@ var providerArgs = function(argv: LocalArgs) {
     ] as CliArg[])
     .concat(argv.serial as CliArg[])
     .concat([
-      '--name', typeof argv.provider === 'string' ? argv.provider : os.hostname()
+      '--name', argv.androidProviderName
     , '--min-port', argv.providerMinPort
     , '--max-port', argv.providerMaxPort
     , '--connect-sub', argv.bindDevPub
@@ -407,13 +415,13 @@ var providerArgs = function(argv: LocalArgs) {
 
 // Throws when the gateway cannot work with the public address or the provider, so that STF stops
 // before it starts any unit.
-var adbGatewayArgs = function(argv: Pick<LocalArgs, 'adbGatewayPort' | 'apiPort'
-  | 'appUrl' | 'port' | 'provider' | 'providerMaxPort' | 'providerMinPort' | 'publicIp'>
+var adbGatewayArgs = function(argv: Pick<LocalArgs, 'adbGatewayPort' | 'androidProviderName'
+  | 'apiPort' | 'appUrl' | 'port' | 'provider' | 'providerMaxPort' | 'providerMinPort' | 'publicIp'>
 ): CliArg[] {
   var util = require('util')
-  var provider = argv.provider ?? os.hostname()
+  var provider = argv.androidProviderName
 
-  if (provider === false) {
+  if (argv.provider === false) {
     throw new Error('--adb-gateway needs the local Android provider, which is turned off')
   }
   if (!/^[a-zA-Z0-9._-]{1,128}$/.test(provider)) {
