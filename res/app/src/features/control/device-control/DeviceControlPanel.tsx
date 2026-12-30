@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState, type DragEvent} from 'react'
+import {useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent} from 'react'
 import {ActionIcon, Tooltip} from '@mantine/core'
 import {
   IconAngle
@@ -9,6 +9,7 @@ import {
   , IconViewportNarrow
   , IconViewportWide
 } from '@tabler/icons-react'
+import {isIpad} from '@/core/devices/ipad'
 import {useTranslation} from '@/core/i18n'
 import {notifyFailure} from '@/ui/notify'
 import type {FoldablePostureMode} from '../../../../../../lib/types/android-display'
@@ -107,11 +108,17 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
 
   useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
   const iosRotation = ios ? device.display?.rotation : undefined
+  const ipad = isIpad(device)
   const chassisClass = [
     classes.iphoneChassis
+  , ipad ? classes.ipadChassis : ''
   , iosRotation === 90 || iosRotation === 270 ? classes.iphoneLandscape : ''
   , iosRotation === 270 ? classes.iphoneLandscapeRight : ''
   ].join(' ')
+  // The record keeps the size of the upright panel.
+  const panel = device.display
+  const chassisStyle = panel?.width && panel.height ?
+    {'--panel-width': panel.width, '--panel-height': panel.height} as CSSProperties : undefined
 
   function onDragOver(event: DragEvent) {
     if (!control.readOnly && hasFiles(event)) {
@@ -228,11 +235,13 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         onDrop={onDrop}
       >
         {ios ?
-          <div className={chassisClass}>
-            <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
-            <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
-            <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
-            <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
+          <div className={chassisClass} style={chassisStyle}>
+            {!ipad && <>
+              <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
+              <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
+              <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
+              <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
+            </>}
             <div className={classes.iphoneScreen}>
               {screen}
             </div>

@@ -94,10 +94,10 @@ describe('Foldable posture controls', () => {
     vi.unstubAllGlobals()
   })
 
-  async function render(readOnly = false, platform = 'Android', standalone = false) {
+  async function render(readOnly = false, platform = 'Android', standalone = false, model = '') {
     const owner = {email: 'operator@example.test', reservationId: 'session'}
     const device: Device = {
-      platform, serial: 'foldable', channel: 'foldable-channel', present: true, ready: true, status: 3
+      platform, model, serial: 'foldable', channel: 'foldable-channel', present: true, ready: true, status: 3
       , state: 'using', using: true, owner, group: {id: 'group', name: 'Group', owner}
       , display: {...main, url: 'wss://screen.example.test/'}
       , enhancedName: 'Galaxy Z Fold4 with a long name', enhancedModel: 'Foldable', enhancedImage120: '', enhancedImage24: ''
@@ -123,6 +123,17 @@ describe('Foldable posture controls', () => {
       }
     })
   }
+
+  it('draws an iPad in a frame of its own size, without the side buttons of an iPhone', async() => {
+    await render(false, 'iOS', false, 'iPhone17,4')
+    expect(host.querySelector('[class*="iphonePower"]')).not.toBeNull()
+    expect(host.querySelector('[class*="ipadChassis"]')).toBeNull()
+    await render(false, 'iOS', false, 'iPad13,18')
+    expect(host.querySelector('[class*="iphonePower"]')).toBeNull()
+    const frame = host.querySelector<HTMLElement>('[class*="ipadChassis"]')!
+    expect(frame.style.getPropertyValue('--panel-width')).toBe(String(main.width))
+    expect(frame.style.getPropertyValue('--panel-height')).toBe(String(main.height))
+  })
 
   it('puts advertised posture controls after rotation without a display picker', async() => {
     await render()

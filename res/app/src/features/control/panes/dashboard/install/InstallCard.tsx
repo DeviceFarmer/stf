@@ -26,7 +26,7 @@ import {
   , IconUpload
 } from '@tabler/icons-react'
 import type {Control} from '@/core/control'
-import {useTranslation} from '@/core/i18n'
+import {useDeviceTranslation} from '@/core/devices/ipad'
 import {
   clearInstallation
   , installFailureText
@@ -43,7 +43,7 @@ import {ActivityLauncher} from './ActivityLauncher'
 import classes from '../Dashboard.module.css'
 
 function InstalledApp({control, installation}: {control: Control, installation: Installation}) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(control.target)
   const [showManifest, setShowManifest] = useState(false)
   const packageName = installation.manifest?.package
   const ios = control.target.platform === 'iOS'
@@ -105,7 +105,7 @@ function InstalledApp({control, installation}: {control: Control, installation: 
 }
 
 function InstallationStatus({control, installation}: {control: Control, installation: Installation}) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(control.target)
   const serial = control.target.serial
 
   if (installation.error) {
@@ -119,7 +119,7 @@ function InstallationStatus({control, installation}: {control: Control, installa
         onClose={() => clearInstallation(serial)}
         className='selectable'
       >
-        {installFailureText(installation.error)}
+        {installFailureText(installation.error, control.target)}
         {installation.outcomeUncertain && <Text size='sm' mt='xs'>
           {t('The app may already be installed. Check the iPhone before retrying.')}
         </Text>}
@@ -147,7 +147,7 @@ function InstallationStatus({control, installation}: {control: Control, installa
 }
 
 export function InstallCard({control}: {control: Control}) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(control.target)
   const serial = control.target.serial
   const installation = installationStore.useValue(serial)
   const [remoteUrl, setRemoteUrl] = useState('')

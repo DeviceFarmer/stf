@@ -4,8 +4,8 @@ import {IconEyeOff, IconRefresh} from '@tabler/icons-react'
 import debounce from 'lodash/debounce'
 import type {Control} from '@/core/control'
 import {canViewDevice, hasControlAccess, isAutomated} from '@/core/devices/enhance'
+import {useDeviceTranslation} from '@/core/devices/ipad'
 import type {Device} from '@/core/devices/types'
-import {useTranslation} from '@/core/i18n'
 import {scalingCoordinator} from '@/core/scaling'
 import {NothingToShow} from '@/ui/NothingToShow'
 import {iosUsesWdaScreen} from '../../../../../../lib/util/ios-device-status'
@@ -41,7 +41,7 @@ export function DeviceScreen({
   , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, onAndroidAudioChange
   , recordingRef
 }: DeviceScreenProps) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(device)
   const streamStatusMessages = {
     reconnecting: t('Reconnecting…')
     , offline: t('Device offline')
