@@ -481,6 +481,7 @@ msgstr "Зв'язатися з підтримкою"
 msgid "Contact Users"
 msgstr "Зв'язатися з користувачами"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Контроль"
@@ -2004,10 +2005,8 @@ msgstr "Перезавантажити iPhone"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
+"first unlock on the device."
 msgstr ""
-"Перезавантажити цей iPhone? Керування буде завершено. Після запуску iOS може"
-" вимагати першого розблокування на самому телефоні."
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2221,8 +2220,8 @@ msgstr ""
 "Кілька файлів мають однакову назву: {{names}}. Завантажте їх по одному."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "Струснути телефон"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
