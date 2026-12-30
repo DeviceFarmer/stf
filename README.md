@@ -15,6 +15,7 @@
   <sub>
     <a href="#quick-start">Quick start</a> ·
     <a href="#using-a-device">Using a device</a> ·
+    <a href="#documentation">Documentation</a> ·
     <a href="#deployment">Deployment</a> ·
     <a href="doc/API.md">REST API</a> ·
     <a href="https://github.com/DeviceFarmer/stc">stc CLI</a> ·
@@ -36,70 +37,24 @@ When a test reserves a phone through STF, you can watch the Appium session live.
 
 ## Contents
 
-- [Project structure](#project-structure)
-- [Stack and tools](#stack-and-tools)
-- [Resources](#resources)
 - [Quick start](#quick-start)
 - [Using a device](#using-a-device)
   - [Android](#android) and [Remote ADB](#remote-adb)
   - [iOS devices on macOS](#ios-devices-on-macos) and [iPhones on Linux](#iphones-on-linux)
   - [Element inspector](#element-inspector)
   - [Booking and automation](#booking-and-automation)
+- [Documentation](#documentation)
+- [Resources](#resources)
 - [Deployment](#deployment)
   - [Upgrading](#upgrading) and [security](#security)
+- [Project structure](#project-structure)
+- [Stack and tools](#stack-and-tools)
 - [Development](#development)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [Support](#support)
 - [History](#history)
 - [License](#license)
-
-## Project structure
-
-```text
-stf/                         # Selected paths
-├── bin/stf                  # Entry point for the stf command
-├── lib/                     # Server source code
-│   ├── cli/                 # Commands and options for each process
-│   ├── units/               # Providers, device workers, API and other services
-│   ├── db/                  # Database setup and queries
-│   └── wire/                # Messages exchanged by services
-├── res/app/src/             # Web UI
-├── tools/                   # iOS runtimes and WebDriverAgent renewal
-├── build.mts                # Compilation, translations and checks
-├── test/                    # Backend and integration tests
-├── docker-compose.yaml      # Services for a single host
-├── kubernetes/helm/         # Kubernetes chart and deployment guide
-└── doc/                     # Platform guides, API reference and examples
-```
-
-## Stack and tools
-
-STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
-
-| Tool | Role in STF |
-| --- | --- |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""></sub>&nbsp;Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""></sub>&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""></sub>&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""></sub>&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Provides the tools to control iOS devices on macOS and sign WebDriverAgent (WDA) for Linux providers. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""></sub>&nbsp;Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""></sub>&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on availability, Android battery health, providers and groups. |
-
-## Resources
-
-These estimates cover one Linux host running the [prebuilt Compose services](docker/compose/README.md), including RethinkDB and a USB provider. The project has no benchmarked hardware minimum.
-
-| Suggested starting point | vCPUs | RAM | Free disk space |
-| --- | ---: | ---: | ---: |
-| Minimum for a trial with one physical Android phone | 2 | 6 GiB | 20 GiB |
-| Recommended for a small shared Android farm | 4 | 8 GiB | 40 GiB on SSD |
-
-[Compose](docker-compose.yaml) sets a 2048 MB cache for RethinkDB. Leave room for the OS, containers and device workers. Check CPU and memory with `docker stats` while streaming as many screens as you expect to use at once. Allow extra capacity for emulators, builds, Appium and retained recordings.
-
-For Kubernetes, the [default Helm chart](kubernetes/helm/values.yaml) requests 425m CPU and 1824 MiB of memory for the core services, proxy and bundled database after migration, plus a 5 GiB database volume. Each [Android provider](kubernetes/helm/README.md#usb-providers) adds 50m CPU and 256 MiB of memory by default, including its ADB server. Budget separately for the cluster, images, logs and device workload.
 
 ## Quick start
 
@@ -199,6 +154,27 @@ Set `STF_IOS_APPIUM` to the Appium executable if it is outside your `PATH`. STF 
 - **Script interactions.** Use the REST API to [take screenshots](doc/API.md#get-userdevicesserialscreenshot), [send input](doc/API.md#post-userdevicesserialinput) or [read the UI tree](doc/API.md#get-userdevicesserialuitree). Input support varies by platform. The UI tree is available on Android and iOS simulators.
 - **Connect an AI agent.** Follow the [MCP guide](doc/ai-agents.md) to use `mobile-mcp` over the Android ADB tunnel or `appium-mcp` with coordinator leases on Android and iOS.
 
+## Documentation
+
+- **Device access** · [Device states](doc/device-states.md#states-in-the-device-list) · [Groups and booking quotas (PDF)](doc/GroupFeature.pdf)
+- **Android** · [ADB gateway](doc/adb-gateway.md) · [H.264 streaming and recording](doc/android-h264-screen.md) · [Device audio](doc/device-audio.md)
+- **iOS** · [iPhones and simulators on macOS](#ios-devices-on-macos) · [iPhones on Linux](docker/ios/README.md) · [WebDriverAgent renewal](tools/wda-renewal/README.md)
+- **Automation** · [REST API](doc/API.md) · [Appium coordinator](doc/coordinator.md) · [Watching a test](doc/automation-viewer.md#watching-a-session) · [AI agents and MCP](doc/ai-agents.md)
+- **Farm operations** · [Docker Compose](docker/compose/README.md) · [Kubernetes with Helm](kubernetes/helm/README.md) · [Prometheus metrics](doc/METRICS.md)
+
+## Resources
+
+These estimates cover one Linux host running the [prebuilt Compose services](docker/compose/README.md), including RethinkDB and a USB provider. The project has no benchmarked hardware minimum.
+
+| Suggested starting point | vCPUs | RAM | Free disk space |
+| --- | ---: | ---: | ---: |
+| Minimum for a trial with one physical Android phone | 2 | 6 GiB | 20 GiB |
+| Recommended for a small shared Android farm | 4 | 8 GiB | 40 GiB on SSD |
+
+[Compose](docker-compose.yaml) sets a 2048 MB cache for RethinkDB. Leave room for the OS, containers and device workers. Check CPU and memory with `docker stats` while streaming as many screens as you expect to use at once. Allow extra capacity for emulators, builds, Appium and retained recordings.
+
+For Kubernetes, the [default Helm chart](kubernetes/helm/values.yaml) requests 425m CPU and 1824 MiB of memory for the core services, proxy and bundled database after migration, plus a 5 GiB database volume. Each [Android provider](kubernetes/helm/README.md#usb-providers) adds 50m CPU and 256 MiB of memory by default, including its ADB server. Budget separately for the cluster, images, logs and device workload.
+
 ## Deployment
 
 - [Docker Compose](docker/compose/README.md#production-settings) covers HTTPS, authentication, persistent keys and remote providers. Set `STF_PUBLIC_IP` to an address the browser can reach.
@@ -249,6 +225,40 @@ Keep RethinkDB, ZeroMQ, provider ports and USB ADB servers on a [private network
 For HTTPS, proxy the Android screen WebSocket over WSS on the same host as STF. Set the provider's [`--screen-access-origin`](doc/DEPLOYMENT.md#screen-access) to the exact public origin, such as `https://stf.example.org`. Set `--screen-access-api-url` to an STF API address reachable from the provider.
 
 Use dedicated test devices and accounts. On Android, [`--cleanup-restore-settings`](doc/DEPLOYMENT.md#stf-providerservice) restores selected settings such as font size and display density on release. Other settings, files and signed-in accounts can remain accessible to the next user.
+
+## Project structure
+
+```text
+stf/                         # Selected paths
+├── bin/stf                  # Entry point for the stf command
+├── lib/                     # Server source code
+│   ├── cli/                 # Commands and options for each process
+│   ├── units/               # Providers, device workers, API and other services
+│   ├── db/                  # Database setup and queries
+│   └── wire/                # Messages exchanged by services
+├── res/app/src/             # Web UI
+├── tools/                   # iOS runtimes and WebDriverAgent renewal
+├── build.mts                # Compilation, translations and checks
+├── test/                    # Backend and integration tests
+├── docker-compose.yaml      # Services for a single host
+├── kubernetes/helm/         # Kubernetes chart and deployment guide
+└── doc/                     # Platform guides, API reference and examples
+```
+
+## Stack and tools
+
+STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
+
+| Tool | Role in STF |
+| --- | --- |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""></sub>&nbsp;Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""></sub>&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""></sub>&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""></sub>&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Provides the tools to control iOS devices on macOS and sign WebDriverAgent (WDA) for Linux providers. |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""></sub>&nbsp;Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""></sub>&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on availability, Android battery health, providers and groups. |
 
 ## Development
 
