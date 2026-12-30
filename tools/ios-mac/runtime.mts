@@ -73,6 +73,14 @@ const orientations: Record<number, string> = {
 }
 const rotationSettleMs = 700
 
+// The longest side of a streamed picture of a real device. A full-size one is slow to send.
+const maxStreamSide = 1600
+
+// sips would also enlarge a smaller picture
+export function shrinkOptions(size: {width: number, height: number} | null) {
+  return size && Math.max(size.width, size.height) > maxStreamSide ? ['-Z', String(maxStreamSide)] : []
+}
+
 // How simctl names what the screen shows. An app or a phone may not follow a requested orientation.
 const interfaceOrientations: Record<string, number> = {
   Portrait: 0, 'Landscape Right': 90, 'Portrait Upside Down': 180, 'Landscape Left': 270
@@ -260,7 +268,9 @@ export class MacIosRuntime {
       }
       const captured = await this.captureActiveDisplay(files[0]!)
       if (format === 'jpeg') {
-        await run('sips', ['-s', 'format', 'jpeg', files[0]!, '--out', files[1]!], 15000)
+        await run('sips', [
+          '-s', 'format', 'jpeg', ...shrinkOptions(imageSize(captured.image)), files[0]!, '--out', files[1]!
+        ], 15000)
         return {...captured, image: await fs.readFile(files[1]!)}
       }
       return captured

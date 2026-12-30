@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import {batteryStatus, interfaceRotation, isLocked, pictureRotation} from '../runtime.mts'
+import {batteryStatus, interfaceRotation, isLocked, pictureRotation, shrinkOptions} from '../runtime.mts'
 
 describe('Mac iOS runtime', () => {
   it('reads the battery from the values of lockdown', () => {
@@ -39,5 +39,12 @@ describe('Mac iOS runtime', () => {
     assert.equal(pictureRotation(sideways, [0, 0, 270]), 270)
     assert.equal(pictureRotation(upright, [null, 90, 180]), 180)
     assert.equal(pictureRotation(sideways, [null, 0, 0]), 90)
+  })
+
+  it('shrinks a large streamed picture and never enlarges a small one', () => {
+    assert.deepEqual(shrinkOptions({width: 1640, height: 2360}), ['-Z', '1600'])
+    assert.deepEqual(shrinkOptions({width: 2360, height: 1640}), ['-Z', '1600'])
+    assert.deepEqual(shrinkOptions({width: 750, height: 1334}), [])
+    assert.deepEqual(shrinkOptions(null), [])
   })
 })
