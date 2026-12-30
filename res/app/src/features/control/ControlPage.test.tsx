@@ -142,7 +142,11 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await act(async() => {
       root.render(<AuthProviders><MemoryRouter initialEntries={[path]}>
         <Location />
-        <Routes><Route path='/' element={null} /><Route path='/control/:serial' element={<ControlPage />} /></Routes>
+        <Routes>
+          <Route path='/' element={null} />
+          <Route path='/control/:serial' element={<ControlPage />} />
+          <Route path='/c/:serial' element={<ControlPage />} />
+        </Routes>
       </MemoryRouter></AuthProviders>)
     })
   }
@@ -160,6 +164,12 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     await act(async() => root.unmount())
     root = createRoot(host)
     await render(path)
+  }
+  async function setConnected(connected: boolean) {
+    await act(async() => {
+      state.connected = connected
+      state.socketListeners.forEach(listener => listener())
+    })
   }
   it('bounds a dragged split by the full toolbar and keeps the tabs reachable on narrow screens', async() => {
     vi.stubGlobal('ResizeObserver', class {
@@ -372,6 +382,79 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(location()).toBe('/control/phone?standalone=')
     expect(state.invite).toHaveBeenCalledTimes(1)
   })
+  it.each(['/control/phone', '/c/phone?standalone'])(
+    'waits for the first socket connection and invites once on %s', async(path) => {
+      vi.useFakeTimers()
+      state.standalone = path.includes('standalone')
+      state.connected = false
+      state.device = phone({platform, owner: null, usage: null})
+      let accept!: () => void
+      state.invite.mockReturnValueOnce(new Promise<void>(resolve => {
+        accept = resolve
+      }))
+      await render(path)
+      await act(async() => {
+        vi.advanceTimersByTime(19999)
+      })
+      expect(host.textContent).toContain('Preparing')
+      expect(state.invite).not.toHaveBeenCalled()
+      state.device = {...state.device, channel: 'current-channel'}
+      await setConnected(true)
+      expect(state.invite).toHaveBeenCalledExactlyOnceWith(state.device, expect.any(AbortSignal))
+      await setConnected(false)
+      await setConnected(true)
+      await act(async() => accept())
+      expect(state.invite).toHaveBeenCalledOnce()
+      expect(location()).toBe(path)
+      expect(home()).not.toBeNull()
+    }
+  )
+  it.each(['watch-same-device', 'other-device'])('cancels the initial socket wait on %s', async(destination) => {
+    vi.useFakeTimers()
+    state.connected = false
+    state.device = phone({platform, owner: null, usage: null})
+    await render()
+    await act(async() => host.querySelector<HTMLButtonElement>(`[data-testid="${destination}"]`)!.click())
+    await setConnected(true)
+    await act(async() => {
+      vi.advanceTimersByTime(20000)
+    })
+    expect(host.textContent).toContain('View only')
+    expect(state.invite).not.toHaveBeenCalled()
+    expect(state.notify).not.toHaveBeenCalled()
+  })
+  it('cancels the initial invite if the page switches to Watch before the reply', async() => {
+    state.device = phone({platform, owner: null, usage: null})
+    state.invite.mockReturnValueOnce(new Promise(() => {}))
+    await render()
+    const signal = state.invite.mock.calls[0]![1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    await act(async() => host.querySelector<HTMLButtonElement>('[data-testid="watch-same-device"]')!.click())
+    expect(signal.aborted).toBe(true)
+    expect(host.textContent).toContain('View only')
+  })
+  it.each(['timer', 'late connect'])(
+    'stops waiting if the first socket connection times out (%s)', async(event) => {
+      vi.useFakeTimers()
+      state.connected = false
+      state.device = phone({platform, owner: null, usage: null})
+      await render()
+      if (event === 'timer') {
+        await act(async() => {
+          vi.advanceTimersByTime(20000)
+        })
+      }
+      else {
+        // A suspended page can receive connect before the overdue timer runs.
+        vi.setSystemTime(Date.now() + 20000)
+        await setConnected(true)
+      }
+      expect(location()).toBe('/')
+      expect(state.notify).toHaveBeenCalledExactlyOnceWith(new Error('Device was disconnected'), 'Error')
+      await setConnected(true)
+      expect(state.invite).not.toHaveBeenCalled()
+    }
+  )
   it('keeps the legacy manual URL and one invite pending while ownership arrives before its reply', async() => {
     let accept!: () => void
     state.invite.mockImplementationOnce(() => new Promise<void>(resolve => {
@@ -1268,10 +1351,7 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
   it('hides Stop Using while the browser has no connection to the server', async() => {
     await lose(owned({owner: null, status: 4, ...claim}))
     for (const connected of [false, true]) {
-      await act(async() => {
-        state.connected = connected
-        state.socketListeners.forEach(listener => listener())
-      })
+      await setConnected(connected)
       expect(Boolean(stopButton())).toBe(connected)
     }
   })

@@ -6,6 +6,7 @@ import type {DeviceAccess, LoadDevice} from './access.js'
 /** Why an invite was refused; the web UI matches it to explain the refusal. */
 export const CLAIMED_FOR_OTHER = 'Device is kept for its previous user'
 export const UNDER_MAINTENANCE = 'Device is under maintenance'
+const transactionClosed = 'Transaction closed'
 
 interface IosUser {
   email: string
@@ -120,7 +121,7 @@ export function createDevicePacketGuard(
     entry.done = true
     pendingCount--
     const [, channel, responseChannel] = entry.packet
-    if (reason && typeof responseChannel === 'string' &&
+    if (reason && reason !== transactionClosed && typeof responseChannel === 'string' &&
         /^tx\.[\w.-]{1,128}$/.test(responseChannel)) {
       const source = typeof channel === 'string' ?
         devicePolicy?.source(channel) || channel.slice(4) : ''
@@ -153,9 +154,16 @@ export function createDevicePacketGuard(
     let ownReservationId: string | null = null
     const current = (value: number | undefined) => typeof value === 'undefined' ||
       !devicePolicy?.current || devicePolicy.current(channel, value)
-    const loadOnce: LoadDevice = serial => {
+    const loaderFor = (entry: PendingPacket): LoadDevice => serial => {
+      if (entry.done) {
+        return Promise.resolve(null)
+      }
       if (!snapshots.has(serial)) {
         snapshots.set(serial, Promise.resolve().then(() => load(serial)).then(loaded => {
+          // A closed transaction's read can outlive its timeout and the next lookup.
+          if (entry.done) {
+            return null
+          }
           const device = loaded && devicePolicy?.snapshot ?
               devicePolicy.snapshot(loaded) : loaded
           if (device) {
@@ -199,6 +207,7 @@ export function createDevicePacketGuard(
           snapshotExpires = Infinity
         }
         validatedAt = checkpoint
+        const loadOnce = loaderFor(entry)
         const authorize = async(): Promise<string | null> => {
           try {
             if ((devicePolicy?.matches(event) && !await devicePolicy.allows(
@@ -250,12 +259,12 @@ export function createDevicePacketGuard(
         if (queue.failed) {
           return
         }
-        // Re-authorize the undelivered tail after benign notifications, preserving
-        // the original deadline even if notifications keep invalidating reads.
-        if (!current(validatedAt)) {
+        // Cleanup may have removed the head during authorization. Recheck the remaining
+        // queue after cleanup or a changed snapshot without extending any deadlines.
+        if (entry.done || !current(validatedAt)) {
           snapshots = new Map()
           commandClass = undefined
-          if (Date.now() >= entry.deadline) {
+          if (!entry.done && Date.now() >= entry.deadline) {
             failChannel(channel, queue, 'Device access lookup timed out')
             return
           }
@@ -333,14 +342,22 @@ export function createDevicePacketGuard(
       if (event === 'display.rotate') {
         options.onAuthorizedRotation?.(entry.packet[2], reservationId)
       }
-      if (!input && !channel.startsWith('ios:')) {
+      // Even the same user may already hold a newer reservation. Reject just the stale
+      // release, leaving the new session's queue and gestures intact.
+      const release = event === 'group.kick' ? entry.packet[3] : null
+      if (release && typeof release === 'object' && 'reservationId' in release &&
+          (typeof release.reservationId !== 'string' || !release.reservationId.trim() ||
+            release.reservationId !== reservationId)) {
+        reason = 'Device access denied'
+      }
+      else if (!input && !channel.startsWith('ios:')) {
         options.onAuthorizedCommand?.(channel, ownReservationId)
       }
       if (event === 'input.gestureStop') {
         gestures.delete(channel)
       }
       queue.pending.shift()
-      finish(entry)
+      finish(entry, reason)
     }
     if (queues.get(channel) === queue) {
       queues.delete(channel)
@@ -349,6 +366,19 @@ export function createDevicePacketGuard(
 
   return (packet: readonly unknown[], next: (error?: Error) => void) => {
     const [event, channel] = packet
+    // Cleanup bypasses the device queue. Drop only the matching, unsent requests on this socket.
+    if (event === 'tx.cleanup' && typeof channel === 'string') {
+      for (const {pending} of queues.values()) {
+        for (let i = pending.length - 1; i >= 0; i--) {
+          const entry = pending[i]!
+          const [action,, response] = entry.packet
+          if (response === channel && (action === 'group.invite' || action === 'group.kick')) {
+            pending.splice(i, 1)
+            finish(entry, transactionClosed)
+          }
+        }
+      }
+    }
     const checkDevice = devicePolicy?.matches(event) || false
     const ios = typeof channel === 'string' && channel.startsWith('ios:')
     if (!ios && !checkDevice) {

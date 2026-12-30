@@ -3,7 +3,7 @@ import {useNavigate} from 'react-router'
 import {canStopAdbTunnel} from '@/core/devices/adb-tunnels'
 import type {Device} from '@/core/devices/types'
 import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
-import {inviteDevice, kickDevice, releaseDevice} from '@/core/group'
+import {GroupRequestTimeoutError, inviteDevice, kickDevice, releaseDevice} from '@/core/group'
 import {currentUser} from '@/core/user'
 import {useTranslation} from '@/core/i18n'
 import {useAdminMode} from '@/ui/modes'
@@ -51,7 +51,8 @@ export function useDeviceActions(): DeviceActions {
     function kick(device: Device, force = false): Promise<void> {
       return kickDevice(device, force)
         .then(() => undefined)
-        .catch(() => fail(t('Device cannot get kicked from the group')))
+        .catch((error) => fail(error instanceof GroupRequestTimeoutError ?
+          error : t('Device cannot get kicked from the group')))
     }
 
     // Someone else's device: only an administrator gets here, and the owner loses it
