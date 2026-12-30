@@ -96,13 +96,14 @@ stf/                         # Selected paths
 
 ## Stack and tools
 
-STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
-
 | Tool | Role in STF |
 | --- | --- |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""></sub>&nbsp;Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""></sub>&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""></sub>&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
+| <sub><img src="https://avatars.githubusercontent.com/u/109777?s=64&amp;v=4" width="18" height="18" alt=""></sub>&nbsp;ZeroMQ | Carries commands to device workers and relays device events back to STF services. |
+| <sub><img src="https://avatars.githubusercontent.com/u/26310541?s=64&amp;v=4" width="18" height="18" alt=""></sub>&nbsp;Protocol Buffers | Encodes [messages](lib/wire/wire.proto) such as touch events and app installation requests. |
+| <sub><img src="https://avatars.githubusercontent.com/u/1229647?s=64&amp;v=4" width="18" height="18" alt=""></sub>&nbsp;RethinkDB | Stores user accounts, groups, devices and reservations. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""></sub>&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Provides the tools to control iOS devices on macOS and sign WebDriverAgent (WDA) for Linux providers. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
