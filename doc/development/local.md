@@ -14,6 +14,9 @@ brew install rethinkdb graphicsmagick zeromq protobuf yasm nasm pkg-config cmake
 
 ## Start the services
 
+> [!WARNING]
+> Use an isolated test network or block incoming connections before starting STF. The default services can listen beyond localhost, and mock sign-in requires only a user's name and email. `--public-ip` sets the address in URLs and does not restrict network access.
+
 1. Run `rethinkdb` in a separate terminal in the directory where you want to keep `rethinkdb_data`.
 2. Connect your Android devices and accept the USB debugging prompt. On macOS, also [connect iPhones and boot simulators](../user-guide/ios.md#macos) before starting STF.
 3. From the repository root, install the locked dependencies and start STF.
@@ -25,7 +28,7 @@ brew install rethinkdb graphicsmagick zeromq protobuf yasm nasm pkg-config cmake
 
 4. Wait for the UI build, then open <http://localhost:7100> and [try a device](../getting-started/first-device.md).
 
-`npm run local` compiles TypeScript and translations, runs database migrations and starts STF with mock sign-in. Anyone who can reach the login page can sign in as any user. Only on an isolated test network, use `npm run local -- --public-ip HOST_IP` to connect from another computer. Open `http://HOST_IP:7100` with that same address.
+`npm run local` compiles TypeScript and translations, runs database migrations and starts STF. To connect from another computer on the isolated network, run `npm run local -- --public-ip HOST_IP` and open `http://HOST_IP:7100`.
 
 After updating the checkout, rerun `npm ci`. If `res/build` exists, run `npm run build` before restarting to refresh the prebuilt UI.
 

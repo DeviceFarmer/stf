@@ -10,8 +10,15 @@
    commands. Compose uses RethinkDB 2.4.4. If you still run 2.3,
    [copy the data before conversion](../DEPLOYMENT.md#upgrading-from-rethinkdb-23).
    RethinkDB 2.3 cannot reopen the converted data.
-3. Keep the session secret and database volume across the upgrade. On
-   Kubernetes, also preserve the device state claims.
+3. Keep the session secret (`STF_SECRET` in Compose) and database volume
+   across the upgrade. On Kubernetes, also preserve the device state claims.
+4. With Compose, check that `STF_ADMIN_NAME` and
+   `STF_ADMIN_EMAIL` match the [current root group owner](../../docker/compose/README.md#migrating-from-the-systemd-units).
+   Compose supplies defaults if you omit them. A different email can cause
+   the migration to replace the administrator and delete the old account
+   and its access tokens.
+   With Helm, leave `bootstrap.adminName` and `bootstrap.adminEmail` empty
+   to keep the current owner.
 
 ## Migrate and restart
 

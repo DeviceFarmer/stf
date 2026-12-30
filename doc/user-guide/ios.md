@@ -1,12 +1,14 @@
-# Use an iPhone or iOS simulator
+# Use an iPhone, iPad or iOS simulator
 
-If the device is already on your farm, [open it in STF](../getting-started/first-device.md). To add a device, choose the operating system of the host connected to it. Both iOS providers are experimental and follow the active display of a foldable iPhone.
+<a name="use-an-iphone-or-ios-simulator"></a>If the device is already on your farm, [open it in STF](../getting-started/first-device.md). STF recognizes iPads by model and displays them in a tablet frame with matching labels.
+
+To add a device, choose the operating system of the host connected to it. Both iOS providers are experimental and follow the active display of a foldable iPhone.
 
 ## macOS
 
-Run [`stf local`](../development/local.md) directly on the Mac. It discovers booted iOS simulators and USB iPhones alongside Android devices. The Docker images do not include this integration.
+Run [`stf local`](../development/local.md) directly on the Mac. It discovers booted iOS simulators and USB devices that Xcode reports as iOS, alongside Android devices. The Docker images do not include this integration.
 
-1. Install Xcode and its command line tools. Boot any simulators you want to use.
+1. Install Xcode and its command line tools. Boot any iPhone or iPad simulators you want to use.
 2. For a USB iPhone, install Python 3 on the Mac. Use iOS 17 or later, enable Developer Mode, unlock the phone and trust the Mac. Open the device in Xcode to mount its developer disk image.
 3. Start `stf local` and check the [device list](../mac-ios-media/device-list.png). Restart it to discover devices you boot or connect later. Pass `--no-ios` to turn off iOS discovery.
 

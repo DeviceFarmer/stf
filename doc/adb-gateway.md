@@ -15,7 +15,9 @@
 
 ## Purpose
 
-The gateway lets developers use farm devices with their own Android Debug Bridge (ADB), Android Studio and Gradle. The standalone [`stc` CLI](https://github.com/DeviceFarmer/stc) lists Android devices, reserves a free one and connects the local ADB to it through the STF origin over HTTPS and WebSocket. Developers need only the HTTPS origin, not access to the provider ports, and every tunnel runs with the caller's STF access token and permissions. STF shows an **ADB** badge on the device while the tunnel is active.
+The gateway lets developers use farm devices with their own Android Debug Bridge (ADB), Android Studio and Gradle. The standalone [`stc` CLI](https://github.com/DeviceFarmer/stc) lists Android devices, reserves a free one and connects the local ADB to it through the STF origin over HTTPS and WebSocket. Developers need only the HTTPS origin, not access to the provider ports, and every tunnel runs with the caller's STF access token and permissions.
+
+When the STF app can read the gateway's tunnel list using a [shared status token](#run-the-gateway-elsewhere), the device card shows an **ADB** badge during the connection. Tunnels also work without the badge.
 
 ## How a tunnel works
 

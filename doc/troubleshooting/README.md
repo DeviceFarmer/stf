@@ -47,6 +47,10 @@ When the same ADB server sees a phone over both USB and TCP, limit the local pro
 
 ## Remove STFService from Android
 
-Release the phone, disconnect it from the farm and attach it to a computer with ADB. Run `adb devices` to identify the phone. Replace `SERIAL` in `adb -s SERIAL uninstall jp.co.cyberagent.stf` with its serial number. Review test apps, files and accounts separately.
+Release the phone, disconnect it from the farm and attach it to a computer with ADB. Run `adb devices` to identify the phone. Replace `SERIAL` in `adb -s SERIAL uninstall jp.co.cyberagent.stf` with its serial number.
+
+Uninstalling STFService can leave helper files on the phone. If you are retiring the device from the farm, run `adb -s SERIAL shell ls -l /data/local/tmp` and look for `minicap`, `minicap.so`, `minicap.apk`, `minitouch`, `minirev` and `stf-scrcpy-server.jar`.
+
+Other tools can use the same names. Compare each file's checksum with the copy on the provider and remove only files you know STF installed and other tools no longer need. Review test apps, files and accounts separately.
 
 [First session](../getting-started/first-device.md) · [Device states](../device-states.md) · [All guides](../README.md)

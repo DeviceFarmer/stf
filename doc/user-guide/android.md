@@ -41,7 +41,9 @@ On other systems, copy the serial from STF and save the token in a file readable
 stc adb connect DEVICE_SERIAL --server https://stf.example.org --token-file FILE
 ```
 
-[stc](https://github.com/DeviceFarmer/stc#connect-a-device) reserves a free device and prints a local ADB address. Keep the command running and check `adb devices -l` in another terminal. STF shows an **ADB** badge while the tunnel is open.
+[stc](https://github.com/DeviceFarmer/stc#connect-a-device) reserves a free device and prints a local ADB address. Keep the command running and check `adb devices -l` in another terminal.
+
+If the STF app and gateway share a [status token](../adb-gateway.md#run-the-gateway-elsewhere), the device card shows an **ADB** badge while the tunnel is open. The tunnel works without the badge.
 
 **Ctrl+C** and the tunnel timeout (one hour by default) disconnect ADB but leave the reservation in place. Click **Stop Using** in STF to release the device and close any active tunnel.
 

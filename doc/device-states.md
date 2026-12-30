@@ -148,7 +148,9 @@ and `automation`.
 
 * **Cause:** a client reserved the device through the API, for example a test run or the
   [coordinator](coordinator.md).
-* **What to do:** you can watch the device but not control it. Wait until the client releases it.
+* **What to do:** open the [view-only panel](automation-viewer.md#watching-a-session)
+  or wait for release to take control. Live viewing is available on Android.
+  STF pauses interactive video on iOS during automation.
   An administrator can release it with **Stop Automation**, unless it has an automation lease
   (`automationLeaseId` is set). The coordinator and any API client that passes a `leaseId` create
   one. Such a device is released by the client that holds the lease, when the lease expires or

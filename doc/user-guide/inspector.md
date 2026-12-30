@@ -1,6 +1,6 @@
 # Find an element for an Appium test
 
-The STF inspector captures the UI hierarchy of an Android device or an iOS simulator and suggests [Appium](https://appium.io/) locators. Physical iPhones do not support the STF inspector.
+The STF inspector captures the UI hierarchy of an Android device or an iOS simulator and suggests [Appium](https://appium.io/) locators. Physical iPhones and iPads do not support the STF inspector.
 
 ## Pick an element
 
@@ -26,7 +26,9 @@ npm install -g appium
 appium driver install xcuitest
 ```
 
-If `appium` is outside your `PATH`, set `STF_IOS_APPIUM` to the executable's path. Restart STF after installation. STF starts Appium on first inspection and stops it with the simulator. The first capture can take a few minutes while Appium builds and starts WebDriverAgent.
+If `appium` is outside your `PATH`, set `STF_IOS_APPIUM` to the executable's path. Restart STF after installation.
+
+STF starts a private Appium server on first inspection. The first capture can take a few minutes while Appium builds and starts WebDriverAgent. Shutting down the simulator can leave Appium running. Stopping `stf local` closes the simulator's STF runtime and stops its Appium server.
 
 Available strategies include `accessibility id`, `-ios predicate string`, `-ios class chain`, `xpath` and `class name`.
 
