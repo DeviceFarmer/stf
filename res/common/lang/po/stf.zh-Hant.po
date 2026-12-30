@@ -2674,6 +2674,27 @@ msgstr "描述檔已過期。請重新簽署 IPA。"
 msgid "The recording was saved because it reached the size limit."
 msgstr "錄製內容已達大小上限，因此已儲存。"
 
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. Refresh the device list to check the reservation "
+"before trying again."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. The device is busy. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. The device is unreserved. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. You have a reservation for this device. Refresh the "
+"device list."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "要求的共享使用者不存在"

@@ -150,7 +150,7 @@ describe('websocket ownership events', function() {
       f.send(new wire.LeaveGroupMessage('device', owner, 'device_absent'))
       assert.deepEqual(f.released(), [])
       f.send(new wire.LeaveGroupMessage('device', owner, 'ungroup_request'))
-      assert.deepEqual(f.released(), [{serial: 'device'}])
+      assert.deepEqual(f.released(), [{serial: 'device', reservationId: owner.reservationId}])
       assert.equal(f.changes(), before)
     }
     finally {

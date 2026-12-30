@@ -6,7 +6,8 @@ const handlers = vi.hoisted(() => new Map<Handler, string>())
 const calls = vi.hoisted(() => ({get: vi.fn(), remove: vi.fn(), emit: vi.fn(), transaction: vi.fn()}))
 vi.mock('./api', () => ({api: {get: calls.get, delete: calls.remove}}))
 vi.mock('./socket', () => ({emit: calls.emit, getSocket: () => ({
-  on: (event: string, handler: Handler) => handlers.set(handler, event)
+  connected: true, sendBuffer: []
+  , on: (event: string, handler: Handler) => handlers.set(handler, event)
   , off: (_event: string, handler: Handler) => handlers.delete(handler)
 })}))
 vi.mock('./transaction', () => ({createTransaction: calls.transaction

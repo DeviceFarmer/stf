@@ -3,7 +3,7 @@ import {api} from '../api'
 import {appState} from '../app-state'
 import {mergeObject} from '../collection'
 import {emit, onSocket} from '../socket'
-import {enhanceDevice, isClaimedByYou, isClaimedForOther} from './enhance'
+import {enhanceDevice, isClaimedByYou, isClaimedForOther, leftByItself} from './enhance'
 import type {Device} from './types'
 
 type Filter = (device: Device) => boolean
@@ -20,6 +20,13 @@ interface GroupDevicesEvent {
 
 function merged(device: Device, data: Partial<Device>): Device {
   const next = mergeObject(device, data)
+  // A new reservation must not inherit an explicit release. Reboot recovery still
+  // needs the departure reason when a background tab sees the leave and join together.
+  if (data.owner && data.owner.email === appState.user?.email &&
+      (device.owner?.email !== data.owner.email || device.owner.reservationId !== next.owner?.reservationId) &&
+      data.likelyLeaveReason === undefined && !leftByItself(device.likelyLeaveReason)) {
+    delete next.likelyLeaveReason
+  }
   if (next.owner && data.using === undefined && appState.user) {
     // Both were cleared while the device could not be used, but its owner is still known
     next.using = next.owner.email === appState.user.email
@@ -298,6 +305,15 @@ export const releaseGracePeriod = 10000
 const shared = new Map<string, SharedTracker>()
 
 const reloadListeners = new Set<() => void>()
+// A reconnect may reload several trackers at different times and retry failed reads.
+// Give them one identity, including requests queued while the socket is down.
+let connectionId = 0
+// A reload also supersedes initial requests started while the socket was down.
+let loadGeneration = 0
+
+export function getTrackerConnectionId(): number {
+  return connectionId
+}
 
 export function onTrackersReloaded(listener: () => void): () => void {
   reloadListeners.add(listener)
@@ -307,23 +323,29 @@ export function onTrackersReloaded(listener: () => void): () => void {
 }
 
 export async function reloadTrackers(isFinalAttempt = false): Promise<boolean> {
+  const connection = connectionId
+  loadGeneration++
   const results = await Promise.all(Array.from(shared.values(), (entry) =>
     entry.load()
       .then((devices) => {
+        if (connection !== connectionId) {
+          return false
+        }
         entry.error = null
         entry.loaded = true
         entry.tracker.reset(devices)
         return true
       })
       .catch((err) => {
-        if (isFinalAttempt) {
+        if (isFinalAttempt && connection === connectionId) {
           entry.error = err
+          entry.loaded = true
           entry.tracker.reset([])
         }
         return false
       })
   ))
-  const ok = results.every(Boolean)
+  const ok = connection === connectionId && results.every(Boolean)
   if (ok) {
     reloadListeners.forEach((listener) => {
       try {
@@ -350,10 +372,11 @@ function clearReloadRetry(): void {
 
 function reloadWithRetry(attemptsLeft = 10): void {
   clearReloadRetry()
+  const connection = connectionId
   const isFinal = attemptsLeft <= 1
   reloadTrackers(isFinal)
     .then((ok) => {
-      if (!ok) {
+      if (!ok && connection === connectionId) {
         if (attemptsLeft > 1 && !hasDisconnected) {
           const jitter = (Math.random() - 0.5) * 400
           const delay = Math.round(1000 + jitter)
@@ -372,6 +395,7 @@ function reloadWithRetry(attemptsLeft = 10): void {
 }
 
 onSocket('disconnect', () => {
+  connectionId++
   hasDisconnected = true
   clearReloadRetry()
 })
@@ -412,15 +436,20 @@ function acquire(
       , keepAlive
       , ready: Promise.resolve()
     }
+    const generation = loadGeneration
+    const isCurrent = () => generation === loadGeneration && !hasDisconnected
     created.ready = load()
       .then((devices) => {
-        devices.forEach((device) => tracker.add(device))
+        if (isCurrent()) {
+          devices.forEach((device) => tracker.add(device))
+          created.loaded = true
+        }
       })
       .catch((error) => {
-        created.error = error
-      })
-      .finally(() => {
-        created.loaded = true
+        if (isCurrent()) {
+          created.error = error
+          created.loaded = true
+        }
       })
     entry = created
     shared.set(key, entry)
@@ -478,7 +507,7 @@ function useTracker(
     setLoading(!acquired.loaded)
     let active = true
     acquired.ready.then(() => {
-      if (active) {
+      if (active && acquired.loaded) {
         setLoading(false)
       }
     })
@@ -493,7 +522,7 @@ function useTracker(
     , entry ? entry.tracker.getSnapshot : () => emptyDevices
   )
 
-  return {devices, loading: !entry || loading, error: entry?.error ?? null}
+  return {devices, loading: !entry || (loading && !entry.loaded), error: entry?.error ?? null}
 }
 
 export function useDevices(): TrackedDevices {

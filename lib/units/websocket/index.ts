@@ -91,6 +91,7 @@ interface GroupInviteData {
 }
 
 interface GroupKickData {
+  reservationId?: string
   requirements: DeviceRequirements
 }
 
@@ -703,7 +704,10 @@ export default function(options: WebsocketOptions) {
       .on(wire.LeaveGroupMessage, function(channel, message) {
         if (message.reason !== 'device_absent') {
           // Also when the device was reported absent first, which already took its owner away
-          socket.emit('device.released', {serial: message.serial})
+          socket.emit('device.released', {
+            serial: message.serial
+          , reservationId: message.owner?.reservationId
+          })
         }
         if (!deviceAccess.released(message.serial, message.owner)) {
           return
@@ -1352,7 +1356,7 @@ export default function(options: WebsocketOptions) {
               responseChannel
             , new wire.UngroupMessage(
                 wireutil.toDeviceRequirements(data.requirements)
-              , reservations.get(channel)
+              , data.reservationId ?? reservations.get(channel)
               )
             )
           ])

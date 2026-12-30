@@ -160,7 +160,7 @@ function listen(
     cancel: (data: TransactionMessage) => void
   }
 , device?: Partial<Device> | null
-): () => void {
+) {
   const socket = getSocket()
   const done = (someChannel: string, data: TransactionMessage) => {
     if (someChannel === channel) {
@@ -217,7 +217,7 @@ function listen(
   socket.on('tx.done', done)
   socket.on('tx.progress', progress)
   socket.on('tx.cancel', cancel)
-  return () => {
+  function unlisten() {
     clearTimeout(gone)
     socket.off('device.add', deviceChange)
     socket.off('device.change', deviceChange)
@@ -227,11 +227,14 @@ function listen(
     socket.off('tx.cancel', cancel)
     emit('tx.cleanup', channel)
   }
+  return {unlisten, workerGone: () => gone !== undefined}
 }
 
 export interface SingleTransaction<S> {
   channel: string
+  cancel: (reason: string) => void
   result: TransactionResult<S>
+  workerGone: () => boolean
   results: Array<TransactionResult<S>>
   promise: ProgressPromise<TransactionResult<S>>
 }
@@ -253,7 +256,7 @@ export function createTransaction<S = any>(
   let notify: ((result: TransactionResult<S>) => void) | null = null
   const result = createResult(target)
   const pending = new PendingResult(result, () => notify?.(result))
-  const unlisten = listen(channel, {
+  const {unlisten, workerGone} = listen(channel, {
     done: (data) => pending.done(data)
     , progress: (data) => {
       if (idle) {
@@ -264,13 +267,16 @@ export function createTransaction<S = any>(
     , cancel: (data) => pending.cancel(data)
   }, target as Partial<Device> | null)
 
+  function cancel(reason: string) {
+    pending.cancel({
+      source: String((target as {serial?: string})?.serial || ''), seq: 0
+      , success: false, data: reason
+    })
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   function startTimer() {
     clearTimeout(timer)
-    timer = timeoutMs ? setTimeout(() => pending.cancel({
-      source: String((target as {serial?: string})?.serial || ''), seq: 0
-      , success: false, data: timeoutReason
-    }), timeoutMs) : undefined
+    timer = timeoutMs ? setTimeout(cancel, timeoutMs, timeoutReason) : undefined
   }
   startTimer()
 
@@ -283,7 +289,9 @@ export function createTransaction<S = any>(
 
   return {
     channel
+    , cancel
     , result
+    , workerGone
     , results: [result]
     , promise: withProgress(promise, (listener) => {
       notify = listener
@@ -300,7 +308,7 @@ export function createMultiTransaction<S extends Record<string, any>>(
   const results: Array<TransactionResult<S>> = []
   let notify: ((results: Array<TransactionResult<S>>) => void) | null = null
 
-  const unlisten = listen(channel, {
+  const {unlisten} = listen(channel, {
     done: (data) => pending[data.source]?.done(data)
     , progress: (data) => pending[data.source]?.progress(data)
     , cancel: (data) => {
