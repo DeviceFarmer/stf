@@ -27,11 +27,11 @@
 
 When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
 
-When a test reserves a phone through STF, you can watch the Appium session live. Once the test releases the phone, you can take control in the same browser tab.
+When a test reserves a phone through STF, you can [watch the Appium session live](doc/automation-media/README.md#android). Once the test releases the phone, you can take control in the same browser tab.
 
 <p align="center">
-  <a href="doc/automation-media/README.md#android">
-    <img src="doc/automation-media/android-walkthrough.gif" width="760" alt="Appium scrolls through Settings on a Galaxy A55. A tester then takes control, opens the home screen and releases the phone.">
+  <a href="doc/stf-demo.gif">
+    <img src="doc/stf-demo.gif" width="760" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
   </a>
 </p>
 
