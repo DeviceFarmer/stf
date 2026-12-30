@@ -4,6 +4,24 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml"><img src="https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>
+  <a href="https://hub.docker.com/r/devicefarmer/stf/"><img src="https://img.shields.io/docker/pulls/devicefarmer/stf.svg" alt="Docker pulls"></a>
+  <a href="https://www.npmjs.com/package/@devicefarmer/stf"><img src="https://img.shields.io/npm/v/@devicefarmer/stf" alt="npm"></a>
+  <a href="https://github.com/sponsors/koral--"><img src="https://img.shields.io/github/sponsors/koral--?style=flat&amp;label=Sponsor" alt="GitHub Sponsors"></a>
+</p>
+
+<p align="center">
+  <sub>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#using-a-device">Using a device</a> ·
+    <a href="#deployment">Deployment</a> ·
+    <a href="doc/API.md">REST API</a> ·
+    <a href="https://github.com/DeviceFarmer/stc">stc CLI</a> ·
+    <a href="#troubleshooting">Troubleshooting</a>
+  </sub>
+</p>
+
 <a name="destiny"></a>**Smartphone Test Farm (STF)** lets teams share Android devices and iPhones from a web browser. You host the farm and keep the phones in your lab. Developers and testers can reserve a phone, install an app and control it remotely. STF also works with Android emulators and iOS simulators.
 
 When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
@@ -56,11 +74,6 @@ stf/                         # Selected paths
 ```
 
 ## Stack and tools
-
-[![CI](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/DeviceFarmer/stf/actions/workflows/ci.yml)
-[![Docker pulls](https://img.shields.io/docker/pulls/devicefarmer/stf.svg)](https://hub.docker.com/r/devicefarmer/stf/)
-[![npm](https://img.shields.io/npm/v/@devicefarmer/stf)](https://www.npmjs.com/package/@devicefarmer/stf)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/koral--?style=flat&label=Sponsor)](https://github.com/sponsors/koral--)
 
 STF routes commands from the web UI to device workers using ZeroMQ and Protocol Buffers. RethinkDB stores users, groups, devices and reservations.
 
