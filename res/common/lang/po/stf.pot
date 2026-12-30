@@ -457,6 +457,7 @@ msgstr ""
 msgid "Contact Users"
 msgstr ""
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr ""

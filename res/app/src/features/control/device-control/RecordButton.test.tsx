@@ -108,6 +108,25 @@ describe('Record button', () => {
     expect(button().getAttribute('aria-label')).toBe('Record screen')
   })
 
+  it('reserves the timer width before the first frame and across minute changes', async() => {
+    await act(async() => setCodec('h264'))
+    const width = button().style.width
+    expect(['', 'auto']).not.toContain(width)
+    expect(button().textContent).toBe('0:00')
+    await click()
+    expect(button().style.width).toBe(width)
+    await act(async() => callbacks!.onStart())
+    await act(async() => vi.advanceTimersByTimeAsync(599_000))
+    expect(button().textContent).toBe('9:59')
+    expect(button().style.width).toBe(width)
+    await act(async() => vi.advanceTimersByTimeAsync(1000))
+    expect(button().textContent).toBe('10:00')
+    expect(button().style.width).toBe(width)
+    await act(async() => callbacks!.onEnd('user', 1))
+    expect(button().style.width).toBe(width)
+    expect(button().textContent).toBe('0:00')
+  })
+
   it('numbers the further files', async() => {
     await record()
     await act(async() => {

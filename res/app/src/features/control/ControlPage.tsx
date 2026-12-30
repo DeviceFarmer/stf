@@ -180,53 +180,28 @@ function DeviceLostModal({device, control, reconnecting, onReconnect, onStop, on
   )
 }
 
-function useSplit(initial: number) {
-  const [width, setWidth] = useState(initial)
-  const dragging = useRef(false)
-
-  useEffect(() => {
-    function onMove(event: PointerEvent) {
-      if (dragging.current) {
-        setWidth(Math.min(Math.max(event.clientX, 240), window.innerWidth - 320))
-      }
-    }
-    function onUp() {
-      dragging.current = false
-      document.body.style.cursor = ''
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    return () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-    }
-  }, [])
-
-  return {
-    width
-    , startDrag: () => {
-      dragging.current = true
-      document.body.style.cursor = 'col-resize'
-    }
-  }
-}
-
 function ControlWorkspace({device, control}: PaneProps) {
   const {t} = useTranslation()
   const [activePane, setActivePane] = useSetting<string>('controlActivePane', 'dashboard')
-  const split = useSplit(Math.round(window.innerWidth * 0.34))
+  const screen = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState<number>()
   const visiblePanes = panesFor(device)
   const selectedPane = visiblePanes.some((pane) => pane.id === activePane) ? activePane : 'dashboard'
   const current = control.readOnly ? 'info' : selectedPane
 
   return (
     <div className={classes.workspace}>
-      <div className={classes.screen} style={{width: split.width}}>
+      <div ref={screen} className={classes.screen} style={{flexBasis: width}}>
         <DeviceControlPanel device={device} control={control} />
       </div>
       <div
         className={classes.handle}
-        onPointerDown={split.startDrag}
+        onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+        onPointerMove={(event) => {
+          if (screen.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            setWidth(Math.max(0, event.clientX - screen.current.getBoundingClientRect().left))
+          }
+        }}
         role='separator'
         aria-orientation='vertical'
       />

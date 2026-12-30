@@ -17,20 +17,42 @@
 .toolbar {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 8px 6px 10px;
+  gap: 4px;
+  min-width: max(240px, 15rem);
+  height: max(46px, 2.875rem);
+  padding: 0 8px 0 6px;
   background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-7));
   border-bottom: 1px solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
 }
 
-.deviceName {
+.deviceTools {
   display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  flex: 1 0 auto;
+  padding-inline: 4px;
+}
+
+.deviceTools > *,
+.rightButtons {
+  flex: 0 0 auto;
+}
+
+.rightButtons {
+  min-height: 32px;
+}
+
+.deviceName {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+  margin-inline-end: auto;
   padding: 4px 8px 4px 4px;
   border-radius: var(--mantine-radius-md);
   color: light-dark(var(--mantine-color-gray-8), var(--mantine-color-dark-0));
@@ -42,7 +64,6 @@
 }
 
 .deviceImage {
-  flex: 0 0 auto;
   width: 36px;
   height: 24px;
   object-fit: contain;
@@ -62,23 +83,14 @@
   color: var(--mantine-color-red-6);
 }
 
-.rightButtons {
-  flex: 0 0 auto;
-  /* Wrap in a narrow panel instead of pushing Stop Using out of it; the device image stays. */
-  max-width: calc(100% - 56px);
-}
-
-.rightButtonsWithPosture {
-  flex: 0 1 auto;
-}
-
 .postureButton {
   transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
 }
 
-.postureControls[aria-busy='true'] .postureButton[aria-pressed='true'] {
-  background-color: var(--button-bg, var(--mantine-primary-color-filled));
-  color: var(--button-color);
+.postureControls[aria-busy='true'] .postureButton[aria-pressed='true'],
+.postureButton[aria-disabled='true'][aria-pressed='true'] {
+  background-color: var(--ai-bg, var(--mantine-primary-color-filled));
+  color: var(--ai-color);
 }
 
 .postureButton[data-pending] {
@@ -94,6 +106,8 @@
 }
 
 .contextArea {
+  /* The streamed canvas must not set the minimum width of the device pane. */
+  contain: inline-size;
   flex: 1 1 auto;
   display: flex;
   min-height: 0;

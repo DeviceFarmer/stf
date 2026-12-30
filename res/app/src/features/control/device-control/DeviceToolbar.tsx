@@ -26,9 +26,9 @@ function DeviceNameMenu({device, actions}: {device: Device, actions: DeviceActio
   return (
     <Menu position='bottom-start' width={280} shadow='md' disabled={!hasGroup} withinPortal>
       <Menu.Target>
-        <UnstyledButton className={`${classes.deviceName} stf-vnc-device-name unselectable`}>
+        <UnstyledButton className={`${classes.deviceName} stf-vnc-device-name unselectable`} title={device.enhancedName}>
           <DeviceImage w={36} h={24} className={classes.deviceImage} src={device.enhancedImage24} alt='' />
-          <Text size='sm' fw={600} truncate className='device-name-text'>{device.enhancedName}</Text>
+          <Text size='sm' fw={600} maw='18rem' truncate className='device-name-text'>{device.enhancedName}</Text>
           <AdbTunnelBadge device={device} active={matchesAdbReservation(device, activeAdbReservations)} />
           {hasGroup && <IconChevronDown size={14} className='caret' />}
         </UnstyledButton>
@@ -89,15 +89,14 @@ export function DeviceToolbar({
   const rotationSuffix = actions.rotation === null ? '' :
     ` (${t('Current rotation:')} ${actions.rotation}°)`
   const rotationDisabled = readOnly || actions.rotationDisabled
-  const rightButtons = postureButtons ? classes.rightButtonsWithPosture : classes.rightButtons
+  const canRotate = device.platform !== 'iOS' || device.ios?.rotatable
   const stopAdb = canStopAdbTunnel(device, matchesAdbReservation(device, actions.activeAdbReservations))
 
   return (
     <div className={`${classes.toolbar} stf-vnc-navbar`}>
-      <DeviceNameMenu device={device} actions={actions} />
-      <Group gap={6} justify='flex-end'
-        className={`${rightButtons} stf-vnc-right-buttons`}>
-        {(device.platform !== 'iOS' || device.ios?.rotatable) && <>
+      <div className={classes.deviceTools} role='group' aria-label={t('Control')}>
+        <DeviceNameMenu device={device} actions={actions} />
+        {canRotate && <>
         <ActionIcon.Group>
           <Tooltip label={`${t('Portrait')}${rotationSuffix}`} position='bottom'>
             <ActionIcon
@@ -149,10 +148,12 @@ export function DeviceToolbar({
           </Tooltip>
         </ActionIcon.Group>
         {postureButtons}
-        <Divider orientation='vertical' />
         </>}
         {soundButton}
+      </div>
+      <Group gap={6} wrap='nowrap' className={`${classes.rightButtons} stf-vnc-right-buttons`}>
         {recordButton}
+        {canRotate && <Divider orientation='vertical' />}
         <Tooltip label={showScreen ? t('Hide Screen') : t('Show Screen')} position='bottom'>
           <ActionIcon
             size='md'

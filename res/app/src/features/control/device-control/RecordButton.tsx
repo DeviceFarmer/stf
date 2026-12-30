@@ -1,4 +1,4 @@
-import {ActionIcon, Button, Tooltip} from '@mantine/core'
+import {Button, Tooltip} from '@mantine/core'
 import {IconPlayerRecordFilled, IconPlayerStopFilled} from '@tabler/icons-react'
 import {useTranslation} from '@/core/i18n'
 import type {ScreenRecording} from './use-screen-recording'
@@ -26,41 +26,31 @@ export function RecordButton({recording, size = 'compact-md'}: {
   const {state, seconds, start, stop} = recording
   const unavailable = useRecordingUnavailable(recording)
 
-  if (state !== 'idle') {
-    const time = state === 'recording' ? formatTime(seconds) : '…'
-    return (
-      <Tooltip label={t('Stop recording and save the video')} position='bottom'>
-        <Button
-          size={size}
-          fz='xs'
-          px={6}
-          color='red'
-          variant='filled'
-          leftSection={<IconPlayerStopFilled size={14} />}
-          styles={{section: {marginInlineEnd: 4}, label: {fontVariantNumeric: 'tabular-nums'}}}
-          aria-label={`${t('Stop recording')} (${time})`}
-          onClick={stop}
-        >
-          {time}
-        </Button>
-      </Tooltip>
-    )
-  }
-
-  const available = unavailable === null
+  const active = state !== 'idle'
+  const disabled = !active && unavailable !== null
+  const onClick = active ? stop : start
+  const time = state === 'starting' ? '…' : formatTime(active ? seconds : 0)
+  const label = active ? t('Stop recording and save the video') : unavailable ?? t('Record screen')
   return (
-    <Tooltip label={unavailable ?? t('Record screen')} position='bottom' multiline maw={260}
+    <Tooltip label={label} position='bottom' multiline maw={260}
       events={{hover: true, focus: true, touch: true}}>
-      {/* Not `disabled`: a disabled button would not show why it is off. */}
-      <ActionIcon
-        size='md'
-        variant='default'
-        {...(available ? {} : {'data-disabled': true, 'aria-disabled': true})}
-        aria-label={t('Record screen')}
-        onClick={available ? start : undefined}
+      {/* Reserve the timer in the toolbar. The standalone recording overlay stays compact. */}
+      <Button
+        size={size}
+        w={size === 'compact-md' ? 80 : 'auto'}
+        fz='xs'
+        px={6}
+        color='red'
+        variant={active ? 'filled' : 'default'}
+        leftSection={active ? <IconPlayerStopFilled size={14} /> :
+          <IconPlayerRecordFilled size={14} color={disabled ? undefined : 'var(--mantine-color-red-6)'} />}
+        styles={{section: {marginInlineEnd: 4}, label: {fontVariantNumeric: 'tabular-nums'}}}
+        {...(disabled ? {'data-disabled': true, 'aria-disabled': true} : {})}
+        aria-label={active ? `${t('Stop recording')} (${time})` : t('Record screen')}
+        onClick={disabled ? undefined : onClick}
       >
-        <IconPlayerRecordFilled size={16} color={available ? 'var(--mantine-color-red-6)' : undefined} />
-      </ActionIcon>
+        {time}
+      </Button>
     </Tooltip>
   )
 }
