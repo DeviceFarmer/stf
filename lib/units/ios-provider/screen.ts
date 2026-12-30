@@ -146,13 +146,19 @@ export function createScreenServer(options: {
               throw new Error('Invalid WDA screen stream')
             }
             const decoder = new MjpegDecoder()
+            let rotation: number | null = null
             for await (const chunk of response.body) {
               if (!receiving(active)) {
                 break
               }
               for (const frame of decoder.feed(chunk)) {
                 if (ws.bufferedAmount < maxBufferedBytes) {
-                  ws.send(frame)
+                  // Before the picture it belongs to: the device record follows a turn later.
+                  if (frame.rotation !== null && frame.rotation !== rotation) {
+                    rotation = frame.rotation
+                    ws.send('rotation ' + rotation)
+                  }
+                  ws.send(frame.image)
                 }
               }
             }

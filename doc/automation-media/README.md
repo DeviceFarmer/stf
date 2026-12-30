@@ -21,7 +21,9 @@ captured area.
 
 ## iPhone
 
+This recording shows an earlier version of STF. Current versions pause the
+interactive iOS stream during automation. You can still take control after release.
+
 ![Watching iPhone automation and taking manual control after release](ios-automation-viewer.gif)
 
-See the [automation viewer guide](../automation-viewer.md) to reproduce the
-reservation and observation workflow.
+[Automation viewer guide](../automation-viewer.md) · [All guides](../README.md)

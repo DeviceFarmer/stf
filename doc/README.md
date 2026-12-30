@@ -14,7 +14,7 @@
 ## Use a device
 
 - [Android](user-guide/android.md) — install an APK, test foldable layouts, use the shell and [connect Android Studio over ADB](user-guide/android.md#remote-adb).
-- [iOS](user-guide/ios.md) — compare [macOS devices and simulators](user-guide/ios.md#macos) with [USB iPhones on Linux](user-guide/ios.md#linux). See a [signed IPA installation](ios-media/README.md#signed-ipa-installation).
+- [iOS](user-guide/ios.md) — use an iPhone, iPad or simulator. Compare [macOS](user-guide/ios.md#macos) and [Linux](user-guide/ios.md#linux) setups or watch a [signed IPA installation](ios-media/README.md#signed-ipa-installation).
 - [Element inspector](user-guide/inspector.md) — pick an element and copy an Appium locator.
 - [Device states](device-states.md) — check availability, ownership and maintenance. If the device is missing, [diagnose the connection](troubleshooting/README.md).
 - [Groups and bookings](automation/testing.md#manage-access) — share phones with a team and review usage.
@@ -22,7 +22,7 @@
 ## Automate tests and debugging
 
 - [Reserve devices for tests](automation/testing.md) using the [REST API](API.md) or the [Appium coordinator](coordinator.md).
-- [Watch a test](automation-viewer.md#watching-a-session) and [take control after it finishes](automation-media/README.md#android).
+- [Watch an Android test](automation-viewer.md#watching-a-session) and [take control after it finishes](automation-media/README.md#android). Check [viewing limits on iOS](automation/testing.md#watch-a-test).
 - [Connect an AI agent](ai-agents.md) through an Android ADB tunnel or an Appium session.
 
 ## Operate a farm

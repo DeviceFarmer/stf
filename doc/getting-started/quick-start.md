@@ -5,15 +5,15 @@ Run STF on one Linux host and control a USB-connected Android phone from the sam
 ## Before you start
 
 - Install Docker Engine with Docker Compose v2, Git and OpenSSL. Check the [host requirements](requirements.md).
-- Enable **USB debugging** on a test phone. Unlock it and connect it with a USB data cable.
-- For Docker Desktop, an emulator or a phone connected over the network, follow the [remote device setup](../../docker/compose/README.md#emulators-and-network-devices). For an iPhone, see the [iOS guide](../user-guide/ios.md).
+- Enable **USB debugging** on a test phone and have a USB data cable ready.
+- For Docker Desktop, an emulator or a phone connected over the network, follow the [remote device setup](../../docker/compose/README.md#emulators-and-network-devices). For an iPhone or iPad, see the [iOS guide](../user-guide/ios.md).
 
 > [!WARNING]
 > Use an isolated test network. The default stack publishes ports, runs ADB with privileged USB access and uses HTTP with mock sign-in. Anyone who can reach the login page can sign in as any user, including the administrator. [Secure the farm](../administration/security.md) before sharing it.
 
 ## Start the farm
 
-From a directory where you want to create a fresh checkout, clone STF, generate a session secret and start the services.
+Use these commands **only for a new database**. Even a fresh clone can reuse the same Compose project's `rethinkdb-data` volume. If you have an existing database, [back it up and check the session secret and administrator settings](../administration/upgrading.md#before-the-upgrade) before starting Compose.
 
 ```sh
 git clone --depth 1 https://github.com/DeviceFarmer/stf.git &&
@@ -22,11 +22,13 @@ cd stf &&
 docker compose up -d --wait
 ```
 
-If you already have a checkout, check that `.env` in the repository root defines `STF_SECRET` and run `docker compose up -d --wait` there. Keep that file private and reuse it across restarts. The [Compose guide](../../docker/compose/README.md) explains how to select an image and set a public address.
+Keep `.env` private and reuse it across restarts. The [Compose guide](../../docker/compose/README.md) explains how to select an image and set a public address.
 
 ## Check the connection
 
-1. On the phone, accept the USB debugging prompt for the farm's ADB server.
+The ADB image ships with a [publicly known key](../DEPLOYMENT.md#adbdservice). For regular use, [configure your own ADB keys](../../docker/compose/README.md#production-settings) and recreate the ADB container before connecting a phone.
+
+1. Unlock the phone, connect it with the USB cable and allow USB debugging. With the default key, leave **Always allow from this computer** unchecked.
 2. On the Linux host, open <http://127.0.0.1:7100> and enter a test name and email.
 3. Open **Devices**, click **Use** and open an app on the live screen. Click **Stop Using** when you finish.
 

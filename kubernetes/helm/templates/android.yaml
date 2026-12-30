@@ -1,4 +1,5 @@
 {{- $r := . -}}
+{{- $providerImage := default .Values.image .Values.android.providerImage -}}
 {{- range .Values.android.providers -}}
 {{- $component := printf "android-%s" .name -}}
 {{- $name := include "stf.name" (dict "root" $r "component" $component) -}}
@@ -43,8 +44,8 @@ spec:
       {{- end }}
       containers:
         - name: {{ default "provider" .containerName }}
-          image: {{ include "stf.image" $r.Values.image | quote }}
-          imagePullPolicy: {{ $r.Values.image.pullPolicy }}
+          image: {{ include "stf.image" $providerImage | quote }}
+          imagePullPolicy: {{ default $r.Values.image.pullPolicy $providerImage.pullPolicy }}
           command: [stf, provider]
           args:
             {{- range .serials }}

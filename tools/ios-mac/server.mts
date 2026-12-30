@@ -87,9 +87,10 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
           closed = true
         })
         while (!closed && !res.writableEnded) {
-          const frame = await runtime.screenshot('jpeg')
-          res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${frame.length}\r\n\r\n`)
-          res.write(frame)
+          const {image, rotation} = await runtime.capture('jpeg')
+          res.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${image.length}\r\n` +
+            `X-STF-Rotation: ${rotation}\r\n\r\n`)
+          res.write(image)
           res.write('\r\n')
           await new Promise(resolve => setTimeout(resolve, 250))
         }

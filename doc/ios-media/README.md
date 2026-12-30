@@ -23,7 +23,7 @@ STF does not sign or re-sign it. The signed IPA itself is not distributed here.
 
 ## Shake
 
-The operator opens the UIKit test app and presses Shake phone. The system
+The operator opens the UIKit test app and presses Shake device. The system
 AssistiveTouch action increases its motion-event counter from **3 to 4**.
 
 ![UIKit Shake event through STF](iphone-shake.gif)

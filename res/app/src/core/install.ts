@@ -2,6 +2,8 @@ import {api} from './api'
 import {v4 as uuidv4} from 'uuid'
 import type {Control} from './control'
 import {createDeviceStore} from './device-store'
+import {translateFor} from './devices/ipad'
+import type {Device} from './devices/types'
 import {gettext, translate} from './i18n'
 import {storeFiles, storeUrl} from './storage'
 
@@ -323,7 +325,7 @@ export function installStateText(state: string): string {
   return label ? translate(label) : state
 }
 
-export function installFailureText(code: string): string {
-  const message = translate(installErrors[code] ?? code)
+export function installFailureText(code: string, device: Device): string {
+  const message = translateFor(device, installErrors[code] ?? code)
   return message === code ? message : `${message} (${code})`
 }

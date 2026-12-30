@@ -9,7 +9,7 @@ In **Devices**, search for `state:available` to see phones you can use. Select *
 ## Try a session
 
 - [Android](../user-guide/android.md) — open an app, install an APK or record a bug.
-- [iOS](../user-guide/ios.md) — control an iPhone or a simulator and check which features your provider supports.
+- [iOS](../user-guide/ios.md) — control an iPhone, iPad or simulator and check which features your provider supports.
 - [Remote ADB](../user-guide/android.md#remote-adb) — connect Android Studio or the local ADB client to the phone.
 - [Element inspector](../user-guide/inspector.md) — find a UI element and copy a locator for a test.
 

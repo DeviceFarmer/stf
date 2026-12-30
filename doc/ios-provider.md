@@ -415,7 +415,7 @@ an uncertain result or recovering an expired profile.
 
 ## Shake on physical iPhones
 
-The iPhone dashboard has **Shake phone**. It invokes the system AssistiveTouch
+The iPhone dashboard has **Shake device**. It invokes the system AssistiveTouch
 Shake action, which sends UIKit motion events to the foreground application.
 It does not synthesize CoreMotion accelerometer samples; apps listening only to
 raw sensor data may require a different debug trigger.

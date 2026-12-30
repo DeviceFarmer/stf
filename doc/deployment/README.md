@@ -39,6 +39,8 @@ docker run --rm stf:local
 
 Set `STF_IMAGE=stf:local` in the Compose `.env` file to use the image.
 For H.264 streaming, see [how to bundle scrcpy-server](../android-h264-screen.md#docker).
+With Helm, set [`android.providerImage`](../../kubernetes/helm/README.md#android-provider-image)
+to use this image only for Android providers.
 
 For a private npm registry, add `--secret id=npmrc,src="$HOME/.npmrc"` to
 the build command. BuildKit mounts the file only during npm steps. It does

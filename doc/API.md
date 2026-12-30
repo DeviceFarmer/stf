@@ -251,10 +251,14 @@ clientWithPromise.then(function(api) {
 
 #### POST /user/devices
 
-Reserves a device for automation under the authenticated user's ownership.
-The reservation is marked `usage: automation`; group members can
-[watch the automated session](automation-viewer.md) through STF, and the
-STF UI shows the device as view only, including to its owner.
+Reserves a device for the authenticated user. By default, `usage` is
+`automation` and the STF UI is view only, even for the owner. Group members
+can [watch an Android session](automation-viewer.md). STF pauses interactive
+video on iOS devices and simulators during automation.
+
+For a direct reservation, `timeout` is the idle timeout in milliseconds.
+Omit it to use the provider's group timeout. Save `owner.reservationId` and
+`deviceChannel` from the response to [release this reservation](#delete-userdevicesserial).
 
 To reserve a device for someone to use by hand in the STF UI, send
 `"usage": "manual"`. The device is then reserved like the UI's **Use** button
@@ -278,13 +282,13 @@ curl -X POST --header "Content-Type: application/json" --data '{"serial":"EP7351
 Using Node.js:
 
 ```js
-var device = {serial: 'yyyy', timeout: 900000 }
+var device = {serial: 'EP7351U3WQ', timeout: 900000}
 
 clientWithPromise.then(function(api) {
   return api.user.addUserDevice({device: device})
     .then(function(res) {
       console.log(res.obj)
-      // { success: true, description: 'Device successfully added' }
+      // { success: true, owner: { reservationId: '...', ... }, deviceChannel: '...', ... }
     })
 })
 .catch(function(err) {
@@ -344,24 +348,39 @@ and session cleanup.
 DELETE /api/v1/user/devices/{serial}
 ```
 
-Using cURL:
+For CI, pass both `reservationId` and `deviceChannel` as query parameters to
+release only the reservation the job acquired. If the reservation changes,
+STF can return HTTP 409. Never retry without the parameters, as that could
+release a newer reservation.
+
+The examples use the original [POST response](#post-userdevices). Set
+`RESERVATION_ID` to `owner.reservationId` and `DEVICE_CHANNEL` to `deviceChannel`.
 
 ```bash
-curl -X DELETE -H "Authorization: Bearer YOUR-TOKEN-HERE" https://stf.example.org/api/v1/user/devices/{serial}
+curl --fail --get -X DELETE -H "Authorization: Bearer YOUR-TOKEN-HERE" \
+  --data-urlencode "reservationId=${RESERVATION_ID:?}" \
+  --data-urlencode "deviceChannel=${DEVICE_CHANNEL:?}" \
+  https://stf.example.org/api/v1/user/devices/EP7351U3WQ
 ```
 
-Using Node.js:
+The same request with Node.js uses the two environment variables.
 
 ```js
 clientWithPromise.then(function(api) {
-  return api.user.deleteUserDeviceBySerial({serial: 'yyyy'})
+  var reservationId = process.env.RESERVATION_ID
+  var deviceChannel = process.env.DEVICE_CHANNEL
+  if (!reservationId || !deviceChannel) {
+    throw new Error('Missing reservation ID or device channel')
+  }
+  return api.user.deleteUserDeviceBySerial({serial: 'EP7351U3WQ', reservationId, deviceChannel})
     .then(function(res) {
       console.log(res.obj)
       // { success: true, description: 'Device successfully removed' }
     })
 })
 .catch(function(err) {
-  console.log(err)
+  console.error(err)
+  process.exitCode = 1
 })
 ```
 
@@ -478,8 +497,9 @@ Errors are JSON, so `-f` keeps them out of the file.
 * `?reservationId=` is optional: the call then fails with 409 unless this reservation still has the
   device. Use it when several scripts share an account. The ID is `owner.reservationId` in the
   answer of `POST /user/devices`.
-* An Android device can be reserved in either way. An iPhone needs `"usage": "manual"`: during an
-  `automation` reservation only Appium can use it, and the call answers 409.
+* Direct Android reservations support both modes. iOS devices and simulators require
+  `"usage": "manual"`. During iOS automation or a coordinator lease on either platform,
+  this call returns 409. Use Appium for the screenshot.
 * It can take up to 75 seconds until a call fails with 504. If the device disconnects meanwhile, the
   answer comes at once.
 * The call answers 501 if the API unit runs without `--storage-url`, see

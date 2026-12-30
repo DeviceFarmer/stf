@@ -73,7 +73,7 @@ function withReservedDevice(
         throw reservationChanged()
       }
       if (device.platform === 'iOS' && device.usage === 'automation') {
-        throw new RequestError(409, 'The iPhone is reserved for automation, so only Appium can ' +
+        throw new RequestError(409, 'The device is reserved for automation, so only Appium can ' +
           'use it; reserve it with usage "manual"')
       }
       if (stopping.aborted) {
@@ -288,7 +288,7 @@ function getUiTree(req: ApiRequest, res: Response) {
   return withReservedDevice(req, res, async(device, signal) => {
     const ios = device.platform === 'iOS'
     if (ios && !device.ios?.inspectable) {
-      throw new RequestError(501, 'The UI of this iPhone cannot be inspected')
+      throw new RequestError(501, 'The UI of this device cannot be inspected')
     }
     const {width, height} = device.display ?? {}
     if (!width || !height) {
@@ -355,7 +355,7 @@ async function touch(
 ) {
   if (device.platform === 'iOS' && device.ios?.screen !== 'mjpeg' &&
       !iosUsesWdaScreen(device.version)) {
-    throw new RequestError(501, 'This iPhone takes touches only from the STF page')
+    throw new RequestError(501, 'This device takes touches only from the STF page')
   }
   const from = toNatural(device, points.from)
   const to = toNatural(device, points.to)

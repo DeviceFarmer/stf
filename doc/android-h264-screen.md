@@ -157,6 +157,10 @@ docker run --rm \
 
 The provider passes the path to its device units.
 
+With the [Helm chart](../kubernetes/helm/README.md#android-provider-image),
+set `android.providerImage` to use the image containing the jar for the Android
+providers while keeping the main STF image for the server.
+
 ## Licensing
 
 scrcpy-server is part of [scrcpy](https://github.com/Genymobile/scrcpy),

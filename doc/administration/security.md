@@ -1,6 +1,6 @@
 # Secure a shared farm
 
-The default mock login accepts any name and email, including an administrator's.
+The default mock login needs only a name and email, even for an administrator.
 Keep the quick start on an isolated test network. Before sharing STF, replace
 mock login, enable HTTPS and restrict access to internal services.
 
@@ -24,8 +24,13 @@ On Kubernetes, check that your network plugin enforces the chart's
 
 For HTTPS, proxy the Android screen WebSocket over WSS on the same host as
 the STF web app so the browser sends its session cookie. Set the provider's
-`--screen-ws-url-pattern` to the proxied URL pattern. Check both
-[screen access options](../DEPLOYMENT.md#screen-access) when changing the public URL.
+`--screen-ws-url-pattern` to the proxied URL pattern.
+
+WSS encrypts the stream. To authorize viewers, set both
+[screen access options](../DEPLOYMENT.md#screen-access) when you first start
+a standalone Android provider. Without them, anyone who can reach the screen
+port can watch. Compose, Helm and `stf local` set both by default. Check their
+values when changing the public URL.
 
 | Option | Value |
 | --- | --- |
