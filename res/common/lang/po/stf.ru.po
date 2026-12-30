@@ -480,6 +480,7 @@ msgstr "Связаться с поддержкой"
 msgid "Contact Users"
 msgstr "Связаться с пользователями"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Контроль"
@@ -2003,10 +2004,8 @@ msgstr "Перезагрузить iPhone"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
+"first unlock on the device."
 msgstr ""
-"Перезагрузить этот iPhone? Управление будет завершено. После запуска iOS "
-"может потребовать первую разблокировку на самом телефоне."
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2220,8 +2219,8 @@ msgstr ""
 "У нескольких файлов одинаковое имя: {{names}}. Загрузите их по одному."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "Встряхнуть телефон"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"

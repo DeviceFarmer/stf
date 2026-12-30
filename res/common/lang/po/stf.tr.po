@@ -480,6 +480,7 @@ msgstr "Destekle İletişime Geç"
 msgid "Contact Users"
 msgstr "Kullanıcılarla İletişime Geç"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Kontrol"
@@ -2003,10 +2004,8 @@ msgstr "iPhone'u Yeniden Başlat"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
+"first unlock on the device."
 msgstr ""
-"Bu iPhone yeniden başlatılsın mı? Kontrol sona erecek. Açıldıktan sonra iOS,"
-" telefonda ilk kilit açmayı isteyebilir."
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2223,8 +2222,8 @@ msgstr ""
 "Birden fazla dosya aynı ada sahip: {{names}}. Bunları tek tek yükleyin."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "Telefonu Salla"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
