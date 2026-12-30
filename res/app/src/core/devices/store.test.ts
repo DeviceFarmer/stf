@@ -99,6 +99,64 @@ describe('shared device trackers', () => {
     appState.user = null as unknown as typeof appState.user
   })
 
+  it.each([
+    ['ungroup_request', undefined]
+    , ['owner_change', undefined]
+    , ['automatic_timeout', undefined]
+    , ['device_absent', 'device_absent']
+    , ['status_change', 'status_change']
+  ])('only carries reboot signals across a new reservation after %s', async(reason, expected) => {
+    const previousUser = appState.user
+    appState.user = {email: 'me@example.com', privilege: 'user'} as typeof appState.user
+    const {result, unmount} = renderHook(() => useDevice('a'))
+    await advance(50)
+    const change = (data: object) => fire('device.change', {important: true, data: {serial: 'a', ...data}})
+    try {
+      const owner = {email: appState.user.email, reservationId: 'first'}
+      change({owner, using: true, present: true, ready: true, status: 3})
+      change({owner: reason === 'owner_change' ? {email: 'other@example.com'} : null, likelyLeaveReason: reason})
+      change({battery: {level: 90}})
+      await advance(50)
+      expect(result.current.device?.likelyLeaveReason).toBe(reason)
+
+      change({owner: {...owner, reservationId: 'second'}, using: true})
+      await advance(50)
+      expect(result.current.device?.using).toBe(true)
+      expect(result.current.device?.likelyLeaveReason).toBe(expected)
+      change({owner: null, ready: false})
+      await advance(50)
+      expect(result.current.device?.likelyLeaveReason).toBe(expected)
+    }
+    finally {
+      unmount()
+      appState.user = previousUser
+    }
+  })
+
+  it('keeps an explicit leave reason until the same user gets a different reservation', async() => {
+    const previousUser = appState.user
+    appState.user = {email: 'me@example.com', privilege: 'user'} as typeof appState.user
+    const {result, unmount} = renderHook(() => useDevice('a'))
+    try {
+      await advance(50)
+      const join = async(reservationId: string, reason?: string) => {
+        fire('device.change', {important: true, data: {
+          serial: 'a', owner: {email: appState.user.email, reservationId}
+          , ...(reason ? {likelyLeaveReason: reason} : {})
+        }})
+        await advance(50)
+        return result.current.device?.likelyLeaveReason
+      }
+      expect(await join('first', 'ungroup_request')).toBe('ungroup_request')
+      expect(await join('first')).toBe('ungroup_request')
+      expect(await join('second')).toBeUndefined()
+    }
+    finally {
+      unmount()
+      appState.user = previousUser
+    }
+  })
+
   it('reuses a released tracker within the grace period and drops it afterwards', async() => {
     const first = renderHook(() => useDevices())
     await advance(50)

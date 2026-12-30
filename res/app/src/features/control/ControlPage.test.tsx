@@ -776,24 +776,53 @@ describe.each(['Android', 'iOS'])('%s automation viewing session', (platform) =>
     expect(state.invite).toHaveBeenCalledTimes(3)
     expect(retryButton()).toBeUndefined()
   })
-  it('ignores telemetry and late ownership after a refusal but still recovers a second reboot', async() => {
+  it.each(['refusal first', 'ownership first'])(
+    'recovers once when a refused invite of a free device is followed by a new reservation (%s)', async(order) => {
+      await lose(owned({ready: false, owner: null}))
+      await act(async() => reconnectSocket())
+      const attempt = delayInvite()
+      state.device = phone({platform, usage: null, owner: null})
+      await render()
+      if (order === 'refusal first') {
+        await act(async() => attempt.refuse())
+      }
+      state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(2)
+      state.device = owned({owner: {email: state.user.email, reservationId: 'r2'}})
+      state.invite.mockResolvedValueOnce(state.device)
+      await render()
+      if (order === 'ownership first') {
+        expect(state.invite).toHaveBeenCalledTimes(2)
+        await act(async() => attempt.refuse())
+      }
+      expect(state.invite).toHaveBeenCalledTimes(3)
+      expect(state.lastJoined?.owner?.reservationId).toBe('r2')
+      expect(retryButton()).toBeUndefined()
+      expect(home().disabled).toBe(false)
+      state.device = owned({ready: false, owner: null})
+      await render()
+      state.device = owned({owner: {email: state.user.email, reservationId: 'r3'}})
+      state.invite.mockResolvedValueOnce(state.device)
+      await render()
+      expect(state.invite).toHaveBeenCalledTimes(4)
+      expect(state.lastJoined?.owner?.reservationId).toBe('r3')
+    }
+  )
+  it('does not repeat a refusal for the restored reservation on telemetry or a duplicate reload', async() => {
     await lose(owned({ready: false, owner: null}))
     await act(async() => reconnectSocket())
-    state.invite.mockRejectedValueOnce(new Error('Device is not responding'))
+    state.invite.mockRejectedValue(new Error('Device is not responding'))
     state.device = phone({platform, usage: null, owner: null})
-    await render()
-    state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
     await render()
     state.device = owned({owner: {email: state.user.email, reservationId: 'r2'}})
     await render()
-    expect(state.invite).toHaveBeenCalledTimes(2)
-    state.device = owned({ready: false, owner: null})
-    await render()
-    state.device = owned({owner: {email: state.user.email, reservationId: 'r3'}})
-    state.invite.mockResolvedValueOnce(state.device)
-    await render()
     expect(state.invite).toHaveBeenCalledTimes(3)
-    expect(state.lastJoined?.owner?.reservationId).toBe('r3')
+    state.device = {...state.device, battery: {level: 75} as NonNullable<Device['battery']>}
+    await render()
+    await act(async() => state.reloadListeners.forEach(listener => listener()))
+    expect(state.invite).toHaveBeenCalledTimes(3)
+    expect(retryButton().disabled).toBe(false)
   })
   it('recovers on a new socket without waiting for a lost reply from the old one', async() => {
     const original = await holdAsUser()

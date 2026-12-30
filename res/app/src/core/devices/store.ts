@@ -3,7 +3,7 @@ import {api} from '../api'
 import {appState} from '../app-state'
 import {mergeObject} from '../collection'
 import {emit, onSocket} from '../socket'
-import {enhanceDevice, isClaimedByYou, isClaimedForOther} from './enhance'
+import {enhanceDevice, isClaimedByYou, isClaimedForOther, leftByItself} from './enhance'
 import type {Device} from './types'
 
 type Filter = (device: Device) => boolean
@@ -20,6 +20,13 @@ interface GroupDevicesEvent {
 
 function merged(device: Device, data: Partial<Device>): Device {
   const next = mergeObject(device, data)
+  // A new reservation must not inherit an explicit release. Reboot recovery still
+  // needs the departure reason when a background tab sees the leave and join together.
+  if (data.owner && data.owner.email === appState.user?.email &&
+      (device.owner?.email !== data.owner.email || device.owner.reservationId !== next.owner?.reservationId) &&
+      data.likelyLeaveReason === undefined && !leftByItself(device.likelyLeaveReason)) {
+    delete next.likelyLeaveReason
+  }
   if (next.owner && data.using === undefined && appState.user) {
     // Both were cleared while the device could not be used, but its owner is still known
     next.using = next.owner.email === appState.user.email

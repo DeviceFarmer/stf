@@ -254,6 +254,7 @@ interface Recovery {
   controller: AbortController
   restoringSocket: boolean
   pending: boolean
+  refusedWhileFree?: boolean
   acknowledgedId?: string
 }
 
@@ -367,8 +368,7 @@ function ControlSession() {
       setReconnecting(false)
     }
     else {
-      // An invite sent while free may succeed even when its reply is lost. Count the
-      // resulting ownership as the same attempt, but allow a later reboot reservation.
+      // Track ownership even when the tracker beats the reply so a release cancels this attempt.
       attempt.reservationId = currentId
     }
   }, [device, watching, connected])
@@ -571,8 +571,10 @@ function ControlSession() {
     const previous = recovery.current
     const restoringSocket = silent && needsSocketRecovery.current
     needsSocketRecovery.current = false
+    // A refused invite sent while free did not try the reservation restored by the processor.
+    const restoredAfterRefusal = previous?.refusedWhileFree && reservationId && isMine(target)
     if (silent && previous?.connection === connection && previous.channel === target.channel &&
-        previous.reservationId === reservationId) {
+        previous.reservationId === reservationId && !restoredAfterRefusal) {
       return false
     }
     cancelRecovery(recovery)
@@ -614,6 +616,7 @@ function ControlSession() {
         if (!stillCurrent() || (reservationId && attempt.reservationId !== reservationId)) {
           return
         }
+        attempt.refusedWhileFree = silent && !target.owner
         if (!silent) {
           notifyFailure(err, t('Error'))
         }
