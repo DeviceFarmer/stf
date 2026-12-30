@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://devicefarmer.github.io/">
-    <img src="doc/stf-banner.svg" width="1200" alt="Smartphone Test Farm by DeviceFarmer">
+    <img src="doc/stf-banner.svg" width="100%" alt="Smartphone Test Farm by DeviceFarmer">
   </a>
 </p>
 
@@ -31,7 +31,7 @@ When a test reserves a phone through STF, you can [watch the Appium session live
 
 <p align="center">
   <a href="doc/stf-demo.gif">
-    <img src="doc/stf-demo.gif" width="760" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
+    <img src="doc/stf-demo.gif" width="100%" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
   </a>
 </p>
 
