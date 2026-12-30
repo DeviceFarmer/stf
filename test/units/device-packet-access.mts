@@ -8,7 +8,8 @@ import {DevicePacketAccess, isDeviceCommand, requiresOwner}
 import {isValidSerial} from '../../lib/units/websocket/access.js'
 import type {DeviceAccess} from '../../lib/units/websocket/access.js'
 
-function fixture(platform = 'Android', delay: number | (() => Promise<void>) = 0, options = {}) {
+function fixture(platform = 'Android', delay: number | (() => Promise<void>) = 0, options = {}
+, lookupChannel?: () => Promise<DeviceAccess | null>) {
   let device: DeviceAccess = {serial: 'PHONE', platform
     , channel: platform === 'iOS' ? 'ios:PHONE' : 'private-channel'
     , present: true, ready: true, group: {id: 'shared'}
@@ -31,13 +32,16 @@ function fixture(platform = 'Android', delay: number | (() => Promise<void>) = 0
   }
   const access = new DevicePacketAccess(async channel => {
     channelLookups++
+    if (lookupChannel) {
+      return lookupChannel()
+    }
     return device.channel === channel ? device : null
   }, load)
   const user = {email: 'owner@example.test', groups: {subscribed: ['shared']}}
   const guard = createDevicePacketGuard(user, load, (...args) => cancelled.push(args), {
     matches: isDeviceCommand
     , requiresOwner
-    , allows: (channel, groups, lookup) => access.allows(channel, groups, lookup)
+    , allows: access.allows.bind(access)
     , source: channel => access.source(channel)
     , snapshot: row => access.snapshot(row)
     , session: channel => access.session(channel)
@@ -62,6 +66,113 @@ const tick = async(ms: number, operation: Promise<unknown>
   await clock.tickAsync(ms)
   return operation
 }
+
+describe('packet cleanup during access checks', function() {
+  beforeEach(function() {
+    sinon.useFakeTimers()
+  })
+  afterEach(function() {
+    sinon.restore()
+  })
+
+  for (const end of ['cleanup', 'timeout']) {
+    it(`retries an Android channel lookup after ${end} and ignores late hits`, async function() {
+      let release!: (row: DeviceAccess) => void
+      const slow = new Promise<DeviceAccess>(resolve => {
+        release = resolve
+      })
+      const row = {serial: 'PHONE', channel: 'private-channel'}
+      const results = [slow, row]
+      const f = fixture('Android', 0, {lookupTimeoutMs: 20}, async() => results.shift()!)
+      const old = f.dispatch('group.invite', 'tx.old')
+      await sinon.clock.tickAsync(end === 'cleanup' ? 5 : 20)
+      if (end === 'cleanup') {
+        f.guard(['tx.cleanup', 'tx.old'], assert.ifError)
+      }
+      assert.equal((await old)?.message, end === 'cleanup' ?
+        'Transaction closed' : 'Device access lookup timed out')
+      const fresh = f.dispatch('group.invite', 'tx.fresh')
+      await sinon.clock.tickAsync(0)
+      assert.equal(f.channelLookups(), 2)
+      assert.ifError(await fresh)
+      release({...row, serial: 'STALE'})
+      await sinon.clock.tickAsync(0)
+      assert.equal(f.access.source(f.channel), 'PHONE')
+      assert.equal(f.lookups(), 1)
+      assert.equal(sinon.clock.countTimers(), 0)
+    })
+  }
+
+  it('does not cache a late Android miss from a cancelled lookup', async function() {
+    let release!: () => void
+    const f = fixture('Android', 0, {}, () => new Promise(resolve => {
+      release = () => resolve(null)
+    }))
+    const old = f.dispatch('group.invite', 'tx.old')
+    await sinon.clock.tickAsync(0)
+    f.guard(['tx.cleanup', 'tx.old'], assert.ifError)
+    release()
+    await sinon.clock.tickAsync(0)
+    assert.equal((await old)?.message, 'Transaction closed')
+    const fresh = f.dispatch('group.invite', 'tx.fresh')
+    await sinon.clock.tickAsync(0)
+    assert.equal(f.channelLookups(), 2)
+    release()
+    await sinon.clock.tickAsync(0)
+    assert.equal((await fresh)?.message, 'Device access denied')
+  })
+
+  async function cancelInvite(f: ReturnType<typeof fixture>, channel: string, index: number) {
+    const tx = 'tx.' + index
+    const command = new Promise<Error | undefined>(resolve =>
+      f.guard(['group.invite', channel, tx], resolve))
+    await sinon.clock.tickAsync(10)
+    f.guard(['tx.cleanup', tx], assert.ifError)
+    return (await command)?.message
+  }
+
+  it('bounds unfinished reads across channels on one socket after cleanup', async function() {
+    const f = fixture('iOS', () => new Promise(() => {}), {maxTotalPendingPackets: 2})
+    assert.equal(await cancelInvite(f, 'ios:A', 1), 'Transaction closed')
+    assert.equal(await cancelInvite(f, 'ios:B', 2), 'Transaction closed')
+    assert.equal(await cancelInvite(f, 'ios:C', 3), 'Device access queue limit exceeded')
+    assert.equal(f.lookups(), 2)
+  })
+
+  it('bounds stalled Android channel lookups without blocking another device', async function() {
+    const f = fixture('iOS', 0, {}, () => new Promise(() => {}))
+    assert.equal(await cancelInvite(f, 'slow', 1), 'Transaction closed')
+    assert.equal(await cancelInvite(f, 'slow', 2), 'Transaction closed')
+    assert.equal(await cancelInvite(f, 'slow', 3), 'Device access queue limit exceeded')
+    assert.equal(f.channelLookups(), 2)
+    assert.ifError(await f.dispatch('group.invite', 'tx.other'))
+    assert.equal(f.lookups(), 1)
+  })
+
+  for (const platform of ['Android', 'iOS']) {
+    it(`bounds cancelled ${platform} reads until the database settles`, async function() {
+      const reads: Array<{resolve: () => void, reject: (error: Error) => void}> = []
+      const f = fixture(platform, () => new Promise((resolve, reject) => {
+        reads.push({resolve, reject})
+      }), {maxPendingPackets: 2})
+      for (let i = 0; i < 5; i++) {
+        assert.equal(await cancelInvite(f, f.channel, i), i < 2 ?
+          'Transaction closed' : 'Device access queue limit exceeded')
+      }
+      assert.equal(reads.length, 2)
+      reads[0]!.reject(new Error('late failure'))
+      await sinon.clock.tickAsync(0)
+      const next = f.dispatch('group.invite', 'tx.next')
+      await sinon.clock.tickAsync(0)
+      assert.equal(reads.length, 3)
+      reads[2]!.resolve()
+      reads[1]!.resolve()
+      await sinon.clock.tickAsync(0)
+      assert.ifError(await next)
+      assert.equal(sinon.clock.countTimers(), 0)
+    })
+  }
+})
 
 describe('manual device packet authorization', function() {
   for (const platform of ['Android', 'iOS']) {
@@ -467,7 +578,7 @@ describe('manual device packet authorization', function() {
       const guard = createDevicePacketGuard({email: 'owner@example.test'
         , groups: {subscribed: ['shared']}}, async() => null
         , (...args) => cancelled.push(args), {matches: isDeviceCommand
-          , allows: (channel, groups, load) => access.allows(channel, groups, load)
+          , allows: access.allows.bind(access)
           , source: channel => access.source(channel)}, {lookupTimeoutMs: 20})
       const pending = new Promise<Error | undefined>(resolve =>
         guard(['device.lock', 'unknown', 'tx.unresolved'], resolve))
@@ -574,7 +685,7 @@ describe('manual device packet authorization', function() {
       const guard = createDevicePacketGuard({email: 'owner@example.test'
         , groups: {subscribed: ['shared']}}
         , load, () => {}, {matches: isDeviceCommand
-          , allows: (channel, groups, lookup) => access.allows(channel, groups, lookup)
+          , allows: access.allows.bind(access)
           , source: channel => access.source(channel)}
         , {maxPendingPackets: 2, maxChannels: 2, resetGesture: () => resets++})
       const slow = [0, 1, 2].map(index => new Promise<Error | undefined>(resolve =>

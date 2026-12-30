@@ -32,6 +32,11 @@ interface LaggingRow {
   group: string
 }
 
+interface ChannelLookup {
+  result: Promise<DeviceAccess | null | undefined>
+  closed: () => boolean
+}
+
 export class DevicePacketAccess {
   private readonly channels = new Map<string, string>()
   private readonly changed = new Map<string, number>()
@@ -41,7 +46,7 @@ export class DevicePacketAccess {
   // Serials whose last snapshot lagged an observation that the row can still catch up with.
   private readonly lagging = new Map<string, LaggingRow>()
   private readonly misses = new Map<string, {until: number, groups: string}>()
-  private readonly resolving = new Map<string, Promise<DeviceAccess | null | undefined>>()
+  private readonly resolving = new Map<string, ChannelLookup>()
   // This user's group.invite transactions still waiting for a reply, by response channel,
   // with the reservation of a late leave seen since the invite went out.
   private readonly invites = new Map<string, {channel: string, session: number, left?: string}>()
@@ -287,7 +292,7 @@ export class DevicePacketAccess {
     }
   }
 
-  private async resolve(channel: string, groups: string[]): Promise<string | undefined> {
+  private async resolve(channel: string, groups: string[], closed: () => boolean) {
     const known = this.channels.get(channel)
     if (known) {
       return known
@@ -300,27 +305,31 @@ export class DevicePacketAccess {
     const revision = this.revision
     const key = JSON.stringify([channel, groups])
     let pending = this.resolving.get(key)
-    if (!pending) {
-      if (this.resolving.size >= maxEntries) {
+    // A replacement packet must not inherit a closed packet's stalled lookup.
+    if (!pending || pending.closed()) {
+      if (!pending && this.resolving.size >= maxEntries) {
         return undefined
       }
-      pending = Promise.resolve().then(() => this.loadChannel(channel, groups))
+      const result = Promise.resolve().then(() =>
+        closed() ? null : this.loadChannel(channel, groups))
+      pending = {closed, result}
       this.resolving.set(key, pending)
     }
     let device: DeviceAccess | null | undefined
     try {
-      device = await pending
+      device = await pending.result
     }
     finally {
       if (this.resolving.get(key) === pending) {
         this.resolving.delete(key)
       }
     }
-    if (device?.channel === channel) {
+    // A late hit must not remap a channel, nor a late miss hide the next lookup.
+    if (!closed() && device?.channel === channel) {
       this.remember(channel, device.serial)
       return device.serial
     }
-    if (revision === this.revision) {
+    if (!closed() && revision === this.revision) {
       this.misses.delete(channel)
       this.misses.set(channel, {until: Date.now() + 250, groups: subscribed})
       if (this.misses.size > maxEntries) {
@@ -330,16 +339,20 @@ export class DevicePacketAccess {
     return undefined
   }
 
-  async allows(channel: unknown, groups: string[], load: LoadDevice = this.load): Promise<boolean> {
+  async allows(channel: unknown, groups: string[], load: LoadDevice = this.load,
+    closed: () => boolean = () => false): Promise<boolean> {
     if (this.overflowed || typeof channel !== 'string' || channel.length > 256) {
       return false
     }
     const serial = channel.startsWith('ios:') ? channel.slice(4) :
-      await this.resolve(channel, groups)
-    if (!isValidSerial(serial)) {
+      await this.resolve(channel, groups, closed)
+    if (closed() || !isValidSerial(serial)) {
       return false
     }
     const loaded = await load(serial)
+    if (closed()) {
+      return false
+    }
     const device = loaded && this.snapshot(loaded)
     return Boolean(device && device.channel === channel && device.present && device.ready &&
       device.group?.id && groups.includes(device.group.id) &&

@@ -18,7 +18,8 @@ interface DevicePacketPolicy {
   matches: (event: unknown) => boolean
   // Commands only the device's owner or an admin may send; input always needs the owner.
   requiresOwner?: (event: unknown) => boolean
-  allows: (channel: unknown, groups: string[], load: LoadDevice) => PromiseLike<boolean>
+  allows: (channel: unknown, groups: string[], load: LoadDevice, closed: () => boolean) =>
+    PromiseLike<boolean>
   source: (channel: string) => string
   snapshot?: (device: DeviceAccess) => DeviceAccess
   session?: (channel: string) => number
@@ -110,10 +111,39 @@ export function createDevicePacketGuard(
   const maxPending = options.maxPendingPackets ?? 256
   const maxTotalPending = options.maxTotalPendingPackets ?? 4096
   const maxChannels = options.maxChannels ?? 16
+  // Allow one replacement behind a stalled check. Closing a packet cannot stop an
+  // ongoing database read, so account for checks independently of the packet queues.
+  const maxChecksPerChannel = Math.min(2, maxPending)
+  const maxChecks = Math.min(maxTotalPending, maxChannels * maxChecksPerChannel)
+  const checks = new Map<string, number>()
+  let activeChecks = 0
   const cacheMs = Math.min(1000, Math.max(0, options.inputCacheMs ?? 100))
   const persistRetryMs = Math.max(1, options.persistRetryMs ?? 20)
   const persistWaitMs = Math.max(0, options.persistWaitMs ?? 1000)
   let pendingCount = 0
+
+  async function checkAccess(channel: string, authorize: () => Promise<string | null>) {
+    const active = checks.get(channel) || 0
+    if (active >= maxChecksPerChannel || activeChecks >= maxChecks) {
+      return 'Device access queue limit exceeded'
+    }
+    checks.set(channel, active + 1)
+    activeChecks++
+    try {
+      return await authorize()
+    }
+    finally {
+      // The timeout or cleanup can win the race before the read settles.
+      activeChecks--
+      const remaining = checks.get(channel)! - 1
+      if (remaining) {
+        checks.set(channel, remaining)
+      }
+      else {
+        checks.delete(channel)
+      }
+    }
+  }
 
   function finish(entry: PendingPacket, reason?: string | null) {
     if (entry.done) {
@@ -162,7 +192,8 @@ export function createDevicePacketGuard(
         return Promise.resolve(null)
       }
       if (!snapshots.has(serial)) {
-        snapshots.set(serial, Promise.resolve().then(() => load(serial)).then(loaded => {
+        const read = Promise.resolve().then(() => entry.done ? null : load(serial))
+        snapshots.set(serial, read.then(loaded => {
           // A closed transaction's read can outlive its timeout and the next lookup.
           if (entry.done) {
             return null
@@ -214,7 +245,7 @@ export function createDevicePacketGuard(
         const authorize = async(): Promise<string | null> => {
           try {
             if ((devicePolicy?.matches(event) && !await devicePolicy.allows(
-              channel, user.groups.subscribed, loadOnce)) ||
+              channel, user.groups.subscribed, loadOnce, () => entry.done)) ||
                 !await allowIosPacket(event, channel, user, loadOnce)) {
               return 'Device access denied'
             }
@@ -256,7 +287,7 @@ export function createDevicePacketGuard(
             timer = setTimeout(() => resolve('Device access lookup timed out'),
               Math.max(0, entry.deadline - Date.now()))
           })
-          reason = await Promise.race([authorize(), timeout])
+          reason = await Promise.race([checkAccess(channel, authorize), timeout])
         }
         finally {
           clearTimeout(timer)
