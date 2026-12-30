@@ -106,9 +106,8 @@ and `automation`.
   stopped or lost its connection. The device left the `device` state in `adb` (see above).
 * **What to do:** run `adb devices` on the provider host. If the device is not listed, check the
   cable, the hub and the provider process. If it is listed as `unauthorized` or `offline`, follow
-  the steps for that state. See also the
-  [troubleshooting section](../README.md#a-device-that-was-previously-connected-no-longer-shows-up-in-the-list)
-  of the README.
+  the steps for that state. For provider logs and checks on the Compose host,
+  see [Missing Android device](troubleshooting/README.md#missing-android-device).
 
 ### Offline (`offline`)
 
