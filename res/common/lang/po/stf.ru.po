@@ -2769,6 +2769,27 @@ msgstr "Срок действия профиля обеспечения истё
 msgid "The recording was saved because it reached the size limit."
 msgstr "Запись сохранена, так как достигнут предельный размер."
 
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. Refresh the device list to check the reservation "
+"before trying again."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid "The request timed out. The device is busy. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. The device is unreserved. Refresh the device list."
+msgstr ""
+
+#: res/app/src/core/group.ts
+msgid ""
+"The request timed out. You have a reservation for this device. Refresh the "
+"device list."
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "The requested shared user does not exist."
 msgstr "Требуемый общий пользователь не существует."
