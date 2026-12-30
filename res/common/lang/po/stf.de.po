@@ -488,6 +488,7 @@ msgstr "Support kontaktieren"
 msgid "Contact Users"
 msgstr "Benutzer kontaktieren"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Kontrollzentrum"
@@ -2021,10 +2022,8 @@ msgstr "iPhone neu starten"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
+"first unlock on the device."
 msgstr ""
-"Dieses iPhone neu starten? Die Steuerung wird beendet. Nach dem Start "
-"verlangt iOS möglicherweise die erste Entsperrung am Telefon."
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2245,8 +2244,8 @@ msgstr ""
 "hoch."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "Telefon schütteln"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
