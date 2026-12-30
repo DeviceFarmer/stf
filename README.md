@@ -23,16 +23,15 @@
   </sub>
 </p>
 
-<a name="destiny"></a>**Smartphone Test Farm (STF)** lets teams share Android devices and iPhones from a web browser. You host the farm and keep the phones in your lab. Developers and testers can reserve a phone, install an app and control it remotely. STF also works with Android emulators and iOS simulators.
+<a name="destiny"></a>**Smartphone Test Farm (STF)** lets teams share Android devices, iPhones and iPads from a web browser. You host the farm and keep the devices in your lab. Developers and testers can reserve a device, install an app and control it remotely. STF also works with Android emulators and iOS simulators.
 
 When a bug appears only on a particular Android model, a tester can reproduce it in the browser. A developer can then connect Android Studio to the same phone to debug the app.
 
 STF also serves as a shared device hub for [automated UI testing](doc/automation/testing.md) and [AI-assisted debugging](doc/ai-agents.md). If an Appium test fails, you can ask an AI agent to repeat the steps on the same device and inspect the screen.
 
+<!-- The npm package omits doc/stf-demo.gif. Update the commit below when replacing the demo. -->
 <p align="center">
-  <a href="doc/stf-demo.gif">
-    <img src="doc/stf-demo.gif" width="100%" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
-  </a>
+  <img src="https://raw.githubusercontent.com/DeviceFarmer/stf/2934ccca091924ce1708d193edf140106a903335/doc/stf-demo.gif" width="100%" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
 </p>
 
 ## Features
@@ -41,7 +40,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 | --- | --- |
 | [Remote control](doc/getting-started/first-device.md) | Reserve a phone, interact with its live screen and release it for the next person. |
 | [App testing](doc/user-guide/android.md#test-an-app) | Install an APK, try folded and unfolded layouts, inspect logs and take screenshots. |
-| [iOS devices](doc/user-guide/ios.md) | Control an iPhone or iOS simulator and install apps. iOS support is experimental. |
+| [iOS devices](doc/user-guide/ios.md) | Control an iPhone, iPad or iOS simulator and install apps. iOS support is experimental. |
 | [Remote ADB](doc/user-guide/android.md#remote-adb) | Connect Android Studio or local SDK tools to a farm device using the `stc` CLI. |
 | [Screen recording](doc/android-h264-screen.md#recording) | Save an Android session as a silent MP4 when streaming with H.264. |
 | [Device audio](doc/device-audio.md) | Listen to media playing on supported Android devices. |
@@ -53,7 +52,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 ## Documentation
 
 - **New to STF?** [Start a local farm](doc/getting-started/quick-start.md) or [use a device on your team's farm](doc/getting-started/first-device.md).
-- **Running tests?** [Reserve a device](doc/automation/testing.md#reserve-a-device-for-a-test), [watch a session](doc/automation-viewer.md) or [connect an AI agent](doc/ai-agents.md).
+- **Running tests?** [Reserve a device](doc/automation/testing.md#reserve-a-device-for-a-test), [watch an Android session](doc/automation-viewer.md) or [connect an AI agent](doc/ai-agents.md).
 - **Missing a device?** Check its [status](doc/device-states.md) and follow the [troubleshooting guide](doc/troubleshooting/README.md).
 
 [Browse all guides and API references](doc/README.md)
