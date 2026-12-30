@@ -5,6 +5,7 @@
 import {randomBytes} from 'crypto'
 import {createRequire} from 'module'
 import net from 'net'
+import os from 'os'
 import type {Argv} from 'yargs'
 import type {CommandArgv} from '../../types/cli.js'
 import {originUrl} from '../../units/adb-gateway/types.js'
@@ -19,8 +20,6 @@ var command = 'local [serial..]'
 var describe = 'Start a complete local development environment.'
 
 var builder = function(yargs: Argv) {
-  var os = require('os')
-
   var y = yargs
     .env('STF_LOCAL')
     .strict()
@@ -213,10 +212,9 @@ var builder = function(yargs: Argv) {
     , default: 7100
     })
     .option('provider', {
-      describe: 'An easily identifiable name for the UI and/or log output. ' +
-        'Use --no-provider to run without a local provider.'
+      describe: 'Name shown in the UI. Defaults to the hostname for Android and the Mac ' +
+        'computer name for local iOS devices. Use --no-provider to disable Android only.'
     , type: 'string'
-    , default: os.hostname()
     })
     .option('ios-config', {
       describe: 'JSON configuration of explicitly selected Linux USB iPhones.'
@@ -360,11 +358,13 @@ var builder = function(yargs: Argv) {
 }
 
 type CliArg = string | number
+// yargs also returns false for --no-provider, even though --provider takes a string.
+type LocalArgs = CommandArgv<typeof builder, {provider: string | false | undefined}>
 
 // The serials go right after the command name. Placed last they would be
 // swallowed by an array option such as --cleanup-folder, and the provider
 // would then handle every device.
-var providerArgs = function(argv: CommandArgv<typeof builder>) {
+var providerArgs = function(argv: LocalArgs) {
   var util = require('util')
 
   return ([
@@ -372,7 +372,7 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
     ] as CliArg[])
     .concat(argv.serial as CliArg[])
     .concat([
-      '--name', argv.provider
+      '--name', typeof argv.provider === 'string' ? argv.provider : os.hostname()
     , '--min-port', argv.providerMinPort
     , '--max-port', argv.providerMaxPort
     , '--connect-sub', argv.bindDevPub
@@ -407,11 +407,11 @@ var providerArgs = function(argv: CommandArgv<typeof builder>) {
 
 // Throws when the gateway cannot work with the public address or the provider, so that STF stops
 // before it starts any unit.
-var adbGatewayArgs = function(argv: Pick<CommandArgv<typeof builder>, 'adbGatewayPort' | 'apiPort'
+var adbGatewayArgs = function(argv: Pick<LocalArgs, 'adbGatewayPort' | 'apiPort'
   | 'appUrl' | 'port' | 'provider' | 'providerMaxPort' | 'providerMinPort' | 'publicIp'>
 ): CliArg[] {
   var util = require('util')
-  var provider = argv.provider as string | false
+  var provider = argv.provider ?? os.hostname()
 
   if (provider === false) {
     throw new Error('--adb-gateway needs the local Android provider, which is turned off')
@@ -468,7 +468,7 @@ var adbGatewayArgs = function(argv: Pick<CommandArgv<typeof builder>, 'adbGatewa
 
 // --trusted-issuers-config is passed only when set, so the api unit's own default (and its
 // STF_API_ environment variable) apply otherwise.
-var apiArgs = function(argv: CommandArgv<typeof builder>) {
+var apiArgs = function(argv: LocalArgs) {
   var util = require('util')
   return ([
       'api'
@@ -563,7 +563,7 @@ var busyPorts = async function(argv: Record<string, unknown>): Promise<string[]>
   return busy
 }
 
-var handler = async function(argv: CommandArgv<typeof builder>) {
+var handler = async function(argv: LocalArgs) {
   var util = require('util')
   var path = require('path')
 
@@ -603,6 +603,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
   else if (process.platform === 'darwin' && argv.ios) {
     ios = await prepareMacIos({
       publicOrigin: util.format('http://%s:%d', argv.publicIp, argv.port)
+    , provider: argv.provider
     , apiPort: argv.apiPort, storagePort: argv.storagePort
     , push: argv.bindDevPull, sub: argv.bindDevPub
     , excludedPorts: iosPorts
@@ -787,7 +788,7 @@ var handler = async function(argv: CommandArgv<typeof builder>) {
       procs.push(procutil.fork(path.resolve(import.meta.dirname, '..'), gatewayArgs, gatewayEnv))
     }
 
-    if ((argv.provider as string | false) !== false) {
+    if (argv.provider !== false) {
       procs.push(procutil.fork(path.resolve(import.meta.dirname, '..')
         , providerArgs(argv)))
     }

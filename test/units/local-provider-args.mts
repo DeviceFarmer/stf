@@ -1,5 +1,6 @@
 import {once} from 'node:events'
 import net from 'node:net'
+import os from 'node:os'
 
 import {expect} from 'chai'
 import yargs from 'yargs'
@@ -33,6 +34,11 @@ function providerSerials(localArgs: string[]): (string | number)[] {
 }
 
 describe('stf local provider args', function() {
+  it('preserves explicit provider names, even when they match the hostname', function() {
+    expect(parse(local, ['local', '--provider', os.hostname()]).provider).to.equal(os.hostname())
+    expect(parse(local, ['local', '--no-provider']).provider).to.equal(false)
+  })
+
   it('should pass the serial filter through with default options', function() {
     expect(providerSerials(['emulator-5554'])).to.deep.equal(['emulator-5554'])
   })
@@ -93,6 +99,31 @@ describe('stf local ADB gateway args', function() {
 
   it('should be off by default', function() {
     expect(parse(local, ['local']).adbGateway).to.equal(false)
+  })
+
+  it('uses the same default hostname for the gateway and the Android provider', function() {
+    const hostname = os.hostname
+    const saved = process.env.STF_LOCAL_PROVIDER
+    delete process.env.STF_LOCAL_PROVIDER
+    os.hostname = () => 'lab.local'
+    try {
+      const argv = parse(local, ['local', '--adb-gateway'])
+      expect(argv.provider).to.be.undefined
+      const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
+      expect(providerArgv([]).name).to.equal('lab.local')
+      expect(gateway.provider[0]).to.match(/^lab\.local=/)
+      process.env.STF_LOCAL_PROVIDER = 'test-lab'
+      expect(parse(local, ['local']).provider).to.equal('test-lab')
+    }
+    finally {
+      os.hostname = hostname
+      if (typeof saved === 'string') {
+        process.env.STF_LOCAL_PROVIDER = saved
+      }
+      else {
+        delete process.env.STF_LOCAL_PROVIDER
+      }
+    }
   })
 
   it('should point the gateway at the local units', function() {

@@ -14,6 +14,7 @@ interface MacDevice {
 
 interface MacLocalOptions {
   publicOrigin: string
+  provider?: string | false | undefined
   apiPort: number
   storagePort: number
   push: string
@@ -21,9 +22,9 @@ interface MacLocalOptions {
   excludedPorts: number[]
 }
 
-function execute(binary: string, args: string[]) {
+function execute(binary: string, args: string[], timeout = 20000) {
   return new Promise<string>((resolve, reject) => {
-    execFile(binary, args, {timeout: 20000}, (error, stdout, stderr) => {
+    execFile(binary, args, {timeout}, (error, stdout, stderr) => {
       if (error) {
         reject(new Error(String(stderr || error.message).trim()))
       }
@@ -32,6 +33,16 @@ function execute(binary: string, args: string[]) {
       }
     })
   })
+}
+
+export async function macProviderName(
+  {provider}: Pick<MacLocalOptions, 'provider'>, run = execute
+) {
+  if (typeof provider === 'string' && provider.trim()) {
+    return provider
+  }
+  const name = await run('/usr/sbin/scutil', ['--get', 'ComputerName'], 1500).catch(() => '')
+  return name.trim() || os.hostname()
 }
 
 interface DeviceConnection {state?: string, transportType?: string}
@@ -132,6 +143,7 @@ export async function prepareMacIos(options: MacLocalOptions) {
   const routes: Record<string, string> = {}
   const commands: Array<{name: string, args: string[]}> = []
   const origin = options.publicOrigin.replace(/\/$/, '')
+  const providerName = devices.length ? await macProviderName(options) : ''
 
   for (const [index, device] of devices.entries()) {
     const id = iosDeviceId(device.udid)
@@ -159,7 +171,7 @@ export async function prepareMacIos(options: MacLocalOptions) {
       , '--storage-url=http://127.0.0.1:' + options.storagePort + '/'
       , '--screen-url=' + origin.replace('http:', 'ws:') + '/ios/' + id + '/screen'
       , '--connect-push=' + options.push, '--connect-sub=' + options.sub
-      , '--name=Mac iOS', '--market-name=' + device.name]
+      , '--name=' + providerName, '--market-name=' + device.name]
     })
   }
 

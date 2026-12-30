@@ -12,6 +12,8 @@ Run [`stf local`](../development/local.md) directly on the Mac. It discovers boo
 2. For a USB iPhone, install Python 3 on the Mac. Use iOS 17 or later, enable Developer Mode, unlock the phone and trust the Mac. Open the device in Xcode to mount its developer disk image.
 3. Start `stf local` and check the [device list](../mac-ios-media/device-list.png). Restart it to discover devices you boot or connect later. Pass `--no-ios` to turn off iOS discovery.
 
+In **Info → Physical Device**, **Place** shows the Mac’s computer name (`scutil --get ComputerName`) or its hostname if the name is unavailable. Use `stf local --provider lab-1` to give both iOS and Android devices a shared location label.
+
 On both simulators and iPhones you can [tap, long press, swipe and type](../mac-ios-media/ios-control.png), use Home and Lock, install apps and reboot. Rotate the device to check [landscape layouts](../mac-ios-media/ios-landscape.png). The [Logs tab](../mac-ios-media/ios-logs.png) streams the unified log with process names in the **Tag** column. Simulators also support shutdown and the [element inspector](inspector.md).
 
 STF uses `simctl` for simulators and CoreDevice for physical iPhones. On first use, STF builds a Swift helper for simulator input and installs [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) for iPhone input and logs as needed. It keeps both in `~/.stf-ios-mac`. USB iPhones on macOS work without WebDriverAgent (WDA).
