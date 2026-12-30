@@ -481,6 +481,7 @@ msgstr "Contatar Suporte"
 msgid "Contact Users"
 msgstr "Contatar Usuários"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "Controlar"
@@ -2008,10 +2009,8 @@ msgstr "Reiniciar iPhone"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
+"first unlock on the device."
 msgstr ""
-"Reiniciar este iPhone? O controle será encerrado. Após a inicialização, o "
-"iOS pode exigir o primeiro desbloqueio no telefone."
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2229,8 +2228,8 @@ msgid ""
 msgstr "Vários arquivos têm o mesmo nome: {{names}}. Envie um de cada vez."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "Agitar telefone"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"

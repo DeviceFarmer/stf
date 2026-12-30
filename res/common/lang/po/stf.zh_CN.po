@@ -470,6 +470,7 @@ msgstr "联系技术支持"
 msgid "Contact Users"
 msgstr "联系用户"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "控制"
@@ -1975,8 +1976,8 @@ msgstr "重启 iPhone"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr "要重启此 iPhone 吗？控制将结束。启动后，iOS 可能要求在手机上进行首次解锁。"
+"first unlock on the device."
+msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2181,8 +2182,8 @@ msgid ""
 msgstr "有多个文件同名：{{names}}。请逐个上传。"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "摇动手机"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"

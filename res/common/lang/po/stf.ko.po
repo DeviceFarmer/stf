@@ -470,6 +470,7 @@ msgstr "지원팀에 문의"
 msgid "Contact Users"
 msgstr "사용자에게 연락"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "컨트롤 화면"
@@ -1978,8 +1979,8 @@ msgstr "iPhone 재시작"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr "이 iPhone을 재시작하시겠습니까? 제어가 종료됩니다. 부팅 후 iOS에서 휴대폰의 첫 잠금 해제를 요구할 수 있습니다."
+"first unlock on the device."
+msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2187,8 +2188,8 @@ msgid ""
 msgstr "이름이 같은 파일이 여러 개 있습니다: {{names}}. 하나씩 업로드하세요."
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "휴대폰 흔들기"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
