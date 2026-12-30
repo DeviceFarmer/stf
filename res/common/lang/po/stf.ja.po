@@ -470,6 +470,7 @@ msgstr "サポートに連絡"
 msgid "Contact Users"
 msgstr "ユーザに連絡"
 
+#: res/app/src/features/control/device-control/DeviceToolbar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Control"
 msgstr "リモート操作"
@@ -1976,8 +1977,8 @@ msgstr "iPhoneを再起動"
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid ""
 "Restart this iPhone? Control will end. After startup, iOS may require the "
-"first unlock on the phone."
-msgstr "このiPhoneを再起動しますか？リモート操作は終了します。起動後、iOSで最初のロック解除を本体で行う必要がある場合があります。"
+"first unlock on the device."
+msgstr ""
 
 #: res/app/src/features/control/screen/DeviceScreen.tsx
 msgid "Retry"
@@ -2184,8 +2185,8 @@ msgid ""
 msgstr "同じ名前のファイルが複数あります: {{names}}。1つずつアップロードしてください。"
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
-msgid "Shake phone"
-msgstr "端末をシェイク"
+msgid "Shake device"
+msgstr ""
 
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Share of period"
