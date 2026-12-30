@@ -64,18 +64,17 @@ async function timeoutMessage(device: Pick<Device, 'serial' | 'channel'>): Promi
 
 interface RequestOptions {
   signal?: AbortSignal | undefined
-  releasedBefore?: (deadline: number) => boolean
+  releaseConfirmed?: () => boolean
 }
 
 function request(
-  action: 'group.invite' | 'group.kick', device: Device, {signal, releasedBefore}: RequestOptions = {}
+  action: 'group.invite' | 'group.kick', device: Device, {signal, releaseConfirmed}: RequestOptions = {}
 ): Promise<Device> {
   // Android may spend a minute preparing or cleaning up a session. Include the
   // baseline copy on entry and match releaseTimeout() in the API on exit.
   // An iPhone may need to take WDA back from Appium and wake the screen.
   const androidTimeout = action === 'group.invite' ? 70000 : 65000
   const timeout = device.platform === 'iOS' ? 60000 : androidTimeout
-  const deadline = Date.now() + timeout
   const {channel, serial} = device
   const reservationId = action === 'group.kick' ? device.owner?.reservationId : null
   const socket = getSocket()
@@ -98,29 +97,21 @@ function request(
     socket.sendBuffer.splice(queued, 1)
     tx.cancel(notSent)
   }
-  async function timedOut(): Promise<Device> {
-    // The deadline can beat the one-second wait for a departing worker's last reply.
-    if (releasedBefore?.(deadline) && tx.workerGone()) {
-      return device
-    }
-    throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
-  }
+  // After sleep the reply may arrive before the suspended transaction timer fires.
   return tx.promise
-    .then((result) => {
-      // On wake, a reply can arrive before the suspended transaction timer fires.
-      if (Date.now() >= deadline) {
-        return timedOut()
-      }
-      return action === 'group.invite' && result.body?.owner ?
-        {...result.device, owner: result.body.owner} : result.device
-    })
-    .catch((error) => {
+    .then(result => action === 'group.invite' && result.body?.owner ?
+      {...result.device, owner: result.body.owner} : result.device)
+    .catch(async(error) => {
       if (error instanceof TransactionError) {
         if (error.code === notSent) {
           throw new Error(translate('Device was disconnected'))
         }
-        if (error.code === groupTimeout || Date.now() >= deadline) {
-          return timedOut()
+        if (error.code === groupTimeout) {
+          // The timer can beat the one-second wait for a departing worker's last reply.
+          if (releaseConfirmed?.() && tx.workerGone()) {
+            return device
+          }
+          throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
         }
         if (error.code === translate('Device was disconnected')) {
           throw error
@@ -154,10 +145,10 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
     released = resolve
   })
   const originalReservation = device.owner?.reservationId
-  let releasedAt: number | undefined
+  let confirmed = false
   let sawRelease = false
   function confirmRelease() {
-    releasedAt ??= Date.now()
+    confirmed = true
     released()
   }
   const deviceReleased = ({serial, reservationId}: {serial: string, reservationId?: string}) => {
@@ -178,9 +169,7 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
   socket.on('device.released', deviceReleased)
   socket.on('device.change', deviceChange)
   let timer: ReturnType<typeof setTimeout> | undefined
-  return request('group.kick', device, {
-    releasedBefore: deadline => releasedAt !== undefined && releasedAt < deadline
-  })
+  return request('group.kick', device, {releaseConfirmed: () => confirmed})
     .catch((error) => {
       if (!(error instanceof TransactionError)) {
         throw error

@@ -74,11 +74,12 @@ describe('device group request deadlines', () => {
   })
 
   it.each([
-    {platform: 'Android', action: 'invite', elapsed: 70000, success: true}
-    , {platform: 'iOS', action: 'invite', elapsed: 70000, success: true}
-    , {platform: 'Android', action: 'kick', elapsed: 65000, success: true}
-    , {platform: 'iOS', action: 'kick', elapsed: 60000, success: false}
-  ])('expires a late $platform $action reply before the suspended timer runs', async({platform, action, elapsed, success}) => {
+    {platform: 'Android', action: 'invite', success: true}
+    , {platform: 'iOS', action: 'invite', success: true}
+    , {platform: 'Android', action: 'kick', success: true}
+    , {platform: 'iOS', action: 'kick', success: true}
+    , {platform: 'Android', action: 'invite', success: false}
+  ])('honors a $platform $action reply before the suspended timer runs (success=$success)', async({platform, action, success}) => {
     const owner = {email: 'viewer@example.test', reservationId: 'old'}
     if (action === 'kick') {
       setup(enhanceDevice({...phone, platform, using: true, owner}))
@@ -89,16 +90,22 @@ describe('device group request deadlines', () => {
       fireEvent.click(screen.getByRole('link'))
     }
     const channel = emit.mock.calls[0]![2]
-    vi.setSystemTime(Date.now() + elapsed)
+    vi.setSystemTime(Date.now() + 90000)
     await act(async() => {
-      socket.emit('tx.done', channel, {seq: 0, success, body: JSON.stringify({owner})})
+      socket.emit('tx.done', channel, success ? {seq: 0, success, body: JSON.stringify({owner})} :
+        {seq: 0, success, data: 'Device is under maintenance'})
     })
-    expect(screen.getByRole('status').textContent).toBe('/devices')
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({message: expect.stringContaining('unreserved')}), 'Error')
+    await advance(70000)
+    expect(screen.getByRole('status').textContent).toContain(success && action === 'invite' ? '/control/' : '/devices')
+    if (success) {
+      expect(notify).not.toHaveBeenCalled()
+    }
+    else {
+      expect(notify).toHaveBeenCalledOnce()
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({message: 'Device is under maintenance'}), 'Error')
+    }
     expect(emit.mock.calls.map(call => call[0])).toEqual([`group.${action}`, 'tx.cleanup'])
-    await advance(60000)
-    expect(fetch).toHaveBeenCalledOnce()
-    expect(notify).toHaveBeenCalledOnce()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('does not repeat a timed-out release or adopt another reservation', async() => {
@@ -113,6 +120,10 @@ describe('device group request deadlines', () => {
       expect.objectContaining({reservationId: 'old'}))
     await advance(65000)
     expect(button.hasAttribute('data-loading')).toBe(false)
+    await act(async() => {
+      socket.emit('tx.done', emit.mock.calls[0]![2], {seq: 0, success: true})
+    })
+    expect(notify).toHaveBeenCalledOnce()
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({message: expect.stringContaining('You have a reservation')}), 'Error')
     expect(held.owner?.reservationId).toBe('old')
     expect(emit.mock.calls.map(call => call[0])).toEqual(['group.kick', 'tx.cleanup'])
@@ -198,13 +209,18 @@ describe('device group request deadlines', () => {
     expect(socket.listenerCount('device.released')).toBe(0)
   })
 
-  it.each(['old', undefined])('accepts a confirmed release just before the deadline (reservation %s)', async(reservationId) => {
+  it.each([
+    {reservationId: 'old', sleep: 0}
+    , {reservationId: undefined, sleep: 0}
+    , {reservationId: 'old', sleep: 90000}
+  ])('accepts a confirmed release before the timer fires (%j)', async({reservationId, sleep}) => {
     setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
     const button = screen.getByRole('button', {name: 'Stop Using'})
     fireEvent.click(button)
     await advance(64500)
     socket.emit('device.remove', {data: {serial: phone.serial, present: false}})
     await advance(300)
+    vi.setSystemTime(Date.now() + sleep)
     socket.emit('device.released', {serial: phone.serial, reservationId})
     await advance(200)
     expect(button.hasAttribute('data-loading')).toBe(false)
