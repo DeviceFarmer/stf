@@ -99,6 +99,7 @@ Keep installation values in an environment-specific file outside the STF checkou
 | `database.external` | External host, port and optional existing authentication Secret |
 | `database.persistence` | Database claim, StorageClass and size |
 | `storage.persistence` | Optional persistent upload volume; temporary storage metadata remains process-local |
+| `android.providerImage` | Optional STF image for all [Android providers](#android-provider-image). Defaults to the main `image` |
 | `android.screenAccess` | Lets only STF users who may see a device open its screen, and closes it when the owner changes; on by default |
 | `networkPolicy` | Ingress isolation of internal units, allowed proxy sources and remote providers |
 | `proxy.ingress` | Optional Ingress, controller class, annotations and existing TLS Secret references |
@@ -148,6 +149,48 @@ android:
 Android providers fetch install URLs through the complete proxy so APK metadata routes are available. Set an entry's `storageUrl` to an existing full gateway when adopting a farm; the raw temporary-storage endpoint cannot serve APK metadata.
 
 Use one USB ADB server per node, selected by an explicit `kubernetes.io/hostname`. Additional labels do not partition a host's USB bus. To share an existing server, configure `externalAdb` and disjoint serial lists rather than starting competing ADB services. USB passthrough and host permissions remain node preparation tasks. Set `adbKeysClaim` to an existing claim when ADB trust keys must survive replacement of its pod.
+
+### Android provider image
+
+The published STF image omits scrcpy-server. To use [H.264 streaming and recording](../../doc/android-h264-screen.md), build an image from the same STF revision as the server and make it available to your cluster.
+
+```sh
+docker build --build-arg STF_INCLUDE_SCRCPY=true -t registry.example.com/stf-scrcpy:YOUR_VERSION .
+```
+
+Add `providerImage` alongside your existing `android.providers` list, using the repository and tag you published.
+
+```yaml
+android:
+  providerImage:
+    repository: registry.example.com/stf-scrcpy
+    tag: YOUR_VERSION
+```
+
+This changes only the `stf provider` containers in all Android pools, including those using external ADB. The ADB server, gateway and migration containers keep their own images. The default `--screen-codec=auto` uses H.264 on supported devices and browsers and falls back to JPEG.
+
+By default, Android providers use the main STF image. For a separate image, set `repository` and either `tag` or `digest`. Only `pullPolicy` inherits from the main image when omitted.
+
+- Use a lowercase repository path, optionally prefixed by a registry host and port (for example, `registry.example.com:5000/team/stf`). Keep the URL scheme, tag and digest out of `repository`.
+- Tags can contain up to 128 ASCII letters, digits, underscores, dots or hyphens. The first character must be a letter, digit or underscore. A `sha256:` digest takes precedence over a tag.
+
+Helm merges maps across `-f` files. In a later file, `providerImage: {}` keeps earlier settings. Set it to `null` to restore the main image and its pull policy.
+
+```yaml
+android:
+  providerImage: null
+```
+
+To keep the provider repository and switch from a pinned digest to a tag, clear the digest in the same file as the new tag.
+
+```yaml
+android:
+  providerImage:
+    digest: ""
+    tag: YOUR_VERSION
+```
+
+### iOS providers
 
 For iOS, build the Linux runtime from the same STF checkout and make it available to the cluster. The chart deliberately supplies no published iOS runtime image name:
 
