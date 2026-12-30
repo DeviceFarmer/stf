@@ -53,6 +53,7 @@ interface PendingPacket {
   next: (error?: Error) => void
   deadline: number
   done: boolean
+  wake?: () => void
 }
 
 interface PacketQueue {
@@ -119,6 +120,8 @@ export function createDevicePacketGuard(
       return
     }
     entry.done = true
+    // A closed head must not spend the next packet's deadline waiting for a read or a retry.
+    entry.wake?.()
     pendingCount--
     const [, channel, responseChannel] = entry.packet
     if (reason && reason !== transactionClosed && typeof responseChannel === 'string' &&
@@ -248,13 +251,16 @@ export function createDevicePacketGuard(
         }
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
-          reason = await Promise.race([authorize(), new Promise<string>(resolve => {
+          const timeout = new Promise<string>(resolve => {
+            entry.wake = () => resolve(transactionClosed)
             timer = setTimeout(() => resolve('Device access lookup timed out'),
               Math.max(0, entry.deadline - Date.now()))
-          })])
+          })
+          reason = await Promise.race([authorize(), timeout])
         }
         finally {
           clearTimeout(timer)
+          delete entry.wake
         }
         if (queue.failed) {
           return
@@ -297,7 +303,14 @@ export function createDevicePacketGuard(
         const until = Math.min(entry.deadline, joinWait.start + persistWaitMs)
         if (Date.now() < until) {
           const step = Math.min(persistRetryMs * 2 ** joinWait.retries++, 250, until - Date.now())
-          await new Promise(resolve => setTimeout(resolve, Math.max(1, step)))
+          await new Promise<void>(resolve => {
+            const retry = setTimeout(resolve, Math.max(1, step))
+            entry.wake = () => {
+              clearTimeout(retry)
+              resolve()
+            }
+          })
+          delete entry.wake
           if (queue.failed) {
             return
           }

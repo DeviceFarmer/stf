@@ -87,6 +87,31 @@ describe('manual device packet authorization', function() {
       }
     })
 
+    it(`starts a new ${platform} invite as soon as a stuck lookup is cancelled`, async function() {
+      const clock = sinon.useFakeTimers()
+      try {
+        let reads = 0
+        const f = fixture(platform, () => new Promise(resolve => {
+          if (++reads > 1) {
+            setTimeout(resolve, 50)
+          }
+        }))
+        const first = f.dispatch('group.invite', 'tx.closed')
+        await clock.tickAsync(10)
+        f.guard(['tx.cleanup', 'tx.closed'], assert.ifError)
+        const next = f.dispatch('group.invite', 'tx.next')
+        await clock.tickAsync(50)
+        assert.equal((await first)?.message, 'Transaction closed')
+        assert.equal(f.lookups(), 2)
+        assert.equal(clock.countTimers(), 0)
+        assert.ifError(await next)
+        assert.deepEqual(f.cancelled, [])
+      }
+      finally {
+        clock.restore()
+      }
+    })
+
     for (const event of ['group.kick', 'input.type']) {
       it(`keeps the new ${platform} reservation on ${event} after tx.cleanup`, async function() {
         const clock = sinon.useFakeTimers()
@@ -107,7 +132,8 @@ describe('manual device packet authorization', function() {
           const current = event === 'input.type' ? f.dispatch(event) :
             new Promise<Error | undefined>(resolve =>
               f.guard([event, f.channel, 'tx.second', {reservationId: 'second'}], resolve))
-          await clock.tickAsync(1000) // The closed lookup times out.
+          await clock.tickAsync(0)
+          assert.equal(reads.length, 2)
           reads[1]!() // The join has persisted, invalidating the snapshot.
           await clock.tickAsync(0)
           reads[2]!()
@@ -128,11 +154,12 @@ describe('manual device packet authorization', function() {
       try {
         const f = fixture(platform, 30, {lookupTimeoutMs: 20})
         const first = f.dispatch('group.invite', 'tx.closed')
-        await clock.tickAsync(10)
+        await clock.tickAsync(5)
+        const next = f.dispatch('group.kick', 'tx.next')
+        await clock.tickAsync(5)
         f.guard(['tx.cleanup', 'tx.closed'], assert.ifError)
         assert.equal((await first)?.message, 'Transaction closed')
-        const next = f.dispatch('group.kick', 'tx.next')
-        await clock.tickAsync(19)
+        await clock.tickAsync(14)
         assert.deepEqual(f.cancelled, [])
         await clock.tickAsync(1)
         assert.equal((await next)?.message, 'Device access lookup timed out')
@@ -940,6 +967,35 @@ describe('join notifications ahead of persistence', function() {
   }
 
   for (const platform of ['Android', 'iOS']) {
+    it(`cancels the ${platform} join backoff without delaying queued commands`, async function() {
+      const clock = sinon.useFakeTimers()
+      try {
+        const {f, owner} = joining(platform)
+        const closed = f.dispatch('group.kick', 'tx.closed')
+        const order: string[] = []
+        f.guard(['clipboard.paste', f.channel, 'tx.first'], error => {
+          assert.ifError(error)
+          order.push('first')
+        })
+        f.guard(['clipboard.paste', f.channel, 'tx.second'], error => {
+          assert.ifError(error)
+          order.push('second')
+        })
+        await clock.tickAsync(10) // Five ms for the read, then a twenty ms retry delay.
+        assert.equal(f.lookups(), 1)
+        f.update({owner})
+        f.guard(['tx.cleanup', 'tx.closed'], assert.ifError)
+        await clock.tickAsync(10) // The now persisted owner is read and revalidated.
+        assert.equal((await closed)?.message, 'Transaction closed')
+        assert.deepEqual(order, ['first', 'second'])
+        assert.equal(clock.countTimers(), 0)
+        assert.deepEqual(f.cancelled, [])
+      }
+      finally {
+        clock.restore()
+      }
+    })
+
     for (const event of ['clipboard.paste', 'input.keyPress']) {
       it(`lets the joining ${platform} owner send ${event} once the join persists`
         , async function() {
