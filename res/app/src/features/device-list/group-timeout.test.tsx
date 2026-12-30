@@ -229,6 +229,35 @@ describe('device group request deadlines', () => {
     expect(socket.listenerCount('device.released')).toBe(0)
   })
 
+  it.each([true, false])('waits for a release if the worker leaves just before timeout (confirmed=%s)', async(confirmed) => {
+    setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
+    const button = screen.getByRole('button', {name: 'Stop Using'})
+    fireEvent.click(button)
+    await advance(64500)
+    socket.emit('device.remove', {data: {serial: phone.serial, present: false}})
+    await advance(1500)
+    expect(button.hasAttribute('data-loading')).toBe(true)
+    expect(fetch).not.toHaveBeenCalled()
+    socket.emit('device.released', {serial: phone.serial, reservationId: confirmed ? 'old' : 'different'})
+    await advance(0)
+    if (confirmed) {
+      expect(button.hasAttribute('data-loading')).toBe(false)
+      await advance(15000)
+      expect(notify).not.toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
+    }
+    else {
+      await advance(13999)
+      expect(button.hasAttribute('data-loading')).toBe(true)
+      await advance(1)
+      expect(button.hasAttribute('data-loading')).toBe(false)
+      expect(fetch).toHaveBeenCalledOnce()
+      expect(notify).toHaveBeenCalledWith(expect.objectContaining({message: expect.stringContaining('timed out')}), 'Error')
+    }
+    expect(socket.listenerCount('device.released')).toBe(0)
+    expect(emit.mock.calls.map(call => call[0])).toEqual(['group.kick', 'tx.cleanup'])
+  })
+
   it('ignores a different reservation even if the worker has gone away', async() => {
     setup(enhanceDevice({...phone, using: true, owner: {email: 'viewer@example.test', reservationId: 'old'}}))
     const button = screen.getByRole('button', {name: 'Stop Using'})
