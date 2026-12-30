@@ -2,21 +2,18 @@
 
 Devices reserved through `POST /api/v1/user/devices` carry `usage: automation`,
 unless the request sets `"usage": "manual"`.
-STF shows them as **Automated** and allows users in their device group to watch
-without taking ownership or interrupting the test. This works with Android and
-iOS devices and with the standalone control view.
+STF shows them as **Automated**. Group members can open the device in view-only
+mode, including in the standalone view, without interrupting the test.
+Android shows the live screen. On iOS devices and simulators, STF pauses
+interactive video until the automation reservation ends. For video during
+a test on Linux, see [Appium video settings](ios-provider.md#interactive-screen).
 
 ## Running a test
 
-1. Reserve the device with the automation account's STF API token. See the
-   [device reservation API](API.md#post-userdevices).
-2. Run the test through its existing Appium, WDA or ADB connection.
-3. Close the test session and release the STF reservation in cleanup, including
-   after a failure, using `DELETE /api/v1/user/devices/{serial}`.
-
-The reservation identifies automation; connecting Appium directly without an STF
-reservation does not set this status. Screen viewing does not renew the iOS
-reservation timeout.
+[Reserve a device for the test](automation/testing.md#reserve-a-device-for-a-test)
+before connecting Appium, WDA or ADB. A direct connection alone does not set
+the **Automated** status. Close the test session before releasing its reservation,
+even if the test fails.
 
 ## Watching a session
 
@@ -27,13 +24,10 @@ request. Show/hide remains available, and the information pane can be read.
 Touch, keyboard, hardware buttons, rotation, uploads and interaction panes are
 disabled.
 
-These restrictions also apply when the viewer is the automation owner or an
-administrator. The runner continues through its test connection and can release
-the reservation through the STF API. Administrators also have a separate,
-confirmed **Stop Automation** action on the Devices page and **Release
-reservation** in the viewer. The device name or card still opens view-only mode.
-These actions release the STF reservation; stop the external Appium session
-separately.
+These restrictions also apply to the automation owner and administrators.
+For reservations without a lease, administrators can choose **Stop Automation**
+on the Devices page or **Release reservation** in the viewer. After confirmation,
+STF releases the reservation. Stop the external Appium session separately.
 
 After a test ends in the open viewer, it shows **Automation finished**. Opening
 or refreshing a watch link when no test is running shows **View only** instead.
@@ -104,17 +98,14 @@ without imposing a long-press timeout. Normal Android gesture completion commits
 pending releases without resetting unrelated VNC contacts. Web and VNC input
 still share contact numbers; abort cleanup can reset the shared touch consumer.
 
-Conditional release requests supply both `reservationId` and `deviceChannel`; they fail if
-the reservation changed. The existing unconditional DELETE API remains available
-for automation cleanup.
+[Conditional release requests](API.md#delete-userdevicesserial) supply both
+`reservationId` and `deviceChannel`. They fail if the reservation changed.
 
-The iOS screen endpoint authenticates the viewer and checks the STF API. A
-non-owner must have access to the device group, and the reservation must still
-belong to the current automation owner. Periodic checks and ownership changes
-end access to that stream.
+The iOS screen endpoint authenticates the viewer and checks the STF API.
+During automation it reports the device status without streaming frames.
 
-Android uses its existing minicap transport. The STF viewer stops that stream
-when automation ends; the Android transport does not gain the iOS server's
-periodic identity and ownership checks in this feature.
+The STF viewer stops the Android stream when automation ends. Configure
+[screen access](DEPLOYMENT.md#screen-access) on standalone Android providers
+to check viewing permissions for both JPEG and H.264 streams.
 
-See the [recorded Android and iPhone demonstrations](automation-media/README.md).
+See the [Android demonstration](automation-media/README.md#android).

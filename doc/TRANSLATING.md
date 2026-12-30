@@ -13,7 +13,21 @@ Translations are managed in the [STF Transifex project](https://app.transifex.co
 
 Transifex language codes are used as-is for file names and `langs.json` keys. The repository used `ru_RU` and `ko_KR` before; they are now `ru` and `ko`.
 
-See the [README](../README.md#translating) for the commands that extract, push, pull and compile.
+## Update UI strings
+
+Run these commands from the repository root after [installing the development dependencies](development/local.md).
+
+1. After adding, moving or changing a translatable string, run `node build.mts translate-extract`. Commit the updated [stf.pot](../res/common/lang/po/stf.pot) with your change.
+2. Run `node build.mts translate-check` to check the template, language list, catalogs and placeholders. CI runs the same check during lint.
+3. Use `node build.mts translate-compile` to refresh local JSON catalogs. The webpack build also runs this step.
+
+## Sync translations
+
+The [GitHub integration](../transifex.yml) sends the template on `master` to Transifex and opens pull requests with updated translations. After merging one, run `node build.mts translate-contributors` to update the credits below.
+
+To add a language, register its Transifex code and label in [langs.json](../res/common/lang/langs.json) and run `tx pull -l <lang>` with the actual code. Include the language entry and its catalog in the same pull request.
+
+Maintainers can also sync manually with the [Transifex CLI](https://developers.transifex.com/docs/cli) and `TX_TOKEN` set in the environment. Save any local work first. `node build.mts translate` extracts and pushes the source strings, overwrites local translations with the latest catalogs, compiles them and updates the credits.
 
 ## Machine translations
 

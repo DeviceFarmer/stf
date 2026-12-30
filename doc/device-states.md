@@ -106,9 +106,8 @@ and `automation`.
   stopped or lost its connection. The device left the `device` state in `adb` (see above).
 * **What to do:** run `adb devices` on the provider host. If the device is not listed, check the
   cable, the hub and the provider process. If it is listed as `unauthorized` or `offline`, follow
-  the steps for that state. See also the
-  [troubleshooting section](../README.md#a-device-that-was-previously-connected-no-longer-shows-up-in-the-list)
-  of the README.
+  the steps for that state. For provider logs and checks on the Compose host,
+  see [Missing Android device](troubleshooting/README.md#missing-android-device).
 
 ### Offline (`offline`)
 
@@ -149,7 +148,9 @@ and `automation`.
 
 * **Cause:** a client reserved the device through the API, for example a test run or the
   [coordinator](coordinator.md).
-* **What to do:** you can watch the device but not control it. Wait until the client releases it.
+* **What to do:** open the [view-only panel](automation-viewer.md#watching-a-session)
+  or wait for release to take control. Live viewing is available on Android.
+  STF pauses interactive video on iOS during automation.
   An administrator can release it with **Stop Automation**, unless it has an automation lease
   (`automationLeaseId` is set). The coordinator and any API client that passes a `leaseId` create
   one. Such a device is released by the client that holds the lease, when the lease expires or

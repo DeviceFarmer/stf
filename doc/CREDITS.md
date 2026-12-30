@@ -8,6 +8,10 @@ DeviceFarmer does not provide consulting services other than community issue tra
 
 ## History
 
+STF began as OpenSTF at CyberAgent. The project now lives under [DeviceFarmer](https://github.com/DeviceFarmer) and is part of [OW2](https://projects.ow2.org/view/devicefarmer/).
+
+If you still use OpenSTF, switch from `openstf/stf` to [`devicefarmer/stf`](https://hub.docker.com/r/devicefarmer/stf/) on Docker Hub and from `stf` to [`@devicefarmer/stf`](https://www.npmjs.com/package/@devicefarmer/stf) on npm. Review the [upgrade guide](administration/upgrading.md) before migrating a database.
+
 ### OpenSTF
 
 > **Historical record.** This section is preserved from the OpenSTF project.
