@@ -41,7 +41,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 | [Remote control](doc/getting-started/first-device.md) | Reserve a phone, interact with its live screen and release it for the next person. |
 | [App testing](doc/user-guide/android.md#test-an-app) | Install an APK, try folded and unfolded layouts, inspect logs and take screenshots. |
 | [iOS devices](doc/user-guide/ios.md) | Control an iPhone, iPad or iOS simulator and install apps. iOS support is experimental. |
-| [Remote ADB](doc/user-guide/android.md#remote-adb) | Connect Android Studio or local SDK tools to a farm device using the `stc` CLI. |
+| [Remote ADB](doc/user-guide/android.md#remote-adb) | Connect Android Studio or SDK tools directly over ADB, or use `stc` over HTTPS if the farm runs the [ADB gateway](doc/adb-gateway.md). |
 | [Screen recording](doc/android-h264-screen.md#recording) | Save an Android session as a silent MP4 when streaming with H.264. |
 | [Device audio](doc/device-audio.md) | Listen to media playing on supported Android devices. |
 | [Element inspector](doc/user-guide/inspector.md) | Pick an element on Android or an iOS simulator and copy an Appium locator. |
@@ -61,7 +61,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 
 Run STF on a single Linux host with [Docker Compose](docker/compose/README.md) or on Kubernetes with [Helm](kubernetes/helm/README.md). See [deployment options](doc/deployment/README.md) for custom images and existing systemd installations.
 
-The local quick start uses HTTP and mock sign-in. [Secure the farm](doc/administration/security.md) before sharing it. Use dedicated test accounts because a device can retain files and sign-ins between sessions.
+STF assumes you trust everyone who can use the farm. The local quick start uses HTTP and mock sign-in. [Secure the farm](doc/administration/security.md) before sharing it. Use dedicated test accounts because a device can retain files and sign-ins between sessions.
 
 ## Requirements
 
