@@ -165,6 +165,9 @@ export class MacIosRuntime {
 
   close() {
     clearInterval(this.batteryTimer)
+    if (this.kind === 'real') {
+      realHid.stop()
+    }
     this.inspector?.close()
   }
 
@@ -197,6 +200,9 @@ export class MacIosRuntime {
     catch (error) {
       this.state = 'unavailable'
       this.lastError = error instanceof Error ? error.message : String(error)
+      if (this.kind === 'real') {
+        this.close()
+      }
       throw error
     }
   }
@@ -214,7 +220,7 @@ export class MacIosRuntime {
     , error: this.lastError
     , ios: {
         phase: this.state
-      , reason: this.lastError || 'ready'
+      , reason: this.lastError || this.state
       , attempts: 1
       , lastReadyAt: this.state === 'ready' ? new Date().toISOString() : null
       , updatedAt: new Date().toISOString()

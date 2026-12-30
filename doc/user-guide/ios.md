@@ -10,7 +10,9 @@ Run [`stf local`](../development/local.md) directly on the Mac. It discovers boo
 
 1. Install Xcode and its command line tools. Boot any iPhone or iPad simulators you want to use.
 2. For a USB iPhone, install Python 3 on the Mac. Use iOS 17 or later, enable Developer Mode, unlock the phone and trust the Mac. Open the device in Xcode to mount its developer disk image.
-3. Start `stf local` and check the [device list](../mac-ios-media/device-list.png). Restart it to discover devices you boot or connect later. Pass `--no-ios` to turn off iOS discovery.
+3. Start `stf local` and check the [device list](../mac-ios-media/device-list.png). Restart it to discover new devices you boot or connect later. Pass `--no-ios` to turn off iOS discovery.
+
+When you restart a USB iPhone or iPad from STF, it returns to the device list automatically once the Mac can control it and capture its screen. If the device asks for a passcode after restarting, unlock it in person.
 
 On both simulators and iPhones you can [tap, long press, swipe and type](../mac-ios-media/ios-control.png), use Home and Lock, install apps and reboot. Rotate the device to check [landscape layouts](../mac-ios-media/ios-landscape.png). The [Logs tab](../mac-ios-media/ios-logs.png) streams the unified log with process names in the **Tag** column. Simulators also support shutdown and the [element inspector](inspector.md).
 

@@ -39,7 +39,7 @@ async function readBody(req: http.IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown>
 }
 
-export function createMacServer(runtime: MacIosRuntime, token: string, storageUrl?: string) {
+export function createMacServer(runtime: MacIosRuntime, token: string, stop: () => void, storageUrl?: string) {
   const expected = Buffer.from('Bearer ' + token)
   const jobs = new Map<string, InstallJob>()
 
@@ -176,9 +176,20 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
       case '/source':
         json(200, await runtime.source())
         return
-      case '/power':
-        json(200, await runtime.power(input.action === 'shutdown' ? 'shutdown' : 'reboot'))
+      case '/power': {
+        const result = await runtime.power(input.action === 'shutdown' ? 'shutdown' : 'reboot')
+        if (runtime.kind === 'real' && result.action === 'reboot') {
+          // stf local restarts just this device's runtime until HID and screenshots work again.
+          // Let the reply go out first, unless the caller disconnected while devicectl ran.
+          if (res.destroyed) {
+            stop()
+            return
+          }
+          res.once('close', stop)
+        }
+        json(200, result)
         return
+      }
       default:
         json(404, {error: 'not_found'})
         return

@@ -22,12 +22,14 @@ if (token.length < 32) {
 
 const runtime = new MacIosRuntime(values.udid, values.kind === 'real' ? 'real' : 'simulator')
 await runtime.prepare()
-const server = createMacServer(runtime, token, values['storage-url'])
+const server = createMacServer(runtime, token, stop, values['storage-url'])
 const port = Number(values.port)
-const stop = () => {
-  runtime.close()
+function stop() {
   server.close()
-  process.exit(0)
+  server.closeAllConnections()
+  runtime.close()
+  // Give active screen and log requests time to clean up without holding up a restart.
+  setTimeout(() => process.exit(0), 2000).unref()
 }
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)

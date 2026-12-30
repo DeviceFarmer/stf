@@ -47,6 +47,7 @@ class RealHidBridge {
   }
 
   stop() {
+    this.udid = ''
     this.proc?.kill('SIGTERM')
     this.proc = null
     this.ready = null
@@ -135,6 +136,10 @@ class RealHidBridge {
   }
 
   private async send(command: Record<string, unknown>) {
+    // A screen capture can still ask about the display while the runtime is stopping.
+    if (!this.udid) {
+      throw new Error('CoreDevice HID is not running')
+    }
     this.ensure()
     await this.ready
     const proc = this.proc
