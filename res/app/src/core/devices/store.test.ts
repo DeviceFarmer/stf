@@ -46,7 +46,10 @@ vi.mock('../api', () => ({
 }))
 
 const {appState} = await import('../app-state')
-const {onTrackersReloaded, reloadTrackers, releaseGracePeriod, useDevice, useDevices, useUserDevices} = await import('./store')
+const {api} = await import('../api')
+const {
+  getTrackerConnectionId, onTrackersReloaded, reloadTrackers, releaseGracePeriod, useDevice, useDevices, useUserDevices
+} = await import('./store')
 
 function fire(event: string, payload: unknown) {
   handlers.get(event)?.forEach((handler) => handler(payload))
@@ -94,6 +97,64 @@ describe('shared device trackers', () => {
     expect(await change({owner: null, using: false})).toMatchObject({adminAccess: false})
     unmount()
     appState.user = null as unknown as typeof appState.user
+  })
+
+  it.each([
+    ['ungroup_request', undefined]
+    , ['owner_change', undefined]
+    , ['automatic_timeout', undefined]
+    , ['device_absent', 'device_absent']
+    , ['status_change', 'status_change']
+  ])('only carries reboot signals across a new reservation after %s', async(reason, expected) => {
+    const previousUser = appState.user
+    appState.user = {email: 'me@example.com', privilege: 'user'} as typeof appState.user
+    const {result, unmount} = renderHook(() => useDevice('a'))
+    await advance(50)
+    const change = (data: object) => fire('device.change', {important: true, data: {serial: 'a', ...data}})
+    try {
+      const owner = {email: appState.user.email, reservationId: 'first'}
+      change({owner, using: true, present: true, ready: true, status: 3})
+      change({owner: reason === 'owner_change' ? {email: 'other@example.com'} : null, likelyLeaveReason: reason})
+      change({battery: {level: 90}})
+      await advance(50)
+      expect(result.current.device?.likelyLeaveReason).toBe(reason)
+
+      change({owner: {...owner, reservationId: 'second'}, using: true})
+      await advance(50)
+      expect(result.current.device?.using).toBe(true)
+      expect(result.current.device?.likelyLeaveReason).toBe(expected)
+      change({owner: null, ready: false})
+      await advance(50)
+      expect(result.current.device?.likelyLeaveReason).toBe(expected)
+    }
+    finally {
+      unmount()
+      appState.user = previousUser
+    }
+  })
+
+  it('keeps an explicit leave reason until the same user gets a different reservation', async() => {
+    const previousUser = appState.user
+    appState.user = {email: 'me@example.com', privilege: 'user'} as typeof appState.user
+    const {result, unmount} = renderHook(() => useDevice('a'))
+    try {
+      await advance(50)
+      const join = async(reservationId: string, reason?: string) => {
+        fire('device.change', {important: true, data: {
+          serial: 'a', owner: {email: appState.user.email, reservationId}
+          , ...(reason ? {likelyLeaveReason: reason} : {})
+        }})
+        await advance(50)
+        return result.current.device?.likelyLeaveReason
+      }
+      expect(await join('first', 'ungroup_request')).toBe('ungroup_request')
+      expect(await join('first')).toBe('ungroup_request')
+      expect(await join('second')).toBeUndefined()
+    }
+    finally {
+      unmount()
+      appState.user = previousUser
+    }
   })
 
   it('reuses a released tracker within the grace period and drops it afterwards', async() => {
@@ -182,17 +243,108 @@ describe('shared device trackers', () => {
     expect(single.result.current.error).toBeNull()
     requests.length = 0
 
+    const previous = getTrackerConnectionId()
     failNextLoad = true
     act(() => fire('disconnect', undefined))
     act(() => fire('connect', undefined))
+    const connection = getTrackerConnectionId()
+    expect(connection).not.toBe(previous)
     await advance(50)
 
     expect(single.result.current.error).toBeNull()
     expect(reloaded).not.toHaveBeenCalled()
 
     await advance(1300)
+    expect(getTrackerConnectionId()).toBe(connection)
     expect(requests).toEqual(['/api/v1/devices/a', '/api/v1/devices/a'])
     expect(reloaded).toHaveBeenCalledTimes(1)
+    unsubscribe()
+    single.unmount()
+  })
+
+  it.each(['success', 'failure'])('ignores an initial %s while the reconnect load is pending', async(outcome) => {
+    failNextLoad = outcome === 'failure'
+    const single = renderHook(() => useDevice('a'))
+    let finish!: () => void
+    const get = vi.spyOn(api, 'get').mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({device: {serial: 'a', channel: 'new'}})
+    }))
+    try {
+      act(() => {
+        fire('disconnect', undefined)
+        fire('connect', undefined)
+      })
+      await advance(50)
+      expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
+      finish()
+      await advance(50)
+      expect(single.result.current.device?.channel).toBe('new')
+      expect(single.result.current.loading).toBe(false)
+    }
+    finally {
+      get.mockRestore()
+      single.unmount()
+    }
+  })
+
+  it('keeps loading if the initial request fails before the socket reconnects', async() => {
+    failNextLoad = true
+    const single = renderHook(() => useDevice('a'))
+    act(() => fire('disconnect', undefined))
+    await advance(50)
+    expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
+    act(() => fire('connect', undefined))
+    await advance(50)
+    expect(single.result.current.device?.serial).toBe('a')
+    expect(single.result.current.loading).toBe(false)
+    single.unmount()
+  })
+
+  it.each(['success', 'failure'])('ignores a late initial %s after the tracker reloads', async(outcome) => {
+    let finish!: () => void
+    const get = vi.spyOn(api, 'get').mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === 'success' ? resolve({device: {serial: 'a', channel: 'previous'}}) :
+        reject(new Error('Previous connection failed'))
+    }))
+    const single = renderHook(() => useDevice('a'))
+    try {
+      act(() => {
+        fire('disconnect', undefined)
+        fire('connect', undefined)
+      })
+      await advance(50)
+      expect(single.result.current.device?.serial).toBe('a')
+      expect(single.result.current.loading).toBe(false)
+      finish()
+      await advance(50)
+      expect(single.result.current.error).toBeNull()
+      expect(single.result.current.device?.channel).not.toBe('previous')
+    }
+    finally {
+      get.mockRestore()
+      single.unmount()
+    }
+  })
+
+  it.each(['success', 'failure'])('ignores a stale tracker %s across two rapid reconnects', async(outcome) => {
+    const reloaded = vi.fn()
+    const unsubscribe = onTrackersReloaded(reloaded)
+    const single = renderHook(() => useDevice('a'))
+    await advance(50)
+    requests.length = 0
+
+    // Both reconnects start before the first HTTP request has settled.
+    failNextLoad = outcome === 'failure'
+    act(() => {
+      fire('disconnect', undefined)
+      fire('connect', undefined)
+      fire('disconnect', undefined)
+      fire('connect', undefined)
+    })
+    await advance(1300)
+    expect(reloaded).toHaveBeenCalledTimes(1)
+    expect(requests).toEqual(['/api/v1/devices/a', '/api/v1/devices/a'])
+    expect(single.result.current.error).toBeNull()
     unsubscribe()
     single.unmount()
   })
@@ -230,21 +382,22 @@ describe('shared device trackers', () => {
     single.unmount()
   })
 
-  it('warns when reload retry attempts are exhausted', async() => {
+  it('waits for the final error when a tracker opens during a disconnect and all retries fail', async() => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const single = renderHook(() => useDevice('a'))
-    await advance(50)
-    requests.length = 0
-    failAllLoads = true
-
     act(() => fire('disconnect', undefined))
+    const single = renderHook(() => useDevice('a'))
+    failAllLoads = true
     act(() => fire('connect', undefined))
+    await advance(50)
+    expect(single.result.current).toEqual({device: undefined, loading: true, error: null})
 
     // 10 attempts, each up to 1200ms
     for (let i = 0; i < 11; i++) {
       await advance(1300)
     }
 
+    expect(single.result.current.loading).toBe(false)
+    expect(single.result.current.error).toEqual(new Error('500 Server Error'))
     expect(consoleWarn).toHaveBeenCalledWith(
       expect.stringContaining('Exhausted all retries attempting to reload device trackers')
     )
