@@ -41,7 +41,7 @@ describe('iPhone controls', () => {
   it('switches between lock and unlock and explains when physical access is needed', async() => {
     control.unlock.mockResolvedValue({body: {locked: true}})
     await render(true)
-    expect(button('Shake phone').disabled).toBe(true)
+    expect(button('Shake device').disabled).toBe(true)
     await click('Unlock screen')
     expect(control.unlock).toHaveBeenCalledOnce()
     expect(host.textContent).toContain('The iPhone is still locked. Unlock it on the device.')

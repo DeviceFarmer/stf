@@ -1,8 +1,9 @@
 import {Alert, Badge, Group, Popover, Stack, Text, Tooltip} from '@mantine/core'
 import {IconDeviceMobileCog} from '@tabler/icons-react'
 import {useEffect, useId, useState} from 'react'
+import {translateFor, useDeviceTranslation} from '@/core/devices/ipad'
 import type {Device} from '@/core/devices/types'
-import {gettext, translate, useTranslation} from '@/core/i18n'
+import {gettext, useTranslation} from '@/core/i18n'
 import {
   wdaProfileExpiryState, wdaProfileWarningWindowMs, type IosDeviceStatus
 } from '../../../../lib/util/ios-device-status'
@@ -29,8 +30,8 @@ const reasons: Record<string, string> = {
 
 const ambiguousProfile = gettext('Several WDA profiles match this device. The earliest expiry is shown; verify the installed build.')
 
-export function iosReasonText(reason: string) {
-  return translate(reasons[reason] || reasons.recovering!)
+function iosReasonText(device: Device, reason: string) {
+  return translateFor(device, reasons[reason] || reasons.recovering!)
 }
 
 function DiagnosticBadge({text, ready}: {text: string, ready: boolean}) {
@@ -43,8 +44,8 @@ function DiagnosticBadge({text, ready}: {text: string, ready: boolean}) {
 
 const hourMs = 60 * 60 * 1000
 
-function WdaHealthBadge({expiresAt, remaining, expired, ambiguous}: {
-  expiresAt: string | null, remaining: number, expired: boolean, ambiguous: boolean
+function WdaHealthBadge({device, expiresAt, remaining, expired, ambiguous}: {
+  device: Device, expiresAt: string | null, remaining: number, expired: boolean, ambiguous: boolean
 }) {
   const {t} = useTranslation()
   const [opened, setOpened] = useState(false)
@@ -61,7 +62,7 @@ function WdaHealthBadge({expiresAt, remaining, expired, ambiguous}: {
     text = t('WDA · <1h left')
   }
   const warning = ambiguous ? t(ambiguousProfile) :
-    iosReasonText(expired ? 'wda_profile_expired' : 'wda_profile_expiring')
+    iosReasonText(device, expired ? 'wda_profile_expired' : 'wda_profile_expiring')
   const localExpiry = expiresAt && Number.isFinite(remaining) ? new Date(expiresAt).toLocaleString() : null
   const description = localExpiry ? `${warning} ${localExpiry}` : warning
   return <>
@@ -92,7 +93,8 @@ function WdaHealthBadge({expiresAt, remaining, expired, ambiguous}: {
   </>
 }
 
-function IosStatusBadges({status, ready}: {status: IosDeviceStatus, ready: boolean}) {
+function IosStatusBadges({device, status}: {device: Device, status: IosDeviceStatus}) {
+  const {ready} = device
   const [, refreshClock] = useState(0)
   const {reason, wda: {profile, expiresAt}} = status
   const expiry = Date.parse(expiresAt ?? '')
@@ -145,9 +147,9 @@ function IosStatusBadges({status, ready}: {status: IosDeviceStatus, ready: boole
   }, [trackClock])
 
   return <>
-    {showWda && <WdaHealthBadge key={expiresAt} expiresAt={expiresAt}
+    {showWda && <WdaHealthBadge key={expiresAt} device={device} expiresAt={expiresAt}
       remaining={remaining} expired={expired} ambiguous={ambiguous} />}
-    {showDiagnostic && <DiagnosticBadge text={iosReasonText(diagnostic)} ready={ready} />}
+    {showDiagnostic && <DiagnosticBadge text={iosReasonText(device, diagnostic)} ready={ready} />}
   </>
 }
 
@@ -155,11 +157,11 @@ export function IosHealthBadge({device}: {device: Device}) {
   if (device.platform !== 'iOS' || !device.ios) {
     return null
   }
-  return <IosStatusBadges status={device.ios} ready={device.ready} />
+  return <IosStatusBadges device={device} status={device.ios} />
 }
 
 export function IosDeviceHealth({device}: {device: Device}) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(device)
   const status = device.ios
   if (!status) {
     return null
@@ -182,7 +184,7 @@ export function IosDeviceHealth({device}: {device: Device}) {
   return <WidgetCard title={t('iPhone status')} icon={IconDeviceMobileCog} color='blue'>
     <Stack gap='xs'>
       {status.reason !== 'ready' && !ambiguousUnknown && <Alert color={device.ready ? 'yellow' : 'red'}>
-        {iosReasonText(status.reason)}
+        {iosReasonText(device, status.reason)}
       </Alert>}
       <Text size='sm'>{t('Device Name')}: {status.name || '—'}</Text>
       <Group gap='xs'>
@@ -197,7 +199,7 @@ export function IosDeviceHealth({device}: {device: Device}) {
       <Text size='sm'>{t('Profile expires')}: {date(status.wda.expiresAt)}</Text>
       {['expiring', 'expired'].includes(status.wda.profile) &&
         status.reason !== 'wda_profile_' + status.wda.profile && <Alert color='yellow'>
-          {iosReasonText('wda_profile_' + status.wda.profile)}
+          {iosReasonText(device, 'wda_profile_' + status.wda.profile)}
         </Alert>}
       {status.wda.profile === 'ambiguous' && <Alert color='yellow'>
         {t(ambiguousProfile)}

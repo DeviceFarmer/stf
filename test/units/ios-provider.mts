@@ -306,7 +306,11 @@ describe('Linux iOS integration', function() {
     const decoder = new MjpegDecoder()
     const frames = [...Buffer.concat([jpegPart, jpegPart])]
       .flatMap(byte => decoder.feed(Uint8Array.of(byte)))
-    assert.deepEqual(frames, [jpegFrame, jpegFrame])
+    assert.deepEqual(frames, [jpegFrame, jpegFrame].map(image => ({image, rotation: null})))
+    const turned = Buffer.concat([Buffer.from('--frame\r\nContent-Type: image/jpeg\r\n' +
+      `Content-Length: ${jpegFrame.length}\r\nX-STF-Rotation: 270\r\n\r\n`), jpegFrame])
+    assert.deepEqual(new MjpegDecoder().feed(Buffer.concat([turned, jpegPart])),
+      [{image: jpegFrame, rotation: 270}, {image: jpegFrame, rotation: null}])
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Length: 99999999\r\n\r\n')))
     assert.throws(() => new MjpegDecoder().feed(Buffer.from('Content-Type: image/jpeg\r\n\r\n')))
   })
@@ -498,16 +502,24 @@ describe('Linux iOS integration', function() {
       headers: {origin, cookie: 'session=signed'}
     })
     const frames: Buffer[] = []
+    const received: string[] = []
     ws.on('message', (data, binary) => {
       if (binary) {
         frames.push(data as Buffer)
       }
+      received.push(binary ? 'picture' : String(data))
     })
     try {
       await once(ws, 'open')
       ws.send('on')
       await until(() => frames.length === 1)
       assert.deepEqual(frames, [jpegFrame])
+      const turned = Buffer.concat([Buffer.from('--frame\r\nContent-Type: image/jpeg\r\n' +
+        `Content-Length: ${jpegFrame.length}\r\nX-STF-Rotation: 90\r\n\r\n`), jpegFrame])
+      f.wdaScreens[0]!.write(Buffer.concat([turned, turned]))
+      await until(() => frames.length === 3)
+      // Only a change is told, right before the first picture it belongs to
+      assert.deepEqual(received.slice(-4), ['picture', 'rotation 90', 'picture', 'picture'])
       const tap = f.gesture(1, null)
       f.send(new wire.GestureStartMessage({seq: 0, ...tap}))
       f.send(new wire.TouchDownMessage({seq: 1, contact: 0, x: 0.25, y: 0.75, ...tap}))

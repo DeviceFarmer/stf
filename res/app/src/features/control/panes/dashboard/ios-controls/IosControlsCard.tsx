@@ -3,13 +3,14 @@ import {Alert, Button, Group, Stack, Text} from '@mantine/core'
 import {IconDeviceMobileVibration, IconLock, IconLockOpen, IconPower, IconRefresh} from '@tabler/icons-react'
 import type {Control} from '@/core/control'
 import type {Device} from '@/core/devices/types'
-import {gettext, useTranslation} from '@/core/i18n'
+import {useDeviceTranslation} from '@/core/devices/ipad'
+import {gettext} from '@/core/i18n'
 import {WidgetCard} from '@/ui/WidgetCard'
 
 type PowerAction = 'reboot' | 'shutdown'
 
 export function IosControlsCard({control, device}: {control: Control, device: Device}) {
-  const {t} = useTranslation()
+  const {t} = useDeviceTranslation(device)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [lockResult, setLockResult] = useState<boolean | null>(null)
@@ -88,7 +89,7 @@ export function IosControlsCard({control, device}: {control: Control, device: De
       </Text>}
       <Button variant='light' leftSection={<IconDeviceMobileVibration size={18} />}
         disabled={busy || locked || powerAccepted !== null} onClick={shake}>
-        {t('Shake phone')}
+        {t('Shake device')}
       </Button>
       <Text size='xs' c='dimmed'>{t('Triggers the shake gesture used by application debug menus.')}</Text>
       <Group grow preventGrowOverflow={false}>
@@ -105,7 +106,7 @@ export function IosControlsCard({control, device}: {control: Control, device: De
         <Stack gap='sm'>
           <Text size='sm'>{confirmPower === 'shutdown' ?
             t('Power off this iPhone? Control will end. Turning it on again requires physical access.') :
-            t('Restart this iPhone? Control will end. After startup, iOS may require the first unlock on the phone.')}</Text>
+            t('Restart this iPhone? Control will end. After startup, iOS may require the first unlock on the device.')}</Text>
           <Group>
             <Button color={confirmPower === 'shutdown' ? 'red' : 'blue'} loading={busy}
               onClick={() => power(confirmPower)}>{t('Confirm')}</Button>

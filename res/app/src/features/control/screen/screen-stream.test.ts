@@ -521,6 +521,25 @@ describe('iPhone WDA video', () => {
     stream.stop()
   })
 
+  it('turns with the pictures when the provider tells their rotation, before the device record does', async() => {
+    const {stream, screen, device} = fixture('iOS', false, {}, true)
+    device.display!.rotation = 0
+    const socket = Socket.instances[0]!
+    socket.open()
+    const picture = new Blob([jpegFrame()])
+    socket.message(picture)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(screen.rotation).toBe(0)
+    socket.message('rotation 90')
+    socket.message(picture)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(screen.rotation).toBe(90)
+    socket.message('rotation 45')
+    socket.message(picture)
+    expect(screen.rotation).toBe(90)
+    stream.stop()
+  })
+
   it('stops manual video when automation takes the reservation', async() => {
     const {stream, device, onDisplayError, onWdaInputReady} = fixture('iOS', false,
       {owner: {email: 'owner@example.test'}}, true)

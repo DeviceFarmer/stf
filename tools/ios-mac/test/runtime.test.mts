@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import {batteryStatus, isLocked} from '../runtime.mts'
+import {batteryStatus, interfaceRotation, isLocked, pictureRotation} from '../runtime.mts'
 
 describe('Mac iOS runtime', () => {
   it('reads the battery from the values of lockdown', () => {
@@ -19,5 +19,25 @@ describe('Mac iOS runtime', () => {
     assert.equal(isLocked(result(true)), true)
     assert.equal(isLocked(result(false)), false)
     assert.equal(isLocked({}), false)
+  })
+
+  it('reads which way up a simulator shows its interface from its first screen', () => {
+    const screens = (name: string) => `(1) LCD:\n        UI Orientation: ${name}\n    (2) TVOut:\n        UI Orientation: Ambiguous\n`
+    assert.deepEqual(['Portrait', 'Landscape Right', 'Portrait Upside Down', 'Landscape Left', 'Ambiguous']
+      .map(name => interfaceRotation(screens(name))), [0, 90, 180, 270, null])
+    assert.equal(interfaceRotation(''), null)
+  })
+
+  it('believes the shape of a picture over what was told of it', () => {
+    const upright = {width: 1640, height: 2360}
+    const sideways = {width: 2360, height: 1640}
+    assert.equal(pictureRotation(upright, [180, 0, 90]), 180)
+    assert.equal(pictureRotation(sideways, [270, 90, 0]), 270)
+    // Told before the screen turned
+    assert.equal(pictureRotation(sideways, [180, 270, 180]), 270)
+    // The screen has yet to turn
+    assert.equal(pictureRotation(sideways, [0, 0, 270]), 270)
+    assert.equal(pictureRotation(upright, [null, 90, 180]), 180)
+    assert.equal(pictureRotation(sideways, [null, 0, 0]), 90)
   })
 })

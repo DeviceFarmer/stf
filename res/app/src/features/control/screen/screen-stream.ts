@@ -1170,6 +1170,8 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     const iphone = isIPhone()
     connectedAccess = iphone ? null : accessKey()
     const native = iphone && !wdaScreen
+    // Of the pictures that follow, if the provider tells it
+    let frameRotation: number | null = null
     socket.binaryType = native || !iphone ? 'arraybuffer' : 'blob'
     ws = socket
     lastSize = null
@@ -1181,7 +1183,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         return
       }
       const display = getDevice().display
-      screen.rotation = native ? 0 : (androidDisplay?.rotation ?? display?.rotation ?? 0)
+      screen.rotation = native ? 0 : (androidDisplay?.rotation ?? frameRotation ?? display?.rotation ?? 0)
 
       if (message.data instanceof ArrayBuffer) {
         if (!iphone) {
@@ -1203,6 +1205,11 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
           canControlIPhone() && shouldUpdateScreen()) {
           hevcInput = 'ready'
           options.onInputReady(sessionId)
+        }
+      }
+      else if (typeof message.data === 'string' && /^rotation (0|90|180|270)$/.test(message.data)) {
+        if (iphone && wdaScreen) {
+          frameRotation = Number(message.data.slice('rotation '.length))
         }
       }
       else if (message.data === 'hevc automation') {
