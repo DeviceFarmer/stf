@@ -119,8 +119,9 @@ async function discover(): Promise<MacDevice[]> {
       })
     }
   }
-  catch {
+  catch (error) {
     // Real-device discovery is optional when CoreDevice is unavailable.
+    process.stderr.write('Unable to discover USB iPhones: ' + String(error) + '\n')
   }
   return devices
 }
