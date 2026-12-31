@@ -1,6 +1,7 @@
 import {memo, useState} from 'react'
-import {ActionIcon, Anchor, Button, Group, TextInput} from '@mantine/core'
+import {Anchor, Group, TextInput} from '@mantine/core'
 import {IconCheck, IconPencil, IconWorld, IconX} from '@tabler/icons-react'
+import {Button, type ButtonProps} from '@/components/ui/button'
 import {canStopAdbTunnel} from '@/core/devices/adb-tunnels'
 import {statusNameAction} from '@/core/devices/enhance'
 import {updateDeviceNote} from '@/core/devices/store'
@@ -26,14 +27,20 @@ export const StatusButton = memo(function StatusButton({device, actions, adbActi
   const release = canStopAdbTunnel(device, adbActive) || canStopKept(device)
   const actionable = Boolean(release || device.usable || device.state === 'automation') ||
     (actions.adminMode && device.state === 'busy' && Boolean(device.owner))
+  const danger = release || stopAutomation
   const defaultLabel = stopAutomation ? t('Stop Automation') : statusNameAction(device.state)
+
+  let variant: ButtonProps['variant'] = actionable ? 'outline' : 'ghost'
+  if (danger) {
+    variant = 'destructive-outline'
+  }
+  else if (device.using) {
+    variant = 'default'
+  }
 
   return (
     <Button
-      size='compact-xs'
-      radius='xl'
-      color={release || stopAutomation ? 'red' : stateColor(device.state)}
-      variant={device.using ? 'filled' : 'light'}
+      variant={variant}
       className={`device-status ${stateClass(device.state)} ${actionable ? '' : classes.inert}`}
       loading={pending}
       onClick={(event) => {
@@ -44,6 +51,9 @@ export const StatusButton = memo(function StatusButton({device, actions, adbActi
         }
       }}
     >
+      {!danger && !device.using && (
+        <span className={classes.stateDot} style={{background: `var(--mantine-color-${stateColor(device.state)}-6)`}} />
+      )}
       {release ? t('Stop Using') : defaultLabel}
     </Button>
   )
@@ -173,12 +183,12 @@ export function NoteCell({device}: {device: Device}) {
             }
           }}
         />
-        <ActionIcon size='sm' variant='light' color='green' onClick={() => save(draft)} aria-label={t('Save')}>
+        <Button variant='secondary' size='icon' onClick={() => save(draft)} aria-label={t('Save')}>
           <IconCheck size={14} />
-        </ActionIcon>
-        <ActionIcon size='sm' variant='light' color='gray' onClick={() => setDraft(null)} aria-label={t('Cancel')}>
+        </Button>
+        <Button variant='ghost' size='icon' onClick={() => setDraft(null)} aria-label={t('Cancel')}>
           <IconX size={14} />
-        </ActionIcon>
+        </Button>
       </Group>
     )
   }
@@ -186,16 +196,15 @@ export function NoteCell({device}: {device: Device}) {
   return (
     <Group gap={6} wrap='nowrap' className={`device-note ${classes.note}`}>
       <span>{device.notes || ''}</span>
-      <ActionIcon
-        size='xs'
-        variant='subtle'
-        color='gray'
+      <Button
+        variant='ghost'
+        size='icon'
         className={`device-note-edit ${classes.noteEdit}`}
         onClick={() => setDraft(device.notes || '')}
         aria-label={t('Notes')}
       >
         <IconPencil size={12} />
-      </ActionIcon>
+      </Button>
     </Group>
   )
 }
