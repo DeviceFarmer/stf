@@ -25,6 +25,7 @@ import {
   , type OnNodesChange
 } from '@xyflow/react'
 import sortBy from 'lodash/sortBy'
+import xor from 'lodash/xor'
 import '@xyflow/react/dist/base.css'
 import '@/components/ui/tokens.css'
 import {Frame} from './frame'
@@ -198,6 +199,12 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   const frameBoxes = boxesOf(frames)
   const boxOf = (id: string) => [...shown, ...sections].find((item) => item.id === id)?.box
   const visible = selected.filter(boxOf)
+  const inside = (id: string) => contentsOf(id, sectionBoxes, frameBoxes)
+
+  // The section that works like a canvas of its own, until something outside of it is selected
+  const [opened, setOpened] = useState<string | null>(null)
+  const open = opened !== null && sectionBoxes[opened] && selected.every((id) => inside(opened).includes(id)) ?
+    opened : null
 
   // React Flow reports several changes before the next render
   const latest = useRef(selected)
@@ -210,6 +217,15 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
 
   // Where that was. A drag that starts in a section selects what is in it, not the section.
   const paneStart = useRef<Point>({x: 0, y: 0})
+
+  // What the selection box covers, for as long as there is one. Not all of it gets selected.
+  const [covered, setCovered] = useState<string[] | null>(null)
+  const latestCovered = useRef<string[] | null>(null)
+
+  function cover(ids: string[] | null) {
+    latestCovered.current = ids
+    setCovered(ids)
+  }
 
   const carried = useRef<Carried[]>([])
 
@@ -250,18 +266,38 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   function clickPane(event: MouseEvent) {
     // React Flow deselects everything after this
     onPane.current = false
+    cover(null)
     const section = sectionAt(flow.screenToFlowPosition({x: event.clientX, y: event.clientY}), sectionBoxes)
-    if (!isAdditive(event)) {
-      select(section ? [section] : [])
+    const pressed = section && section !== open ? [section] : []
+    select(isAdditive(event) ? [...new Set([...selected, ...pressed])] : pressed)
+  }
+
+  function openSection(id: string) {
+    setOpened(id)
+    select([])
+  }
+
+  function onDoubleClick(event: MouseEvent) {
+    const element = event.target as Element
+    const section = sectionAt(flow.screenToFlowPosition({x: event.clientX, y: event.clientY}), sectionBoxes)
+    if (section && (element.matches('[data-section-area]') || !element.closest('[data-frame], [data-section]'))) {
+      openSection(section)
     }
-    else if (section) {
-      select([...selected, section])
-    }
+  }
+
+  /** What to select of the things that the selection box covers. */
+  function selectable(ids: string[]): string[] {
+    const found = ids.filter((id) => (
+      (!open || inside(open).includes(id)) && !(sectionBoxes[id] && holds(sectionBoxes[id], paneStart.current))))
+
+    // A section stands for what is in it
+    const held = found.filter((id) => sectionBoxes[id]).flatMap(inside)
+    return found.filter((id) => !held.includes(id))
   }
 
   function startMove(ids: string[]) {
     carried.current = ids.filter((id) => sectionBoxes[id]).flatMap((by) => (
-      contentsOf(by, sectionBoxes, frameBoxes).filter((id) => !ids.includes(id)).map((id): Carried => {
+      inside(by).filter((id) => !ids.includes(id)).map((id): Carried => {
         const box = (sectionBoxes[id] ?? frameBoxes[id])!
         return {id, by, dx: box.x - sectionBoxes[by]!.x, dy: box.y - sectionBoxes[by]!.y}
       })))
@@ -301,17 +337,16 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   const onNodesChange: OnNodesChange<CanvasNode> = (changes) => {
     moveItems(changes.getByType('position').flatMap(({id, dragging, position}) => (
       dragging && position ? [{id, position}] : [])))
-    if (onPane.current) {
-      const ids = new Set(latest.current)
-      for (const change of changes.getByType('select')) {
-        const section = sectionBoxes[change.id]
-        if (section && holds(section, paneStart.current)) {
-          continue
-        }
+    const changed = changes.getByType('select')
+    if (onPane.current && changed.length) {
+      const ids = new Set(latestCovered.current ?? latest.current)
+      for (const change of changed) {
         ids[change.selected ? 'add' : 'delete'](change.id)
       }
-      if (ids.size !== latest.current.length || latest.current.some((id) => !ids.has(id))) {
-        select([...ids])
+      cover([...ids])
+      const next = selectable([...ids])
+      if (xor(next, latest.current).length) {
+        select(next)
       }
     }
   }
@@ -319,21 +354,32 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event)
     const element = event.target as Element
-    if (element.closest('[data-entered]') || element.matches(textFields) || !visible.length) {
+    if (element.closest('[data-entered]') || element.matches(textFields)) {
+      return
+    }
+    if (!visible.length) {
+      if (event.key === 'Escape' && open) {
+        setOpened(null)
+        select([open])
+      }
       return
     }
     const arrow = arrows[event.key]
     if (arrow) {
       event.preventDefault()
       const by = event.shiftKey ? bigStep : step
-      const inside = visible.filter((id) => sectionBoxes[id])
-        .flatMap((id) => contentsOf(id, sectionBoxes, frameBoxes))
-      onBoxesChange(Object.fromEntries([...visible, ...inside].map((id) => (
+      const contents = visible.filter((id) => sectionBoxes[id]).flatMap(inside)
+      onBoxesChange(Object.fromEntries([...visible, ...contents].map((id) => (
         [id, moveBox((sectionBoxes[id] ?? frameBoxes[id])!, arrow[0] * by, arrow[1] * by)]))))
     }
-    else if (event.key === 'Enter' && visible.length === 1 && frameBoxes[visible[0]!]) {
+    else if (event.key === 'Enter' && visible.length === 1) {
       event.preventDefault()
-      onEnteredChange?.(visible[0]!)
+      if (sectionBoxes[visible[0]!]) {
+        openSection(visible[0]!)
+      }
+      else {
+        onEnteredChange?.(visible[0]!)
+      }
     }
     else if (event.key === 'Escape') {
       select([])
@@ -399,7 +445,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
     , position: {x: box.x, y: box.y}
     , width: box.width
     , height: box.height
-    , selected: selected.includes(id)
+    , selected: (covered ?? selected).includes(id)
 
     // Placed without a transform and a level of its own, so that titles and handles can be over all frames
     , style: {transform: 'none', left: box.x, top: box.y, zIndex: 'auto'}
@@ -426,13 +472,14 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
     , position: {x: box.x, y: box.y}
     , width: box.width
     , height: box.height
-    , selected: selected.includes(id)
+    , selected: (covered ?? selected).includes(id)
     , style: {transform: 'none', left: box.x, top: box.y, zIndex: 'auto', pointerEvents: 'none'}
     , data: {
       label
       , box
       , selected: selected.includes(id)
       , resizable: selected.length === 1 && selected[0] === id
+      , open: id === open
       , target: id === target
       , zIndex: largestFirst.indexOf(id)
       , onPress: (event) => press(id, event)
@@ -459,6 +506,12 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
         onPane.current = !(event.target as Element).closest('[data-frame], [data-section]')
         if (onPane.current) {
           paneStart.current = flow.screenToFlowPosition({x: event.clientX, y: event.clientY})
+          if (event.button === 0) {
+            cover(null)
+            if (open && !holds(sectionBoxes[open]!, paneStart.current)) {
+              setOpened(null)
+            }
+          }
           event.currentTarget.focus({preventScroll: true})
         }
         onPointerDownCapture?.(event)
@@ -468,6 +521,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       onPointerUp={onDrawUp}
       onPointerCancel={() => setDraft(null)}
       onKeyDown={onKey}
+      onDoubleClick={onDoubleClick}
     >
       <ReactFlow
         nodes={[...sectionNodes, ...frameNodes]}
@@ -477,6 +531,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
         onNodeDragStart={(_event, _node, dragged) => startMove(dragged.map(({id}) => id))}
         onNodeDragStop={endMove}
         onPaneClick={clickPane}
+        onSelectionEnd={() => cover(null)}
         nodeDragThreshold={3}
         nodesFocusable={false}
         nodesConnectable={false}

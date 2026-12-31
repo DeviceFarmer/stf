@@ -20,6 +20,9 @@ export interface SectionProps {
   resizable?: boolean
   onPress?: (event: PointerEvent) => void
 
+  /** Whether the pointer works on what is in the section, after a double click on it. */
+  open?: boolean
+
   /** Whether something is about to be dropped in the section. */
   target?: boolean
 
@@ -64,10 +67,11 @@ function TitleInput({label, onDone}: {label: string, onDone: (label: string) => 
 
 /**
  * A titled area of the canvas that holds frames and other sections, the way Figma does it. Only its title is in the
- * way of the pointer until it is selected, so that a drag inside can select frames. See WorkspaceCanvas.
+ * way of the pointer until it is selected, so that a drag inside can select frames. A selected section is dragged
+ * itself, until a double click opens it. See WorkspaceCanvas.
  */
 export function Section({label, onLabelChange, box, onResize, selected = false, resizable = selected, onPress,
-  target = false, zIndex = 0}: SectionProps) {
+  open = false, target = false, zIndex = 0}: SectionProps) {
   const [renaming, setRenaming] = useState(false)
   return (
     <div
@@ -77,6 +81,7 @@ export function Section({label, onLabelChange, box, onResize, selected = false, 
       style={{'--section-z': zIndex} as CSSProperties}
       data-section
       data-selected={selected || undefined}
+      data-open={open || undefined}
       data-target={target || undefined}
       onPointerDown={onPress}
     >

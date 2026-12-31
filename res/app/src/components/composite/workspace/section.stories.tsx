@@ -45,7 +45,10 @@ const meta = preview.meta({
   , argTypes: {height: {control: false}}
 })
 
-/** Move it by its title, drop a frame in it, double click the title to rename it, or draw another one. */
+/**
+ * Move it by its title, drop a frame in it, double click the title to rename it, or draw another one.
+ * A double click in it opens it, so that a drag selects what is in it. Escape goes back.
+ */
 export const Playground = meta.story()
 
 export const Compare = meta.story({

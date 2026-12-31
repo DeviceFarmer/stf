@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {MantineProvider} from '@mantine/core'
 import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
-import {CanvasProvider, WorkspaceCanvas} from './canvas'
+import {CanvasProvider, WorkspaceCanvas, type CanvasSection} from './canvas'
 import type {FrameBoxes} from './frame-box'
 
 const start: FrameBoxes = {
@@ -28,7 +28,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function Example({initial, entered}: {initial: string[], entered: string | null}) {
+// Around both frames
+const area: CanvasSection = {id: 'Area', label: 'Area', box: {x: 0, y: 0, width: 1000, height: 1000}}
+
+function Example({initial, entered, sections = []}: {
+  initial: string[]
+  entered: string | null
+  sections?: CanvasSection[]
+}) {
   const [currentBoxes, setBoxes] = useState(start)
   const [currentSelected, setSelected] = useState(initial)
   boxes = currentBoxes
@@ -38,6 +45,7 @@ function Example({initial, entered}: {initial: string[], entered: string | null}
       frames={Object.entries(currentBoxes).map(([id, box]) => (
         {id, label: id, box, minWidth: 50, maxWidth: 400, content: <input aria-label={`Inside ${id}`} />}))}
       onBoxesChange={(changed) => setBoxes((current) => ({...current, ...changed}))}
+      sections={sections}
       selected={currentSelected}
       onSelectedChange={setSelected}
       entered={entered}
@@ -46,10 +54,10 @@ function Example({initial, entered}: {initial: string[], entered: string | null}
   )
 }
 
-function renderCanvas(initial: string[] = [], entered: string | null = null) {
+function renderCanvas(initial: string[] = [], entered: string | null = null, sections: CanvasSection[] = []) {
   render(
     <MantineProvider>
-      <CanvasProvider><Example initial={initial} entered={entered} /></CanvasProvider>
+      <CanvasProvider><Example initial={initial} entered={entered} sections={sections} /></CanvasProvider>
     </MantineProvider>
   )
 }
@@ -134,4 +142,34 @@ it('clears the selection with Escape', () => {
   renderCanvas(['Phone'])
   fireEvent.keyDown(title('Phone'), {key: 'Escape'})
   expect(selected).toEqual([])
+})
+
+it('opens a section with a double click or Enter, and goes back to it with Escape', () => {
+  renderCanvas(['Area'], null, [area])
+  const section = frame('Area')
+  const canvas = document.querySelector('[data-canvas]')!
+  fireEvent.doubleClick(section.querySelector('[data-section-area]')!, {clientX: 20, clientY: 20})
+  expect(selected).toEqual([])
+  expect(section.hasAttribute('data-open')).toBe(true)
+
+  // What is in it can be selected without leaving it
+  click(cover('Phone'))
+  expect(selected).toEqual(['Phone'])
+  expect(section.hasAttribute('data-open')).toBe(true)
+
+  fireEvent.keyDown(canvas, {key: 'Escape'})
+  expect(selected).toEqual([])
+  fireEvent.keyDown(canvas, {key: 'Escape'})
+  expect(selected).toEqual(['Area'])
+  expect(section.hasAttribute('data-open')).toBe(false)
+
+  fireEvent.keyDown(canvas, {key: 'Enter'})
+  expect(section.hasAttribute('data-open')).toBe(true)
+})
+
+it('leaves a double click on the title of a section or in a frame to them', () => {
+  renderCanvas(['Area'], null, [area])
+  fireEvent.doubleClick(title('Area'), {clientX: 20, clientY: 20})
+  fireEvent.doubleClick(cover('Phone'), {clientX: 150, clientY: 100})
+  expect(frame('Area').hasAttribute('data-open')).toBe(false)
 })
