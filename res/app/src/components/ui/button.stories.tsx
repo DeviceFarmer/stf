@@ -8,7 +8,7 @@ const variants: ButtonVariant[] = [
 ]
 
 const meta = preview.meta({
-  title: 'ui/Button'
+  title: 'Primitives/Button'
   , component: Button
   , args: {children: 'Button'}
   , argTypes: {

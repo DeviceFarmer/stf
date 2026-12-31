@@ -63,6 +63,6 @@ Run `npm test` for lint, CLI checks and unit tests. Run `npm run test:component`
 
 ## Build a UI component
 
-Shared components are in `res/app/src/components/ui`. Run `npm run storybook` to see them next to their design references. The [ui-component skill](../../.claude/skills/ui-component/SKILL.md) describes how to add one, step by step. In Claude Code, run `/ui-component <name>` to follow it.
+Shared components are in `res/app/src/components`: primitives such as Button in `ui`, and composites made of them in `composite`. Run `npm run storybook` to see them next to their design references. The [ui-component skill](../../.claude/skills/ui-component/SKILL.md) describes how to add one, step by step. In Claude Code, run `/ui-component <name>` to follow it.
 
 [Contribution guide](../../CONTRIBUTING.md) · [Translations](../TRANSLATING.md) · [All guides](../README.md)

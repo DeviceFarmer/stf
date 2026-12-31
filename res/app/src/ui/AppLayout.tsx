@@ -216,7 +216,8 @@ export function AppLayout() {
   const contactEmail = useContactEmail()
   const [opened, {toggle, close}] = useDisclosure(false)
   const alertMessage = useAlertMessage()
-  const hideMenu = basicMode || standalone
+  // The canvas fills the window and has panels of its own
+  const hideMenu = basicMode || standalone || location.pathname === '/canvas'
   const isControlRoute = location.pathname.startsWith('/control')
   const mainRef = useRef<HTMLElement>(null)
   const previousSection = useRef<string | undefined>(undefined)

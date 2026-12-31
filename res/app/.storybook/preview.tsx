@@ -6,6 +6,7 @@ import '@mantine/core/styles.css'
 
 export default definePreview({
   addons: [addonA11y()]
+  , parameters: {options: {storySort: {order: ['Primitives', 'Composites']}}}
   , globalTypes: {
     scheme: {
       toolbar: {

@@ -1,6 +1,6 @@
 ---
 name: ui-component
-description: Build or change a shared component of the STF web UI (res/app/src/components/ui), one at a time - references first, then the component on Mantine, its stories, a sample integration, and a person's approval. Use when someone asks for a new UI component, to restyle one, or to move a page of STF to the shared components.
+description: Build or change a shared component of the STF web UI (res/app/src/components), one at a time - references first, then the component on Mantine, its stories, a sample integration, and a person's approval. Use when someone asks for a new UI component, to restyle one, or to move a page of STF to the shared components.
 argument-hint: <component name>
 ---
 
@@ -15,9 +15,13 @@ that person, never Claude. Stop at every point marked **Reviewer**, and don't bu
   it. No Tailwind, no other component library in the app.
 - **One set of components.** The classic pages and the canvas
   ([#1351](https://github.com/DeviceFarmer/stf/issues/1351)) share them. Before making one, search
-  `components/ui` and `ui/` for one to extend.
+  `components/` and `ui/` for one to extend.
 - **The API follows shadcn's**: `variant`, `size`, `asChild`, plain children, native props passed on.
-- **Self-contained**: a file in `components/ui` imports nothing from the rest of STF.
+- **Primitives and composites are separate.** A primitive is one control, such as Button: it goes in
+  `components/ui`, under `Primitives/` in Storybook. A composite is made of primitives or lays out a part
+  of the screen, such as SidePanel: `components/composite/<module>`, under `Composites/`.
+- **Self-contained**: a file in `components/` imports nothing from the rest of STF. Every component has
+  its own stories, and the pages only put components together.
 - **Both colour schemes** and the keyboard always work. On touch screens the targets get larger.
 - Small pull requests that work on their own.
 
@@ -38,7 +42,7 @@ and the references, not from guesses.
 
 ## 2. Build
 
-In `res/app/src/components/ui/`:
+In `res/app/src/components/ui/`, or `res/app/src/components/composite/<module>/`:
 
 | File | What it holds |
 | --- | --- |
