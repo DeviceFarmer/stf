@@ -142,7 +142,7 @@ export function macProviderArgs(
     , '--api-url=http://127.0.0.1:' + options.apiPort
     , '--public-origin=' + origin
     , '--storage-url=http://127.0.0.1:' + options.storagePort + '/'
-    , '--screen-url=' + origin.replace('http:', 'ws:') + '/ios/' + id + '/screen'
+    , '--screen-url=' + origin.replace(/^http/, 'ws') + '/ios/' + id + '/screen'
     , '--connect-push=' + options.push, '--connect-sub=' + options.sub
     // yargs strips one pair of quotes from --key=value. Keep literal quotes in both names.
     , '--name="' + options.providerName + '"', '--market-name="' + device.name + '"']

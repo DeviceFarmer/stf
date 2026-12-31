@@ -610,7 +610,8 @@ var handler = async function(argv: LocalArgs) {
   }
   else if (process.platform === 'darwin' && argv.ios) {
     ios = await prepareMacIos({
-      publicOrigin: util.format('http://%s:%d', argv.publicIp, argv.port)
+      publicOrigin: new URL(argv.appUrl ||
+        util.format('http://%s:%d', argv.publicIp, argv.port)).origin
     , provider: argv.provider
     , apiPort: argv.apiPort, storagePort: argv.storagePort
     , push: argv.bindDevPull, sub: argv.bindDevPub
