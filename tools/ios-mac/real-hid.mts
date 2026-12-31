@@ -4,7 +4,6 @@ import {fileURLToPath} from 'node:url'
 import {builtOnce} from './built.mts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
-const script = path.join(root, 'coredevice_hid.py')
 const requirement = 'pymobiledevice3==11.32.0'
 
 export function ensurePython() {
@@ -25,6 +24,7 @@ export function ensurePython() {
 }
 
 class RealHidBridge {
+  private readonly script: string
   private proc: ChildProcessWithoutNullStreams | null = null
   private buffer = ''
   private pending: Array<{resolve: (reply: string) => void, reject: (error: Error) => void}> = []
@@ -34,8 +34,16 @@ class RealHidBridge {
   private started = false
   private startWaiters: Array<{resolve: () => void, reject: (error: Error) => void}> = []
 
-  start(udid: string) {
+  constructor(script: string) {
+    this.script = path.join(root, script)
+  }
+
+  use(udid: string) {
     this.udid = udid
+  }
+
+  start(udid: string) {
+    this.use(udid)
     return this.run({op: 'ping'})
   }
 
@@ -59,7 +67,7 @@ class RealHidBridge {
     }
     this.started = false
     this.buffer = ''
-    const proc = spawn(ensurePython(), [script, this.udid], {stdio: ['pipe', 'pipe', 'pipe']})
+    const proc = spawn(ensurePython(), [this.script, this.udid], {stdio: ['pipe', 'pipe', 'pipe']})
     proc.stderr.on('data', (chunk: Buffer) => {
       process.stderr.write(chunk)
     })
@@ -153,4 +161,6 @@ class RealHidBridge {
   }
 }
 
-export const realHid = new RealHidBridge()
+export const realHid = new RealHidBridge('coredevice_hid.py')
+// A process of its own, so that a capture does not hold up touches
+export const realScreen = new RealHidBridge('coredevice_screen.py')

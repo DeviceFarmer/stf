@@ -8,7 +8,7 @@ import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {AppiumSource} from './appium.mts'
 import {hid} from './hid.mts'
-import {ensurePython, realHid} from './real-hid.mts'
+import {ensurePython, realHid, realScreen} from './real-hid.mts'
 
 export interface MacDeviceInfo {
   ProductType: string
@@ -118,6 +118,42 @@ export function isLocked(json: {result?: {passcodeRequired?: boolean}}) {
   return json.result?.passcodeRequired === true
 }
 
+// Xcode 26 does not know the option that leaves out deprecated fields.
+async function devicectlJson(args: string[], file: string, timeout: number): Promise<unknown> {
+  const command = ['devicectl', ...args, '--json-output', file]
+  await run('xcrun', [...command, '--omit-deprecated-fields-in-json'], timeout).catch(error => {
+    if (!/unknown option/i.test(String(error))) {
+      throw error
+    }
+    return run('xcrun', command, timeout)
+  })
+  return JSON.parse(await fs.readFile(file, 'utf8'))
+}
+
+interface DeviceDetails {
+  result?: {
+    properties?: {
+      hardware?: {marketingName?: string, productType?: string, udid?: string}
+      software?: {osVersionNumber?: {stringValue?: string}}
+      state?: {name?: string}
+    }
+    // Xcode 26
+    hardwareProperties?: {marketingName?: string, productType?: string}
+    deviceProperties?: {name?: string, osVersionNumber?: string}
+  }
+}
+
+export function deviceInfo({result}: DeviceDetails, udid: string): MacDeviceInfo {
+  const hardware = result?.properties?.hardware || result?.hardwareProperties
+  const name = result?.properties?.state?.name || result?.deviceProperties?.name
+  return {
+    ProductType: hardware?.productType || hardware?.marketingName || 'iPhone'
+  , ProductVersion: result?.properties?.software?.osVersionNumber?.stringValue ||
+      result?.deviceProperties?.osVersionNumber || 'unknown'
+  , DeviceName: name || hardware?.marketingName || udid
+  }
+}
+
 // The values of lockdown's battery domain
 export function batteryStatus(values: Record<string, unknown>) {
   const level = values.BatteryCurrentCapacity
@@ -141,6 +177,7 @@ export class MacIosRuntime {
   lastError: string | null = null
   info: MacDeviceInfo | null = null
   locked = false
+  private devicectlCaptures = true
   // Simulators have none
   battery: ReturnType<typeof batteryStatus> = null
   telemetryAt: string | null = null
@@ -179,6 +216,7 @@ export class MacIosRuntime {
         await hid.run(['ping', this.udid])
       }
       else {
+        realScreen.use(this.udid)
         await realHid.start(this.udid)
         this.locked = await this.readLockState()
         await this.readBattery()
@@ -284,10 +322,7 @@ export class MacIosRuntime {
   private async captureActiveDisplay(file: string) {
     let display = await this.activeDisplay()
     for (let attempt = 0; ; attempt++) {
-      await run('xcrun', [
-        'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid
-      , ...(display ? ['--display-unique-id', display.id] : []), '--destination', file
-      ], 20000)
+      await this.captureDisplay(file, display?.id)
       const image = await fs.readFile(file)
       const now = await this.activeDisplay()
       if (!now) {
@@ -300,6 +335,26 @@ export class MacIosRuntime {
       }
       display = now
     }
+  }
+
+  private async captureDisplay(file: string, displayId?: string) {
+    if (this.devicectlCaptures) {
+      try {
+        await run('xcrun', [
+          'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid
+        , ...(displayId ? ['--display-unique-id', displayId] : []), '--destination', file
+        ], 20000)
+        return
+      }
+      catch (error) {
+        // Xcode 26 has no such command and rejects its options.
+        if (!/unknown option|unexpected argument/i.test(String(error))) {
+          throw error
+        }
+        this.devicectlCaptures = false
+      }
+    }
+    await realScreen.run({op: 'screenshot', file})
   }
 
   // Null if the phone does not say it soon, so that a lost helper does not stop the picture
@@ -539,11 +594,9 @@ export class MacIosRuntime {
   private async readLockState() {
     const file = path.join(os.tmpdir(), `stf-mac-lock-${this.udid}.json`)
     try {
-      await run('xcrun', [
-        'devicectl', 'device', 'info', 'lockState', '--device', this.udid
-      , '--json-output', file, '--omit-deprecated-fields-in-json'
-      ], 15000)
-      return isLocked(JSON.parse(await fs.readFile(file, 'utf8')))
+      return isLocked(await devicectlJson(
+        ['device', 'info', 'lockState', '--device', this.udid], file, 15000
+      ) as Parameters<typeof isLocked>[0])
     }
     catch {
       return false
@@ -570,25 +623,8 @@ export class MacIosRuntime {
       throw new Error('Simulator ' + this.udid + ' is not available')
     }
     const file = path.join(os.tmpdir(), `stf-mac-info-${this.udid}.json`)
-    await run('xcrun', [
-      'devicectl', 'device', 'info', 'details', '--device', this.udid
-    , '--json-output', file, '--omit-deprecated-fields-in-json'
-    ], 20000)
-    const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
-      result?: {
-        properties?: {
-          hardware?: {marketingName?: string, productType?: string, udid?: string}
-          software?: {osVersionNumber?: {stringValue?: string}}
-          state?: {name?: string}
-        }
-      }
-    }
-    const properties = json.result?.properties
-    const version = properties?.software?.osVersionNumber?.stringValue || 'unknown'
-    return {
-      ProductType: properties?.hardware?.productType || properties?.hardware?.marketingName || 'iPhone'
-    , ProductVersion: version
-    , DeviceName: properties?.state?.name || properties?.hardware?.marketingName || this.udid
-    }
+    return deviceInfo(await devicectlJson(
+      ['device', 'info', 'details', '--device', this.udid], file, 20000
+    ) as DeviceDetails, this.udid)
   }
 }

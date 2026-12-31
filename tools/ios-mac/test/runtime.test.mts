@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {describe, it} from 'node:test'
-import {batteryStatus, interfaceRotation, isLocked, pictureRotation, shrinkOptions} from '../runtime.mts'
+import {batteryStatus, deviceInfo, interfaceRotation, isLocked, pictureRotation, shrinkOptions} from '../runtime.mts'
 
 describe('Mac iOS runtime', () => {
   it('reads the battery from the values of lockdown', () => {
@@ -19,6 +19,19 @@ describe('Mac iOS runtime', () => {
     assert.equal(isLocked(result(true)), true)
     assert.equal(isLocked(result(false)), false)
     assert.equal(isLocked({}), false)
+  })
+
+  it('reads the device details of Xcode 26 and of newer versions', () => {
+    const info = {ProductType: 'iPhone12,1', ProductVersion: '27.0', DeviceName: 'Lab iPhone'}
+    const hardware = {marketingName: 'iPhone 11', productType: 'iPhone12,1'}
+    assert.deepEqual(deviceInfo({result: {properties: {
+      hardware, software: {osVersionNumber: {stringValue: '27.0'}}, state: {name: 'Lab iPhone'}
+    }}}, 'TEST01'), info)
+    assert.deepEqual(deviceInfo({result: {
+      hardwareProperties: hardware, deviceProperties: {name: 'Lab iPhone', osVersionNumber: '27.0'}
+    }}, 'TEST01'), info)
+    assert.deepEqual(deviceInfo({}, 'TEST01')
+    , {ProductType: 'iPhone', ProductVersion: 'unknown', DeviceName: 'TEST01'})
   })
 
   it('reads which way up a simulator shows its interface from its first screen', () => {
