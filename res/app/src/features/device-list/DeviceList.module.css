@@ -256,6 +256,13 @@
   background: light-dark(rgba(255, 255, 255, 0.6), rgba(0, 0, 0, 0.45));
 }
 
+.stateDot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
 .inert {
   cursor: default;
 }

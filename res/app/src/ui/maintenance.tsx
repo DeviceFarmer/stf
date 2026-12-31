@@ -1,7 +1,8 @@
 import {useState} from 'react'
-import {Button, Group, Stack, Text, Textarea} from '@mantine/core'
+import {Group, Stack, Text, Textarea} from '@mantine/core'
 import {modals} from '@mantine/modals'
 import {IconTool} from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import {devicesApi} from '@/core/devices-api'
 import type {Device} from '@/core/devices/types'
 import {translate} from '@/core/i18n'
@@ -38,8 +39,8 @@ function ReasonForm({onSubmit, onCancel}: {
           required
         />
         <Group justify='flex-end'>
-          <Button variant='default' onClick={onCancel}>{translate('Cancel')}</Button>
-          <Button type='submit' color='red' disabled={!trimmed}>
+          <Button variant='outline' onClick={onCancel}>{translate('Cancel')}</Button>
+          <Button type='submit' variant='destructive' disabled={!trimmed}>
             {translate('Start maintenance')}
           </Button>
         </Group>

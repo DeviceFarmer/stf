@@ -1,7 +1,8 @@
 import {flushSync} from 'react-dom'
-import {ActionIcon, Tooltip, useComputedColorScheme, useMantineColorScheme} from '@mantine/core'
+import {Tooltip, useComputedColorScheme, useMantineColorScheme} from '@mantine/core'
 import {useReducedMotion} from '@mantine/hooks'
 import {IconMoon, IconSun} from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import {useTranslation} from '@/core/i18n'
 import './ColorSchemeToggle.css'
 
@@ -34,16 +35,15 @@ export function ColorSchemeToggle() {
 
   return (
     <Tooltip label={label}>
-      <ActionIcon
-        variant='subtle'
-        color='gray'
-        size='lg'
+      <Button
+        variant='ghost'
+        size='icon-lg'
         onClick={toggle}
         aria-label={label}
         className='stf-color-scheme'
       >
         {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-      </ActionIcon>
+      </Button>
     </Tooltip>
   )
 }

@@ -1,0 +1,42 @@
+/*
+ * The look of UI3's toolbar, after figui3's fig-toolbelt.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ */
+/* [data-position] makes these rules win over Mantine's in any import order. */
+.toolbar[data-position] {
+  --toolbar-padding: 8px;
+  --toolbar-gap: 8px;
+
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: fit-content;
+  min-height: 40px;
+  border-radius: var(--figma-radius-large);
+  background: var(--figma-color-bg);
+  box-shadow: var(--figma-elevation-200-canvas);
+}
+
+/* Centred on the whole area and under the panels, so it stays put when one opens. */
+.toolbar[data-position='bottom'] {
+  inset-inline: 0;
+  bottom: 16px;
+  z-index: 1;
+  min-height: 48px;
+  margin-inline: auto;
+}
+
+.toolbar[data-position='top-left'] {
+  top: 12px;
+  left: 12px;
+}
+
+.toolbar[data-position='top-right'] {
+  top: 12px;
+  right: 12px;
+}
+
+/* Keeps its place until it has tools. */
+.toolbar[data-position='bottom']:empty {
+  min-width: 240px;
+}

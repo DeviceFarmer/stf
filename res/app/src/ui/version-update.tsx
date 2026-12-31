@@ -1,8 +1,9 @@
 import {Component, useEffect, type ReactNode} from 'react'
-import {Button, Center, Group, Stack, Text} from '@mantine/core'
+import {Center, Group, Stack, Text} from '@mantine/core'
 import {notifications} from '@mantine/notifications'
 import {IconRefresh} from '@tabler/icons-react'
 import {useRouteError} from 'react-router'
+import {Button} from '@/components/ui/button'
 import {createBuildCheck, fetchServedBuild, isChunkLoadError, runningBuild} from '@/core/build-version'
 import {translate} from '@/core/i18n'
 import {onSocket} from '@/core/socket'
@@ -21,7 +22,8 @@ function reload() {
 
 function ReloadButton() {
   return (
-    <Button size='xs' variant='filled' leftSection={<IconRefresh size={14} />} onClick={reload}>
+    <Button onClick={reload}>
+      <IconRefresh />
       {translate('Reload')}
     </Button>
   )
