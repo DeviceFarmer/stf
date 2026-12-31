@@ -1,35 +1,41 @@
 import {useState} from 'react'
 import {IconDeviceMobile, IconHandStop, IconPointer} from '@tabler/icons-react'
+import {CanvasProvider, ExampleCanvas, exampleFrames} from '../../../../.storybook/example-canvas'
 import preview from '../../../../.storybook/preview'
 import {References, Shot} from '../../../../.storybook/references'
 import {Menu, MenuContent, MenuContextTrigger, MenuItem} from '@/components/ui/menu'
-import {SidePanel, SidePanelContent, SidePanelHeader, SidePanelTrigger, useSidePanel} from './side-panel'
+import {useCanvasView} from './canvas'
+import {
+  SidePanel
+  , SidePanelContent
+  , SidePanelHeader
+  , sidePanelInset
+  , SidePanelTrigger
+  , useSidePanel
+  , type SidePanelState
+} from './side-panel'
 import {Toolbar, ToolbarButton} from './toolbar'
-import {Workspace, WorkspaceCanvas} from './workspace'
+import {Workspace} from './workspace'
 
-const origin = {x: 0, y: 0}
-
-/** Hold the middle button to pan, or click the right one for the menu. */
-function PannableCanvas() {
-  const [pan, setPan] = useState(origin)
+/** Scroll, zoom with Ctrl or Cmd, hold the middle button or Space to drag, or click the right one for the menu. */
+function CanvasWithMenu({insets}: {insets?: {left: string, right: string}}) {
   const [dotGrid, setDotGrid] = useState(true)
+  const view = useCanvasView()
   return (
     <Menu>
       <MenuContextTrigger>
-        <WorkspaceCanvas pan={pan} onPanChange={setPan} dotGrid={dotGrid}>
-          <div style={{position: 'absolute', top: 160, left: 400, width: 'max-content'}}>Something on the canvas</div>
-        </WorkspaceCanvas>
+        <ExampleCanvas frames={exampleFrames} dotGrid={dotGrid} {...(insets ? {insets} : {})} />
       </MenuContextTrigger>
       <MenuContent>
-        <MenuItem onSelect={() => setPan(origin)}>Reset view</MenuItem>
+        <MenuItem onSelect={() => view.fit()}>Zoom to fit</MenuItem>
         <MenuItem onSelect={() => setDotGrid(!dotGrid)}>{dotGrid ? 'Hide dot grid' : 'Show dot grid'}</MenuItem>
       </MenuContent>
     </Menu>
   )
 }
 
-function Side({side}: {side: 'left' | 'right'}) {
-  const {open, width, onWidthChange, toggled, toggle} = useSidePanel()
+function Side({side, panel}: {side: 'left' | 'right', panel: SidePanelState}) {
+  const {open, width, onWidthChange, toggled, toggle} = panel
   const trigger = (
     <SidePanelTrigger side={side} open={open} label={open ? 'Close panel' : 'Open panel'}
       autoFocus={toggled} onClick={toggle} />
@@ -43,12 +49,16 @@ function Side({side}: {side: 'left' | 'right'}) {
 }
 
 function Layout({height = '100vh'}: {height?: number | string}) {
+  const left = useSidePanel()
+  const right = useSidePanel()
   return (
     <div style={{height}}>
       <Workspace>
-        <PannableCanvas />
-        <Side side='left' />
-        <Side side='right' />
+        <CanvasProvider>
+          <CanvasWithMenu insets={{left: sidePanelInset(left), right: sidePanelInset(right)}} />
+        </CanvasProvider>
+        <Side side='left' panel={left} />
+        <Side side='right' panel={right} />
         <Toolbar aria-label='Tools'>
           <ToolbarButton aria-label='Select' aria-pressed><IconPointer /></ToolbarButton>
           <ToolbarButton aria-label='Pan'><IconHandStop /></ToolbarButton>
@@ -66,7 +76,7 @@ const meta = preview.meta({
 })
 
 export const Canvas = meta.story({
-  render: () => <div style={{height: '100vh'}}><Workspace><PannableCanvas /></Workspace></div>
+  render: () => <div style={{height: '100vh'}}><Workspace><CanvasProvider><CanvasWithMenu /></CanvasProvider></Workspace></div>
 })
 
 export const WithPanelsAndToolbar = meta.story({render: () => <Layout />})

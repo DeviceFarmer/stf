@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import xor from 'lodash/xor'
 import {IconDeviceMobile, IconEye, IconEyeOff} from '@tabler/icons-react'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
@@ -14,14 +15,14 @@ const devices = [
 function Example() {
   const [order, setOrder] = useState(devices.map(({id}) => id))
   const [hidden, setHidden] = useState(['two'])
-  const [selected, setSelected] = useState<string | null>('one')
+  const [selected, setSelected] = useState(['one'])
   const items = order.map((id) => {
     const device = devices.find((candidate) => candidate.id === id)!
     return {...device, icon: <IconDeviceMobile />, muted: hidden.includes(id)}
   })
   return (
     <div style={{width: 240, background: 'var(--figma-color-bg)'}}>
-      <LayerList aria-label='Devices' items={items} selected={selected} onSelect={setSelected} onReorder={setOrder}
+      <LayerList aria-label='Devices' items={items} selected={selected} onSelect={(id, additive) => setSelected(additive ? xor(selected, [id]) : [id])} onReorder={setOrder}
         tools={({id, muted}) => (
           <LayerTool label={muted ? 'Show' : 'Hide'} pinned={muted}
             onClick={() => setHidden(muted ? hidden.filter((other) => other !== id) : [...hidden, id])}>

@@ -5,6 +5,17 @@ import {RouterProvider} from 'react-router/dom'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 
 const logout = vi.hoisted(() => vi.fn())
+const inviteDevice = vi.hoisted(() => vi.fn((_device: unknown) => Promise.resolve()))
+const devices = vi.hoisted(() => [
+  {
+    serial: 'one', enhancedName: 'Phone', channel: 'a', platform: 'Android', using: true, usable: true
+    , present: true, status: 3, ready: true, display: {width: 1000, height: 2000, rotation: 0}
+  }
+  , {
+    serial: 'two', enhancedName: 'Tablet', channel: 'b', platform: 'Android', using: false, usable: true
+    , present: true, status: 3, ready: true, display: {width: 1600, height: 1000, rotation: 90}
+  }
+])
 
 vi.mock('@/core/app-state', () => ({
   appState: {
@@ -16,10 +27,15 @@ vi.mock('@/core/app-state', () => ({
 vi.mock('@/core/contact', () => ({useContactEmail: () => 'help@example.test'}))
 vi.mock('@/core/logout', () => ({logout}))
 vi.mock('@/core/devices/store', () => ({
-  useDevices: () => ({
-    devices: [{serial: 'one', enhancedName: 'Phone'}, {serial: 'two', enhancedName: 'Tablet'}]
-    , loading: false
-  })
+  useDevices: () => ({devices, loading: false})
+}))
+vi.mock('@/core/group', () => ({inviteDevice, kickDevice: vi.fn(), releaseDevice: vi.fn()}))
+vi.mock('@/core/control', () => ({createControl: () => ({readOnly: false})}))
+vi.mock('../control/screen/DeviceScreen', () => ({
+  DeviceScreen: ({device}: {device: {serial: string}}) => <p>Screen of {device.serial}</p>
+}))
+vi.mock('../control/panes/info/InfoPane', () => ({
+  default: ({device}: {device: {serial: string}}) => <p>About {device.serial}</p>
 }))
 
 import CanvasPage from './CanvasPage'
@@ -28,6 +44,11 @@ import {CanvasPageDialog} from './CanvasPageDialog'
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn()}))
   vi.stubGlobal('innerWidth', 1280)
+  vi.stubGlobal('IntersectionObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
@@ -38,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   logout.mockReset()
+  inviteDevice.mockClear()
   vi.unstubAllGlobals()
 })
 
@@ -64,7 +86,7 @@ it('shows the top right pill only while the details panel is closed', () => {
   expect(screen.getByRole('complementary', {name: 'Left panel'})).toBeTruthy()
 
   // The focus follows the button that was used
-  const open = within(screen.getByRole('toolbar', {name: 'Details'})).getByRole('button')
+  const open = within(screen.getByRole('toolbar', {name: 'Details'})).getByRole('button', {name: 'Open panel'})
   expect(document.activeElement).toBe(open)
   fireEvent.click(open)
   expect(screen.queryByRole('toolbar', {name: 'Details'})).toBeNull()
@@ -129,4 +151,63 @@ it('hides and shows the dot grid from the menu of the canvas', async() => {
   fireEvent.contextMenu(canvas)
   fireEvent.click(await screen.findByRole('menuitem', {name: 'Show dot grid'}))
   expect(canvas.dataset.dotGrid).toBe('true')
+})
+
+it('shows a live screen only for a device in use, and none for a hidden one', () => {
+  renderPage()
+  expect(screen.getByRole('group', {name: 'Phone'}).textContent).toContain('Screen of one')
+  expect(screen.getByRole('group', {name: 'Tablet'}).textContent).not.toContain('Screen of')
+  fireEvent.click(screen.getAllByRole('button', {name: 'Hide'})[0]!)
+  expect(screen.queryByRole('group', {name: 'Phone'})).toBeNull()
+})
+
+it('shows the details of a frame selected on the canvas or in the list', () => {
+  renderPage()
+  const details = screen.getByRole('complementary', {name: 'Details'})
+  const list = screen.getByRole('list', {name: 'Devices'})
+  fireEvent.pointerDown(screen.getByRole('group', {name: 'Phone'}), {button: 0})
+  expect(details.textContent).toContain('About one')
+  expect(within(list).getByRole('button', {name: /Phone/}).getAttribute('aria-pressed')).toBe('true')
+
+  fireEvent.click(within(list).getByRole('button', {name: /Tablet/}))
+  expect(details.textContent).toContain('About two')
+  expect(screen.getByRole('group', {name: 'Tablet'}).dataset.selected).toBe('true')
+
+  fireEvent.keyDown(document.querySelector('[data-canvas]')!, {key: 'Escape'})
+  expect(details.textContent).not.toContain('About')
+})
+
+it('resizes the selected frame from the panel, and resets it', () => {
+  renderPage()
+  const frame = screen.getByRole('group', {name: 'Phone'})
+  const {width} = frame.style
+  fireEvent.pointerDown(frame, {button: 0})
+  const scale = screen.getByRole('textbox', {name: 'Scale'})
+  fireEvent.change(scale, {target: {value: '200'}})
+  fireEvent.keyDown(scale, {key: 'Enter'})
+  expect(parseFloat(frame.style.width)).toBe(2 * parseFloat(width))
+  fireEvent.click(screen.getByRole('button', {name: 'Reset size'}))
+  expect(frame.style.width).toBe(width)
+})
+
+it('takes a free device from the panel', async() => {
+  renderPage()
+  fireEvent.click(within(screen.getByRole('list', {name: 'Devices'})).getByRole('button', {name: /Tablet/}))
+  fireEvent.click(screen.getByRole('button', {name: 'Use'}))
+  await vi.waitFor(() => expect(inviteDevice.mock.calls[0]?.[0]).toMatchObject({serial: 'two'}))
+})
+
+it('shows a tab for each of several selected frames, and lays them out', () => {
+  renderPage()
+  const details = screen.getByRole('complementary', {name: 'Details'})
+  const list = screen.getByRole('list', {name: 'Devices'})
+  fireEvent.click(within(list).getByRole('button', {name: /Phone/}))
+  fireEvent.click(within(list).getByRole('button', {name: /Tablet/}), {shiftKey: true})
+  expect(details.textContent).toContain('2 selected')
+  expect(details.textContent).toContain('About one')
+  fireEvent.click(within(details).getByRole('tab', {name: 'Tablet'}))
+  expect(details.textContent).toContain('About two')
+
+  fireEvent.click(within(details).getByRole('radio', {name: 'Column'}))
+  expect(within(details).getByRole<HTMLInputElement>('textbox', {name: 'X position'}).value).toBe('80')
 })

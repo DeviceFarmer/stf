@@ -1,9 +1,10 @@
 import {IconDeviceMobile, IconHandStop, IconPointer} from '@tabler/icons-react'
+import {CanvasProvider, ExampleCanvas} from '../../../../.storybook/example-canvas'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
 import {Button} from '@/components/ui/button'
 import {Toolbar, ToolbarButton, type ToolbarProps} from './toolbar'
-import {Workspace, WorkspaceCanvas} from './workspace'
+import {Workspace} from './workspace'
 
 const tools = (
   <>
@@ -16,7 +17,7 @@ const tools = (
 function OnCanvas({height, ...props}: ToolbarProps & {height: number}) {
   return (
     <div style={{height}}>
-      <Workspace><WorkspaceCanvas /><Toolbar aria-label='Tools' {...props} /></Workspace>
+      <Workspace><CanvasProvider><ExampleCanvas /></CanvasProvider><Toolbar aria-label='Tools' {...props} /></Workspace>
     </div>
   )
 }

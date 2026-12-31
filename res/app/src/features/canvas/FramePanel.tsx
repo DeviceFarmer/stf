@@ -1,0 +1,78 @@
+import {Tooltip} from '@mantine/core'
+import {IconRotate, IconRotateClockwise} from '@tabler/icons-react'
+import {BoxFields} from '@/components/composite/workspace/box-fields'
+import type {FrameBox} from '@/components/composite/workspace/frame-box'
+import {PanelSection} from '@/components/composite/workspace/panel-section'
+import {Button} from '@/components/ui/button'
+import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
+import type {Device} from '@/core/devices/types'
+import {useTranslation} from '@/core/i18n'
+import {DeviceNavKeys} from '../control/device-control/DeviceNavKeys'
+import {rotateBy, rotationOf} from '../control/device-control/device-commands'
+import InfoPane from '../control/panes/info/InfoPane'
+import {maxScale, minScale, type DeviceFrameState} from './use-canvas-frames'
+import {useDeviceControl} from './use-device-sessions'
+import classes from './FramePanel.module.css'
+
+export interface FramePanelProps {
+  device: Device
+  frame: DeviceFrameState
+  onBoxChange: (box: FrameBox) => void
+  pending: boolean
+  onUse: () => void
+  onStop: () => void
+}
+
+/** What the right panel shows for the selected frame. */
+export function FramePanel({device, frame: {box, original}, onBoxChange, pending, onUse, onStop}: FramePanelProps) {
+  const {t} = useTranslation()
+  const control = useDeviceControl(device)
+  const held = !isAutomated(device) && (device.using || canReleaseWithoutWorker(device))
+  const canRotate = device.platform !== 'iOS' || device.ios?.rotatable === true
+
+  return (
+    <>
+      <PanelSection title={t('Layout')}>
+        <BoxFields
+          box={box}
+          onBoxChange={onBoxChange}
+          originalWidth={original.width}
+          minWidth={original.width * minScale}
+          maxWidth={original.width * maxScale}
+          labels={{
+            x: t('X position'), y: t('Y position'), width: t('Width'), height: t('Height')
+            , scale: t('Scale'), reset: t('Reset size')
+          }}
+        />
+      </PanelSection>
+      <PanelSection title={t('Controls')}>
+        <div className={classes.controls}>
+          {held ?
+            <Button variant='destructive-outline' loading={pending} onClick={onStop}>{t('Stop Using')}</Button> :
+            <Button loading={pending} disabled={!device.usable || isAutomated(device)} onClick={onUse}>
+              {t('Use')}
+            </Button>}
+          {device.using && (
+            <div className={classes.keys}>
+              <DeviceNavKeys device={device} control={control} />
+              {canRotate && [
+                {label: t('Rotate Left'), by: 90, Icon: IconRotate}
+                , {label: t('Rotate Right'), by: -90, Icon: IconRotateClockwise}
+              ].map(({label, by, Icon}) => (
+                <Tooltip key={by} label={label}>
+                  <Button variant='ghost' size='icon-lg' aria-label={label} disabled={control.readOnly}
+                    onClick={() => rotateBy(control, rotationOf(device), by)}>
+                    <Icon />
+                  </Button>
+                </Tooltip>
+              ))}
+            </div>
+          )}
+        </div>
+      </PanelSection>
+      <PanelSection title={t('Information')}>
+        <div className={classes.info}><InfoPane device={device} control={control} /></div>
+      </PanelSection>
+    </>
+  )
+}

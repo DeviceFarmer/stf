@@ -1,0 +1,22 @@
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+/* The keys of the classic view are made for a dark background. */
+.keys {
+  --nav-key-color: var(--figma-color-icon);
+  --nav-key-hover: var(--figma-color-bg-hover);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.info {
+  padding: 0 16px;
+}

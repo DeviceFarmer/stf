@@ -59,7 +59,9 @@ it('selects on a click that barely moves', () => {
   fireEvent.pointerUp(row)
   fireEvent.click(screen.getByRole('button', {name: 'b'}))
   expect(order()).toEqual(['a', 'b', 'c'])
-  expect(onSelect).toHaveBeenCalledWith('b')
+  expect(onSelect).toHaveBeenCalledWith('b', false)
+  fireEvent.click(screen.getByRole('button', {name: 'c'}), {shiftKey: true})
+  expect(onSelect).toHaveBeenLastCalledWith('c', true)
 })
 
 it('moves the focus with the arrow keys, and the row with Alt', () => {

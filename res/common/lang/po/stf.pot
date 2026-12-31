@@ -133,6 +133,34 @@ msgstr ""
 msgid "Alert message level"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align bottom"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align center"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align left"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align middle"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align right"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Align top"
+msgstr ""
+
 #: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "All devices"
@@ -172,7 +200,7 @@ msgstr ""
 msgid "App Upload"
 msgstr ""
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "App switch"
 msgstr ""
 
@@ -216,6 +244,10 @@ msgstr ""
 msgid "Auto Scroll"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Auto layout"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Automated"
@@ -257,8 +289,8 @@ msgstr ""
 msgid "Available users"
 msgstr ""
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "Back"
 msgstr ""
 
@@ -430,6 +462,14 @@ msgstr ""
 msgid "Cold"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Column"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Columns"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Confirm"
 msgstr ""
@@ -495,6 +535,10 @@ msgstr ""
 
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Controlled"
+msgstr ""
+
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Controls"
 msgstr ""
 
 #: res/app/src/ui/CopyButton.tsx
@@ -696,6 +740,7 @@ msgstr ""
 msgid "Device was kicked by automatic timeout."
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/features/group-list/columns.tsx
@@ -725,6 +770,14 @@ msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Display"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Distribute horizontally"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Distribute vertically"
 msgstr ""
 
 #: res/app/src/features/settings/usage/UsageSettings.tsx
@@ -807,6 +860,7 @@ msgstr ""
 msgid "Encrypted"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "End"
 msgstr ""
@@ -820,6 +874,7 @@ msgstr ""
 msgid "Enter both dates"
 msgstr ""
 
+#: res/app/src/features/canvas/use-device-sessions.ts
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/panes/explorer/ExplorerPane.tsx
 #: res/app/src/features/device-list/device-actions.ts
@@ -918,6 +973,10 @@ msgstr ""
 msgid "Follow hinge"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Free"
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Free storage"
 msgstr ""
@@ -933,6 +992,10 @@ msgstr ""
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "Full"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Gap"
 msgstr ""
 
 #: res/app/src/features/settings/SettingsPage.tsx
@@ -971,6 +1034,7 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Grid"
 msgstr ""
@@ -1071,6 +1135,8 @@ msgstr ""
 msgid "Health"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr ""
@@ -1097,8 +1163,8 @@ msgstr ""
 msgid "Hide dot grid"
 msgstr ""
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
+#: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 #: res/app/src/features/docs/DocsPage.tsx
 msgid "Home"
 msgstr ""
@@ -1160,6 +1226,7 @@ msgstr ""
 msgid "Info"
 msgstr ""
 
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/settings/general/AlertMessageSettings.tsx
 msgid "Information"
 msgstr ""
@@ -1213,6 +1280,10 @@ msgstr ""
 msgid "Items per page"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Justify"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AdbKeysCard.tsx
 msgid "Key"
 msgstr ""
@@ -1259,6 +1330,10 @@ msgstr ""
 
 #: res/app/src/core/install.ts
 msgid "Launching app..."
+msgstr ""
+
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Layout"
 msgstr ""
 
 #: res/app/src/features/canvas/CanvasPage.tsx
@@ -1368,7 +1443,7 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
-#: res/app/src/features/control/device-control/DeviceControlPanel.tsx
+#: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "Menu"
 msgstr ""
 
@@ -2009,8 +2084,8 @@ msgstr ""
 msgid "Reset all browser settings"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
-msgid "Reset view"
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Reset size"
 msgstr ""
 
 #: res/app/src/features/canvas/CanvasPage.tsx
@@ -2045,14 +2120,20 @@ msgstr ""
 msgid "Roaming"
 msgstr ""
 
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr ""
 
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Right"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Row"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/shell/ShellCard.tsx
@@ -2119,6 +2200,10 @@ msgstr ""
 
 #: res/app/src/features/settings/groups/GroupSchedule.tsx
 msgid "Saving will also get ready the group!"
+msgstr ""
+
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Scale"
 msgstr ""
 
 #: res/app/src/features/settings/groups/GroupDetail.tsx
@@ -2305,6 +2390,10 @@ msgstr ""
 msgid "Sound"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Space between"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Special Keys"
 msgstr ""
@@ -2313,6 +2402,7 @@ msgstr ""
 msgid "Standard"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
@@ -2359,6 +2449,8 @@ msgid "Stop Automation"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/use-device-sessions.ts
 #: res/app/src/features/control/ControlPage.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
@@ -2944,6 +3036,7 @@ msgid "Usage"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/ControlPage.tsx
 msgid "Use"
 msgstr ""
@@ -3093,6 +3186,8 @@ msgstr ""
 msgid "WiMAX"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Width"
 msgstr ""
@@ -3130,8 +3225,16 @@ msgstr ""
 msgid "X DPI"
 msgstr ""
 
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "X position"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Y DPI"
+msgstr ""
+
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Y position"
 msgstr ""
 
 #: res/app/src/core/common.ts
@@ -3148,6 +3251,26 @@ msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "You (or someone else) kicked the device."
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Zoom"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Zoom in"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Zoom out"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Zoom to fit"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Zoom to selection"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
@@ -3170,6 +3293,7 @@ msgstr ""
 msgid "{{count}} matches"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
 #: res/app/src/features/settings/groups/shared/ObjectsTable.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx

@@ -1,0 +1,61 @@
+/*
+ * The look of UI3's segmented control on Mantine's, after figui3's fig-segmented-control.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ *
+ * The doubled class makes these rules win over Mantine's in any import order.
+ */
+.root.root {
+  height: 24px;
+  padding: 0;
+  border-radius: var(--figma-radius-medium);
+  background: var(--figma-color-bg-secondary);
+}
+
+.indicator.indicator {
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--figma-radius-medium);
+  background: var(--figma-color-bg);
+  box-shadow: none;
+}
+
+.label.label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 4px;
+  color: var(--figma-color-text-secondary);
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+}
+
+.label.label[data-active] {
+  color: var(--figma-color-text);
+}
+
+.label.label[data-disabled] {
+  color: var(--figma-color-text-disabled);
+}
+
+.icon {
+  display: flex;
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.control :focus-visible + .label {
+  outline: var(--figma-focus-outline);
+  outline-offset: calc(-1 * var(--figma-focus-outline-width));
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .root.root,
+  .label.label {
+    height: 32px;
+  }
+}

@@ -41,7 +41,10 @@ import {AboutDialog} from './AboutDialog'
 import {AddDeviceDialog} from './AddDeviceDialog'
 import type {CanvasDevices} from './use-canvas-devices'
 
-type SidebarProps = Omit<CanvasDevices, 'onShowAll'>
+interface SidebarProps extends Omit<CanvasDevices, 'onShowAll'> {
+  selected: string[]
+  onSelect: (serial: string, additive: boolean) => void
+}
 
 /** The menu under the name of the app. */
 export function CanvasMenu() {
@@ -109,9 +112,8 @@ function Pages() {
   )
 }
 
-function Devices({devices, hidden, onReorder, onToggleHidden}: SidebarProps) {
+function Devices({devices, hidden, selected, onSelect, onReorder, onToggleHidden}: SidebarProps) {
   const {t} = useTranslation()
-  const [selected, setSelected] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const items = devices.map((device) => ({
     id: device.serial
@@ -130,7 +132,7 @@ function Devices({devices, hidden, onReorder, onToggleHidden}: SidebarProps) {
 
   return (
     <PanelSection title={t('Devices')} actions={add}>
-      <LayerList aria-label={t('Devices')} items={items} selected={selected} onSelect={setSelected}
+      <LayerList aria-label={t('Devices')} items={items} selected={selected} onSelect={onSelect}
         onReorder={onReorder} tools={({id, muted}) => (
           <LayerTool label={muted ? t('Show') : t('Hide')} pinned={muted} onClick={() => onToggleHidden(id)}>
             {muted ? <IconEyeOff /> : <IconEye />}
@@ -141,7 +143,7 @@ function Devices({devices, hidden, onReorder, onToggleHidden}: SidebarProps) {
   )
 }
 
-export function CanvasSidebar(devices: SidebarProps) {
+export function CanvasSidebar(props: SidebarProps) {
   const {t} = useTranslation()
   const navigate = useNavigate()
   return (
@@ -156,7 +158,7 @@ export function CanvasSidebar(devices: SidebarProps) {
       </SidePanelHeader>
       <SidePanelContent>
         <Pages />
-        <Devices {...devices} />
+        <Devices {...props} />
       </SidePanelContent>
       <SidePanelFooter>
         <Menu side='top'>

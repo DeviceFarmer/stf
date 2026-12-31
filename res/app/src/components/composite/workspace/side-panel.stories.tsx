@@ -1,8 +1,9 @@
 import {useState} from 'react'
+import {CanvasProvider, ExampleCanvas} from '../../../../.storybook/example-canvas'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
 import {SidePanel, SidePanelContent, SidePanelFooter, SidePanelHeader, SidePanelTrigger} from './side-panel'
-import {Workspace, WorkspaceCanvas} from './workspace'
+import {Workspace} from './workspace'
 
 interface PanelProps {
   side?: 'left' | 'right'
@@ -14,7 +15,7 @@ function Panel({side = 'left', height = '100vh'}: PanelProps) {
   return (
     <div style={{height}}>
       <Workspace>
-        <WorkspaceCanvas />
+        <CanvasProvider><ExampleCanvas /></CanvasProvider>
         <SidePanel side={side} aria-label='Panel' width={width} onWidthChange={setWidth}>
           <SidePanelHeader>Header<SidePanelTrigger side={side} open label='Close panel' /></SidePanelHeader>
           <SidePanelContent />

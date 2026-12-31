@@ -59,6 +59,11 @@ export function useSidePanel(initialWidth = defaultWidth): SidePanelState {
   return {open, width, onWidthChange, toggled, toggle}
 }
 
+/** How much of the area an open panel takes, as a CSS length. It matches the width in the styles. */
+export function sidePanelInset({open, width}: Pick<SidePanelState, 'open' | 'width'>): string {
+  return open ? `min(${width}px, max(${panelMinWidth}px, 34%))` : '0px'
+}
+
 export interface SidePanelProps extends ComponentProps<'aside'> {
   side: 'left' | 'right'
   width: number
