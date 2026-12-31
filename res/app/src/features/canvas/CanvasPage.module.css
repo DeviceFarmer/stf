@@ -4,5 +4,7 @@
 }
 
 .tools {
+  display: flex;
+  gap: 4px;
   margin-inline-start: auto;
 }

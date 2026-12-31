@@ -21,6 +21,36 @@
   height: 100%;
 }
 
+.screen {
+  position: relative;
+}
+
+.paused {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.paused svg {
+  box-sizing: content-box;
+  width: 24px;
+  height: 24px;
+  padding: 12px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+}
+
+/* Nothing is loading then, and a message of the screen is more important. */
+.screen[data-paused] :global(.screen-loading),
+.screen:has(:global(.screen-placeholder:not(.screen-loading))) .paused {
+  display: none;
+}
+
 /* Laid out as large as the zoom shows it, so that the stream has as many pixels as the screen. */
 .sharp {
   width: calc(100% * var(--sharpness));

@@ -1,9 +1,9 @@
-import {useState, type ReactNode} from 'react'
+import {useEffect, useState, type ReactNode} from 'react'
 import {Outlet} from 'react-router'
 import pick from 'lodash/pick'
 import xor from 'lodash/xor'
 import {Tooltip} from '@mantine/core'
-import {IconPointer, IconSection} from '@tabler/icons-react'
+import {IconEyeOff, IconMaximize, IconPointer, IconSection} from '@tabler/icons-react'
 import {CanvasProvider, useCanvasHotkeys, useCanvasView, WorkspaceCanvas} from '@/components/composite/workspace/canvas'
 import type {FrameBox, FrameBoxes} from '@/components/composite/workspace/frame-box'
 import {childrenOf, withContents, wrapBox} from '@/components/composite/workspace/section-box'
@@ -16,11 +16,15 @@ import {
   , useSidePanel
   , type SidePanelState
 } from '@/components/composite/workspace/side-panel'
+import {StreamButton} from '@/components/composite/workspace/stream-button'
 import {Toolbar, ToolbarButton} from '@/components/composite/workspace/toolbar'
+import {useWhenReleased} from '@/components/composite/workspace/use-when-released'
 import {Workspace} from '@/components/composite/workspace/workspace'
 import {ZoomMenu} from '@/components/composite/workspace/zoom-menu'
+import {Button} from '@/components/ui/button'
 import {Menu, MenuContent, MenuContextTrigger, MenuItem} from '@/components/ui/menu'
 import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs'
+import {canViewDevice} from '@/core/devices/enhance'
 import {useTranslation} from '@/core/i18n'
 import {ArrangeSection} from './ArrangeSection'
 import {CanvasMenu, CanvasSidebar} from './CanvasSidebar'
@@ -40,14 +44,20 @@ const defaultSection = {width: 640, height: 480}
 const smallestDrawn = 10
 
 /** One side of the canvas: its panel, or a toolbar in the corner while that is closed. */
-function CanvasSide({side, label, panel, header, tools, children}: {
+function CanvasSide({side, label, panel, empty = false, header, tools, corner, children}: {
   side: 'left' | 'right'
   label: string
   panel: SidePanelState
+
+  /** Keeps the panel closed for as long as it has nothing to show. */
+  empty?: boolean
   header?: ReactNode
 
   /** Stays in reach while the panel is closed. */
   tools?: ReactNode
+
+  /** More of them, for which only the toolbar has the room. */
+  corner?: ReactNode
   children: ReactNode
 }) {
   const {t} = useTranslation()
@@ -57,8 +67,8 @@ function CanvasSide({side, label, panel, header, tools, children}: {
       autoFocus={toggled} onClick={toggle} />
   )
 
-  if (!open) {
-    return <Toolbar position={`top-${side}`} aria-label={label}>{tools}{trigger}</Toolbar>
+  if (!open || empty) {
+    return <Toolbar position={`top-${side}`} aria-label={label}>{corner}{tools}{!empty && trigger}</Toolbar>
   }
   return (
     <SidePanel side={side} aria-label={label} resizeLabel={t('Resize panel')}
@@ -88,6 +98,14 @@ function Canvas() {
   const view = useCanvasView()
   const leftPanel = useSidePanel(leftPanelWidth)
   const rightPanel = useSidePanel()
+  const [streaming, setStreaming] = useState(true)
+
+  // A panel that opened during a drag would get in its way
+  const nothingSelected = useWhenReleased(!selected.length)
+  const detailsOpen = rightPanel.open && !nothingSelected
+
+  // The view goes there once the panel has taken its place
+  const [destination, setDestination] = useState<{id: string} | null>(null)
 
   const deviceOf = (serial: string | null) => devices.devices.find((device) => device.serial === serial)
   const sectionBoxes: FrameBoxes = Object.fromEntries(sections.map(({id, box}) => [id, box]))
@@ -104,6 +122,8 @@ function Canvas() {
   const active = (selectedItems.find(({id}) => id === tab) ?? selectedItems[0])?.id ?? null
   const activeDevice = deviceOf(active)
   const activeSection = sections.find(({id}) => id === active)
+
+  const live = devices.devices.filter((device) => device.using && canViewDevice(device))
 
   function setBoxes(changed: FrameBoxes) {
     setFrameBoxes(changed)
@@ -143,12 +163,27 @@ function Canvas() {
     KeyV: () => setDrawing(false)
     , 'shift+KeyS': () => setDrawing(true)
     , Escape: () => setDrawing(false)
+    , 'shift+KeyP': () => (live.length || !streaming) && setStreaming(!streaming)
   })
+
+  useEffect(() => {
+    if (detailsOpen && shown.length) {
+      view.uncover(shown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detailsOpen])
+
+  useEffect(() => {
+    if (destination) {
+      view.show([destination.id])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destination])
 
   function selectLayer(serial: string, additive: boolean) {
     select(additive ? xor(selected, [serial]) : [serial])
     if (!additive && !devices.hidden.includes(serial)) {
-      view.show([serial])
+      setDestination({id: serial})
     }
   }
 
@@ -176,7 +211,7 @@ function Canvas() {
                 , maxWidth: original.width * maxScale
                 , content: (
                   <DeviceFrame device={device} body={body} color={color} camera={camera} scale={scale}
-                    pending={pending.includes(device.serial)} />
+                    pending={pending.includes(device.serial)} paused={!streaming} />
                 )
               }
             })}
@@ -193,7 +228,7 @@ function Canvas() {
             entered={deviceOf(entered)?.using ? entered : null}
             onEnteredChange={enter}
             dotGrid={dotGrid}
-            insets={{left: sidePanelInset(leftPanel), right: sidePanelInset(rightPanel)}}
+            insets={{left: sidePanelInset(leftPanel), right: sidePanelInset({...rightPanel, open: detailsOpen})}}
           />
         </MenuContextTrigger>
         <MenuContent>
@@ -214,11 +249,34 @@ function Canvas() {
         <CanvasSidebar {...devices} onReorder={onReorder} sections={sections} frameBoxes={frameBoxes}
           selected={selected} onSelect={selectLayer} highlighted={hovered} onHover={setHovered} />
       </CanvasSide>
-      <CanvasSide side='right' label={t('Details')} panel={rightPanel} tools={(
+      <CanvasSide side='right' label={t('Details')} panel={rightPanel} empty={nothingSelected} tools={(
+        <>
         <ZoomMenu selected={shown} labels={{
           zoom: t('Zoom'), zoomIn: t('Zoom in'), zoomOut: t('Zoom out')
           , fit: t('Zoom to fit'), fitSelection: t('Zoom to selection')
         }} />
+          <StreamButton streaming={streaming} onStreamingChange={setStreaming} disabled={streaming && !live.length}
+            aria-keyshortcuts='Shift+P' labels={{
+              streaming: t('Streaming'), paused: t('Paused')
+              , pause: `${t('Pause all screens')} (Shift+P)`, play: `${t('Play all screens')} (Shift+P)`
+            }} />
+        </>
+      )} corner={(
+        <>
+          {devices.hidden.length > 0 && (
+            <Tooltip label={t('Show all devices')}>
+              <Button variant='ghost' aria-label={t('Show all devices')} onClick={onShowAll}>
+                <IconEyeOff />{devices.hidden.length}
+              </Button>
+            </Tooltip>
+          )}
+          <Tooltip label={`${t('Zoom to fit')} (Shift+1)`}>
+            <Button variant='ghost' size='icon' aria-label={t('Zoom to fit')} aria-keyshortcuts='Shift+1'
+              onClick={() => view.fit()}>
+              <IconMaximize />
+            </Button>
+          </Tooltip>
+        </>
       )}>
         <SidePanelContent>
           {active && selectedItems.length > 1 && (

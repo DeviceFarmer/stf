@@ -1,6 +1,7 @@
+import {renderHook} from '@testing-library/react'
 import {expect, it} from 'vitest'
 import type {Device} from '@/core/devices/types'
-import {originalSize, resolutionScale} from './use-canvas-frames'
+import {originalSize, resolutionScale, useCanvasFrames} from './use-canvas-frames'
 
 const deviceOf = (width: number, height: number, inches?: number, rotation = 0) => (
   {platform: 'Android', display: {width, height, rotation, inches}} as Device)
@@ -22,4 +23,12 @@ it('has a scale at which a screen is as large as its resolution', () => {
   const device = deviceOf(1440, 2560, 5)
   expect((originalSize(device).width - bezel) * resolutionScale(device)!).toBeCloseTo(1440)
   expect(resolutionScale({platform: 'Android'} as Device)).toBeUndefined()
+})
+
+it('places new devices from left to right in the order of the list, whoever uses them', () => {
+  const devices = [{present: false}, {present: true}, {present: true, using: true}].map((state, index) => (
+    {...deviceOf(1000, 2000, 5), ...state, serial: `${index}`} as Device))
+  const {result} = renderHook(() => useCanvasFrames(devices))
+  const lefts = devices.map((device) => result.current.frameOf(device).box.x)
+  expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
 })

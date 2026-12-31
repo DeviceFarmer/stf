@@ -32,7 +32,8 @@ vi.mock('@/core/devices/store', () => ({
 vi.mock('@/core/group', () => ({inviteDevice, kickDevice: vi.fn(), releaseDevice: vi.fn()}))
 vi.mock('@/core/control', () => ({createControl: () => ({readOnly: false})}))
 vi.mock('../control/screen/DeviceScreen', () => ({
-  DeviceScreen: ({device}: {device: {serial: string}}) => <p>Screen of {device.serial}</p>
+  DeviceScreen: ({device, paused}: {device: {serial: string}, paused: boolean}) => (
+    <p data-paused={paused}>Screen of {device.serial}</p>)
 }))
 vi.mock('../control/panes/info/InfoPane', () => ({
   default: ({device}: {device: {serial: string}}) => <p>About {device.serial}</p>
@@ -78,8 +79,16 @@ function renderPage() {
   return router
 }
 
+/** Selects a frame with a whole click. The panel only opens once the button is up. */
+function press(name: string) {
+  const frame = screen.getByRole('group', {name})
+  fireEvent.pointerDown(frame, {button: 0})
+  fireEvent.pointerUp(window)
+}
+
 it('shows the top right pill only while the details panel is closed', () => {
   renderPage()
+  press('Phone')
   expect(screen.queryByRole('toolbar', {name: 'Details'})).toBeNull()
 
   const details = screen.getByRole('complementary', {name: 'Details'})
@@ -165,25 +174,52 @@ it('shows a live screen only for a device in use, and none for a hidden one', ()
 
 it('shows the details of a frame selected on the canvas or in the list', () => {
   renderPage()
-  const details = screen.getByRole('complementary', {name: 'Details'})
+  const details = () => screen.queryByRole('complementary', {name: 'Details'})
   const list = screen.getByRole('list', {name: 'Devices'})
+  expect(details()).toBeNull()
+
+  // Not while the button is down, which may be the start of a drag
   fireEvent.pointerDown(screen.getByRole('group', {name: 'Phone'}), {button: 0})
-  expect(details.textContent).toContain('About one')
+  expect(details()).toBeNull()
+  fireEvent.pointerUp(window)
+  expect(details()!.textContent).toContain('About one')
   expect(within(list).getByRole('button', {name: /Phone/}).getAttribute('aria-pressed')).toBe('true')
 
   fireEvent.click(within(list).getByRole('button', {name: /Tablet/}))
-  expect(details.textContent).toContain('About two')
+  expect(details()!.textContent).toContain('About two')
   expect(screen.getByRole('group', {name: 'Tablet'}).dataset.selected).toBe('true')
 
+  // With nothing selected there is no panel, and nothing to open one with
   fireEvent.keyDown(document.querySelector('[data-canvas]')!, {key: 'Escape'})
-  expect(details.textContent).not.toContain('About')
+  expect(details()).toBeNull()
+  const pill = screen.getByRole('toolbar', {name: 'Details'})
+  expect(within(pill).queryByRole('button', {name: 'Open panel'})).toBeNull()
+})
+
+it('pauses and plays every screen', () => {
+  renderPage()
+  const paused = () => screen.getByText('Screen of one').closest('[data-paused="true"]')
+  const button = screen.getByRole('button', {name: 'Streaming'})
+  fireEvent.click(button)
+  expect(paused()).not.toBeNull()
+  fireEvent.click(screen.getByRole('button', {name: 'Paused'}))
+  expect(screen.getByRole('button', {name: 'Streaming'})).toBeTruthy()
+})
+
+it('shows hidden devices again from the pill', () => {
+  renderPage()
+  const pill = within(screen.getByRole('toolbar', {name: 'Details'}))
+  expect(pill.queryByRole('button', {name: 'Show all devices'})).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', {name: 'Hide'})[0]!)
+  fireEvent.click(pill.getByRole('button', {name: 'Show all devices'}))
+  expect(screen.getByRole('group', {name: 'Phone'})).toBeTruthy()
 })
 
 it('resizes the selected frame from the panel, and resets it', () => {
   renderPage()
   const frame = screen.getByRole('group', {name: 'Phone'})
   const {width} = frame.style
-  fireEvent.pointerDown(frame, {button: 0})
+  press('Phone')
   const scale = screen.getByRole('textbox', {name: 'Scale'})
   fireEvent.change(scale, {target: {value: '200'}})
   fireEvent.keyDown(scale, {key: 'Enter'})
@@ -201,9 +237,9 @@ it('takes a free device from the panel', async() => {
 
 it('shows a tab for each of several selected frames, and lays them out', () => {
   renderPage()
-  const details = screen.getByRole('complementary', {name: 'Details'})
   const list = screen.getByRole('list', {name: 'Devices'})
   fireEvent.click(within(list).getByRole('button', {name: /Phone/}))
+  const details = screen.getByRole('complementary', {name: 'Details'})
   fireEvent.click(within(list).getByRole('button', {name: /Tablet/}), {shiftKey: true})
   expect(details.textContent).toContain('2 selected')
   expect(details.textContent).toContain('About one')
@@ -218,9 +254,9 @@ it('wraps devices in a section, lists them under it and deletes only the section
   renderPage()
   const canvas = document.querySelector<HTMLElement>('[data-canvas]')!
   const list = screen.getByRole('list', {name: 'Devices'})
-  const details = screen.getByRole('complementary', {name: 'Details'})
   const rows = () => within(list).getAllByRole('listitem').map((row) => row.textContent)
   fireEvent.click(within(list).getByRole('button', {name: /Tablet/}))
+  const details = screen.getByRole('complementary', {name: 'Details'})
   fireEvent.contextMenu(canvas)
   fireEvent.click(await screen.findByRole('menuitem', {name: 'Wrap in section'}))
   expect(rows()).toEqual(['Section 1', 'Tablettwo', 'Phoneone'])

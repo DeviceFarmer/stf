@@ -1820,6 +1820,14 @@ msgstr ""
 msgid "Paste to device"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Pause all screens"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Paused"
+msgstr ""
+
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/groups/rules.ts
 msgid "Pending"
@@ -1872,6 +1880,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Platform"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Play all screens"
 msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
@@ -2573,6 +2585,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
 msgid "Store Account"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Streaming"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx

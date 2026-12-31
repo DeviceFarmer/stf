@@ -1,5 +1,6 @@
 import {
-  useRef
+  useEffect
+  , useRef
   , useState
   , type ComponentProps
   , type CSSProperties
@@ -42,7 +43,7 @@ export interface SidePanelState {
   width: number
   onWidthChange: (width: number) => void
 
-  /** Whether the user has opened or closed it, so its trigger can keep the keyboard focus. */
+  /** Whether the user has just opened or closed it, so its trigger can keep the keyboard focus. */
   toggled: boolean
   toggle: () => void
 }
@@ -52,6 +53,12 @@ export function useSidePanel(initialWidth = defaultWidth): SidePanelState {
   const [open, setOpen] = useState(() => window.innerWidth >= wideEnough)
   const [width, onWidthChange] = useState(initialWidth)
   const [toggled, setToggled] = useState(false)
+
+  // Only the trigger that comes up right after it takes the focus
+  useEffect(() => {
+    setToggled(false)
+  }, [open])
+
   function toggle() {
     setOpen(!open)
     setToggled(true)

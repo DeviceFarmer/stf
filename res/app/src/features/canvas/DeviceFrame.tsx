@@ -1,6 +1,7 @@
 import {useState, type CSSProperties} from 'react'
 import {Loader, Text} from '@mantine/core'
 import {useDebouncedValue, useInViewport} from '@mantine/hooks'
+import {IconPlayerPause} from '@tabler/icons-react'
 import {useOnViewportChange, useReactFlow} from '@xyflow/react'
 import {DeviceBody} from '@/components/composite/device/device-body'
 import {DeviceCamera} from '@/components/composite/device/device-camera'
@@ -30,7 +31,7 @@ function useSharpness(): number {
   return sharpness
 }
 
-function LiveScreen({device, scale}: {device: Device, scale: number}) {
+function LiveScreen({device, scale, paused}: {device: Device, scale: number, paused: boolean}) {
   const control = useDeviceControl(device)
   const sharpness = useSharpness()
 
@@ -39,10 +40,11 @@ function LiveScreen({device, scale}: {device: Device, scale: number}) {
   const [visible] = useDebouncedValue(inViewport, inViewport ? resumeDelay : pauseDelay)
   const style = {'--sharpness': sharpness, '--device-scale': scale * sharpness} as CSSProperties
   return (
-    <div ref={ref} className={classes.screen}>
+    <div ref={ref} className={classes.screen} data-paused={paused || undefined}>
       <div className={classes.sharp} style={style}>
-        <DeviceScreen device={device} control={control} showScreen paused={!visible} />
+        <DeviceScreen device={device} control={control} showScreen paused={paused || !visible} />
       </div>
+      {paused && <div className={classes.paused}><IconPlayerPause /></div>}
     </div>
   )
 }
@@ -62,7 +64,7 @@ function IdleScreen({device, pending}: {device: Device, pending: boolean}) {
 }
 
 /** A device in its frame: its body and its screen, which is live while the user has the device. */
-export function DeviceFrame({device, body, color = null, camera = null, scale, pending}: {
+export function DeviceFrame({device, body, color = null, camera = null, scale, pending, paused = false}: {
   device: Device
 
   /** Null for the one that fits the device. */
@@ -73,11 +75,16 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
   camera?: CameraChoice | null
   scale: number
   pending: boolean
+
+  /** Keeps the screen from streaming even if it can be seen. */
+  paused?: boolean
 }) {
   const shown = body ?? fittingBody(device)
   const fromLibrary = libraryBody(shown)
   const live = device.using && canViewDevice(device)
-  const screen = live ? <LiveScreen device={device} scale={scale} /> : <IdleScreen device={device} pending={pending} />
+  const screen = live ?
+    <LiveScreen device={device} scale={scale} paused={paused} /> :
+    <IdleScreen device={device} pending={pending} />
 
   if (fromLibrary) {
     const layout = bodyLayout(fromLibrary, screenSize(device), device.display?.rotation)

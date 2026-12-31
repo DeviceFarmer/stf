@@ -14,10 +14,12 @@ import {useHotkeys, useReducedMotion, type HotkeyItem} from '@mantine/hooks'
 import {
   Background
   , BackgroundVariant
+  , getViewportForBounds
   , ReactFlow
   , ReactFlowProvider
   , SelectionMode
   , useReactFlow
+  , useReactFlowStoreApi
   , useViewport
   , ViewportPortal
   , type Node
@@ -106,6 +108,9 @@ export const minZoom = 0.1
 export const maxZoom = 4
 
 const flightTime = 400
+
+// Around what the view goes to
+const viewPadding = 48
 const snapDistance = 5
 const step = 1
 const bigStep = 10
@@ -124,8 +129,12 @@ export const CanvasProvider = ReactFlowProvider
 /** Moves the view of the canvas. */
 export function useCanvasView() {
   const flow = useReactFlow()
+  const {optionsStore} = useReactFlowStoreApi()
   const reducedMotion = useReducedMotion()
   const duration = reducedMotion ? 0 : flightTime
+  // React Flow learns of a new size only after a panel has opened
+  const sizeOf = () => optionsStore.getState().domNode!.getBoundingClientRect()
+
   const some = (ids: string[] | undefined) => (ids ? {nodes: ids.map((id) => ({id}))} : {})
   return {
     zoomIn: () => flow.zoomIn({duration: duration / 2})
@@ -133,10 +142,25 @@ export function useCanvasView() {
     , zoomTo: (zoom: number) => flow.zoomTo(zoom, {duration: duration / 2})
 
     /** Shows all frames, or some of them, as large as possible. */
-    , fit: (ids?: string[]) => flow.fitView({...some(ids), padding: '48px', maxZoom: ids ? maxZoom : 1, duration})
+    , fit: (ids?: string[]) => flow.fitView({...some(ids), padding: `${viewPadding}px`, maxZoom: ids ? maxZoom : 1, duration})
 
     /** Goes to some frames. It only zooms out, if they are larger than the view. */
-    , show: (ids: string[]) => flow.fitView({...some(ids), padding: '48px', maxZoom: flow.getZoom(), duration})
+    , show: (ids: string[]) => {
+      const {width, height} = sizeOf()
+      const bounds = flow.getNodesBounds(ids)
+      const next = getViewportForBounds(bounds, width, height, minZoom, flow.getZoom(), `${viewPadding}px`)
+      return flow.setViewport(next, {duration})
+    }
+
+    /** Moves frames out from under the right edge, no further than it has to. */
+    , uncover: (ids: string[]) => {
+      const {x, y, zoom} = flow.getViewport()
+      const bounds = flow.getNodesBounds(ids)
+      const start = bounds.x * zoom + x - viewPadding
+      const covered = start + bounds.width * zoom + 2 * viewPadding - sizeOf().width
+      const by = Math.min(covered, start)
+      return by > 0 ? flow.setViewport({x: x - by, y, zoom}, {duration}) : undefined
+    }
   }
 }
 

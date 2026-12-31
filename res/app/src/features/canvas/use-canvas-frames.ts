@@ -1,5 +1,4 @@
 import {useState} from 'react'
-import sortBy from 'lodash/sortBy'
 import type {FrameBox, FrameBoxes} from '@/components/composite/workspace/frame-box'
 import {screenInches} from '@/core/devices/display'
 import type {Device} from '@/core/devices/types'
@@ -71,14 +70,9 @@ export function resolutionScale(device: Device): number | undefined {
   return display?.width && display.height ? display.width / screenSize(device).width : undefined
 }
 
-/** Puts new devices to the right of the others, first the ones that can be used. */
+/** Puts new devices to the right of the others, in the order of the list. */
 function placeNew(devices: Device[], places: Record<string, FramePlace>): Record<string, FramePlace> {
-  const added = sortBy(devices.filter(({serial}) => !places[serial]), ({using, present}) => {
-    if (using) {
-      return 0
-    }
-    return present ? 1 : 2
-  })
+  const added = devices.filter(({serial}) => !places[serial])
   if (!added.length) {
     return places
   }
