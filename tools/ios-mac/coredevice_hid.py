@@ -120,7 +120,8 @@ class DeviceHid:
 
     async def touchscreen(self):
         display = await self.active_display()
-        return self.touchscreens.get(display["uniqueId"], DIGITIZER_SURFACE_MAIN_TOUCHSCREEN)
+        # Phones prepared by Xcode 26 do not say the id.
+        return self.touchscreens.get(display.get("uniqueId"), DIGITIZER_SURFACE_MAIN_TOUCHSCREEN)
 
     async def tap(self, x, y):
         point = (hid_coord(x), hid_coord(y))

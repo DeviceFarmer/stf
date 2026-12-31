@@ -45,12 +45,16 @@ export async function macProviderName(
   return name.trim() || os.hostname()
 }
 
-interface DeviceConnection {state?: string, transportType?: string}
+interface DeviceConnection {state?: string, tunnelState?: string, transportType?: string}
 
 // A phone on USB is "disconnected" while no program uses it, and connects when one does. An
-// unplugged one is "unavailable".
-export function isReachable({state, transportType}: DeviceConnection) {
-  return !state || state === 'connected' || (state === 'disconnected' && transportType === 'wired')
+// unplugged one is "unavailable". Xcode 26 reports no state, only that of the tunnel, and also lists
+// paired phones that are only on the network.
+export function isReachable({state, tunnelState, transportType}: DeviceConnection) {
+  if (!state) {
+    return tunnelState !== 'unavailable' && (!transportType || transportType === 'wired')
+  }
+  return state === 'connected' || (state === 'disconnected' && transportType === 'wired')
 }
 
 async function discover(): Promise<MacDevice[]> {
@@ -71,9 +75,10 @@ async function discover(): Promise<MacDevice[]> {
   }
   try {
     const file = path.join(os.tmpdir(), 'stf-mac-devicectl-devices.json')
-    await execute('xcrun', [
-      'devicectl', 'list', 'devices', '--json-output', file, '--omit-deprecated-fields-in-json'
-    ])
+    const list = ['devicectl', 'list', 'devices', '--json-output', file]
+    // Xcode 26 does not know this option.
+    await execute('xcrun', [...list, '--omit-deprecated-fields-in-json'])
+      .catch(() => execute('xcrun', list))
     const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
       result?: {devices?: Array<{
         identifier?: string

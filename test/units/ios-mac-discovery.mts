@@ -72,4 +72,10 @@ describe('iPhone discovery on macOS', function() {
     assert.equal(isReachable({state: 'unavailable'}), false)
     assert.equal(isReachable({state: 'disconnected', transportType: 'localNetwork'}), false)
   })
+
+  it('goes by the tunnel and the transport with Xcode 26, which reports no state', function() {
+    assert.equal(isReachable({tunnelState: 'disconnected', transportType: 'wired'}), true)
+    assert.equal(isReachable({tunnelState: 'disconnected', transportType: 'localNetwork'}), false)
+    assert.equal(isReachable({tunnelState: 'unavailable'}), false)
+  })
 })
