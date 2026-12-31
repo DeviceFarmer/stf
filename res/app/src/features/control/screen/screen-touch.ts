@@ -18,6 +18,9 @@ const SEQ_CYCLE = 100
 const MOUSE_PRESSURE = 0.5
 const SECONDARY_BUTTON = 3
 
+// `button`, not `which`
+const MIDDLE_BUTTON = 1
+
 // Wheel scrolling drags one finger. Lengths are fractions of the device screen.
 /** A wheel delta of this many pixels drags the finger along the long side of the screen. */
 const WHEEL_SCREEN_PX = 800
@@ -136,6 +139,9 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
   let wheelTimer: ReturnType<typeof setTimeout> | null = null
   let wheelHolding = false
 
+  /** How far an ancestor, such as the canvas, scales the screen. The bounds are those before it. */
+  let zoom = 1
+
   function nextSeq(): number {
     seq += 1
     if (seq >= SEQ_CYCLE) {
@@ -176,10 +182,15 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
 
   function calculateBounds() {
     const rect = root.getBoundingClientRect()
+    zoom = root.offsetWidth && rect.width ? rect.width / root.offsetWidth : 1
     screen.bounds.w = root.offsetWidth
     screen.bounds.h = root.offsetHeight
     screen.bounds.x = rect.left + window.scrollX
     screen.bounds.y = rect.top + window.scrollY
+  }
+
+  function pointIn(e: {pageX: number, pageY: number}): Point {
+    return {x: (e.pageX - screen.bounds.x) / zoom, y: (e.pageY - screen.bounds.y) / zoom}
   }
 
   function scale(x: number, y: number) {
@@ -198,8 +209,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
 
     fakePinch = pinch
 
-    const x = e.pageX - screen.bounds.x
-    const y = e.pageY - screen.bounds.y
+    const {x, y} = pointIn(e)
     const scaled = scale(x, y)
 
     control.touchMove(nextSeq(), 0, scaled.xP, scaled.yP, MOUSE_PRESSURE)
@@ -222,8 +232,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
       deactivateFinger(1)
     }
     else if (fakePinch) {
-      activateFinger(1, -e.pageX + screen.bounds.x + screen.bounds.w
-        , -e.pageY + screen.bounds.y + screen.bounds.h, MOUSE_PRESSURE)
+      activateFinger(1, screen.bounds.w - x, screen.bounds.h - y, MOUSE_PRESSURE)
     }
   }
 
@@ -237,7 +246,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
   }
 
   function mouseUpListener(e: MouseEvent) {
-    if (activeGesture !== 'mouse' || e.which === SECONDARY_BUTTON) {
+    if (activeGesture !== 'mouse' || e.which === SECONDARY_BUTTON || e.button === MIDDLE_BUTTON) {
       return
     }
     e.preventDefault()
@@ -452,7 +461,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     if (!wheelFrame) {
       return
     }
-    wheelCursor = {x: e.pageX - screen.bounds.x, y: e.pageY - screen.bounds.y}
+    wheelCursor = pointIn(e)
     const delta = wheelPixels(e)
     // The finger drags the content, so it moves against the scroll direction.
     const x = -delta.x * wheelFrame.pxScale
@@ -484,7 +493,8 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
   }
 
   function mouseDownListener(e: MouseEvent) {
-    if (e.which === SECONDARY_BUTTON) {
+    // The middle button drags the canvas that the screen may be on
+    if (e.which === SECONDARY_BUTTON || e.button === MIDDLE_BUTTON) {
       return
     }
     if (activeGesture === 'wheel') {
@@ -504,8 +514,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     startGesture('mouse')
     input.focus({preventScroll: true})
 
-    const x = e.pageX - screen.bounds.x
-    const y = e.pageY - screen.bounds.y
+    const {x, y} = pointIn(e)
     const scaled = scale(x, y)
 
     control.touchDown(nextSeq(), 0, scaled.xP, scaled.yP, MOUSE_PRESSURE)
@@ -519,8 +528,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     activateFinger(0, x, y, MOUSE_PRESSURE)
 
     if (fakePinch) {
-      activateFinger(1, -e.pageX + screen.bounds.x + screen.bounds.w
-        , -e.pageY + screen.bounds.y + screen.bounds.h, MOUSE_PRESSURE)
+      activateFinger(1, screen.bounds.w - x, screen.bounds.h - y, MOUSE_PRESSURE)
     }
 
     root.addEventListener('mousemove', mouseMoveListener)
@@ -549,8 +557,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     for (const touch of Array.from(e.changedTouches)) {
       const slot = slotted[touch.identifier]
       if (typeof slot !== 'undefined') {
-        const x = touch.pageX - screen.bounds.x
-        const y = touch.pageY - screen.bounds.y
+        const {x, y} = pointIn(touch)
         const pressure = touch.force || 0.5
         const scaled = scale(x, y)
 
@@ -658,8 +665,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
 
     for (const touch of Array.from(e.changedTouches)) {
       const slot = slots.pop() as number
-      const x = touch.pageX - screen.bounds.x
-      const y = touch.pageY - screen.bounds.y
+      const {x, y} = pointIn(touch)
       const pressure = touch.force || 0.5
       const scaled = scale(x, y)
 

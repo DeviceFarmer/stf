@@ -105,6 +105,7 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
   const device = {platform, using: true, present: true, ready: true, status: 3
     , display: {width: 1170, height: 2532}, ...overrides} as Device
   const shown = vi.fn(() => true)
+  const paused = vi.fn(() => false)
   const canControl = vi.fn(() => true)
   const onStatusChange = vi.fn()
   const onDisplayError = vi.fn()
@@ -121,11 +122,11 @@ function fixture(platform = 'iOS', canDecodeHevc = true, overrides: Partial<Devi
     , positioner, canvas
     , screen
     , wdaScreen
-    , getDevice: () => device, isShown: shown, canControl, onDisplayError, onFirstFrame
+    , getDevice: () => device, isShown: shown, isPaused: paused, canControl, onDisplayError, onFirstFrame
     , onInputReady, onWdaInputReady, onStatusChange, onAndroidDisplay, onAndroidInputReady, onAndroidCodec
     , onAndroidAudio})
   return {
-    device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, onStatusChange
+    device, stream, root, canvas, context, getOtherCanvasContext, decode, bitmap, hidden, shown, paused, onStatusChange
   , canControl, onDisplayError, onFirstFrame, onInputReady, onWdaInputReady, onAndroidDisplay
   , onAndroidInputReady, onAndroidCodec, onAndroidAudio, screen, positioner
   }
@@ -1896,5 +1897,40 @@ describe('Android H.264 video', () => {
       expect(stream.startRecording({onStart: vi.fn(), onPart: vi.fn(), onEnd: vi.fn()})).toBe(false)
       stream.stop()
     })
+  })
+})
+
+describe('paused stream', () => {
+  it.each(['Android', 'iOS'])('keeps the last frame of %s until the next one', async(platform) => {
+    const {stream, root, context, shown, paused, onStatusChange} = fixture(platform, false, {}, platform === 'iOS')
+    const frame = async() => {
+      Socket.instances.at(-1)!.message(new Blob([jpegFrame()], {type: 'image/jpeg'}))
+      await vi.advanceTimersByTimeAsync(0)
+    }
+    stream.checkEnabled()
+    Socket.instances[0]!.open()
+    await frame()
+    expect(root.classList.contains('has-frame')).toBe(true)
+    context.clearRect.mockClear()
+    onStatusChange.mockClear()
+
+    shown.mockReturnValue(false)
+    paused.mockReturnValue(true)
+    stream.checkEnabled()
+    expect([...root.classList]).toEqual(expect.arrayContaining(['has-frame', 'stale']))
+    expect(context.clearRect).not.toHaveBeenCalled()
+
+    shown.mockReturnValue(true)
+    paused.mockReturnValue(false)
+    stream.checkEnabled()
+    expect(root.classList.contains('stale')).toBe(true)
+    if (Socket.instances.at(-1)!.readyState === 0) {
+      Socket.instances.at(-1)!.open()
+    }
+    await frame()
+    expect(root.classList.contains('has-frame')).toBe(true)
+    expect(root.classList.contains('stale')).toBe(false)
+    expect(onStatusChange).not.toHaveBeenCalledWith('reconnecting')
+    stream.stop()
   })
 })

@@ -399,3 +399,32 @@ describe('wheel scrolling', () => {
     }
   })
 })
+
+it('finds the same point on a screen that an ancestor scales', () => {
+  const {root, control, unbind} = fixture()
+  const touchedAt = (clientX: number, clientY: number) => {
+    root.dispatchEvent(new MouseEvent('mousedown', {clientX, clientY, cancelable: true}))
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    return control.touchDown.mock.calls.at(-1)!.slice(2, 4)
+  }
+  try {
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 400, 700)
+    const before = touchedAt(100, 200)
+    root.getBoundingClientRect = () => new DOMRect(50, 60, 200, 350)
+    expect(touchedAt(100, 160)).toEqual(before)
+  }
+  finally {
+    unbind()
+  }
+})
+
+it('leaves the middle button to what the screen is on', () => {
+  const {root, control, unbind} = fixture()
+  try {
+    root.dispatchEvent(new MouseEvent('mousedown', {button: 1, clientX: 100, clientY: 100, cancelable: true}))
+    expect(control.touchDown).not.toHaveBeenCalled()
+  }
+  finally {
+    unbind()
+  }
+})

@@ -44,6 +44,9 @@ export interface ScreenStreamOptions {
   wdaScreen: boolean
   getDevice: () => Device
   isShown: () => boolean
+
+  // Whether it is not shown for now only, and keeps the last frame until the next one.
+  isPaused?: () => boolean
   canControl: () => boolean
   onDisplayError: (error: DisplayError) => void
   onFirstFrame: () => void
@@ -278,6 +281,10 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
   }
 
+  function isPaused(): boolean {
+    return !stopped && options.isPaused?.() === true && canViewDevice(getDevice()) && root.classList.contains('has-frame')
+  }
+
   function clearFrame(keepFoldFrame = false) {
     if (wdaInputReady) {
       wdaInputReady = false
@@ -291,9 +298,13 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
         foldSwitch = null
         options.onFoldSwitchInterrupted?.()
       }
+      if (isPaused()) {
+        root.classList.add('stale')
+        return
+      }
       drawnFoldFrame = null
       g.clearRect(0, 0, canvas.width, canvas.height)
-      root.classList.remove('has-frame')
+      root.classList.remove('has-frame', 'stale')
     }
   }
 
@@ -413,7 +424,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
       if ((hevcRequested || wdaScreen) && isOpen()) {
         ws.send('off')
       }
-      transportLost ||= hevc !== null || wdaInputReady
+      transportLost ||= !isPaused() && (hevc !== null || wdaInputReady)
       clearFrame()
     }
     closeHevc()
@@ -653,6 +664,7 @@ export function startScreenStream(options: ScreenStreamOptions): ScreenStream {
     }
     updateStatus()
     root.classList.add('has-frame')
+    root.classList.remove('stale')
     if (framesDrawn++ === 0) {
       options.onFirstFrame()
     }
