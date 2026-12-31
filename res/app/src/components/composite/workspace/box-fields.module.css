@@ -4,3 +4,7 @@
   gap: 8px;
   padding: 0 16px 8px;
 }
+
+.wide {
+  grid-column: 1 / -1;
+}

@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import sortBy from 'lodash/sortBy'
 import type {FrameBox, FrameBoxes} from '@/components/composite/workspace/frame-box'
+import {screenInches} from '@/core/devices/display'
 import {isIpad} from '@/core/devices/ipad'
 import type {Device} from '@/core/devices/types'
 
@@ -19,16 +20,21 @@ export interface DeviceFrameState {
   box: FrameBox
   scale: number
 
-  /** The size at 100%. */
+  /** The size at 100%, which is the real size of the device next to the others. */
   original: FrameSize
 }
 
 export const minScale = 0.25
-export const maxScale = 4
 
-// The longer side of a screen at 100%
-const screenLength = 640
+// Enough for the resolution of the sharpest screens
+export const maxScale = 10
+
+// An inch in CSS
+const pixelsPerInch = 96
+
+// For a device that doesn't tell
 const fallbackScreen = {width: 1080, height: 2340}
+const fallbackInches = 6
 const gap = 80
 
 // The first one is clear of its own title
@@ -42,16 +48,29 @@ export function bezelOf(device: Device): number {
   return isIpad(device) ? 16 : 10
 }
 
-/** The size of a device at 100%, the way it is turned now. */
-export function originalSize(device: Device): FrameSize {
+/** How large the screen is at 100%, while the device is upright. */
+function screenSize(device: Device): FrameSize {
   const {display} = device
   const panel = display?.width && display.height ? display : fallbackScreen
-  const turned = display?.rotation === 90 || display?.rotation === 270
-  const ratio = screenLength / Math.max(panel.width, panel.height)
+  const inches = screenInches(device) ?? fallbackInches
+  const ratio = inches * pixelsPerInch / Math.hypot(panel.width, panel.height)
+  return {width: Math.round(panel.width * ratio), height: Math.round(panel.height * ratio)}
+}
+
+/** The size of a device at 100%, the way it is turned now. */
+export function originalSize(device: Device): FrameSize {
+  const rotation = device.display?.rotation
+  const screen = screenSize(device)
   const bezel = 2 * bezelOf(device)
-  const width = Math.round(panel.width * ratio) + bezel
-  const height = Math.round(panel.height * ratio) + bezel
-  return turned ? {width: height, height: width} : {width, height}
+  const width = screen.width + bezel
+  const height = screen.height + bezel
+  return rotation === 90 || rotation === 270 ? {width: height, height: width} : {width, height}
+}
+
+/** The scale at which every pixel of the device is one of the canvas. */
+export function resolutionScale(device: Device): number | undefined {
+  const {display} = device
+  return display?.width && display.height ? display.width / screenSize(device).width : undefined
 }
 
 /** Puts new devices to the right of the others, first the ones that can be used. */

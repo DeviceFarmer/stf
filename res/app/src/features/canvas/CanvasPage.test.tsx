@@ -9,7 +9,7 @@ const inviteDevice = vi.hoisted(() => vi.fn((_device: unknown) => Promise.resolv
 const devices = vi.hoisted(() => [
   {
     serial: 'one', enhancedName: 'Phone', channel: 'a', platform: 'Android', using: true, usable: true
-    , present: true, status: 3, ready: true, display: {width: 1000, height: 2000, rotation: 0}
+    , present: true, status: 3, ready: true, display: {width: 1000, height: 2000, rotation: 0, inches: 6}
   }
   , {
     serial: 'two', enhancedName: 'Tablet', channel: 'b', platform: 'Android', using: false, usable: true
@@ -186,7 +186,7 @@ it('resizes the selected frame from the panel, and resets it', () => {
   fireEvent.change(scale, {target: {value: '200'}})
   fireEvent.keyDown(scale, {key: 'Enter'})
   expect(parseFloat(frame.style.width)).toBe(2 * parseFloat(width))
-  fireEvent.click(screen.getByRole('button', {name: 'Reset size'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Real size'}))
   expect(frame.style.width).toBe(width)
 })
 

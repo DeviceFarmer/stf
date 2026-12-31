@@ -1943,6 +1943,10 @@ msgstr ""
 msgid "Ready groups"
 msgstr ""
 
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Real size"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Really delete this device?"
 msgstr ""
@@ -2097,12 +2101,12 @@ msgstr ""
 msgid "Reset all browser settings"
 msgstr ""
 
-#: res/app/src/features/canvas/FramePanel.tsx
-msgid "Reset size"
-msgstr ""
-
 #: res/app/src/features/canvas/CanvasPage.tsx
 msgid "Resize panel"
+msgstr ""
+
+#: res/app/src/features/canvas/FramePanel.tsx
+msgid "Resolution"
 msgstr ""
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx

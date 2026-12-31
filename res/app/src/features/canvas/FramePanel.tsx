@@ -1,16 +1,17 @@
 import {Tooltip} from '@mantine/core'
-import {IconRotate, IconRotateClockwise} from '@tabler/icons-react'
+import {IconDimensions, IconRotate, IconRotateClockwise, IconRuler2} from '@tabler/icons-react'
 import {BoxFields} from '@/components/composite/workspace/box-fields'
 import type {FrameBox} from '@/components/composite/workspace/frame-box'
 import {PanelSection} from '@/components/composite/workspace/panel-section'
 import {Button} from '@/components/ui/button'
+import {screenInches} from '@/core/devices/display'
 import {canReleaseWithoutWorker, isAutomated} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {DeviceNavKeys} from '../control/device-control/DeviceNavKeys'
 import {rotateBy, rotationOf} from '../control/device-control/device-commands'
 import InfoPane from '../control/panes/info/InfoPane'
-import {maxScale, minScale, type DeviceFrameState} from './use-canvas-frames'
+import {maxScale, minScale, resolutionScale, type DeviceFrameState} from './use-canvas-frames'
 import {useDeviceControl} from './use-device-sessions'
 import classes from './FramePanel.module.css'
 
@@ -28,6 +29,7 @@ export function FramePanel({device, frame: {box, original}, onBoxChange, pending
   const {t} = useTranslation()
   const control = useDeviceControl(device)
   const held = !isAutomated(device) && (device.using || canReleaseWithoutWorker(device))
+  const resolution = resolutionScale(device)
   const canRotate = device.platform !== 'iOS' || device.ios?.rotatable === true
 
   return (
@@ -41,8 +43,12 @@ export function FramePanel({device, frame: {box, original}, onBoxChange, pending
           maxWidth={original.width * maxScale}
           labels={{
             x: t('X position'), y: t('Y position'), width: t('Width'), height: t('Height')
-            , scale: t('Scale'), reset: t('Reset size')
+            , scale: t('Scale')
           }}
+          presets={[
+            {label: t('Real size'), icon: <IconRuler2 />, width: screenInches(device) && original.width}
+            , {label: t('Resolution'), icon: <IconDimensions />, width: resolution && original.width * resolution}
+          ]}
         />
       </PanelSection>
       <PanelSection title={t('Controls')}>

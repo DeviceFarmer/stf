@@ -3,7 +3,7 @@ import {cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 import {BoxFields} from './box-fields'
 
-const labels = {x: 'X', y: 'Y', width: 'Width', height: 'Height', scale: 'Scale', reset: 'Reset size'}
+const labels = {x: 'X', y: 'Y', width: 'Width', height: 'Height', scale: 'Scale'}
 const box = {x: 10, y: 20, width: 200, height: 400}
 
 beforeEach(() => {
@@ -20,7 +20,8 @@ function renderFields(width = box.width) {
   render(
     <MantineProvider>
       <BoxFields box={{...box, width, height: width * 2}} onBoxChange={onBoxChange} originalWidth={100}
-        minWidth={50} maxWidth={400} labels={labels} />
+        minWidth={50} maxWidth={400} labels={labels}
+        presets={[{label: 'Real size', width: 100}, {label: 'Resolution', width: 300}, {label: 'Unknown', width: undefined}]} />
     </MantineProvider>
   )
   return onBoxChange
@@ -34,13 +35,16 @@ it.each([['Width', '300'], ['Height', '600'], ['Scale', '300']])('keeps the prop
   expect(onBoxChange).toHaveBeenLastCalledWith({x: 10, y: 20, width: 300, height: 600})
 })
 
-it('resets the size, and not the place', () => {
+it('goes to a preset size, and not to another place', () => {
   const onBoxChange = renderFields()
-  fireEvent.click(screen.getByRole('button', {name: 'Reset size'}))
+  fireEvent.click(screen.getByRole('button', {name: 'Real size'}))
   expect(onBoxChange).toHaveBeenLastCalledWith({x: 10, y: 20, width: 100, height: 200})
+  fireEvent.click(screen.getByRole('button', {name: 'Resolution'}))
+  expect(onBoxChange).toHaveBeenLastCalledWith({x: 10, y: 20, width: 300, height: 600})
 })
 
-it('has nothing to reset at the original size', () => {
+it('disables a preset that is unknown or that it is at already', () => {
   renderFields(100)
-  expect(screen.getByRole<HTMLButtonElement>('button', {name: 'Reset size'}).disabled).toBe(true)
+  const enabled = screen.getAllByRole<HTMLButtonElement>('button').filter(({disabled}) => !disabled)
+  expect(enabled.map(({textContent}) => textContent)).toEqual(['Resolution'])
 })

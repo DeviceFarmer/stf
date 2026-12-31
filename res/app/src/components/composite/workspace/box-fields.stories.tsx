@@ -1,11 +1,12 @@
 import {useState} from 'react'
+import {IconDimensions, IconRuler2} from '@tabler/icons-react'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
 import {BoxFields} from './box-fields'
 import type {FrameBox} from './frame-box'
 import {PanelSection} from './panel-section'
 
-const labels = {x: 'X position', y: 'Y position', width: 'Width', height: 'Height', scale: 'Scale', reset: 'Reset size'}
+const labels = {x: 'X position', y: 'Y position', width: 'Width', height: 'Height', scale: 'Scale'}
 
 function Example({originalWidth = 300, minWidth = 75, maxWidth = 1200}: {
   originalWidth?: number
@@ -17,6 +18,10 @@ function Example({originalWidth = 300, minWidth = 75, maxWidth = 1200}: {
     <div style={{width: 320, background: 'var(--figma-color-bg)', color: 'var(--figma-color-text)', fontSize: 11}}>
       <PanelSection title='Layout'>
         <BoxFields box={box} onBoxChange={setBox} originalWidth={originalWidth} minWidth={minWidth} maxWidth={maxWidth}
+          presets={[
+            {label: 'Real size', icon: <IconRuler2 />, width: originalWidth}
+            , {label: 'Resolution', icon: <IconDimensions />, width: 3 * originalWidth}
+          ]}
           labels={labels} />
       </PanelSection>
     </div>
