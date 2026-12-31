@@ -56,6 +56,19 @@ describe('Place for local iOS devices on macOS', function() {
       assert.equal(parsed.serial, device.udid)
     }
   })
+
+  it('serves the screen over wss when STF is on https', function() {
+    const screenUrl = (publicOrigin: string) => macProviderArgs(
+      {udid: 'TEST01', name: 'Lab iPhone', kind: 'real'}
+    , {
+        providerName: 'Lab Mac', tokenFile: '/tmp/test.token', api: 7400, screen: 7401
+      , publicOrigin, apiPort: 7106, storagePort: 7102
+      , push: 'tcp://127.0.0.1:7116', sub: 'tcp://127.0.0.1:7114'
+      }
+    ).find(arg => arg.startsWith('--screen-url='))
+    assert.match(screenUrl('https://stf.example.org')!, /wss:\/\/stf\.example\.org\/ios\//)
+    assert.match(screenUrl('http://localhost:7100')!, /ws:\/\/localhost:7100\/ios\//)
+  })
 })
 
 describe('iPhone discovery on macOS', function() {
