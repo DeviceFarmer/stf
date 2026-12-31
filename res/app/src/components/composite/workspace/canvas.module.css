@@ -8,9 +8,19 @@
   outline: none;
 }
 
+/* React Flow follows the theme of the system, and the app has its own. */
+.canvas > :global(.react-flow) {
+  color-scheme: inherit;
+}
+
 .canvas :global(.react-flow__pane.selection),
 .canvas :global(.react-flow__pane.selection)::before {
   cursor: default;
+}
+
+/* React Flow marks its nodes with a class that lets text be selected elsewhere in the app. */
+.canvas :global(.react-flow__node) {
+  user-select: none;
 }
 
 /* The hand is only for touching what is in a frame, not for moving the frame itself. */
