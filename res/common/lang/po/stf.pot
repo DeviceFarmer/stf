@@ -133,31 +133,31 @@ msgstr ""
 msgid "Alert message level"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align bottom"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align center"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align left"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align middle"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align right"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Align top"
 msgstr ""
 
@@ -244,7 +244,7 @@ msgstr ""
 msgid "Auto Scroll"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Auto layout"
 msgstr ""
 
@@ -462,11 +462,11 @@ msgstr ""
 msgid "Cold"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Column"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Columns"
 msgstr ""
 
@@ -526,6 +526,10 @@ msgstr ""
 #: res/app/src/features/settings/groups/GroupUsers.tsx
 #: res/app/src/features/settings/users/UsersSettings.tsx
 msgid "Contact Users"
+msgstr ""
+
+#: res/app/src/features/canvas/SectionPanel.tsx
+msgid "Contents"
 msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
@@ -643,6 +647,10 @@ msgstr ""
 msgid "Define your own alert message"
 msgstr ""
 
+#: res/app/src/features/canvas/SectionPanel.tsx
+msgid "Delete section"
+msgstr ""
+
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Deleted user"
 msgstr ""
@@ -740,7 +748,6 @@ msgstr ""
 msgid "Device was kicked by automatic timeout."
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
 #: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/features/group-list/columns.tsx
@@ -772,11 +779,11 @@ msgstr ""
 msgid "Display"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Distribute horizontally"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Distribute vertically"
 msgstr ""
 
@@ -860,7 +867,7 @@ msgstr ""
 msgid "Encrypted"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "End"
 msgstr ""
@@ -957,6 +964,10 @@ msgstr ""
 msgid "Fingerprint"
 msgstr ""
 
+#: res/app/src/features/canvas/SectionPanel.tsx
+msgid "Fit to contents"
+msgstr ""
+
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
 msgid "Fold"
 msgstr ""
@@ -973,7 +984,7 @@ msgstr ""
 msgid "Follow hinge"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Free"
 msgstr ""
 
@@ -994,7 +1005,7 @@ msgstr ""
 msgid "Full"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Gap"
 msgstr ""
 
@@ -1034,7 +1045,7 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 msgid "Grid"
 msgstr ""
@@ -1135,8 +1146,9 @@ msgstr ""
 msgid "Health"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/SectionPanel.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Height"
 msgstr ""
@@ -1280,7 +1292,7 @@ msgstr ""
 msgid "Items per page"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Justify"
 msgstr ""
 
@@ -1333,6 +1345,7 @@ msgid "Launching app..."
 msgstr ""
 
 #: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/SectionPanel.tsx
 msgid "Layout"
 msgstr ""
 
@@ -2132,7 +2145,7 @@ msgstr ""
 msgid "Rotate Right"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Row"
 msgstr ""
 
@@ -2235,6 +2248,18 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Section"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Section {{number}}"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Select"
+msgstr ""
+
 #: res/app/src/core/install.ts
 msgid "Select a valid IPA for a physical iPhone."
 msgstr ""
@@ -2251,6 +2276,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Select element"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Selection"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx
@@ -2390,7 +2419,7 @@ msgstr ""
 msgid "Sound"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Space between"
 msgstr ""
 
@@ -2402,7 +2431,7 @@ msgstr ""
 msgid "Standard"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/settings/usage/UsageTables.tsx
 msgid "Start"
@@ -3186,14 +3215,19 @@ msgstr ""
 msgid "WiMAX"
 msgstr ""
 
-#: res/app/src/features/canvas/CanvasPage.tsx
+#: res/app/src/features/canvas/ArrangeSection.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/SectionPanel.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Width"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
 msgid "Wireless"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Wrap in section"
 msgstr ""
 
 #: res/app/src/features/settings/groups/GroupUsers.tsx
@@ -3226,6 +3260,7 @@ msgid "X DPI"
 msgstr ""
 
 #: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/SectionPanel.tsx
 msgid "X position"
 msgstr ""
 
@@ -3234,6 +3269,7 @@ msgid "Y DPI"
 msgstr ""
 
 #: res/app/src/features/canvas/FramePanel.tsx
+#: res/app/src/features/canvas/SectionPanel.tsx
 msgid "Y position"
 msgstr ""
 

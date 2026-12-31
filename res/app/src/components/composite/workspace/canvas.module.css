@@ -29,6 +29,13 @@
   cursor: default;
 }
 
+/* The next drag draws a box, on whatever it starts. */
+.canvas[data-drawing],
+.canvas[data-drawing] *,
+.canvas[data-drawing] *::before {
+  cursor: crosshair !important;
+}
+
 /* The canvas is dragged, wherever the pointer is. */
 .canvas:has(:global(.react-flow__pane.dragging)),
 .canvas:has(:global(.react-flow__pane.dragging)) *,

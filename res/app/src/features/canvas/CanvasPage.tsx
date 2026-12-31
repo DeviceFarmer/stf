@@ -1,10 +1,12 @@
 import {useState, type ReactNode} from 'react'
 import {Outlet} from 'react-router'
+import pick from 'lodash/pick'
 import xor from 'lodash/xor'
-import {ArrangeFields} from '@/components/composite/workspace/arrange-fields'
-import {CanvasProvider, useCanvasView, WorkspaceCanvas} from '@/components/composite/workspace/canvas'
-import type {FrameBoxes} from '@/components/composite/workspace/frame-box'
-import {PanelSection} from '@/components/composite/workspace/panel-section'
+import {Tooltip} from '@mantine/core'
+import {IconPointer, IconSection} from '@tabler/icons-react'
+import {CanvasProvider, useCanvasHotkeys, useCanvasView, WorkspaceCanvas} from '@/components/composite/workspace/canvas'
+import type {FrameBox, FrameBoxes} from '@/components/composite/workspace/frame-box'
+import {childrenOf, withContents, wrapBox} from '@/components/composite/workspace/section-box'
 import {
   SidePanel
   , SidePanelContent
@@ -14,22 +16,28 @@ import {
   , useSidePanel
   , type SidePanelState
 } from '@/components/composite/workspace/side-panel'
-import {Toolbar} from '@/components/composite/workspace/toolbar'
+import {Toolbar, ToolbarButton} from '@/components/composite/workspace/toolbar'
 import {Workspace} from '@/components/composite/workspace/workspace'
 import {ZoomMenu} from '@/components/composite/workspace/zoom-menu'
 import {Menu, MenuContent, MenuContextTrigger, MenuItem} from '@/components/ui/menu'
 import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs'
-import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
+import {ArrangeSection} from './ArrangeSection'
 import {CanvasMenu, CanvasSidebar} from './CanvasSidebar'
 import {DeviceFrame} from './DeviceFrame'
 import {FramePanel} from './FramePanel'
+import {SectionPanel} from './SectionPanel'
 import {useCanvasDevices} from './use-canvas-devices'
 import {maxScale, minScale, useCanvasFrames} from './use-canvas-frames'
+import {useCanvasSections} from './use-canvas-sections'
 import {useDeviceSessions} from './use-device-sessions'
 import classes from './CanvasPage.module.css'
 
 const leftPanelWidth = 240
+
+// A click with the section tool, or a box too small to be meant, makes a section of this size
+const defaultSection = {width: 640, height: 480}
+const smallestDrawn = 10
 
 /** One side of the canvas: its panel, or a toolbar in the corner while that is closed. */
 function CanvasSide({side, label, panel, header, tools, children}: {
@@ -65,46 +73,6 @@ function CanvasSide({side, label, panel, header, tools, children}: {
   )
 }
 
-/** What the right panel shows above the details of one of several selected frames. */
-function SelectionPanel({devices, active, onActiveChange, boxes, onBoxesChange}: {
-  devices: Device[]
-  active: string
-  onActiveChange: (serial: string) => void
-  boxes: FrameBoxes
-  onBoxesChange: (boxes: FrameBoxes) => void
-}) {
-  const {t} = useTranslation()
-  return (
-    <>
-      <PanelSection title={t('{{count}} selected', {count: devices.length})}>
-        <ArrangeFields
-          key={Object.keys(boxes).sort().join()}
-          boxes={boxes}
-          onBoxesChange={onBoxesChange}
-          labels={{
-            left: t('Align left'), center: t('Align center'), right: t('Align right')
-            , top: t('Align top'), middle: t('Align middle'), bottom: t('Align bottom')
-            , distributeAcross: t('Distribute horizontally'), distributeDown: t('Distribute vertically')
-            , layout: t('Auto layout'), free: t('Free'), row: t('Row'), column: t('Column'), grid: t('Grid')
-            , align: t('Align'), justify: t('Justify'), start: t('Start'), end: t('End')
-            , between: t('Space between'), gap: t('Gap'), columns: t('Columns')
-            , width: t('Width'), height: t('Height')
-          }}
-        />
-      </PanelSection>
-      <div className={classes.tabs}>
-        <Tabs value={active} onValueChange={onActiveChange}>
-          <TabsList aria-label={t('Devices')}>
-            {devices.map(({serial, enhancedName}) => (
-              <TabsTrigger key={serial} value={serial}>{enhancedName || serial}</TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </div>
-    </>
-  )
-}
-
 function Canvas() {
   const {t} = useTranslation()
   const {onShowAll, ...devices} = useCanvasDevices()
@@ -112,16 +80,36 @@ function Canvas() {
   const [selected, setSelected] = useState<string[]>([])
   const [entered, setEntered] = useState<string | null>(null)
   const [tab, setTab] = useState<string | null>(null)
-  const {frameOf, setBoxes} = useCanvasFrames(devices.devices)
+  const [drawing, setDrawing] = useState(false)
+  const {frameOf, setBoxes: setFrameBoxes} = useCanvasFrames(devices.devices)
+  const {sections, ...sectionActions} = useCanvasSections()
   const {pending, onUse, onStop} = useDeviceSessions()
   const view = useCanvasView()
   const leftPanel = useSidePanel(leftPanelWidth)
   const rightPanel = useSidePanel()
 
   const deviceOf = (serial: string | null) => devices.devices.find((device) => device.serial === serial)
-  const selectedDevices = devices.devices.filter(({serial}) => selected.includes(serial))
-  const shown = selectedDevices.filter(({serial}) => !devices.hidden.includes(serial))
-  const active = selectedDevices.find(({serial}) => serial === tab) ?? selectedDevices[0]
+  const sectionBoxes: FrameBoxes = Object.fromEntries(sections.map(({id, box}) => [id, box]))
+  const frameBoxes: FrameBoxes = Object.fromEntries(devices.devices.map((device) => (
+    [device.serial, frameOf(device).box])))
+  const boxes = {...frameBoxes, ...sectionBoxes}
+
+  // Everything selected, in the order of the list
+  const selectedItems = [
+    ...sections.map(({id, label}) => ({id, label}))
+    , ...devices.devices.map(({serial, enhancedName}) => ({id: serial, label: enhancedName || serial}))
+  ].filter(({id}) => selected.includes(id))
+  const shown = selectedItems.map(({id}) => id).filter((id) => !devices.hidden.includes(id))
+  const active = (selectedItems.find(({id}) => id === tab) ?? selectedItems[0])?.id ?? null
+  const activeDevice = deviceOf(active)
+  const activeSection = sections.find(({id}) => id === active)
+
+  function setBoxes(changed: FrameBoxes) {
+    setFrameBoxes(changed)
+    sectionActions.setBoxes(changed)
+  }
+
+  const moveBoxes = (changed: FrameBoxes) => setBoxes(withContents(changed, sectionBoxes, frameBoxes))
 
   function select(serials: string[]) {
     setSelected(serials)
@@ -129,6 +117,32 @@ function Canvas() {
       setEntered(null)
     }
   }
+
+  function addSection(box: FrameBox) {
+    select([sectionActions.add(box, (number) => t('Section {{number}}', {number}))])
+  }
+
+  function onDraw(box: FrameBox) {
+    setDrawing(false)
+    addSection(box.width < smallestDrawn || box.height < smallestDrawn ? {...box, ...defaultSection} : box)
+  }
+
+  /** Only sections can be deleted. What is in them stays. */
+  function deleteSections(ids: string[]) {
+    sectionActions.remove(ids)
+    select(selected.filter((id) => !ids.includes(id) || !sectionBoxes[id]))
+  }
+
+  function onReorder(ids: string[]) {
+    devices.onReorder(ids.filter((id) => !sectionBoxes[id]))
+    sectionActions.reorder(ids)
+  }
+
+  useCanvasHotkeys({
+    KeyV: () => setDrawing(false)
+    , 'shift+KeyS': () => setDrawing(true)
+    , Escape: () => setDrawing(false)
+  })
 
   function selectLayer(serial: string, additive: boolean) {
     select(additive ? xor(selected, [serial]) : [serial])
@@ -150,17 +164,23 @@ function Canvas() {
       <Menu>
         <MenuContextTrigger>
           <WorkspaceCanvas
-            frames={devices.devices.filter(({serial}) => !devices.hidden.includes(serial)).map((device) => {
+            frames={devices.devices.map((device) => {
               const {box, scale, original} = frameOf(device)
               return {
                 id: device.serial
                 , label: device.enhancedName || device.serial
                 , box
+                , hidden: devices.hidden.includes(device.serial)
                 , minWidth: original.width * minScale
                 , maxWidth: original.width * maxScale
                 , content: <DeviceFrame device={device} scale={scale} pending={pending.includes(device.serial)} />
               }
             })}
+            sections={sections}
+            onSectionRename={sectionActions.rename}
+            onDelete={deleteSections}
+            drawing={drawing}
+            onDraw={onDraw}
             onBoxesChange={setBoxes}
             selected={selected}
             onSelectedChange={select}
@@ -172,8 +192,11 @@ function Canvas() {
         </MenuContextTrigger>
         <MenuContent>
           <MenuItem onSelect={() => view.fit()}>{t('Zoom to fit')}</MenuItem>
-          <MenuItem disabled={!shown.length} onSelect={() => view.fit(shown.map(({serial}) => serial))}>
+          <MenuItem disabled={!shown.length} onSelect={() => view.fit(shown)}>
             {t('Zoom to selection')}
+          </MenuItem>
+          <MenuItem disabled={!shown.length} onSelect={() => addSection(wrapBox(Object.values(pick(boxes, shown))))}>
+            {t('Wrap in section')}
           </MenuItem>
           <MenuItem onSelect={() => setDotGrid(!dotGrid)}>
             {dotGrid ? t('Hide dot grid') : t('Show dot grid')}
@@ -182,39 +205,64 @@ function Canvas() {
         </MenuContent>
       </Menu>
       <CanvasSide side='left' label={t('Left panel')} panel={leftPanel} header={<CanvasMenu />}>
-        <CanvasSidebar {...devices} selected={selected} onSelect={selectLayer} />
+        <CanvasSidebar {...devices} onReorder={onReorder} sections={sections} frameBoxes={frameBoxes}
+          selected={selected} onSelect={selectLayer} />
       </CanvasSide>
       <CanvasSide side='right' label={t('Details')} panel={rightPanel} tools={(
-        <ZoomMenu selected={shown.map(({serial}) => serial)} labels={{
+        <ZoomMenu selected={shown} labels={{
           zoom: t('Zoom'), zoomIn: t('Zoom in'), zoomOut: t('Zoom out')
           , fit: t('Zoom to fit'), fitSelection: t('Zoom to selection')
         }} />
       )}>
         <SidePanelContent>
-          {active && selectedDevices.length > 1 && (
-            <SelectionPanel
-              devices={selectedDevices}
-              active={active.serial}
-              onActiveChange={setTab}
-              boxes={Object.fromEntries(selectedDevices.map((device) => (
-                [device.serial, frameOf(device).box])))}
-              onBoxesChange={setBoxes}
+          {active && selectedItems.length > 1 && (
+            <>
+              <ArrangeSection title={t('{{count}} selected', {count: selectedItems.length})}
+                boxes={pick(boxes, selected)} onBoxesChange={moveBoxes} />
+              <div className={classes.tabs}>
+                <Tabs value={active} onValueChange={setTab}>
+                  <TabsList aria-label={t('Selection')}>
+                    {selectedItems.map(({id, label}) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
+                  </TabsList>
+                </Tabs>
+              </div>
+            </>
+          )}
+          {activeSection && (
+            <SectionPanel
+              section={activeSection}
+              contents={pick(boxes, childrenOf(activeSection.id, sectionBoxes, frameBoxes))}
+              onMove={moveBoxes}
+              onResize={(box) => setBoxes({[activeSection.id]: box})}
+              onDelete={() => deleteSections([activeSection.id])}
             />
           )}
-          {active && (
+          {activeDevice && (
             <FramePanel
-              key={active.serial}
-              device={active}
-              frame={frameOf(active)}
-              onBoxChange={(box) => setBoxes({[active.serial]: box})}
-              pending={pending.includes(active.serial)}
-              onUse={() => onUse(active)}
-              onStop={() => onStop(active)}
+              key={activeDevice.serial}
+              device={activeDevice}
+              frame={frameOf(activeDevice)}
+              onBoxChange={(box) => setBoxes({[activeDevice.serial]: box})}
+              pending={pending.includes(activeDevice.serial)}
+              onUse={() => onUse(activeDevice)}
+              onStop={() => onStop(activeDevice)}
             />
           )}
         </SidePanelContent>
       </CanvasSide>
-      <Toolbar aria-label={t('Tools')} />
+      <Toolbar aria-label={t('Tools')}>
+        {[
+          {label: t('Select'), keys: 'V', draws: false, Icon: IconPointer}
+          , {label: t('Section'), keys: 'Shift+S', draws: true, Icon: IconSection}
+        ].map(({label, keys, draws, Icon}) => (
+          <Tooltip key={keys} label={`${label} (${keys})`}>
+            <ToolbarButton aria-label={label} aria-keyshortcuts={keys} aria-pressed={drawing === draws}
+              onClick={() => setDrawing(draws)}>
+              <Icon />
+            </ToolbarButton>
+          </Tooltip>
+        ))}
+      </Toolbar>
       <Outlet />
     </Workspace>
   )

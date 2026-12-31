@@ -54,6 +54,20 @@ export function resizeBox(box: FrameBox, edge: FrameEdge, dx: number, dy: number
   }
 }
 
+/** Resizes each side on its own. The one opposite to the dragged side stays. */
+export function stretchBox(box: FrameBox, edge: FrameEdge, dx: number, dy: number,
+  {minSize, fromCenter = false}: {minSize: number, fromCenter?: boolean}): FrameBox {
+  const reach = fromCenter ? 2 : 1
+  const width = edge.x ? Math.max(minSize, Math.round(box.width + reach * dx * edge.x)) : box.width
+  const height = edge.y ? Math.max(minSize, Math.round(box.height + reach * dy * edge.y)) : box.height
+  return {
+    x: originOf(box.x, width - box.width, edge.x, fromCenter)
+    , y: originOf(box.y, height - box.height, edge.y, fromCenter)
+    , width
+    , height
+  }
+}
+
 /** The boxes of several frames, by their ids. */
 export type FrameBoxes = Record<string, FrameBox>
 

@@ -1,5 +1,5 @@
 import {useState, type ComponentProps} from 'react'
-import {CanvasProvider, WorkspaceCanvas, type CanvasFrame} from '../src/components/composite/workspace/canvas'
+import {CanvasProvider, WorkspaceCanvas, type CanvasFrame, type CanvasSection} from '../src/components/composite/workspace/canvas'
 import type {FrameBoxes} from '../src/components/composite/workspace/frame-box'
 
 /** Stands for a screen. Its button can only be used once the frame is entered. */
@@ -23,7 +23,9 @@ export interface ExampleCanvasProps extends Partial<Omit<ComponentProps<typeof W
 }
 
 /** A canvas that keeps its own state. */
-export function ExampleCanvas({frames: initial = [], initialSelected = [], ...props}: ExampleCanvasProps) {
+export function ExampleCanvas({frames: initial = [], sections: initialSections = [], initialSelected = [],
+  onDraw, ...props}: ExampleCanvasProps) {
+  const [sections, setSections] = useState<CanvasSection[]>(initialSections)
   const [boxes, setBoxes] = useState<FrameBoxes>({})
   const [selected, setSelected] = useState(initialSelected)
   const [entered, setEntered] = useState<string | null>(null)
@@ -31,6 +33,16 @@ export function ExampleCanvas({frames: initial = [], initialSelected = [], ...pr
     <WorkspaceCanvas
       {...props}
       frames={initial.map((frame) => ({...frame, box: boxes[frame.id] ?? frame.box}))}
+      sections={sections.map((section) => ({...section, box: boxes[section.id] ?? section.box}))}
+      onSectionRename={(id, label) => (
+        setSections(sections.map((section) => (section.id === id ? {...section, label} : section))))}
+      onDelete={(ids) => setSections(sections.filter(({id}) => !ids.includes(id)))}
+      onDraw={(box) => {
+        const id = `section-${sections.length + 1}`
+        setSections([...sections, {id, label: `Section ${sections.length + 1}`, box}])
+        setSelected([id])
+        onDraw?.(box)
+      }}
       onBoxesChange={(changed) => setBoxes((current) => ({...current, ...changed}))}
       selected={selected}
       onSelectedChange={(ids) => {

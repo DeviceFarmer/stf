@@ -211,3 +211,26 @@ it('shows a tab for each of several selected frames, and lays them out', () => {
   fireEvent.click(within(details).getByRole('radio', {name: 'Column'}))
   expect(within(details).getByRole<HTMLInputElement>('textbox', {name: 'X position'}).value).toBe('80')
 })
+
+it('wraps devices in a section, lists them under it and deletes only the section', async() => {
+  renderPage()
+  const canvas = document.querySelector<HTMLElement>('[data-canvas]')!
+  const list = screen.getByRole('list', {name: 'Devices'})
+  const details = screen.getByRole('complementary', {name: 'Details'})
+  const rows = () => within(list).getAllByRole('listitem').map((row) => row.textContent)
+  fireEvent.click(within(list).getByRole('button', {name: /Tablet/}))
+  fireEvent.contextMenu(canvas)
+  fireEvent.click(await screen.findByRole('menuitem', {name: 'Wrap in section'}))
+  expect(rows()).toEqual(['Section 1', 'Tablettwo', 'Phoneone'])
+
+  // Its contents move with it
+  const x = within(details).getByRole<HTMLInputElement>('textbox', {name: 'X position'})
+  const node = () => screen.getByRole('group', {name: 'Tablet'}).parentElement!
+  const before = parseFloat(node().style.left)
+  fireEvent.change(x, {target: {value: String(Number(x.value) + 100)}})
+  fireEvent.keyDown(x, {key: 'Enter'})
+  expect(parseFloat(node().style.left)).toBe(before + 100)
+
+  fireEvent.keyDown(canvas, {key: 'Delete'})
+  expect(rows()).toEqual(['Phoneone', 'Tablettwo'])
+})

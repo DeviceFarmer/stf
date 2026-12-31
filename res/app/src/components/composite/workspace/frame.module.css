@@ -6,7 +6,6 @@
  */
 .root {
   --frame-outline: 0px;
-  --unit: calc(1px / var(--zoom, 1));
 
   position: relative;
   width: 100%;
@@ -85,82 +84,4 @@
 .root[data-entered] .content:active,
 .root[data-entered] .content:active :not(button, button *, a, a *) {
   cursor: grabbing;
-}
-
-/* The sides are only there to be grabbed; the corners also show. */
-.handle {
-  position: absolute;
-  z-index: 10001;
-  box-sizing: border-box;
-  width: calc(8 * var(--unit));
-  height: calc(8 * var(--unit));
-  touch-action: none;
-}
-
-.handle[data-x='-1'] {
-  left: calc(-4 * var(--unit));
-}
-
-.handle[data-x='1'] {
-  right: calc(-4 * var(--unit));
-}
-
-.handle[data-y='-1'] {
-  top: calc(-4 * var(--unit));
-}
-
-.handle[data-y='1'] {
-  bottom: calc(-4 * var(--unit));
-}
-
-.handle[data-x='0'] {
-  left: 0;
-  width: 100%;
-  cursor: ns-resize;
-}
-
-.handle[data-y='0'] {
-  top: 0;
-  height: 100%;
-  cursor: ew-resize;
-}
-
-.handle:not([data-x='0'], [data-y='0']) {
-  border: var(--unit) solid var(--figma-color-border-selected);
-  background: #fff;
-}
-
-.handle:is([data-x='-1'][data-y='-1'], [data-x='1'][data-y='1']) {
-  cursor: nwse-resize;
-}
-
-.handle:is([data-x='1'][data-y='-1'], [data-x='-1'][data-y='1']) {
-  cursor: nesw-resize;
-}
-
-.size {
-  position: absolute;
-  z-index: 10000;
-  top: calc(100% + 8px / var(--zoom, 1));
-  left: 50%;
-  padding: 0 4px;
-  border-radius: var(--figma-radius-small);
-  background: var(--figma-color-bg-selected-strong);
-  color: var(--figma-color-text-onselected-strong);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 16px;
-  pointer-events: none;
-  transform: scale(calc(1 / var(--zoom, 1))) translateX(-50%);
-  transform-origin: left top;
-  white-space: nowrap;
-}
-
-/* A finger needs more to grab. */
-@media (pointer: coarse) {
-  .handle::before {
-    position: absolute;
-    inset: calc(-8 * var(--unit));
-    content: '';
-  }
 }

@@ -24,11 +24,16 @@ import {
   , type NodeProps
   , type OnNodesChange
 } from '@xyflow/react'
+import sortBy from 'lodash/sortBy'
 import '@xyflow/react/dist/base.css'
 import '@/components/ui/tokens.css'
-import {Frame, SizeBadge} from './frame'
+import {Frame} from './frame'
 import {boundsOf, moveBox, type FrameBox, type FrameBoxes} from './frame-box'
+import {SizeBadge} from './resize-handles'
+import {Section, type SectionProps} from './section'
+import {boxBetween, centerOf, contentsOf, holds, sectionAt, type Point} from './section-box'
 import {snapBox, type Guide} from './snap'
+import {useEdgeScroll} from './use-edge-scroll'
 import classes from './canvas.module.css'
 
 export interface CanvasFrame {
@@ -38,12 +43,26 @@ export interface CanvasFrame {
   minWidth?: number
   maxWidth?: number
   content: ReactNode
+
+  /** Not shown, but it still moves with the section that it is in. */
+  hidden?: boolean
+}
+
+/** Holds the frames and the smaller sections whose middle is in it. */
+export interface CanvasSection {
+  id: string
+  label: string
+  box: FrameBox
 }
 
 export interface WorkspaceCanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
 
   /** The first one is in front. */
   frames: CanvasFrame[]
+  sections?: CanvasSection[]
+  onSectionRename?: (id: string, label: string) => void
+
+  /** Called with everything that moved, so also with the contents of a moved section. */
   onBoxesChange: (boxes: FrameBoxes) => void
   selected: string[]
   onSelectedChange: (ids: string[]) => void
@@ -51,6 +70,13 @@ export interface WorkspaceCanvasProps extends Omit<ComponentProps<'div'>, 'child
   /** The frame whose content can be used. */
   entered?: string | null
   onEnteredChange?: (id: string | null) => void
+
+  /** Called with what is selected when Delete or Backspace is pressed. */
+  onDelete?: (ids: string[]) => void
+
+  /** Whether the next drag draws a box. A click counts as a box without a size. */
+  drawing?: boolean
+  onDraw?: (box: FrameBox) => void
   dotGrid?: boolean
 
   /** How much of each side is behind a panel, as CSS lengths. */
@@ -58,6 +84,16 @@ export interface WorkspaceCanvasProps extends Omit<ComponentProps<'div'>, 'child
 }
 
 type FrameNode = Node<Omit<ComponentProps<typeof Frame>, 'children'> & {content: ReactNode}, 'frame'>
+type SectionNode = Node<Pick<SectionProps, keyof SectionProps>, 'section'>
+type CanvasNode = FrameNode | SectionNode
+
+/** Something that a moved section takes with it, and where it is from the corner of that section. */
+interface Carried {
+  id: string
+  by: string
+  dx: number
+  dy: number
+}
 
 export const minZoom = 0.1
 export const maxZoom = 4
@@ -68,6 +104,7 @@ const step = 1
 const bigStep = 10
 const textFields = 'input:not([type="radio"], [type="checkbox"]), textarea, select'
 const noInsets = {left: '0px', right: '0px'}
+const noSections: CanvasSection[] = []
 const middleButton = 1
 
 const arrows: Record<string, [number, number]> = {
@@ -100,7 +137,26 @@ function FrameNodeView({data: {content, ...frame}}: NodeProps<FrameNode>) {
   return <Frame {...frame}>{content}</Frame>
 }
 
-const nodeTypes = {frame: FrameNodeView}
+function SectionNodeView({data}: NodeProps<SectionNode>) {
+  return <Section {...data} />
+}
+
+const nodeTypes = {frame: FrameNodeView, section: SectionNodeView}
+
+/** Keys that work anywhere on the page, but not while one types or uses a frame. */
+export function useCanvasHotkeys(keys: Record<string, () => void>) {
+  useHotkeys(Object.entries(keys).map(([key, run]): HotkeyItem => {
+    function handle(event: globalThis.KeyboardEvent) {
+      const target = event.target as Element
+      const typing = !event.metaKey && !event.ctrlKey && target.matches(textFields)
+      if (!typing && !target.closest('[data-entered]')) {
+        event.preventDefault()
+        run()
+      }
+    }
+    return [key, handle, {usePhysicalKeys: true, preventDefault: false}]
+  }), [])
+}
 
 /** Tells the styles how far the canvas is zoomed. */
 function ZoomVariable({root}: {root: RefObject<HTMLDivElement | null>}) {
@@ -111,9 +167,10 @@ function ZoomVariable({root}: {root: RefObject<HTMLDivElement | null>}) {
   return null
 }
 
-function SelectionBounds({box}: {box: FrameBox}) {
+/** The outline of several selected frames, or of a box that is being drawn. */
+function Bounds({box}: {box: FrameBox}) {
   return (
-    <div className={classes.bounds} style={{left: box.x, top: box.y, width: box.width, height: box.height}}>
+    <div className={classes.bounds} style={{left: box.x, top: box.y, width: box.width, height: box.height}} data-bounds>
       <SizeBadge box={box} />
     </div>
   )
@@ -127,13 +184,19 @@ function isAdditive({shiftKey, metaKey, ctrlKey}: Pick<MouseEvent, 'shiftKey' | 
  * An endless surface with frames on it, on React Flow. The wheel scrolls it and zooms with Ctrl or Cmd, and so does
  * a pinch; the middle button or Space drags it. It needs a CanvasProvider around it.
  */
-export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChange, entered = null, onEnteredChange,
-  dotGrid = true, insets = noInsets, style, onPointerDownCapture, onKeyDown, ...props}: WorkspaceCanvasProps) {
+export function WorkspaceCanvas({frames, sections = noSections, onSectionRename, onBoxesChange, selected,
+  onSelectedChange, entered = null, onEnteredChange, onDelete, drawing = false, onDraw, dotGrid = true,
+  insets = noInsets, style, onPointerDownCapture, onKeyDown, ...props}: WorkspaceCanvasProps) {
   const flow = useReactFlow()
   const view = useCanvasView()
   const root = useRef<HTMLDivElement>(null)
   const [guides, setGuides] = useState<Guide[]>([])
-  const boxOf = (id: string) => frames.find((frame) => frame.id === id)?.box
+  const shown = frames.filter(({hidden}) => !hidden)
+  const boxesOf = (items: (CanvasFrame | CanvasSection)[]): FrameBoxes => (
+    Object.fromEntries(items.map(({id, box}) => [id, box])))
+  const sectionBoxes = boxesOf(sections)
+  const frameBoxes = boxesOf(frames)
+  const boxOf = (id: string) => [...shown, ...sections].find((item) => item.id === id)?.box
   const visible = selected.filter(boxOf)
 
   // React Flow reports several changes before the next render
@@ -144,6 +207,14 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
 
   // Whether the pointer went down next to the frames. Only then React Flow selects; frames are ours.
   const onPane = useRef(false)
+
+  // Where that was. A drag that starts in a section selects what is in it, not the section.
+  const paneStart = useRef<Point>({x: 0, y: 0})
+
+  const carried = useRef<Carried[]>([])
+
+  // The section in which a moved frame would be dropped
+  const [target, setTarget] = useState<string | undefined>()
 
   // Whether the frame under the pointer was selected before it went down
   const wasSelected = useRef(false)
@@ -176,7 +247,33 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
     }
   }
 
-  function moveFrames(moves: {id: string, position: {x: number, y: number}}[]) {
+  function clickPane(event: MouseEvent) {
+    // React Flow deselects everything after this
+    onPane.current = false
+    const section = sectionAt(flow.screenToFlowPosition({x: event.clientX, y: event.clientY}), sectionBoxes)
+    if (!isAdditive(event)) {
+      select(section ? [section] : [])
+    }
+    else if (section) {
+      select([...selected, section])
+    }
+  }
+
+  function startMove(ids: string[]) {
+    carried.current = ids.filter((id) => sectionBoxes[id]).flatMap((by) => (
+      contentsOf(by, sectionBoxes, frameBoxes).filter((id) => !ids.includes(id)).map((id): Carried => {
+        const box = (sectionBoxes[id] ?? frameBoxes[id])!
+        return {id, by, dx: box.x - sectionBoxes[by]!.x, dy: box.y - sectionBoxes[by]!.y}
+      })))
+  }
+
+  function endMove() {
+    carried.current = []
+    setGuides([])
+    setTarget(undefined)
+  }
+
+  function moveItems(moves: {id: string, position: Point}[]) {
     const moved = moves.flatMap(({id, position}) => {
       const box = boxOf(id)
       return box ? [{id, box: {...box, x: Math.round(position.x), y: Math.round(position.y)}}] : []
@@ -184,19 +281,33 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
     if (!moved.length) {
       return
     }
-    const others = frames.filter(({id}) => !moved.some((move) => move.id === id)).map(({box}) => box)
-    const snapped = snapBox(boundsOf(moved.map(({box}) => box)), others, snapDistance / flow.getZoom())
+    const ids = [...moved, ...carried.current].map(({id}) => id)
+    const others = [...shown, ...sections].filter(({id}) => !ids.includes(id)).map(({box}) => box)
+    const bounds = boundsOf(moved.map(({box}) => box))
+    const snapped = snapBox(bounds, others, snapDistance / flow.getZoom())
+    const changed: FrameBoxes = Object.fromEntries(moved.map(({id, box}) => (
+      [id, {...box, x: box.x + snapped.dx, y: box.y + snapped.dy}])))
+    for (const {id, by, dx, dy} of carried.current) {
+      const box = sectionBoxes[id] ?? frameBoxes[id]
+      if (box && changed[by]) {
+        changed[id] = {...box, x: changed[by].x + dx, y: changed[by].y + dy}
+      }
+    }
     setGuides(snapped.guides)
-    onBoxesChange(Object.fromEntries(moved.map(({id, box}) => (
-      [id, {...box, x: box.x + snapped.dx, y: box.y + snapped.dy}]))))
+    setTarget(sectionAt(centerOf(bounds), boxesOf(sections.filter(({id}) => !ids.includes(id)))))
+    onBoxesChange(changed)
   }
 
-  const onNodesChange: OnNodesChange<FrameNode> = (changes) => {
-    moveFrames(changes.getByType('position').flatMap(({id, dragging, position}) => (
+  const onNodesChange: OnNodesChange<CanvasNode> = (changes) => {
+    moveItems(changes.getByType('position').flatMap(({id, dragging, position}) => (
       dragging && position ? [{id, position}] : [])))
     if (onPane.current) {
       const ids = new Set(latest.current)
       for (const change of changes.getByType('select')) {
+        const section = sectionBoxes[change.id]
+        if (section && holds(section, paneStart.current)) {
+          continue
+        }
         ids[change.selected ? 'add' : 'delete'](change.id)
       }
       if (ids.size !== latest.current.length || latest.current.some((id) => !ids.has(id))) {
@@ -207,21 +318,28 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
 
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event)
-    if (entered !== null && (event.target as Element).closest('[data-entered]') || !visible.length) {
+    const element = event.target as Element
+    if (element.closest('[data-entered]') || element.matches(textFields) || !visible.length) {
       return
     }
     const arrow = arrows[event.key]
     if (arrow) {
       event.preventDefault()
       const by = event.shiftKey ? bigStep : step
-      onBoxesChange(Object.fromEntries(visible.map((id) => [id, moveBox(boxOf(id)!, arrow[0] * by, arrow[1] * by)])))
+      const inside = visible.filter((id) => sectionBoxes[id])
+        .flatMap((id) => contentsOf(id, sectionBoxes, frameBoxes))
+      onBoxesChange(Object.fromEntries([...visible, ...inside].map((id) => (
+        [id, moveBox((sectionBoxes[id] ?? frameBoxes[id])!, arrow[0] * by, arrow[1] * by)]))))
     }
-    else if (event.key === 'Enter' && visible.length === 1) {
+    else if (event.key === 'Enter' && visible.length === 1 && frameBoxes[visible[0]!]) {
       event.preventDefault()
       onEnteredChange?.(visible[0]!)
     }
     else if (event.key === 'Escape') {
       select([])
+    }
+    else if (event.key === 'Delete' || event.key === 'Backspace') {
+      onDelete?.(visible)
     }
   }
 
@@ -238,26 +356,44 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [insets.left])
 
-  function hotkey(keys: string, run: () => void): HotkeyItem {
-    function handle(event: globalThis.KeyboardEvent) {
-      const target = event.target as Element
-      const typing = !event.metaKey && !event.ctrlKey && target.matches(textFields)
-      if (!typing && !target.closest('[data-entered]')) {
-        event.preventDefault()
-        run()
-      }
-    }
-    return [keys, handle, {usePhysicalKeys: true, preventDefault: false}]
-  }
-  useHotkeys([
-    hotkey('mod+Equal', view.zoomIn)
-    , hotkey('mod+Minus', view.zoomOut)
-    , hotkey('mod+Digit0', () => view.zoomTo(1))
-    , hotkey('shift+Digit1', () => view.fit())
-    , hotkey('shift+Digit2', () => visible.length && view.fit(visible))
-  ], [])
+  useCanvasHotkeys({
+    'mod+Equal': view.zoomIn
+    , 'mod+Minus': view.zoomOut
+    , 'mod+Digit0': () => view.zoomTo(1)
+    , 'shift+Digit1': () => view.fit()
+    , 'shift+Digit2': () => visible.length && view.fit(visible)
+  })
 
-  const nodes = frames.map(({id, label, box, content, ...limits}, index): FrameNode => ({
+  const [draft, setDraft] = useState<FrameBox | null>(null)
+  const drawStart = useRef<Point>({x: 0, y: 0})
+  const drawPointer = useRef<Point>({x: 0, y: 0})
+  const draw = () => setDraft(boxBetween(drawStart.current, flow.screenToFlowPosition(drawPointer.current)))
+  useEdgeScroll(draft !== null, drawPointer, draw)
+
+  function onDrawDown(event: PointerEvent<HTMLDivElement>) {
+    // What is on the canvas doesn't get the press
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drawPointer.current = {x: event.clientX, y: event.clientY}
+    drawStart.current = flow.screenToFlowPosition(drawPointer.current)
+    draw()
+  }
+
+  function onDrawMove(event: PointerEvent<HTMLDivElement>) {
+    if (draft) {
+      drawPointer.current = {x: event.clientX, y: event.clientY}
+      draw()
+    }
+  }
+
+  function onDrawUp() {
+    if (draft) {
+      setDraft(null)
+      onDraw?.(draft)
+    }
+  }
+
+  const frameNodes = shown.map(({id, label, box, content, hidden: _hidden, ...limits}, index): FrameNode => ({
     id
     , type: 'frame'
     , position: {x: box.x, y: box.y}
@@ -275,10 +411,33 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
       , selected: selected.includes(id)
       , resizable: selected.length === 1 && selected[0] === id
       , entered: id === entered
-      , zIndex: frames.length - index
+      , zIndex: sections.length + shown.length - index
       , onPress: (event) => press(id, event)
       , onResize: (next) => onBoxesChange({[id]: next})
       , onEnteredChange: (enters) => onEnteredChange?.(enters ? id : null)
+    }
+  }))
+
+  // A smaller section is in front of the larger one that it may be in
+  const largestFirst = sortBy(sections, ({box}) => -box.width * box.height).map(({id}) => id)
+  const sectionNodes = sections.map(({id, label, box}): SectionNode => ({
+    id
+    , type: 'section'
+    , position: {x: box.x, y: box.y}
+    , width: box.width
+    , height: box.height
+    , selected: selected.includes(id)
+    , style: {transform: 'none', left: box.x, top: box.y, zIndex: 'auto', pointerEvents: 'none'}
+    , data: {
+      label
+      , box
+      , selected: selected.includes(id)
+      , resizable: selected.length === 1 && selected[0] === id
+      , target: id === target
+      , zIndex: largestFirst.indexOf(id)
+      , onPress: (event) => press(id, event)
+      , onResize: (next) => onBoxesChange({[id]: next})
+      , ...(onSectionRename ? {onLabelChange: (next: string) => onSectionRename(id, next)} : {})
     }
   }))
 
@@ -291,21 +450,33 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
       className={classes.canvas}
       style={{...style, ...insets} as CSSProperties}
       data-dot-grid={dotGrid || undefined}
+      data-drawing={drawing || undefined}
       onPointerDownCapture={(event) => {
-        onPane.current = !(event.target as Element).closest('[data-frame]')
+        if (drawing && event.button === 0) {
+          onDrawDown(event)
+          return
+        }
+        onPane.current = !(event.target as Element).closest('[data-frame], [data-section]')
         if (onPane.current) {
+          paneStart.current = flow.screenToFlowPosition({x: event.clientX, y: event.clientY})
           event.currentTarget.focus({preventScroll: true})
         }
         onPointerDownCapture?.(event)
       }}
+      onMouseDownCapture={(event) => drawing && event.button === 0 && event.stopPropagation()}
+      onPointerMove={onDrawMove}
+      onPointerUp={onDrawUp}
+      onPointerCancel={() => setDraft(null)}
       onKeyDown={onKey}
     >
       <ReactFlow
-        nodes={nodes}
+        nodes={[...sectionNodes, ...frameNodes]}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onNodeClick={(event, {id}) => click(id, event)}
-        onNodeDragStop={() => setGuides([])}
+        onNodeDragStart={(_event, _node, dragged) => startMove(dragged.map(({id}) => id))}
+        onNodeDragStop={endMove}
+        onPaneClick={clickPane}
         nodeDragThreshold={3}
         nodesFocusable={false}
         nodesConnectable={false}
@@ -326,7 +497,8 @@ export function WorkspaceCanvas({frames, onBoxesChange, selected, onSelectedChan
           <Background variant={BackgroundVariant.Dots} gap={22} size={2} color='light-dark(#bdbdbd, #484848)' />
         )}
         <ViewportPortal>
-          {visible.length > 1 && <SelectionBounds box={boundsOf(visible.map((id) => boxOf(id)!))} />}
+          {visible.length > 1 && <Bounds box={boundsOf(visible.map((id) => boxOf(id)!))} />}
+          {draft && <Bounds box={draft} />}
           {guides.length > 0 && (
             <svg className={classes.guides} aria-hidden='true' data-guides>
               {guides.map(({x1, y1, x2, y2}) => (

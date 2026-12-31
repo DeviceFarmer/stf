@@ -11,6 +11,9 @@ export interface LayerItem {
   description?: string | undefined
   icon?: ReactNode
 
+  /** How many rows it is in. */
+  depth?: number
+
   /** Shown faded, such as one that is hidden on the canvas. */
   muted?: boolean
 }
@@ -170,6 +173,7 @@ export function LayerList<Item extends LayerItem>({
           <button
             type='button'
             className={classes.main}
+            style={item.depth ? {paddingInlineStart: 8 + item.depth * 16} : undefined}
             aria-pressed={selected.includes(item.id)}
             aria-keyshortcuts='Alt+ArrowUp Alt+ArrowDown'
             onClick={({shiftKey, ctrlKey, metaKey}) => (

@@ -9,11 +9,15 @@ import {
   , IconLayoutBoard
   , IconLayoutGrid
   , IconPlus
+  , IconSection
   , IconSettings
 } from '@tabler/icons-react'
-import {LayerList, LayerTool} from '@/components/composite/workspace/layer-list'
+import type {CanvasSection} from '@/components/composite/workspace/canvas'
+import type {FrameBoxes} from '@/components/composite/workspace/frame-box'
+import {LayerList, LayerTool, type LayerItem} from '@/components/composite/workspace/layer-list'
 import {NavList, NavListItem} from '@/components/composite/workspace/nav-list'
 import {PanelSection} from '@/components/composite/workspace/panel-section'
+import {parentOf} from '@/components/composite/workspace/section-box'
 import {SidePanelContent, SidePanelFooter, SidePanelHeader} from '@/components/composite/workspace/side-panel'
 import {Avatar} from '@/components/ui/avatar'
 import {Button} from '@/components/ui/button'
@@ -42,6 +46,8 @@ import {AddDeviceDialog} from './AddDeviceDialog'
 import type {CanvasDevices} from './use-canvas-devices'
 
 interface SidebarProps extends Omit<CanvasDevices, 'onShowAll'> {
+  sections: CanvasSection[]
+  frameBoxes: FrameBoxes
   selected: string[]
   onSelect: (serial: string, additive: boolean) => void
 }
@@ -112,16 +118,29 @@ function Pages() {
   )
 }
 
-function Devices({devices, hidden, selected, onSelect, onReorder, onToggleHidden}: SidebarProps) {
+function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, onReorder, onToggleHidden}: SidebarProps) {
   const {t} = useTranslation()
   const [addOpen, setAddOpen] = useState(false)
-  const items = devices.map((device) => ({
-    id: device.serial
-    , label: device.enhancedName || device.serial
-    , description: device.serial
-    , icon: <IconDeviceMobile />
-    , muted: hidden.includes(device.serial)
-  }))
+  const sectionBoxes = Object.fromEntries(sections.map(({id, box}) => [id, box]))
+
+  /** The rows in a section, or in none, and under each section the rows in it. */
+  function rowsIn(parent: string | undefined, depth: number): LayerItem[] {
+    const isHere = (id: string) => parentOf(id, sectionBoxes, frameBoxes) === parent
+    return [
+      ...sections.filter(({id}) => isHere(id)).flatMap(({id, label}) => [
+        {id, label, depth, icon: <IconSection />}
+        , ...rowsIn(id, depth + 1)
+      ])
+      , ...devices.filter(({serial}) => isHere(serial)).map((device) => ({
+        id: device.serial
+        , label: device.enhancedName || device.serial
+        , description: device.serial
+        , depth
+        , icon: <IconDeviceMobile />
+        , muted: hidden.includes(device.serial)
+      }))
+    ]
+  }
   const add = (
     <Tooltip label={t('Connect a device')}>
       <Button variant='ghost' size='icon' aria-label={t('Connect a device')} onClick={() => setAddOpen(true)}>
@@ -132,8 +151,8 @@ function Devices({devices, hidden, selected, onSelect, onReorder, onToggleHidden
 
   return (
     <PanelSection title={t('Devices')} actions={add}>
-      <LayerList aria-label={t('Devices')} items={items} selected={selected} onSelect={onSelect}
-        onReorder={onReorder} tools={({id, muted}) => (
+      <LayerList aria-label={t('Devices')} items={rowsIn(undefined, 0)} selected={selected} onSelect={onSelect}
+        onReorder={onReorder} tools={({id, muted = false}) => !sectionBoxes[id] && (
           <LayerTool label={muted ? t('Show') : t('Hide')} pinned={muted} onClick={() => onToggleHidden(id)}>
             {muted ? <IconEyeOff /> : <IconEye />}
           </LayerTool>

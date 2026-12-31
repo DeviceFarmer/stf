@@ -1,5 +1,5 @@
 import {expect, it} from 'vitest'
-import {boundsOf, resizeBox} from './frame-box'
+import {boundsOf, resizeBox, stretchBox} from './frame-box'
 
 const start = {x: 100, y: 50, width: 200, height: 400}
 const limits = {minWidth: 50, maxWidth: 400}
@@ -19,4 +19,9 @@ it('stays within its limits', () => {
 
 it('surrounds several boxes', () => {
   expect(boundsOf([start, {x: 0, y: 100, width: 50, height: 50}])).toEqual({x: 0, y: 50, width: 300, height: 400})
+})
+
+it('stretches each side on its own', () => {
+  expect(stretchBox(start, {x: 1, y: 0}, 50, 90, {minSize: 40})).toEqual({...start, width: 250})
+  expect(stretchBox(start, {x: -1, y: -1}, 500, 10, {minSize: 40})).toEqual({x: 260, y: 60, width: 40, height: 390})
 })
