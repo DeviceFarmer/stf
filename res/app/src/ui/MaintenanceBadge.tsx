@@ -1,6 +1,7 @@
 import {useState} from 'react'
-import {ActionIcon, ThemeIcon, Tooltip} from '@mantine/core'
+import {ThemeIcon, Tooltip} from '@mantine/core'
 import {IconTool} from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {currentUser} from '@/core/user'
@@ -34,14 +35,11 @@ export function MaintenanceBadge({device, editable = false}: {device: Device, ed
     return (
       <Tooltip label={maintenance ? `${label} · ${t('Click to end maintenance')}` : label}
         multiline maw={320} withArrow openDelay={maintenance ? 0 : 500}>
-        <ActionIcon
-          color={maintenance ? 'red' : 'gray'}
-          variant={maintenance ? 'light' : 'subtle'}
-          size='sm'
-          radius='xl'
+        <Button
+          variant={maintenance ? 'destructive-outline' : 'ghost'}
+          size='icon'
           className={maintenance ? 'device-maintenance-badge device-maintenance-end' :
             'device-maintenance-start'}
-          style={{flexShrink: 0}}
           loading={pending}
           aria-label={maintenance ? t('End maintenance') : label}
           onClick={(event) => {
@@ -54,7 +52,7 @@ export function MaintenanceBadge({device, editable = false}: {device: Device, ed
           }}
         >
           <IconTool size={12} />
-        </ActionIcon>
+        </Button>
       </Tooltip>
     )
   }

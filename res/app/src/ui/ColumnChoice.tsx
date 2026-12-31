@@ -1,6 +1,7 @@
 import {useState} from 'react'
-import {ActionIcon, Button, Checkbox, Group, Popover, Tooltip, type PopoverProps} from '@mantine/core'
+import {Checkbox, Group, Popover, Tooltip, type PopoverProps} from '@mantine/core'
 import {IconColumns, IconGripVertical, IconTrash} from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import {useTranslation} from '@/core/i18n'
 import classes from './ColumnChoice.module.css'
 
@@ -61,24 +62,19 @@ export function ColumnChoice({items, onChange, onReset, reorderable, compact, po
 
   const trigger = compact ? (
     <Tooltip label={t('Customize')}>
-      <ActionIcon
-        variant='default'
-        size='md'
+      <Button
+        variant='outline'
+        size='icon'
         aria-label={t('Customize')}
         className='stf-column-choice'
         onClick={togglePopover}
       >
         <IconColumns size={16} />
-      </ActionIcon>
+      </Button>
     </Tooltip>
   ) : (
-    <Button
-      size='xs'
-      variant='default'
-      leftSection={<IconColumns size={16} />}
-      className='stf-column-choice'
-      onClick={togglePopover}
-    >
+    <Button variant='outline' className='stf-column-choice' onClick={togglePopover}>
+      <IconColumns size={16} />
       {t('Customize')}
     </Button>
   )
@@ -111,7 +107,8 @@ export function ColumnChoice({items, onChange, onReset, reorderable, compact, po
           ))}
         </div>
         <Group justify='flex-end' mt='sm'>
-          <Button size='xs' color='red' variant='light' leftSection={<IconTrash size={14} />} onClick={onReset}>
+          <Button variant='destructive-outline' onClick={onReset}>
+            <IconTrash size={14} />
             {t('Reset')}
           </Button>
         </Group>

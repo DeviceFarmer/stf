@@ -39,7 +39,7 @@ it('never moves the focus to Search on its own', () => {
   renderPage()
   expect(document.activeElement).toBe(document.body)
 
-  for (const name of ['Details', 'Devices']) {
+  for (const name of ['List', 'Grid']) {
     const view = screen.getByRole('radio', {name})
     act(() => view.focus())
     fireEvent.click(view)
@@ -54,7 +54,7 @@ it('reveals Customize in the same slot to the left of Search when switching view
   expect(customizeSlot.nextElementSibling?.contains(search)).toBe(true)
   fireEvent.change(search, {target: {value: 'Pixel'}})
 
-  fireEvent.click(screen.getByRole('radio', {name: 'Details'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'List'}))
   expect(customizeSlot.hasAttribute('inert')).toBe(false)
   const customize = screen.getByRole('button', {name: 'Customize'})
   expect(customizeSlot.contains(customize)).toBe(true)
@@ -70,10 +70,10 @@ it('reveals Customize in the same slot to the left of Search when switching view
 
   fireEvent.click(customize)
   expect(screen.getByRole('button', {name: 'Reset'})).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', {name: 'Devices'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'Grid'}))
   expect(customizeSlot.hasAttribute('inert')).toBe(true)
   expect(screen.queryByRole('button', {name: 'Reset'})).toBeNull()
-  fireEvent.click(screen.getByRole('radio', {name: 'Details'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'List'}))
   expect(screen.queryByRole('button', {name: 'Reset'})).toBeNull()
   expect(screen.getByRole('button', {name: 'Customize'})).toBe(customize)
 })
@@ -83,14 +83,14 @@ it('keeps the closing menu visible and inert until its exit transition finishes'
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000)
   vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
   renderPage(false, 'default')
-  fireEvent.click(screen.getByRole('radio', {name: 'Details'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'List'}))
   const customize = screen.getByRole('button', {name: 'Customize'})
   vi.spyOn(customize, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 20, 110, 28))
   fireEvent.click(customize)
   await act(async() => vi.advanceTimersByTimeAsync(300))
   const menu = screen.getByRole('dialog')
 
-  fireEvent.click(screen.getByRole('radio', {name: 'Devices'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'Grid'}))
   expect(menu.hasAttribute('inert')).toBe(true)
   expect(menu.style.display).not.toBe('none')
   await act(async() => vi.advanceTimersByTimeAsync(50))
@@ -110,12 +110,12 @@ it.each([false, true])('switches the device workspace with reduced motion set to
 
   fireEvent.change(screen.getByPlaceholderText('Search'), {target: {value: 'Pixel'}})
   expect(content.animate).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('radio', {name: 'Details'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'List'}))
   expect(screen.getByRole('table')).toBeTruthy()
   expect(screen.queryByRole('list')).toBeNull()
   expect(content.animate).toHaveBeenCalledTimes(reducedMotion ? 0 : 1)
 
-  fireEvent.click(screen.getByRole('radio', {name: 'Devices'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'Grid'}))
   expect(screen.getByRole('list')).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
   expect(container.querySelector('.selectable')).toBe(content)
