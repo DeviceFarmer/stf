@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
-import {SidePanel, SidePanelContent, SidePanelHeader, SidePanelTrigger} from './side-panel'
+import {SidePanel, SidePanelContent, SidePanelFooter, SidePanelHeader, SidePanelTrigger} from './side-panel'
 import {Workspace, WorkspaceCanvas} from './workspace'
 
 interface PanelProps {
@@ -18,6 +18,7 @@ function Panel({side = 'left', height = '100vh'}: PanelProps) {
         <SidePanel side={side} aria-label='Panel' width={width} onWidthChange={setWidth}>
           <SidePanelHeader>Header<SidePanelTrigger side={side} open label='Close panel' /></SidePanelHeader>
           <SidePanelContent />
+          <SidePanelFooter>Footer</SidePanelFooter>
         </SidePanel>
       </Workspace>
     </div>

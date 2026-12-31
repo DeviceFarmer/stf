@@ -1,6 +1,7 @@
-import {IconPlus, IconStar} from '@tabler/icons-react'
+import {IconChevronDown, IconPlus, IconStar} from '@tabler/icons-react'
 import preview from '../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../.storybook/references'
+import {Avatar} from './avatar'
 import {Button, type ButtonVariant} from './button'
 
 const variants: ButtonVariant[] = [
@@ -42,6 +43,11 @@ function Ours() {
         <Button size='lg'>Button</Button>
         <Button size='lg' variant='outline'><IconStar />Button</Button>
         <Button size='icon-lg' variant='ghost' aria-label='Add'><IconPlus /></Button>
+      </div>
+      <div style={row}>
+        <span style={name}>with a picture</span>
+        <Button size='lg' variant='ghost'><Avatar name='Ada Lovelace' />Ada Lovelace<IconChevronDown /></Button>
+        <Button size='lg' variant='outline'><Avatar name='Ada Lovelace' />Ada Lovelace<IconChevronDown /></Button>
       </div>
       <div style={row}>
         <span style={name}>pressed toggle</span>

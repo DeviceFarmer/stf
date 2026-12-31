@@ -48,9 +48,9 @@ export interface SidePanelState {
 }
 
 /** The state of one panel. It starts closed on a window that two panels would cover. */
-export function useSidePanel(): SidePanelState {
+export function useSidePanel(initialWidth = defaultWidth): SidePanelState {
   const [open, setOpen] = useState(() => window.innerWidth >= wideEnough)
-  const [width, onWidthChange] = useState(defaultWidth)
+  const [width, onWidthChange] = useState(initialWidth)
   const [toggled, setToggled] = useState(false)
   function toggle() {
     setOpen(!open)
@@ -126,6 +126,10 @@ export function SidePanelHeader({className, ...props}: ComponentProps<'div'>) {
 
 export function SidePanelContent({className, ...props}: ComponentProps<'div'>) {
   return <div {...props} className={join(classes.panelContent, className)} />
+}
+
+export function SidePanelFooter({className, ...props}: ComponentProps<'div'>) {
+  return <div {...props} className={join(classes.panelFooter, className)} />
 }
 
 export interface SidePanelTriggerProps extends Omit<ButtonProps, 'children' | 'asChild'> {

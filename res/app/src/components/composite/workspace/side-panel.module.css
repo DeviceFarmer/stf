@@ -36,10 +36,24 @@
   border-bottom: 1px solid var(--figma-color-border);
 }
 
+/* Two rows of a header have no line between them. */
+.panelHeader:has(+ .panelHeader) {
+  border-bottom: 0;
+}
+
+.panelFooter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
 .panelContent {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
 }
 
 .handle {

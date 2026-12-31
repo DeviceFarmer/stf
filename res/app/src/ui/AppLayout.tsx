@@ -29,6 +29,7 @@ import {alertLevelColors, type AlertMessage} from '@/core/alert-message'
 import {appState, isAdmin} from '@/core/app-state'
 import {useContactEmail} from '@/core/contact'
 import {gettext, languageSettingKey, setLanguage, useTranslation} from '@/core/i18n'
+import {logout} from '@/core/logout'
 import {getSocket, onSocket, useSocketEvent} from '@/core/socket'
 import {useSetting, useSettingsStore} from '@/core/settings'
 import {acceptAdbKey} from '@/core/user'
@@ -177,17 +178,6 @@ function useAlertMessage(): AlertMessage | null {
   return isAdmin() ? adminAlert || userAlert : userAlert
 }
 
-function logout() {
-  for (const part of document.cookie.split(';')) {
-    const name = part.split('=')[0]!.trim()
-    if (name) {
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`
-    }
-  }
-  window.location.href = '/'
-  setTimeout(() => getSocket().disconnect(), 100)
-}
-
 function NavItem({to, icon, label, accessKey}: {
   to: string
   icon: React.ReactNode
@@ -217,7 +207,7 @@ export function AppLayout() {
   const [opened, {toggle, close}] = useDisclosure(false)
   const alertMessage = useAlertMessage()
   // The canvas fills the window and has panels of its own
-  const hideMenu = basicMode || standalone || location.pathname === '/canvas'
+  const hideMenu = basicMode || standalone || /^\/canvas(\/|$)/.test(location.pathname)
   const isControlRoute = location.pathname.startsWith('/control')
   const mainRef = useRef<HTMLElement>(null)
   const previousSection = useRef<string | undefined>(undefined)

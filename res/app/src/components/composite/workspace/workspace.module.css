@@ -16,5 +16,22 @@
   position: absolute;
   inset: 0;
   outline: none;
-  background: light-dark(#f5f5f5, #1e1e1e);
+  background-color: light-dark(#f5f5f5, #1e1e1e);
+}
+
+.canvas[data-dot-grid] {
+  background-image: radial-gradient(circle, light-dark(#bdbdbd, #484848) 1px, transparent 1px);
+  background-position: var(--pan-x) var(--pan-y);
+  background-size: 22px 22px;
+}
+
+.canvas[data-panning] {
+  cursor: grabbing;
+}
+
+.content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(var(--pan-x), var(--pan-y));
 }

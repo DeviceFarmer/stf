@@ -48,6 +48,26 @@
   width: var(--button-height);
 }
 
+/* A logo or an avatar at the start sits as close to the edge as to the top. */
+.root[data-size='lg']:has(.label > :is(img, :global(.mantine-Avatar-root)):first-child) {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-inline: 4px 8px;
+
+  /* A name that is cut off would lose the bottom of its letters in a line as high as the font. */
+  line-height: 16px;
+}
+
+.label > :is(img, :global(.mantine-Avatar-root)):first-child {
+  margin-inline-end: 4px;
+}
+
+.label > img:first-child {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--figma-radius-medium);
+}
+
 .root[data-variant='ui-default'] {
   --button-bg: var(--figma-color-bg-brand);
   --button-hover: var(--figma-color-bg-brand-hover);

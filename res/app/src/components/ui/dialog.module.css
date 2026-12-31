@@ -1,0 +1,57 @@
+/*
+ * The look of UI3's modal windows on Mantine's, with figui3's tokens.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ *
+ * The doubled class makes these rules win over Mantine's in any import order.
+ */
+.content.content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--figma-radius-large);
+  background: var(--figma-color-bg);
+  box-shadow: var(--figma-elevation-500-modal-window);
+}
+
+.content.content[data-size='page'] {
+  height: calc(100dvh - 48px);
+  max-height: none;
+}
+
+.header.header {
+  position: static;
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--figma-color-border);
+  background: transparent;
+}
+
+.title.title {
+  color: var(--figma-color-text);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.close.close {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: var(--figma-radius-medium);
+  color: var(--figma-color-icon);
+}
+
+.close.close:hover {
+  background: var(--figma-color-bg-transparent-hover);
+}
+
+.body.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.content[data-size='default'] .body {
+  padding: 16px;
+}

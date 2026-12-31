@@ -1,9 +1,32 @@
+import {useState} from 'react'
 import {IconDeviceMobile, IconHandStop, IconPointer} from '@tabler/icons-react'
 import preview from '../../../../.storybook/preview'
 import {References, Shot} from '../../../../.storybook/references'
+import {Menu, MenuContent, MenuContextTrigger, MenuItem} from '@/components/ui/menu'
 import {SidePanel, SidePanelContent, SidePanelHeader, SidePanelTrigger, useSidePanel} from './side-panel'
 import {Toolbar, ToolbarButton} from './toolbar'
 import {Workspace, WorkspaceCanvas} from './workspace'
+
+const origin = {x: 0, y: 0}
+
+/** Hold the middle button to pan, or click the right one for the menu. */
+function PannableCanvas() {
+  const [pan, setPan] = useState(origin)
+  const [dotGrid, setDotGrid] = useState(true)
+  return (
+    <Menu>
+      <MenuContextTrigger>
+        <WorkspaceCanvas pan={pan} onPanChange={setPan} dotGrid={dotGrid}>
+          <div style={{position: 'absolute', top: 160, left: 400, width: 'max-content'}}>Something on the canvas</div>
+        </WorkspaceCanvas>
+      </MenuContextTrigger>
+      <MenuContent>
+        <MenuItem onSelect={() => setPan(origin)}>Reset view</MenuItem>
+        <MenuItem onSelect={() => setDotGrid(!dotGrid)}>{dotGrid ? 'Hide dot grid' : 'Show dot grid'}</MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
 
 function Side({side}: {side: 'left' | 'right'}) {
   const {open, width, onWidthChange, toggled, toggle} = useSidePanel()
@@ -23,7 +46,7 @@ function Layout({height = '100vh'}: {height?: number | string}) {
   return (
     <div style={{height}}>
       <Workspace>
-        <WorkspaceCanvas />
+        <PannableCanvas />
         <Side side='left' />
         <Side side='right' />
         <Toolbar aria-label='Tools'>
@@ -43,7 +66,7 @@ const meta = preview.meta({
 })
 
 export const Canvas = meta.story({
-  render: () => <div style={{height: '100vh'}}><Workspace><WorkspaceCanvas /></Workspace></div>
+  render: () => <div style={{height: '100vh'}}><Workspace><PannableCanvas /></Workspace></div>
 })
 
 export const WithPanelsAndToolbar = meta.story({render: () => <Layout />})
