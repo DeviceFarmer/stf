@@ -1,0 +1,24 @@
+/* As large as the parent, the nearest container, once it is turned. */
+.root {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqw;
+  height: 100cqh;
+  pointer-events: none;
+}
+
+.root[data-sideways] {
+  width: 100cqh;
+  height: 100cqw;
+}
+
+.camera {
+  position: absolute;
+  overflow: visible;
+}
+
+.root[data-position='center'] .camera {
+  left: 50%;
+  transform: translateX(-50%);
+}

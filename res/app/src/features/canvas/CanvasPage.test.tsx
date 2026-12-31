@@ -42,6 +42,8 @@ import CanvasPage from './CanvasPage'
 import {CanvasPageDialog} from './CanvasPageDialog'
 
 beforeEach(() => {
+  // jsdom has none, and Mantine scrolls to the chosen option
+  Element.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn()}))
   vi.stubGlobal('innerWidth', 1280)
   vi.stubGlobal('IntersectionObserver', class {
@@ -250,4 +252,40 @@ it('highlights the frame of the device under the pointer in the list', () => {
   expect(row.hasAttribute('data-highlighted')).toBe(true)
   fireEvent.mouseLeave(node)
   expect(row.hasAttribute('data-highlighted')).toBe(false)
+})
+
+it('puts a device in another body, and back', async() => {
+  renderPage()
+  fireEvent.click(within(screen.getByRole('list', {name: 'Devices'})).getByRole('button', {name: /Phone/}))
+  const body = () => screen.getByRole('group', {name: 'Phone'}).querySelector('[data-body]')!.getAttribute('data-body')
+  expect(body()).toBe('android')
+  fireEvent.click(screen.getByLabelText('Device body', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Generic iPad'}))
+  expect(body()).toBe('ipad')
+  fireEvent.click(screen.getByLabelText('Device body', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Galaxy S25'}))
+  expect(body()).toBe('galaxyS25')
+  fireEvent.click(screen.getByRole('button', {name: 'Reset to auto'}))
+  expect(body()).toBe('android')
+})
+
+it('draws a camera on a generic Android body only', async() => {
+  renderPage()
+  fireEvent.click(within(screen.getByRole('list', {name: 'Devices'})).getByRole('button', {name: /Phone/}))
+  const camera = () => screen.getByRole('group', {name: 'Phone'}).querySelector('[data-camera]')
+  expect(camera()).toBeNull()
+  fireEvent.click(screen.getByLabelText('Camera', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Pinhole'}))
+  expect(camera()!.getAttribute('data-camera')).toBe('punch')
+  expect(camera()!.getAttribute('data-position')).toBe('center')
+  fireEvent.click(screen.getByLabelText('Position', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Left'}))
+  expect(camera()!.getAttribute('data-position')).toBe('left')
+  fireEvent.click(screen.getByLabelText('Camera', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Notch'}))
+  expect(screen.queryByLabelText('Position', {selector: 'input'})).toBeNull()
+  fireEvent.click(screen.getByLabelText('Device body', {selector: 'input'}))
+  fireEvent.click(await screen.findByRole('option', {name: 'Galaxy S25'}))
+  expect(camera()).toBeNull()
+  expect(screen.queryByLabelText('Camera', {selector: 'input'})).toBeNull()
 })

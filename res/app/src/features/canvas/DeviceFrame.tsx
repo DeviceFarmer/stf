@@ -2,13 +2,19 @@ import {useState, type CSSProperties} from 'react'
 import {Loader, Text} from '@mantine/core'
 import {useDebouncedValue, useInViewport} from '@mantine/hooks'
 import {useOnViewportChange, useReactFlow} from '@xyflow/react'
+import {DeviceBody} from '@/components/composite/device/device-body'
+import {DeviceCamera} from '@/components/composite/device/device-camera'
+import {libraryBody} from '@/core/device-bodies/bodies'
+import type {CameraChoice} from '@/core/device-bodies/camera'
+import {bodyLayout} from '@/core/device-bodies/layout'
 import {canViewDevice} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {DeviceImage} from '@/ui/DeviceImage'
-import {DeviceChassis} from '../control/device-control/DeviceChassis'
+import {DeviceChassis, type GenericBody} from '../control/device-control/DeviceChassis'
 import {DeviceScreen} from '../control/screen/DeviceScreen'
-import {bezelOf} from './use-canvas-frames'
+import {bezels, fittingBody} from './device-body'
+import {pixelsPerInch, screenSize} from './use-canvas-frames'
 import {useDeviceControl} from './use-device-sessions'
 import classes from './DeviceFrame.module.css'
 
@@ -56,16 +62,39 @@ function IdleScreen({device, pending}: {device: Device, pending: boolean}) {
 }
 
 /** A device in its frame: its body and its screen, which is live while the user has the device. */
-export function DeviceFrame({device, scale, pending}: {device: Device, scale: number, pending: boolean}) {
+export function DeviceFrame({device, body, color = null, camera = null, scale, pending}: {
+  device: Device
+
+  /** Null for the one that fits the device. */
+  body: string | null
+  color?: string | null
+
+  /** For the generic Android body. */
+  camera?: CameraChoice | null
+  scale: number
+  pending: boolean
+}) {
+  const shown = body ?? fittingBody(device)
+  const fromLibrary = libraryBody(shown)
   const live = device.using && canViewDevice(device)
-  const style = {'--device-scale': scale, '--device-bezel': `${bezelOf(device) * scale}px`} as CSSProperties
+  const screen = live ? <LiveScreen device={device} scale={scale} /> : <IdleScreen device={device} pending={pending} />
+
+  if (fromLibrary) {
+    const layout = bodyLayout(fromLibrary, screenSize(device), device.display?.rotation)
+    return (
+      <div className={classes.device} data-body={shown}>
+        <DeviceBody body={fromLibrary} layout={layout} color={color}>{screen}</DeviceBody>
+      </div>
+    )
+  }
+  const generic = shown as GenericBody
+  const style = {'--device-scale': scale, '--device-bezel': `${bezels[generic] * scale}px`} as CSSProperties
   return (
-    <div className={classes.device} style={style} data-ios={device.platform === 'iOS' || undefined}>
-      <DeviceChassis device={device}>
-        {live ?
-          <LiveScreen device={device} scale={scale} /> :
-          <IdleScreen device={device} pending={pending} />}
-      </DeviceChassis>
+    <div className={classes.device} style={style} data-body={generic}>
+      <DeviceChassis device={device} body={generic}>{screen}</DeviceChassis>
+      {generic === 'android' && camera && (
+        <DeviceCamera {...camera} pixelsPerInch={pixelsPerInch * scale} rotation={device.display?.rotation ?? 0} />
+      )}
     </div>
   )
 }

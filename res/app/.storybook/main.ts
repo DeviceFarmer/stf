@@ -11,6 +11,7 @@ export default defineMain({
   , staticDirs: [
     {from: './references', to: '/references'}
     , {from: '../../../node_modules/@rogieking/figui3/dist', to: '/figui3'}
+    , {from: '../../../node_modules/html5-device-mockups/device-mockups', to: '/static/app/build/device-bodies'}
   ]
   , viteFinal: (config) => ({
     ...config

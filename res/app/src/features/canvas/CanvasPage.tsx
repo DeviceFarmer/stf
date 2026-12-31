@@ -82,7 +82,7 @@ function Canvas() {
   const [tab, setTab] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
   const [hovered, setHovered] = useState<string | null>(null)
-  const {frameOf, setBoxes: setFrameBoxes} = useCanvasFrames(devices.devices)
+  const {frameOf, setBoxes: setFrameBoxes, setBody, setColor, setCamera} = useCanvasFrames(devices.devices)
   const {sections, ...sectionActions} = useCanvasSections()
   const {pending, onUse, onStop} = useDeviceSessions()
   const view = useCanvasView()
@@ -166,7 +166,7 @@ function Canvas() {
         <MenuContextTrigger>
           <WorkspaceCanvas
             frames={devices.devices.map((device) => {
-              const {box, scale, original} = frameOf(device)
+              const {box, scale, body, color, camera, original} = frameOf(device)
               return {
                 id: device.serial
                 , label: device.enhancedName || device.serial
@@ -174,7 +174,10 @@ function Canvas() {
                 , hidden: devices.hidden.includes(device.serial)
                 , minWidth: original.width * minScale
                 , maxWidth: original.width * maxScale
-                , content: <DeviceFrame device={device} scale={scale} pending={pending.includes(device.serial)} />
+                , content: (
+                  <DeviceFrame device={device} body={body} color={color} camera={camera} scale={scale}
+                    pending={pending.includes(device.serial)} />
+                )
               }
             })}
             highlighted={hovered}
@@ -246,6 +249,9 @@ function Canvas() {
               device={activeDevice}
               frame={frameOf(activeDevice)}
               onBoxChange={(box) => setBoxes({[activeDevice.serial]: box})}
+              onBodyChange={(body) => setBody(activeDevice.serial, body)}
+              onColorChange={(color) => setColor(activeDevice.serial, color)}
+              onCameraChange={(camera) => setCamera(activeDevice.serial, camera)}
               pending={pending.includes(activeDevice.serial)}
               onUse={() => onUse(activeDevice)}
               onStop={() => onStop(activeDevice)}

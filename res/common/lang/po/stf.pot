@@ -240,6 +240,10 @@ msgstr ""
 msgid "Attributes"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Auto ({{name}})"
+msgstr ""
+
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Auto Scroll"
 msgstr ""
@@ -324,9 +328,17 @@ msgstr ""
 msgid "Battery Temp"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Black"
+msgstr ""
+
 #: res/app/src/core/devices/enhance.ts
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Bluetooth"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Body color"
 msgstr ""
 
 #: res/app/src/core/common.ts
@@ -358,6 +370,7 @@ msgstr ""
 msgid "CPU Platform"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Camera"
 msgstr ""
@@ -394,6 +407,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Center"
 msgstr ""
 
 #: res/app/src/features/canvas/CanvasSidebar.tsx
@@ -692,6 +709,10 @@ msgstr ""
 msgid "Device Settings"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Device body"
+msgstr ""
+
 #: res/app/src/features/settings/devices/DevicesSettings.tsx
 msgid "Device booking state"
 msgstr ""
@@ -984,6 +1005,10 @@ msgstr ""
 msgid "Follow hinge"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Frame"
+msgstr ""
+
 #: res/app/src/features/canvas/ArrangeSection.tsx
 msgid "Free"
 msgstr ""
@@ -1019,6 +1044,10 @@ msgstr ""
 
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Generate New Token"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Generic {{name}}"
 msgstr ""
 
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
@@ -1349,6 +1378,10 @@ msgstr ""
 msgid "Layout"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Left"
+msgstr ""
+
 #: res/app/src/features/canvas/CanvasPage.tsx
 msgid "Left panel"
 msgstr ""
@@ -1637,6 +1670,10 @@ msgstr ""
 msgid "Nobody but an administrator can use the device until maintenance ends. Whoever uses it now keeps it until they stop."
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "None"
+msgstr ""
+
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Normal Mode"
 msgstr ""
@@ -1650,9 +1687,17 @@ msgstr ""
 msgid "Not Found"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Notch"
+msgstr ""
+
 #: res/app/src/features/device-list/cells.tsx
 #: res/app/src/features/device-list/columns.tsx
 msgid "Notes"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Nothing found"
 msgstr ""
 
 #: res/app/src/features/control/device-control/use-screen-recording.ts
@@ -1813,6 +1858,14 @@ msgstr ""
 msgid "Physical Device"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Pill"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Pinhole"
+msgstr ""
+
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Place"
 msgstr ""
@@ -1855,6 +1908,10 @@ msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Portrait"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Position"
 msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
@@ -2101,6 +2158,10 @@ msgstr ""
 msgid "Reset all browser settings"
 msgstr ""
 
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Reset to auto"
+msgstr ""
+
 #: res/app/src/features/canvas/CanvasPage.tsx
 msgid "Resize panel"
 msgstr ""
@@ -2131,6 +2192,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
 msgid "Rewind"
+msgstr ""
+
+#: res/app/src/features/canvas/BodySection.tsx
+msgid "Right"
 msgstr ""
 
 #: res/app/src/features/control/panes/info/InfoPane.tsx

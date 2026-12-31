@@ -1,6 +1,7 @@
 .device {
   /* The body of an iPhone takes its size from this one. */
   container-type: size;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10,7 +11,7 @@
 }
 
 /* An Android screen draws its edge around itself. */
-.device:not([data-ios]) {
+.device[data-body='android'] {
   padding: var(--device-bezel);
 }
 
@@ -40,13 +41,28 @@
   text-align: center;
 }
 
-.device:not([data-ios]) .idle {
+.device[data-body='android'] .idle {
   border-radius: calc(14px * var(--device-scale));
   box-shadow: 0 0 0 var(--device-bezel) #050608;
 }
 
 /* An Android screen brings its own body, but only with its first picture. */
-.device:not([data-ios]) .sharp:not(:has(:global(.has-frame))) {
+.device[data-body='android'] .sharp:not(:has(:global(.has-frame))) {
   border-radius: calc(14px * var(--device-scale));
   background: #000;
+}
+
+/* In a body that is not its own, a screen has the edge of that body. */
+.device:not([data-body='android']) :global(.device-screen) :is(canvas:global(.screen), :global(.screen-stale)) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.device[data-body='android'] :global(.device-screen.iphone.has-frame) canvas:global(.screen) {
+  border-radius: calc(14px * var(--device-scale));
+  box-shadow: 0 0 0 calc(var(--device-bezel) * var(--sharpness)) #050608;
+}
+
+.device[data-body='android'] :global(.device-screen.iphone) :global(.screen-stale) {
+  border-radius: calc(14px * var(--device-scale));
 }
