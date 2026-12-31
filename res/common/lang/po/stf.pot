@@ -45,6 +45,11 @@ msgstr ""
 msgid "ADB key {{key}} is already registered to another account."
 msgstr ""
 
+#: res/app/src/features/canvas/AboutDialog.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "About"
+msgstr ""
+
 #: res/app/src/features/settings/keys/AccessTokensCard.tsx
 msgid "Access Tokens"
 msgstr ""
@@ -128,6 +133,7 @@ msgstr ""
 msgid "Alert message level"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/settings/usage/UsageSettings.tsx
 msgid "All devices"
 msgstr ""
@@ -336,6 +342,10 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Canvas"
+msgstr ""
+
 #: res/app/src/features/control/panes/inspector/InspectorPane.tsx
 msgid "Capture the UI hierarchy to browse elements and copy their locators."
 msgstr ""
@@ -352,6 +362,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Category"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Change theme"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
@@ -401,8 +415,15 @@ msgstr ""
 msgid "Clipboard"
 msgstr ""
 
+#: res/app/src/features/canvas/AboutDialog.tsx
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+#: res/app/src/features/canvas/CanvasPageDialog.tsx
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 msgid "Close"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Close panel"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
@@ -422,6 +443,15 @@ msgstr ""
 #: res/app/src/features/settings/groups/GroupConflicts.tsx
 #: res/app/src/features/settings/groups/GroupDetail.tsx
 msgid "Conflicts"
+msgstr ""
+
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Connect a device"
+msgstr ""
+
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+msgid "Connect the device by USB to a computer that runs an STF provider."
 msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -447,6 +477,7 @@ msgid "Contact Owners"
 msgstr ""
 
 #: res/app/src/features/auth/SignInForm.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Contact Support"
 msgstr ""
@@ -519,6 +550,7 @@ msgstr ""
 msgid "Daily"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Dark"
 msgstr ""
@@ -579,7 +611,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: res/app/src/features/device-list/DeviceListPage.tsx
+#: res/app/src/features/canvas/CanvasPage.tsx
 msgid "Details"
 msgstr ""
 
@@ -664,6 +696,7 @@ msgstr ""
 msgid "Device was kicked by automatic timeout."
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/features/group-list/columns.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
@@ -938,6 +971,10 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "Grid"
+msgstr ""
+
 #: res/app/src/features/device-list/columns.tsx
 msgid "Group Class"
 msgstr ""
@@ -1000,6 +1037,8 @@ msgstr ""
 msgid "Group users"
 msgstr ""
 
+#: res/app/src/entries/app.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/group-list/GroupListPage.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/features/settings/groups/GroupList.tsx
@@ -1036,9 +1075,14 @@ msgstr ""
 msgid "Height"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/docs/DocsPage.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Help"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Hide"
 msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
@@ -1047,6 +1091,10 @@ msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Hide Screen"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Hide dot grid"
 msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceControlPanel.tsx
@@ -1213,6 +1261,10 @@ msgstr ""
 msgid "Launching app..."
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Left panel"
+msgstr ""
+
 #: res/app/src/ui/maintenance.tsx
 msgid "Let everyone use {{device}} again?"
 msgstr ""
@@ -1223,8 +1275,13 @@ msgstr ""
 msgid "Level"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/ui/ColorSchemeToggle.tsx
 msgid "Light"
+msgstr ""
+
+#: res/app/src/features/device-list/DeviceListPage.tsx
+msgid "List"
 msgstr ""
 
 #: res/app/src/features/settings/general/GeneralSettings.tsx
@@ -1253,6 +1310,7 @@ msgstr ""
 msgid "Logcat Level"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/ui/AppLayout.tsx
 msgid "Logout"
 msgstr ""
@@ -1542,6 +1600,10 @@ msgstr ""
 msgid "Offline"
 msgstr ""
 
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+msgid "On an Android device, turn on USB debugging in the developer options."
+msgstr ""
+
 #: res/app/src/ui/IosDeviceHealth.tsx
 msgid "On battery"
 msgstr ""
@@ -1559,6 +1621,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Open"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Open panel"
 msgstr ""
 
 #: res/app/src/features/device-list/columns.tsx
@@ -1602,6 +1668,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/install/ActivityLauncher.tsx
 msgid "Package"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Pages"
 msgstr ""
 
 #: res/app/src/features/auth/SignInForm.tsx
@@ -1939,6 +2009,14 @@ msgstr ""
 msgid "Reset all browser settings"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Reset view"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Resize panel"
+msgstr ""
+
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
 msgid "Restart Device"
 msgstr ""
@@ -2129,6 +2207,8 @@ msgstr ""
 msgid "Set groups quotas for new users"
 msgstr ""
 
+#: res/app/src/entries/app.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/control/panes/dashboard/apps/AppsCard.tsx
 #: res/app/src/features/settings/SettingsPage.tsx
 #: res/app/src/ui/AppLayout.tsx
@@ -2163,12 +2243,24 @@ msgstr ""
 msgid "Shell"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Show"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/install/InstallCard.tsx
 msgid "Show Manifest"
 msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Show Screen"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Show all devices"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Show dot grid"
 msgstr ""
 
 #: res/app/src/features/control/panes/automation/StoreAccountCard.tsx
@@ -2301,6 +2393,14 @@ msgstr ""
 msgid "Switch Charset"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "Switch to classic"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "System"
+msgstr ""
+
 #: res/app/src/features/control/panes/logs/LogTable.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "TID"
@@ -2388,6 +2488,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/explorer/upload.ts
 msgid "The device stopped responding. Its provider may run an STF version without file upload."
+msgstr ""
+
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+msgid "The device then shows up in the list on its own."
 msgstr ""
 
 #: res/app/src/features/control/panes/advanced/MaintenanceCard.tsx
@@ -2717,6 +2821,10 @@ msgstr ""
 msgid "To renew WDA, rebuild the runner with your Apple Team, reinstall it on this iPhone and confirm developer trust. The Linux provider reconnects automatically."
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Tools"
+msgstr ""
+
 #: res/app/src/features/device-list/DeviceStats.tsx
 msgid "Total Devices"
 msgstr ""
@@ -2780,6 +2888,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Unlock screen"
+msgstr ""
+
+#: res/app/src/features/canvas/AddDeviceDialog.tsx
+msgid "Unlock the device and accept the prompt to trust the computer."
 msgstr ""
 
 #: res/app/src/ui/IosDeviceHealth.tsx
@@ -2875,6 +2987,8 @@ msgstr ""
 msgid "Verifying installation..."
 msgstr ""
 
+#: res/app/src/features/canvas/AboutDialog.tsx
+#: res/app/src/features/canvas/CanvasSidebar.tsx
 #: res/app/src/features/control/panes/info/InfoPane.tsx
 msgid "Version"
 msgstr ""
@@ -2885,6 +2999,10 @@ msgstr ""
 
 #: res/app/src/features/control/panes/automation/DeviceSettingsCard.tsx
 msgid "Vibrate Mode"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasSidebar.tsx
+msgid "View"
 msgstr ""
 
 #: res/app/src/features/control/ControlPage.tsx

@@ -1,8 +1,7 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {NavLink, Outlet, useLocation, useNavigate, useOutletContext} from 'react-router'
 import {
-  ActionIcon
-  , Alert
+  Alert
   , AppShell
   , Badge
   , Box
@@ -25,10 +24,12 @@ import {
   , IconSettings
   , IconSitemap
 } from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import {alertLevelColors, type AlertMessage} from '@/core/alert-message'
 import {appState, isAdmin} from '@/core/app-state'
 import {useContactEmail} from '@/core/contact'
 import {gettext, languageSettingKey, setLanguage, useTranslation} from '@/core/i18n'
+import {logout} from '@/core/logout'
 import {getSocket, onSocket, useSocketEvent} from '@/core/socket'
 import {useSetting, useSettingsStore} from '@/core/settings'
 import {acceptAdbKey} from '@/core/user'
@@ -177,17 +178,6 @@ function useAlertMessage(): AlertMessage | null {
   return isAdmin() ? adminAlert || userAlert : userAlert
 }
 
-function logout() {
-  for (const part of document.cookie.split(';')) {
-    const name = part.split('=')[0]!.trim()
-    if (name) {
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`
-    }
-  }
-  window.location.href = '/'
-  setTimeout(() => getSocket().disconnect(), 100)
-}
-
 function NavItem({to, icon, label, accessKey}: {
   to: string
   icon: React.ReactNode
@@ -216,7 +206,8 @@ export function AppLayout() {
   const contactEmail = useContactEmail()
   const [opened, {toggle, close}] = useDisclosure(false)
   const alertMessage = useAlertMessage()
-  const hideMenu = basicMode || standalone
+  // The canvas fills the window and has panels of its own
+  const hideMenu = basicMode || standalone || /^\/canvas(\/|$)/.test(location.pathname)
   const isControlRoute = location.pathname.startsWith('/control')
   const mainRef = useRef<HTMLElement>(null)
   const previousSection = useRef<string | undefined>(undefined)
@@ -328,42 +319,33 @@ export function AppLayout() {
             )}
             {contactEmail && (
               <Tooltip label={t('Contact Support')}>
-                <ActionIcon
-                  variant='subtle'
-                  color='gray'
-                  size='lg'
-                  component='a'
-                  href={`mailto:${contactEmail}`}
-                  aria-label={t('Contact Support')}
-                >
-                  <IconMail size={18} />
-                </ActionIcon>
+                <Button asChild variant='ghost' size='icon-lg' aria-label={t('Contact Support')}>
+                  <a href={`mailto:${contactEmail}`}><IconMail size={18} /></a>
+                </Button>
               </Tooltip>
             )}
             <Tooltip label={t('Help')}>
-              <ActionIcon
-                variant='subtle'
-                color='gray'
-                size='lg'
+              <Button
+                variant='ghost'
+                size='icon-lg'
                 onClick={() => navigate('/help')}
                 aria-label={t('Help')}
                 accessKey='6'
               >
                 <IconHelpCircle size={18} />
-              </ActionIcon>
+              </Button>
             </Tooltip>
             <ColorSchemeToggle />
             <Tooltip label={t('Logout')}>
-              <ActionIcon
-                variant='subtle'
-                color='gray'
-                size='lg'
+              <Button
+                variant='ghost'
+                size='icon-lg'
                 onClick={logout}
                 aria-label={t('Logout')}
                 className='stf-logout'
               >
                 <IconLogout size={18} />
-              </ActionIcon>
+              </Button>
             </Tooltip>
             <Badge variant='light' color='gray' tt='none' className='version-text' visibleFrom='xs'>
               v{appState.config.stfVersion}

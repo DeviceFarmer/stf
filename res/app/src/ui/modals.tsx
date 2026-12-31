@@ -1,5 +1,5 @@
 import type {ComponentType} from 'react'
-import {Button, Code, Group, Stack, Text, ThemeIcon} from '@mantine/core'
+import {Code, Group, Stack, Text, ThemeIcon} from '@mantine/core'
 import {modals} from '@mantine/modals'
 import {
   IconAlertTriangle
@@ -9,6 +9,7 @@ import {
   , IconPlugConnectedX
   , IconRefresh
 } from '@tabler/icons-react'
+import {Button} from '@/components/ui/button'
 import {ApiError} from '@/core/api'
 import {translate} from '@/core/i18n'
 
@@ -53,12 +54,11 @@ export function openGenericModal(options: {
           <Text>{translate(options.message)}</Text>
           <Group justify='flex-end'>
             {options.cancel && (
-              <Button variant='default' onClick={() => modals.close(id)}>
+              <Button variant='outline' onClick={() => modals.close(id)}>
                 {translate('Cancel')}
               </Button>
             )}
             <Button
-              variant='filled'
               onClick={() => {
                 resolve(true)
                 modals.close(id)
@@ -80,18 +80,29 @@ export function openConfirm(options: {
   danger?: boolean
 }): Promise<boolean> {
   return new Promise((resolve) => {
-    modals.openConfirmModal({
+    const id = modals.open({
       title: options.title
       , centered: true
-      , children: <Text size='sm'>{options.message}</Text>
-      , labels: {
-        confirm: options.confirmLabel || translate('OK')
-        , cancel: translate('Cancel')
-      }
-      , confirmProps: {...(options.danger ? {color: 'red'} : {}), variant: 'filled'}
-      , onConfirm: () => resolve(true)
-      , onCancel: () => resolve(false)
       , onClose: () => resolve(false)
+      , children: (
+        <Stack>
+          <Text size='sm'>{options.message}</Text>
+          <Group justify='flex-end'>
+            <Button variant='outline' onClick={() => modals.close(id)}>
+              {translate('Cancel')}
+            </Button>
+            <Button
+              variant={options.danger ? 'destructive' : 'default'}
+              onClick={() => {
+                resolve(true)
+                modals.close(id)
+              }}
+            >
+              {options.confirmLabel || translate('OK')}
+            </Button>
+          </Group>
+        </Stack>
+      )
     })
   })
 }
@@ -134,11 +145,8 @@ export function openSocketDisconnected(message: string): void {
       <Stack>
         <Text c='dimmed'>{translate(message)}</Text>
         <Group justify='flex-end'>
-          <Button
-            variant='filled'
-            leftSection={<IconRefresh size={16} />}
-            onClick={() => window.location.reload()}
-          >
+          <Button onClick={() => window.location.reload()}>
+            <IconRefresh />
             {translate('Try to reconnect')}
           </Button>
         </Group>
@@ -172,11 +180,10 @@ export function openAddAdbKey(data: {fingerprint: string, title: string}): Promi
             <Code block>{data.title}</Code>
           </div>
           <Group justify='flex-end'>
-            <Button variant='default' onClick={() => modals.close(id)}>
+            <Button variant='outline' onClick={() => modals.close(id)}>
               {translate('Cancel')}
             </Button>
             <Button
-              variant='filled'
               onClick={() => {
                 resolve(true)
                 modals.close(id)

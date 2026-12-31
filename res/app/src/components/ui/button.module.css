@@ -1,0 +1,175 @@
+/*
+ * The look of UI3's button on Mantine's, after figui3's fig-button.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ *
+ * [data-variant] makes these rules win over Mantine's in any import order. The `ui-` prefix keeps
+ * Mantine from putting the colours of its own `default` and `outline` on ours.
+ */
+.root[data-variant] {
+  --button-height: 24px;
+  --button-padding-x: 8px;
+  --button-radius: var(--figma-radius-medium);
+  --button-fz: 11px;
+  --button-bd: 0;
+  --button-bg: transparent;
+  --button-hover: var(--button-bg);
+  --button-active: var(--button-hover);
+  --button-active-color: var(--button-color);
+  --button-ring: transparent;
+  --button-disabled-bg: transparent;
+  --button-disabled-color: var(--figma-color-text-disabled);
+
+  flex-shrink: 0;
+  font-weight: 500;
+  letter-spacing: 0.055px;
+  box-shadow: inset 0 0 0 1px var(--button-ring);
+}
+
+.label {
+  gap: 4px;
+}
+
+.label svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.root[data-size='lg'],
+.root[data-size='icon-lg'] {
+  --button-height: 32px;
+  --button-padding-x: 16px;
+}
+
+.root[data-size='icon'],
+.root[data-size='icon-lg'] {
+  --button-padding-x: 0;
+
+  width: var(--button-height);
+}
+
+/* A logo or an avatar at the start sits as close to the edge as to the top. */
+.root[data-size='lg']:has(.label > :is(img, :global(.mantine-Avatar-root)):first-child) {
+  flex-shrink: 1;
+  min-width: 0;
+  padding-inline: 4px 8px;
+
+  /* A name that is cut off would lose the bottom of its letters in a line as high as the font. */
+  line-height: 16px;
+}
+
+.label > :is(img, :global(.mantine-Avatar-root)):first-child {
+  margin-inline-end: 4px;
+}
+
+.label > img:first-child {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--figma-radius-medium);
+}
+
+.root[data-variant='ui-default'] {
+  --button-bg: var(--figma-color-bg-brand);
+  --button-hover: var(--figma-color-bg-brand-hover);
+  --button-active: var(--figma-color-bg-brand-pressed);
+  --button-color: var(--figma-color-text-onbrand);
+  --button-active-color: var(--figma-color-text-onbrand-secondary);
+}
+
+.root[data-variant='ui-destructive'] {
+  --button-bg: var(--figma-color-bg-danger);
+  --button-hover: var(--figma-color-bg-danger-hover);
+  --button-active: var(--figma-color-bg-danger-pressed);
+  --button-color: var(--figma-color-text-ondanger);
+  --button-active-color: var(--figma-color-text-ondanger-secondary);
+}
+
+.root[data-variant='ui-inverse'] {
+  --button-bg: var(--figma-color-bg-inverse);
+  --button-color: var(--figma-color-text-oninverse);
+}
+
+.root[data-variant='ui-default'],
+.root[data-variant='ui-destructive'],
+.root[data-variant='ui-inverse'] {
+  --button-disabled-bg: var(--figma-color-bg-disabled);
+  --button-disabled-color: var(--figma-color-text-ondisabled);
+}
+
+.root[data-variant='ui-outline'] {
+  --button-hover: var(--figma-color-bg-secondary);
+  --button-active: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+  --button-color: var(--figma-color-text);
+  --button-ring: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+}
+
+.root[data-variant='ui-secondary'] {
+  --button-bg: var(--figma-color-bg-secondary);
+  --button-hover: var(--figma-color-bg-tertiary);
+  --button-active: light-dark(rgb(0 0 0 / 15%), rgb(255 255 255 / 15%));
+  --button-color: var(--figma-color-text);
+  --button-disabled-bg: var(--figma-color-bg-secondary);
+}
+
+.root[data-variant='ui-ghost'] {
+  --button-hover: light-dark(rgb(0 0 0 / 5%), rgb(255 255 255 / 5%));
+  --button-active: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 10%));
+  --button-color: var(--figma-color-text);
+}
+
+.root[data-variant='ui-link'] {
+  --button-active: var(--figma-color-bg-selected);
+  --button-color: var(--figma-color-text-brand);
+}
+
+.root[data-variant='ui-destructive-outline'] {
+  --button-hover: var(--figma-color-bg-danger-tertiary);
+  --button-color: var(--figma-color-text-danger);
+  --button-ring: var(--figma-color-border-danger);
+}
+
+.root[data-variant]:active:not(:disabled, [data-disabled], [data-loading]) {
+  background: var(--button-active);
+  color: var(--button-active-color);
+}
+
+.root[data-variant='ui-destructive-outline']:active:not(:disabled, [data-disabled], [data-loading]) {
+  --button-ring: var(--figma-color-border-danger-strong);
+}
+
+.root[data-variant]:is(:disabled, [data-disabled]):not([data-loading]) {
+  border: 0;
+  background: var(--button-disabled-bg);
+  color: var(--button-disabled-color);
+}
+
+.root[data-variant='ui-destructive-outline']:is(:disabled, [data-disabled]):not([data-loading]) {
+  --button-ring: var(--figma-color-border-disabled);
+}
+
+/* A pressed toggle keeps its look when it is disabled, so it still shows what is chosen. */
+.root[data-variant][aria-pressed='true']:not([data-loading]) {
+  --button-bg: var(--figma-color-bg-selected);
+  --button-hover: var(--figma-color-bg-selected-hover);
+  --button-active: var(--figma-color-bg-selected-pressed);
+  --button-color: var(--figma-color-icon-brand);
+  --button-disabled-bg: var(--button-bg);
+  --button-disabled-color: var(--button-color);
+}
+
+/* UI3's sizes are for a mouse. A finger needs more. */
+@media (pointer: coarse) {
+  .root[data-variant] {
+    --button-height: 32px;
+  }
+
+  .root[data-size='lg'],
+  .root[data-size='icon-lg'] {
+    --button-height: 40px;
+  }
+}
+
+.root[data-variant]:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: var(--figma-focus-outline-offset);
+}

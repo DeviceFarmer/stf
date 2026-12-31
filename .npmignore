@@ -1,6 +1,7 @@
 *.!sync
 .DS_Store
 /*.tgz
+/.claude/
 /.dockerignore
 /.editorconfig
 /.env
@@ -24,6 +25,7 @@
 /kubernetes
 /eslint.config.mts
 /npm-debug.log
+/res/app/.storybook/
 /rethinkdb_data/
 /temp/
 /test/

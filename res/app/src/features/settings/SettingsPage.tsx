@@ -1,5 +1,5 @@
 import type {ComponentType} from 'react'
-import {Navigate, useNavigate, useParams} from 'react-router'
+import {Navigate, useNavigate, useParams, useResolvedPath} from 'react-router'
 import {Group, Tabs, Text, ThemeIcon, Title} from '@mantine/core'
 import {useMediaQuery} from '@mantine/hooks'
 import {
@@ -44,14 +44,13 @@ const settingsTabs: SettingsTab[] = [
   , {id: 'users', title: gettext('Users'), icon: IconUser, component: UsersSettings, adminOnly: true}
 ]
 
-function tabHref(id: string): string {
-  return `#/settings/${id}`
-}
-
 export default function SettingsPage() {
   const {t} = useTranslation()
   const navigate = useNavigate()
   const params = useParams()
+
+  // The canvas shows this page too, under a path of its own
+  const {pathname: base} = useResolvedPath('../settings')
   const wide = useMediaQuery('(min-width: 62em)', true)
   const tabs = settingsTabs.filter((tab) => !tab.adminOnly || isAdmin())
   const requested = (params['*'] || '').split('/')[0]
@@ -62,7 +61,7 @@ export default function SettingsPage() {
 
   if (!current) {
     const remembered = tabs.find((tab) => tab.title === getSetting<string>(settingsTabsKey))
-    return <Navigate to={`/settings/${(remembered || tabs[0]!).id}`} replace />
+    return <Navigate to={`${base}/${(remembered || tabs[0]!).id}`} replace />
   }
 
   function select(id: string | null) {
@@ -71,7 +70,7 @@ export default function SettingsPage() {
       return
     }
     setSetting(settingsTabsKey, tab.title)
-    navigate(`/settings/${tab.id}`)
+    navigate(`${base}/${tab.id}`)
   }
 
   return (
@@ -105,7 +104,7 @@ export default function SettingsPage() {
               key={id}
               value={id}
               component='a'
-              renderRoot={(props) => <a {...props} href={tabHref(id)} />}
+              renderRoot={(props) => <a {...props} href={`#${base}/${id}`} />}
               onClick={(event) => event.preventDefault()}
               leftSection={<Icon size={18} />}
               className={`stf-settings-tab-${id}`}
