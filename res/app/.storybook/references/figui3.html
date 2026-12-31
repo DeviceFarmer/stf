@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>figui3</title>
+<link rel="stylesheet" href="/figui3/fig.css">
+<script type="module" src="/figui3/fig.js"></script>
+<style>body { margin: 0; padding: 12px; background: var(--figma-color-bg) }</style>
+<body></body>
+<script>
+  // The story passes the markup and the colour scheme.
+  const query = new URLSearchParams(location.search)
+  document.documentElement.style.colorScheme = query.get('scheme')
+  document.body.innerHTML = query.get('html')
+</script>
+</html>

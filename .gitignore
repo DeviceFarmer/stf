@@ -9,6 +9,7 @@
 /docker-compose.override.yaml
 /ios.local.json
 /node_modules/
+/res/app/.storybook/references/*/
 /res/build/
 /rethinkdb_data/
 /temp/
