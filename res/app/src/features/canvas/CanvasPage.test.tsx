@@ -234,3 +234,20 @@ it('wraps devices in a section, lists them under it and deletes only the section
   fireEvent.keyDown(canvas, {key: 'Delete'})
   expect(rows()).toEqual(['Phoneone', 'Tablettwo'])
 })
+
+it('highlights the frame of the device under the pointer in the list', () => {
+  renderPage()
+  const row = within(screen.getByRole('list', {name: 'Devices'})).getByRole('button', {name: /Tablet/}).closest('li')!
+  const highlighted = () => document.querySelector('[data-canvas] [data-highlighted]')?.getAttribute('aria-label')
+  fireEvent.pointerEnter(row)
+  expect(highlighted()).toBe('Tablet')
+  fireEvent.pointerLeave(row)
+  expect(highlighted()).toBeUndefined()
+
+  // And the other way around
+  const node = screen.getByRole('group', {name: 'Tablet'}).closest('.react-flow__node')!
+  fireEvent.mouseEnter(node)
+  expect(row.hasAttribute('data-highlighted')).toBe(true)
+  fireEvent.mouseLeave(node)
+  expect(row.hasAttribute('data-highlighted')).toBe(false)
+})

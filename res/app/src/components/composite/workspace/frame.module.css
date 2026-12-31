@@ -6,6 +6,7 @@
  */
 .root {
   --frame-outline: 0px;
+  --frame-outline-color: var(--figma-color-border-selected);
 
   position: relative;
   width: 100%;
@@ -18,13 +19,18 @@
   position: absolute;
   z-index: 10000;
   inset: 0;
-  box-shadow: 0 0 0 calc(var(--frame-outline) / var(--zoom, 1)) var(--figma-color-border-selected);
+  box-shadow: 0 0 0 calc(var(--frame-outline) / var(--zoom, 1)) var(--frame-outline-color);
   content: '';
   pointer-events: none;
 }
 
 .root[data-selected] {
   --frame-outline: 1px;
+}
+
+.root[data-highlighted]:not([data-selected]) {
+  --frame-outline: 2px;
+  --frame-outline-color: var(--figma-color-border-disabled-strong);
 }
 
 .root:hover:not([data-entered], [data-selected]) {

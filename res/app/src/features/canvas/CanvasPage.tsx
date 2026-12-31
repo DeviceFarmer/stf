@@ -81,6 +81,7 @@ function Canvas() {
   const [entered, setEntered] = useState<string | null>(null)
   const [tab, setTab] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(false)
+  const [hovered, setHovered] = useState<string | null>(null)
   const {frameOf, setBoxes: setFrameBoxes} = useCanvasFrames(devices.devices)
   const {sections, ...sectionActions} = useCanvasSections()
   const {pending, onUse, onStop} = useDeviceSessions()
@@ -176,6 +177,8 @@ function Canvas() {
                 , content: <DeviceFrame device={device} scale={scale} pending={pending.includes(device.serial)} />
               }
             })}
+            highlighted={hovered}
+            onHover={setHovered}
             sections={sections}
             onSectionRename={sectionActions.rename}
             onDelete={deleteSections}
@@ -206,7 +209,7 @@ function Canvas() {
       </Menu>
       <CanvasSide side='left' label={t('Left panel')} panel={leftPanel} header={<CanvasMenu />}>
         <CanvasSidebar {...devices} onReorder={onReorder} sections={sections} frameBoxes={frameBoxes}
-          selected={selected} onSelect={selectLayer} />
+          selected={selected} onSelect={selectLayer} highlighted={hovered} onHover={setHovered} />
       </CanvasSide>
       <CanvasSide side='right' label={t('Details')} panel={rightPanel} tools={(
         <ZoomMenu selected={shown} labels={{

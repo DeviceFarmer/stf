@@ -68,6 +68,12 @@ export interface WorkspaceCanvasProps extends Omit<ComponentProps<'div'>, 'child
   selected: string[]
   onSelectedChange: (ids: string[]) => void
 
+  /** What to highlight, such as the frame of a row under the pointer. */
+  highlighted?: string | null
+
+  /** Called with the frame or section that the pointer comes over, and with null once it leaves. */
+  onHover?: (id: string | null) => void
+
   /** The frame whose content can be used. */
   entered?: string | null
   onEnteredChange?: (id: string | null) => void
@@ -186,8 +192,8 @@ function isAdditive({shiftKey, metaKey, ctrlKey}: Pick<MouseEvent, 'shiftKey' | 
  * a pinch; the middle button or Space drags it. It needs a CanvasProvider around it.
  */
 export function WorkspaceCanvas({frames, sections = noSections, onSectionRename, onBoxesChange, selected,
-  onSelectedChange, entered = null, onEnteredChange, onDelete, drawing = false, onDraw, dotGrid = true,
-  insets = noInsets, style, onPointerDownCapture, onKeyDown, ...props}: WorkspaceCanvasProps) {
+  onSelectedChange, highlighted = null, onHover, entered = null, onEnteredChange, onDelete, drawing = false, onDraw,
+  dotGrid = true, insets = noInsets, style, onPointerDownCapture, onKeyDown, ...props}: WorkspaceCanvasProps) {
   const flow = useReactFlow()
   const view = useCanvasView()
   const root = useRef<HTMLDivElement>(null)
@@ -456,6 +462,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       , content
       , selected: selected.includes(id)
       , resizable: selected.length === 1 && selected[0] === id
+      , highlighted: id === highlighted
       , entered: id === entered
       , zIndex: sections.length + shown.length - index
       , onPress: (event) => press(id, event)
@@ -479,6 +486,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       , box
       , selected: selected.includes(id)
       , resizable: selected.length === 1 && selected[0] === id
+      , highlighted: id === highlighted
       , open: id === open
       , target: id === target
       , zIndex: largestFirst.indexOf(id)
@@ -527,6 +535,8 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
         nodes={[...sectionNodes, ...frameNodes]}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
+        onNodeMouseEnter={(_event, {id}) => onHover?.(id)}
+        onNodeMouseLeave={() => onHover?.(null)}
         onNodeClick={(event, {id}) => click(id, event)}
         onNodeDragStart={(_event, _node, dragged) => startMove(dragged.map(({id}) => id))}
         onNodeDragStop={endMove}

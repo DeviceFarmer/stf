@@ -20,6 +20,9 @@ export interface FrameProps {
   resizable?: boolean
   onPress?: (event: PointerEvent) => void
 
+  /** Highlights it in gray, while the pointer is on something else that stands for it. */
+  highlighted?: boolean
+
   /** Whether the pointer and the keyboard reach the content. Otherwise a drag moves the frame. */
   entered?: boolean
 
@@ -34,8 +37,8 @@ export interface FrameProps {
 }
 
 /** A titled piece of the canvas that is selected, moved and resized the way Figma does it. See WorkspaceCanvas. */
-export function Frame({label, box, onResize, selected = false, resizable = selected, onPress, entered = false,
-  onEnteredChange, minWidth = 80, maxWidth = 4000, zIndex = 0, children}: FrameProps) {
+export function Frame({label, box, onResize, selected = false, resizable = selected, onPress, highlighted = false,
+  entered = false, onEnteredChange, minWidth = 80, maxWidth = 4000, zIndex = 0, children}: FrameProps) {
   function onKeyDownCapture(event: KeyboardEvent<HTMLElement>) {
     if (entered && event.key === 'Escape') {
       event.stopPropagation()
@@ -53,6 +56,7 @@ export function Frame({label, box, onResize, selected = false, resizable = selec
       style={{'--frame-z': zIndex} as CSSProperties}
       data-frame
       data-selected={selected || undefined}
+      data-highlighted={highlighted || undefined}
       data-entered={entered || undefined}
       onPointerDown={onPress}
       onKeyDownCapture={onKeyDownCapture}

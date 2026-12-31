@@ -26,7 +26,7 @@
   border-radius: var(--figma-radius-medium);
 }
 
-.row:hover::before {
+.row:is(:hover, [data-highlighted])::before {
   background: var(--figma-color-bg-hover);
 }
 
@@ -72,8 +72,15 @@
   outline-offset: calc(-1 * var(--figma-focus-outline-width));
 }
 
-.main svg {
-  flex-shrink: 0;
+/* As wide as the largest icon, so that all labels line up. */
+.icon {
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon svg {
   width: 16px;
   height: 16px;
 }
@@ -98,6 +105,10 @@
 
 .row[data-muted] .main {
   color: var(--figma-color-text-secondary);
+}
+
+.row[data-muted] .icon img {
+  opacity: 0.5;
 }
 
 .tools {

@@ -13,6 +13,10 @@
   height: 100%;
 }
 
+.root[data-highlighted] {
+  --section-line: var(--figma-color-border-disabled-strong);
+}
+
 .root:is([data-selected], [data-open], [data-target]) {
   --section-line: var(--figma-color-border-selected);
 }
@@ -32,7 +36,7 @@
   touch-action: none;
 }
 
-.root[data-target] .area {
+.root:is([data-target], [data-highlighted]:not([data-selected])) .area {
   box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) var(--section-line);
 }
 

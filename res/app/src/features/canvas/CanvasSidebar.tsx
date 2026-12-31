@@ -3,7 +3,6 @@ import {Link, useLocation, useNavigate} from 'react-router'
 import {Text, Tooltip, useMantineColorScheme, type MantineColorScheme} from '@mantine/core'
 import {
   IconChevronDown
-  , IconDeviceMobile
   , IconEye
   , IconEyeOff
   , IconLayoutBoard
@@ -39,6 +38,7 @@ import {useContactEmail} from '@/core/contact'
 import {useTranslation} from '@/core/i18n'
 import {logout} from '@/core/logout'
 import {currentUser} from '@/core/user'
+import {DeviceImage} from '@/ui/DeviceImage'
 import {StfLogo} from '@/ui/StfLogo'
 import {useColorSchemeChange} from '@/ui/use-color-scheme-change'
 import {AboutDialog} from './AboutDialog'
@@ -50,6 +50,8 @@ interface SidebarProps extends Omit<CanvasDevices, 'onShowAll'> {
   frameBoxes: FrameBoxes
   selected: string[]
   onSelect: (serial: string, additive: boolean) => void
+  highlighted: string | null
+  onHover: (id: string | null) => void
 }
 
 /** The menu under the name of the app. */
@@ -118,7 +120,8 @@ function Pages() {
   )
 }
 
-function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, onReorder, onToggleHidden}: SidebarProps) {
+function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, highlighted, onHover, onReorder,
+  onToggleHidden}: SidebarProps) {
   const {t} = useTranslation()
   const [addOpen, setAddOpen] = useState(false)
   const sectionBoxes = Object.fromEntries(sections.map(({id, box}) => [id, box]))
@@ -136,7 +139,7 @@ function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, onR
         , label: device.enhancedName || device.serial
         , description: device.serial
         , depth
-        , icon: <IconDeviceMobile />
+        , icon: <DeviceImage src={device.enhancedImage24} w={20} h={20} alt='' />
         , muted: hidden.includes(device.serial)
       }))
     ]
@@ -152,7 +155,8 @@ function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, onR
   return (
     <PanelSection title={t('Devices')} actions={add}>
       <LayerList aria-label={t('Devices')} items={rowsIn(undefined, 0)} selected={selected} onSelect={onSelect}
-        onReorder={onReorder} tools={({id, muted = false}) => !sectionBoxes[id] && (
+        highlighted={highlighted} onHover={onHover} onReorder={onReorder}
+        tools={({id, muted = false}) => !sectionBoxes[id] && (
           <LayerTool label={muted ? t('Show') : t('Hide')} pinned={muted} onClick={() => onToggleHidden(id)}>
             {muted ? <IconEyeOff /> : <IconEye />}
           </LayerTool>

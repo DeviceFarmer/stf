@@ -20,6 +20,9 @@ export interface SectionProps {
   resizable?: boolean
   onPress?: (event: PointerEvent) => void
 
+  /** Highlights it in gray, while the pointer is on something else that stands for it. */
+  highlighted?: boolean
+
   /** Whether the pointer works on what is in the section, after a double click on it. */
   open?: boolean
 
@@ -71,7 +74,7 @@ function TitleInput({label, onDone}: {label: string, onDone: (label: string) => 
  * itself, until a double click opens it. See WorkspaceCanvas.
  */
 export function Section({label, onLabelChange, box, onResize, selected = false, resizable = selected, onPress,
-  open = false, target = false, zIndex = 0}: SectionProps) {
+  highlighted = false, open = false, target = false, zIndex = 0}: SectionProps) {
   const [renaming, setRenaming] = useState(false)
   return (
     <div
@@ -81,6 +84,7 @@ export function Section({label, onLabelChange, box, onResize, selected = false, 
       style={{'--section-z': zIndex} as CSSProperties}
       data-section
       data-selected={selected || undefined}
+      data-highlighted={highlighted || undefined}
       data-open={open || undefined}
       data-target={target || undefined}
       onPointerDown={onPress}

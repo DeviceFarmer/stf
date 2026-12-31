@@ -26,6 +26,12 @@ export interface LayerListProps<Item extends LayerItem> {
   /** `additive` is a click with Shift, Ctrl or Cmd, which adds a row to the others or takes it away. */
   onSelect?: (id: string, additive: boolean) => void
 
+  /** A row to show as if the pointer is over it, such as the one of a frame under the pointer. */
+  highlighted?: string | null
+
+  /** Called with the row that the pointer comes over, and with null once it leaves. */
+  onHover?: (id: string | null) => void
+
   /** Called with every id in its new order. */
   onReorder: (ids: string[]) => void
 
@@ -74,7 +80,7 @@ function shiftOf(position: number, {from, to, offset, span}: Drag): number {
 
 /** Rows that can be dragged into another order, or moved with Alt and the arrow keys. */
 export function LayerList<Item extends LayerItem>({
-  'aria-label': label, items, selected = [], onSelect, onReorder, tools}: LayerListProps<Item>) {
+  'aria-label': label, items, selected = [], highlighted = null, onSelect, onHover, onReorder, tools}: LayerListProps<Item>) {
   const list = useRef<HTMLUListElement>(null)
   const press = useRef<Press | null>(null)
   const dragged = useRef(false)
@@ -162,6 +168,7 @@ export function LayerList<Item extends LayerItem>({
           key={item.id}
           className={classes.row}
           data-selected={selected.includes(item.id) || undefined}
+          data-highlighted={highlighted === item.id || undefined}
           data-muted={item.muted || undefined}
           data-dragged={drag?.from === index || undefined}
           style={drag ? {transform: `translateY(${shiftOf(index, drag)}px)`} : undefined}
@@ -169,6 +176,8 @@ export function LayerList<Item extends LayerItem>({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerCancel}
+          onPointerEnter={() => onHover?.(item.id)}
+          onPointerLeave={() => onHover?.(null)}
         >
           <button
             type='button'
@@ -180,7 +189,7 @@ export function LayerList<Item extends LayerItem>({
               !dragged.current && onSelect?.(item.id, shiftKey || ctrlKey || metaKey))}
             onKeyDown={(event) => onKeyDown(event, index)}
           >
-            {item.icon}
+            {item.icon && <span className={classes.icon}>{item.icon}</span>}
             <span className={classes.text}>
               <span className={classes.label}>{item.label}</span>
               {item.description && <span className={classes.description}>{item.description}</span>}
