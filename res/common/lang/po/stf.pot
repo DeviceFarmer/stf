@@ -371,7 +371,7 @@ msgid "CPU Platform"
 msgstr ""
 
 #: res/app/src/features/canvas/BodySection.tsx
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Camera"
 msgstr ""
 
@@ -558,6 +558,7 @@ msgstr ""
 msgid "Controlled"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
 msgid "Controls"
 msgstr ""
@@ -948,7 +949,7 @@ msgstr ""
 msgid "False"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Fast Forward"
 msgstr ""
 
@@ -1419,6 +1420,7 @@ msgstr ""
 msgid "Locators"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
 msgstr ""
@@ -1481,7 +1483,7 @@ msgstr ""
 msgid "Market name"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Media"
 msgstr ""
 
@@ -1531,9 +1533,10 @@ msgstr ""
 msgid "More about Access Tokens"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/SoundButton.tsx
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Mute"
 msgstr ""
 
@@ -1557,6 +1560,7 @@ msgstr ""
 msgid "Native"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/panes/dashboard/navigation/NavigationCard.tsx
 msgid "Navigation"
 msgstr ""
@@ -1567,7 +1571,7 @@ msgstr ""
 msgid "Network"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Next"
 msgstr ""
 
@@ -1890,11 +1894,12 @@ msgstr ""
 msgid "Play sound"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/device-control/SoundButton.tsx
 msgid "Play the sound of the device here. Its own speaker is silent meanwhile."
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Play/Pause"
 msgstr ""
 
@@ -1926,7 +1931,7 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Power"
 msgstr ""
 
@@ -1959,7 +1964,7 @@ msgstr ""
 msgid "Press Get to start logging"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Previous"
 msgstr ""
 
@@ -2052,6 +2057,7 @@ msgstr ""
 msgid "Reconnecting…"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Record screen"
@@ -2202,7 +2208,7 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Rewind"
 msgstr ""
 
@@ -2214,12 +2220,14 @@ msgstr ""
 msgid "Roaming"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Rotate Left"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
@@ -2287,6 +2295,7 @@ msgstr ""
 msgid "Save Logs"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/device-commands.ts
 msgid "Save ScreenShot"
@@ -2323,7 +2332,7 @@ msgstr ""
 msgid "Screenshots"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 #: res/app/src/features/device-list/DeviceListPage.tsx
 #: res/app/src/ui/Pager.tsx
 msgid "Search"
@@ -2504,7 +2513,8 @@ msgstr ""
 msgid "Space between"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/canvas/DeviceTools.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Special Keys"
 msgstr ""
 
@@ -2548,7 +2558,7 @@ msgstr ""
 msgid "Still running"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 #: res/app/src/features/control/panes/dashboard/remote-debug/RemoteDebugCard.tsx
 #: res/app/src/features/control/panes/logs/LogsPane.tsx
 msgid "Stop"
@@ -2559,6 +2569,7 @@ msgid "Stop Automation"
 msgstr ""
 
 #: res/app/src/core/devices/enhance.ts
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/canvas/FramePanel.tsx
 #: res/app/src/features/canvas/use-device-sessions.ts
 #: res/app/src/features/control/ControlPage.tsx
@@ -2575,6 +2586,7 @@ msgstr ""
 msgid "Stop recording"
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/device-control/RecordButton.tsx
 msgid "Stop recording and save the video"
 msgstr ""
@@ -2595,7 +2607,7 @@ msgstr ""
 msgid "Sub Type"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Switch Charset"
 msgstr ""
 
@@ -3092,6 +3104,7 @@ msgstr ""
 msgid "Unknown reason."
 msgstr ""
 
+#: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Unlock screen"
 msgstr ""
@@ -3224,15 +3237,15 @@ msgstr ""
 msgid "Voltage"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Volume"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Volume Down"
 msgstr ""
 
-#: res/app/src/features/control/panes/advanced/AdvancedInputCard.tsx
+#: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Volume Up"
 msgstr ""
 

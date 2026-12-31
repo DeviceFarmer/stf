@@ -1,0 +1,18 @@
+/* The keys of the classic view are made for a dark background. */
+.keys {
+  --nav-key-color: var(--figma-color-icon);
+  --nav-key-hover: var(--figma-color-bg-hover);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.record,
+.stop {
+  color: var(--figma-color-text-danger);
+}
+
+[aria-disabled='true'] .record {
+  color: var(--figma-color-text-disabled);
+}

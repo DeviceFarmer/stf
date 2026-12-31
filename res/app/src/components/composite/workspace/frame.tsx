@@ -1,6 +1,7 @@
-import type {CSSProperties, KeyboardEvent, PointerEvent, ReactNode} from 'react'
+import {useMemo, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode} from 'react'
 import '@/components/ui/tokens.css'
 import {resizeBox, type FrameBox} from './frame-box'
+import {FrameContext} from './frame-context'
 import {ResizeHandles} from './resize-handles'
 import classes from './frame.module.css'
 
@@ -39,8 +40,12 @@ export interface FrameProps {
 /** A titled piece of the canvas that is selected, moved and resized the way Figma does it. See WorkspaceCanvas. */
 export function Frame({label, box, onResize, selected = false, resizable = selected, onPress, highlighted = false,
   entered = false, onEnteredChange, minWidth = 80, maxWidth = 4000, zIndex = 0, children}: FrameProps) {
+  const [overlay, setOverlay] = useState<HTMLElement | null>(null)
+  const context = useMemo(() => ({entered, overlay}), [entered, overlay])
+
   function onKeyDownCapture(event: KeyboardEvent<HTMLElement>) {
-    if (entered && event.key === 'Escape') {
+    // A menu of the frame closes by itself
+    if (entered && event.currentTarget.contains(event.target as Node) && event.key === 'Escape') {
       event.stopPropagation()
       event.currentTarget.focus({preventScroll: true})
       onEnteredChange?.(false)
@@ -63,15 +68,16 @@ export function Frame({label, box, onResize, selected = false, resizable = selec
     >
       <button type='button' className={classes.label} aria-pressed={selected}>{label}</button>
       <div className={entered ? `${classes.content} nodrag nopan nowheel` : classes.content} inert={!entered}>
-        {children}
+        <FrameContext value={context}>{children}</FrameContext>
       </div>
       {!entered && (
         <div className={classes.cover} data-frame-cover onDoubleClick={() => onEnteredChange?.(true)} />
       )}
       {resizable && (
-        <ResizeHandles box={box} onResize={onResize} resize={(start, edge, dx, dy, {altKey}) => (
+        <ResizeHandles box={box} badge={!entered} onResize={onResize} resize={(start, edge, dx, dy, {altKey}) => (
           resizeBox(start, edge, dx, dy, {minWidth, maxWidth, fromCenter: altKey}))} />
       )}
+      <div ref={setOverlay} className='nodrag nopan nowheel' />
     </div>
   )
 }

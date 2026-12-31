@@ -173,6 +173,14 @@ function Canvas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailsOpen])
 
+  // Its toolbars need some room
+  useEffect(() => {
+    if (entered) {
+      view.uncover([entered])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entered])
+
   useEffect(() => {
     if (destination) {
       view.show([destination.id])
@@ -211,7 +219,7 @@ function Canvas() {
                 , maxWidth: original.width * maxScale
                 , content: (
                   <DeviceFrame device={device} body={body} color={color} camera={camera} scale={scale}
-                    pending={pending.includes(device.serial)} paused={!streaming} />
+                    pending={pending.includes(device.serial)} paused={!streaming} onStop={() => onStop(device)} />
                 )
               }
             })}

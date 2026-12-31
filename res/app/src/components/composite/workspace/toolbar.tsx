@@ -7,7 +7,8 @@ import classes from './toolbar.module.css'
 export interface ToolbarProps extends Omit<ComponentProps<'div'>, 'color'> {
 
   /** The corners are for what stays reachable while the panel on that side is closed. */
-  position?: 'bottom' | 'top-left' | 'top-right'
+  position?: 'bottom' | 'top-left' | 'top-right' | 'static'
+  orientation?: 'horizontal' | 'vertical'
 }
 
 export function Toolbar({position = 'bottom', className, children, ...props}: ToolbarProps) {
@@ -18,6 +19,8 @@ export function Toolbar({position = 'bottom', className, children, ...props}: To
     </MantineToolbar>
   )
 }
+
+export const ToolbarSeparator = MantineToolbar.Divider
 
 /** A tool. Mantine moves between the marked elements with the arrow keys, and Tab stops at one of them. */
 export function ToolbarButton(props: ButtonProps) {

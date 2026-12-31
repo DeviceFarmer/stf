@@ -3,7 +3,7 @@ import {IconPlayerRecordFilled, IconPlayerStopFilled} from '@tabler/icons-react'
 import {useTranslation} from '@/core/i18n'
 import type {ScreenRecording} from './use-screen-recording'
 
-function formatTime(seconds: number): string {
+export function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 

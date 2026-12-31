@@ -8,12 +8,16 @@ import {DeviceCamera} from '@/components/composite/device/device-camera'
 import {libraryBody} from '@/core/device-bodies/bodies'
 import type {CameraChoice} from '@/core/device-bodies/camera'
 import {bodyLayout} from '@/core/device-bodies/layout'
+import type {Control} from '@/core/control'
 import {canViewDevice} from '@/core/devices/enhance'
 import type {Device} from '@/core/devices/types'
 import {useTranslation} from '@/core/i18n'
 import {DeviceImage} from '@/ui/DeviceImage'
 import {DeviceChassis, type GenericBody} from '../control/device-control/DeviceChassis'
+import {useDeviceAudio, type DeviceSound} from '../control/device-control/use-device-audio'
+import {useScreenRecording, type ScreenRecording} from '../control/device-control/use-screen-recording'
 import {DeviceScreen} from '../control/screen/DeviceScreen'
+import {DeviceTools} from './DeviceTools'
 import {bezels, fittingBody} from './device-body'
 import {pixelsPerInch, screenSize} from './use-canvas-frames'
 import {useDeviceControl} from './use-device-sessions'
@@ -24,25 +28,40 @@ const resumeDelay = 200
 const pauseDelay = 3000
 
 /** How much sharper than its own size a screen has to be, once the canvas stops zooming. */
-function useSharpness(): number {
+function useSharpness(recording: boolean): number {
   const {getZoom} = useReactFlow()
-  const [sharpness, setSharpness] = useState(() => Math.max(1, getZoom()))
+  const [wanted, setSharpness] = useState(() => Math.max(1, getZoom()))
+  const [sharpness, setCurrent] = useState(wanted)
+
+  // Another size would start another video
+  if (!recording && !Object.is(sharpness, wanted)) {
+    setCurrent(wanted)
+  }
   useOnViewportChange({onEnd: ({zoom}) => setSharpness(Math.max(1, zoom))})
   return sharpness
 }
 
-function LiveScreen({device, scale, paused}: {device: Device, scale: number, paused: boolean}) {
-  const control = useDeviceControl(device)
-  const sharpness = useSharpness()
+function LiveScreen({device, control, recording, sound, scale, paused}: {
+  device: Device
+  control: Control
+  recording: ScreenRecording
+  sound: DeviceSound
+  scale: number
+  paused: boolean
+}) {
+  const isRecording = recording.state !== 'idle'
+  const sharpness = useSharpness(isRecording)
 
-  // A screen that nobody sees doesn't stream
+  // A screen that nobody sees doesn't stream, unless it is recorded
   const {ref, inViewport} = useInViewport<HTMLDivElement>()
   const [visible] = useDebouncedValue(inViewport, inViewport ? resumeDelay : pauseDelay)
   const style = {'--sharpness': sharpness, '--device-scale': scale * sharpness} as CSSProperties
   return (
     <div ref={ref} className={classes.screen} data-paused={paused || undefined}>
       <div className={classes.sharp} style={style}>
-        <DeviceScreen device={device} control={control} showScreen paused={paused || !visible} />
+        <DeviceScreen device={device} control={control} showScreen paused={paused || (!visible && !isRecording)}
+          onAndroidCodecChange={recording.setCodec} onAndroidAudioChange={sound.setOffered}
+          recordingRef={recording.screenRef} />
       </div>
       {paused && <div className={classes.paused}><IconPlayerPause /></div>}
     </div>
@@ -64,7 +83,7 @@ function IdleScreen({device, pending}: {device: Device, pending: boolean}) {
 }
 
 /** A device in its frame: its body and its screen, which is live while the user has the device. */
-export function DeviceFrame({device, body, color = null, camera = null, scale, pending, paused = false}: {
+export function DeviceFrame({device, body, color = null, camera = null, scale, pending, paused = false, onStop}: {
   device: Device
 
   /** Null for the one that fits the device. */
@@ -78,19 +97,28 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
 
   /** Keeps the screen from streaming even if it can be seen. */
   paused?: boolean
+  onStop: () => void
 }) {
   const shown = body ?? fittingBody(device)
   const fromLibrary = libraryBody(shown)
+  const control = useDeviceControl(device)
+  const recording = useScreenRecording(device.serial)
+  const sound = useDeviceAudio(device)
   const live = device.using && canViewDevice(device)
   const screen = live ?
-    <LiveScreen device={device} scale={scale} paused={paused} /> :
+    <LiveScreen device={device} control={control} recording={recording} sound={sound} scale={scale} paused={paused} /> :
     <IdleScreen device={device} pending={pending} />
+
+  const tools = live && (
+    <DeviceTools device={device} control={control} recording={recording} sound={sound} onStop={onStop} />
+  )
 
   if (fromLibrary) {
     const layout = bodyLayout(fromLibrary, screenSize(device), device.display?.rotation)
     return (
       <div className={classes.device} data-body={shown}>
         <DeviceBody body={fromLibrary} layout={layout} color={color}>{screen}</DeviceBody>
+        {tools}
       </div>
     )
   }
@@ -102,6 +130,7 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
       {generic === 'android' && camera && (
         <DeviceCamera {...camera} pixelsPerInch={pixelsPerInch * scale} rotation={device.display?.rotation ?? 0} />
       )}
+      {tools}
     </div>
   )
 }

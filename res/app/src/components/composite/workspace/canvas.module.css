@@ -68,3 +68,16 @@
 .guides line {
   vector-effect: non-scaling-stroke;
 }
+
+.guides rect {
+  fill: #f24822;
+  stroke: none;
+}
+
+.guides text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  stroke: none;
+  text-anchor: middle;
+}

@@ -5,6 +5,7 @@ import {RouterProvider} from 'react-router/dom'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 
 const logout = vi.hoisted(() => vi.fn())
+const keyPress = vi.hoisted(() => vi.fn())
 const inviteDevice = vi.hoisted(() => vi.fn((_device: unknown) => Promise.resolve()))
 const devices = vi.hoisted(() => [
   {
@@ -30,7 +31,7 @@ vi.mock('@/core/devices/store', () => ({
   useDevices: () => ({devices, loading: false})
 }))
 vi.mock('@/core/group', () => ({inviteDevice, kickDevice: vi.fn(), releaseDevice: vi.fn()}))
-vi.mock('@/core/control', () => ({createControl: () => ({readOnly: false})}))
+vi.mock('@/core/control', () => ({createControl: () => ({readOnly: false, keyPress})}))
 vi.mock('../control/screen/DeviceScreen', () => ({
   DeviceScreen: ({device, paused}: {device: {serial: string}, paused: boolean}) => (
     <p data-paused={paused}>Screen of {device.serial}</p>)
@@ -324,4 +325,22 @@ it('draws a camera on a generic Android body only', async() => {
   fireEvent.click(await screen.findByRole('option', {name: 'Galaxy S25'}))
   expect(camera()).toBeNull()
   expect(screen.queryByLabelText('Camera', {selector: 'input'})).toBeNull()
+})
+
+it('has the tools of a device next to it only while it is being used', () => {
+  renderPage()
+  press('Phone')
+  const tools = () => screen.queryByRole('toolbar', {name: 'Controls'})
+  const frame = screen.getByRole('group', {name: 'Phone'})
+  expect(tools()).toBeNull()
+  expect(frame.textContent).toContain(' × ')
+
+  fireEvent.doubleClick(frame.querySelector('[data-frame-cover]')!)
+  fireEvent.click(within(tools()!).getByRole('button', {name: 'Power'}))
+  expect(keyPress).toHaveBeenCalledWith('power')
+  expect(within(screen.getByRole('toolbar', {name: 'Navigation'})).getAllByRole('button')).toHaveLength(4)
+  expect(frame.textContent).not.toContain(' × ')
+
+  fireEvent.keyDown(within(tools()!).getByRole('button', {name: 'Power'}), {key: 'Escape'})
+  expect(tools()).toBeNull()
 })

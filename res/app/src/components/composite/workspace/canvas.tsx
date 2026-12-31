@@ -9,6 +9,7 @@ import {
   , type PointerEvent
   , type ReactNode
   , type RefObject
+  , type SyntheticEvent
 } from 'react'
 import {useHotkeys, useReducedMotion, type HotkeyItem} from '@mantine/hooks'
 import {
@@ -36,6 +37,7 @@ import {SizeBadge} from './resize-handles'
 import {Section, type SectionProps} from './section'
 import {boxBetween, centerOf, contentsOf, holds, sectionAt, type Point} from './section-box'
 import {snapBox, type Guide} from './snap'
+import type {SpacingGuide} from './spacing'
 import {useEdgeScroll} from './use-edge-scroll'
 import classes from './canvas.module.css'
 
@@ -109,8 +111,8 @@ export const maxZoom = 4
 
 const flightTime = 400
 
-// Around what the view goes to
-const viewPadding = 48
+// Around what the view goes to. The toolbars of a frame fit in it.
+const viewPadding = 64
 const snapDistance = 5
 const step = 1
 const bigStep = 10
@@ -152,14 +154,16 @@ export function useCanvasView() {
       return flow.setViewport(next, {duration})
     }
 
-    /** Moves frames out from under the right edge, no further than it has to. */
+    /** Moves frames in from under the right and the bottom edge, no further than it has to. */
     , uncover: (ids: string[]) => {
       const {x, y, zoom} = flow.getViewport()
       const bounds = flow.getNodesBounds(ids)
-      const start = bounds.x * zoom + x - viewPadding
-      const covered = start + bounds.width * zoom + 2 * viewPadding - sizeOf().width
-      const by = Math.min(covered, start)
-      return by > 0 ? flow.setViewport({x: x - by, y, zoom}, {duration}) : undefined
+      const {width, height} = sizeOf()
+      const shift = (start: number, length: number, room: number) => (
+        Math.max(0, Math.min(start - viewPadding, start + length + viewPadding - room)))
+      const right = shift(bounds.x * zoom + x, bounds.width * zoom, width)
+      const down = shift(bounds.y * zoom + y, bounds.height * zoom, height)
+      return right || down ? flow.setViewport({x: x - right, y: y - down, zoom}, {duration}) : undefined
     }
   }
 }
@@ -211,6 +215,35 @@ function isAdditive({shiftKey, metaKey, ctrlKey}: Pick<MouseEvent, 'shiftKey' | 
   return shiftKey || metaKey || ctrlKey
 }
 
+/** React also reports what happens in a menu that something on the canvas has opened. */
+function isInside({currentTarget, target}: SyntheticEvent): boolean {
+  return currentTarget.contains(target as globalThis.Node)
+}
+
+/** The width of a space, between two ends that stay the same size at any zoom. */
+function Spacing({axis, start, end, at}: SpacingGuide) {
+  const place = (along: number): CSSProperties => ({
+    transform: `translate(${axis === 'x' ? `${along}px, ${at}px` : `${at}px, ${along}px`}) scale(calc(1 / var(--zoom, 1)))`
+  })
+  const across = axis === 'x' ? {y1: -4, y2: 4} : {x1: -4, x2: 4}
+  const line = axis === 'x' ? {x1: start, y1: at, x2: end, y2: at} : {x1: at, y1: start, x2: at, y2: end}
+  const label = String(Math.round(end - start))
+  const width = label.length * 7 + 8
+  return (
+    <g data-spacing={label}>
+      <line {...line} />
+      <line {...across} style={place(start)} />
+      <line {...across} style={place(end)} />
+      <g style={place((start + end) / 2)}>
+        <g transform={axis === 'x' ? `translate(${-width / 2} 8)` : 'translate(8 -8)'}>
+          <rect width={width} height={16} rx={2} />
+          <text x={width / 2} y={12}>{label}</text>
+        </g>
+      </g>
+    </g>
+  )
+}
+
 /**
  * An endless surface with frames on it, on React Flow. The wheel scrolls it and zooms with Ctrl or Cmd, and so does
  * a pinch; the middle button or Space drags it. It needs a CanvasProvider around it.
@@ -222,6 +255,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   const view = useCanvasView()
   const root = useRef<HTMLDivElement>(null)
   const [guides, setGuides] = useState<Guide[]>([])
+  const [spacing, setSpacing] = useState<SpacingGuide[]>([])
   const shown = frames.filter(({hidden}) => !hidden)
   const boxesOf = (items: (CanvasFrame | CanvasSection)[]): FrameBoxes => (
     Object.fromEntries(items.map(({id, box}) => [id, box])))
@@ -308,6 +342,9 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   }
 
   function onDoubleClick(event: MouseEvent) {
+    if (!isInside(event)) {
+      return
+    }
     const element = event.target as Element
     const section = sectionAt(flow.screenToFlowPosition({x: event.clientX, y: event.clientY}), sectionBoxes)
     if (section && (element.matches('[data-section-area]') || !element.closest('[data-frame], [data-section]'))) {
@@ -336,6 +373,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   function endMove() {
     carried.current = []
     setGuides([])
+    setSpacing([])
     setTarget(undefined)
   }
 
@@ -360,6 +398,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       }
     }
     setGuides(snapped.guides)
+    setSpacing(snapped.spacing)
     setTarget(sectionAt(centerOf(bounds), boxesOf(sections.filter(({id}) => !ids.includes(id)))))
     onBoxesChange(changed)
   }
@@ -384,7 +423,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event)
     const element = event.target as Element
-    if (element.closest('[data-entered]') || element.matches(textFields)) {
+    if (!isInside(event) || element.closest('[data-entered]') || element.matches(textFields)) {
       return
     }
     if (!visible.length) {
@@ -531,6 +570,9 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       data-dot-grid={dotGrid || undefined}
       data-drawing={drawing || undefined}
       onPointerDownCapture={(event) => {
+        if (!isInside(event)) {
+          return
+        }
         if (drawing && event.button === 0) {
           onDrawDown(event)
           return
@@ -588,11 +630,12 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
         <ViewportPortal>
           {visible.length > 1 && <Bounds box={boundsOf(visible.map((id) => boxOf(id)!))} />}
           {draft && <Bounds box={draft} />}
-          {guides.length > 0 && (
+          {guides.length + spacing.length > 0 && (
             <svg className={classes.guides} aria-hidden='true' data-guides>
               {guides.map(({x1, y1, x2, y2}) => (
                 <line key={`${x1},${y1},${x2},${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
               ))}
+              {spacing.map((guide) => <Spacing key={`${guide.axis}${guide.start}`} {...guide} />)}
             </svg>
           )}
         </ViewportPortal>

@@ -21,6 +21,9 @@ export interface ResizeHandlesProps {
   box: FrameBox
   resize: Resize
   onResize: (box: FrameBox) => void
+
+  /** Whether the size shows below. */
+  badge?: boolean
 }
 
 function Handle({edge, box, resize, onResize}: ResizeHandlesProps & {edge: FrameEdge}) {
@@ -48,11 +51,11 @@ function Handle({edge, box, resize, onResize}: ResizeHandlesProps & {edge: Frame
 }
 
 /** Handles on every side and corner, and the size below. */
-export function ResizeHandles(props: ResizeHandlesProps) {
+export function ResizeHandles({badge = true, ...props}: ResizeHandlesProps) {
   return (
     <>
       {edges.map((edge) => <Handle key={`${edge.x},${edge.y}`} {...props} edge={edge} />)}
-      <SizeBadge box={props.box} />
+      {badge && <SizeBadge box={props.box} />}
     </>
   )
 }

@@ -14,6 +14,6 @@ it('draws a guide along everything that lines up', () => {
 })
 
 it('leaves a box alone that is far from the others', () => {
-  expect(snapBox({x: 500, y: 500, width: 50, height: 50}, [other], 5)).toEqual({dx: 0, dy: 0, guides: []})
-  expect(snapBox({x: 500, y: 500, width: 50, height: 50}, [], 5)).toEqual({dx: 0, dy: 0, guides: []})
+  expect(snapBox({x: 500, y: 500, width: 50, height: 50}, [other], 5)).toEqual({dx: 0, dy: 0, guides: [], spacing: []})
+  expect(snapBox({x: 500, y: 500, width: 50, height: 50}, [], 5)).toEqual({dx: 0, dy: 0, guides: [], spacing: []})
 })

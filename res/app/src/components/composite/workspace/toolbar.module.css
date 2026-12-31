@@ -36,6 +36,14 @@
   right: 12px;
 }
 
+/* Placed by what is around it. */
+.toolbar[data-position='static'] {
+  --toolbar-padding: 4px;
+  --toolbar-gap: 2px;
+
+  position: relative;
+}
+
 /* Keeps its place until it has tools. */
 .toolbar[data-position='bottom']:empty {
   min-width: 240px;

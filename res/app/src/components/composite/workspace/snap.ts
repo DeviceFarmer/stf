@@ -18,6 +18,7 @@
  * IN THE SOFTWARE.
  */
 import type {FrameBox} from './frame-box'
+import {spacingGuides, spacingShifts, type SpacingGuide} from './spacing'
 
 /** A line that shows what a moved box lines up with. */
 export interface Guide {
@@ -34,10 +35,14 @@ const columnsOf = (box: FrameBox) => anchors.map((part) => box.x + box.width * p
 const rowsOf = (box: FrameBox) => anchors.map((part) => box.y + box.height * part)
 const close = (a: number, b: number) => Math.abs(a - b) < 0.01
 
-/** The smallest shift within the threshold that puts one of `moving` on one of `lines`. */
-function nearest(moving: number[], lines: number[], threshold: number): number {
-  const shifts = moving.flatMap((from) => lines.map((to) => to - from))
-    .filter((shift) => Math.abs(shift) <= threshold)
+/** The shifts that put one of `moving` on one of `lines`. */
+function shiftsOnto(moving: number[], lines: number[]): number[] {
+  return moving.flatMap((from) => lines.map((to) => to - from))
+}
+
+/** The smallest shift within the threshold. */
+function nearest(all: number[], threshold: number): number {
+  const shifts = all.filter((shift) => Math.abs(shift) <= threshold)
   return shifts.reduce((best, shift) => (Math.abs(shift) < Math.abs(best) ? shift : best), shifts[0] ?? 0)
 }
 
@@ -70,13 +75,26 @@ function guidesOf(box: FrameBox, others: FrameBox[]): Guide[] {
   return guides
 }
 
-/** How far to shift a moved box so that it lines up with one of the others, and the lines that show it. */
+/**
+ * How far to shift a moved box so that it lines up with one of the others, or is as far from them as they are from
+ * each other, and what shows it.
+ */
 export function snapBox(box: FrameBox, others: FrameBox[], threshold: number): {
   dx: number
   dy: number
   guides: Guide[]
+  spacing: SpacingGuide[]
 } {
-  const dx = nearest(columnsOf(box), others.flatMap(columnsOf), threshold)
-  const dy = nearest(rowsOf(box), others.flatMap(rowsOf), threshold)
-  return {dx, dy, guides: guidesOf({...box, x: box.x + dx, y: box.y + dy}, others)}
+  const dx = nearest([
+    ...shiftsOnto(columnsOf(box), others.flatMap(columnsOf)), ...spacingShifts(box, others, 'x', threshold)
+  ], threshold)
+  const dy = nearest([
+    ...shiftsOnto(rowsOf(box), others.flatMap(rowsOf)), ...spacingShifts(box, others, 'y', threshold)
+  ], threshold)
+  const snapped = {...box, x: box.x + dx, y: box.y + dy}
+  return {
+    dx, dy
+    , guides: guidesOf(snapped, others)
+    , spacing: [...spacingGuides(snapped, others, 'x'), ...spacingGuides(snapped, others, 'y')]
+  }
 }
