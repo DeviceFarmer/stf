@@ -30,28 +30,51 @@ class RealHidBridge {
   private pending: Array<{resolve: (reply: string) => void, reject: (error: Error) => void}> = []
   private chain: Promise<unknown> = Promise.resolve()
   private udid = ''
+  private session = 0
   private ready: Promise<void> | null = null
   private started = false
   private startWaiters: Array<{resolve: () => void, reject: (error: Error) => void}> = []
 
   start(udid: string) {
+    this.session++
     this.udid = udid
     return this.run({op: 'ping'})
   }
 
   // Resolves to what the helper adds to its "ok", if anything
   run(command: Record<string, unknown>) {
-    const next = this.chain.then(() => this.send(command))
+    const session = this.session
+    const next = this.chain.then(() => {
+      if (!this.udid || session !== this.session) {
+        throw new Error('CoreDevice HID is not running')
+      }
+      return this.send(command)
+    })
     this.chain = next.catch(() => undefined)
     return next
   }
 
-  stop() {
+  stop(signal: NodeJS.Signals = 'SIGTERM') {
     this.udid = ''
-    this.proc?.kill('SIGTERM')
+    const proc = this.proc
+    this.disconnect(new Error('CoreDevice HID is not running'))
+    proc?.kill(signal)
+  }
+
+  private disconnect(error: Error) {
     this.proc = null
     this.ready = null
     this.started = false
+    for (const waiter of this.startWaiters.splice(0)) {
+      waiter.reject(error)
+    }
+    for (const waiter of this.pending.splice(0)) {
+      waiter.reject(error)
+    }
+  }
+
+  launch() {
+    return spawn(ensurePython(), [script, this.udid], {stdio: ['pipe', 'pipe', 'pipe']})
   }
 
   private ensure() {
@@ -60,7 +83,7 @@ class RealHidBridge {
     }
     this.started = false
     this.buffer = ''
-    const proc = spawn(ensurePython(), [script, this.udid], {stdio: ['pipe', 'pipe', 'pipe']})
+    const proc = this.launch()
     proc.stderr.on('data', (chunk: Buffer) => {
       process.stderr.write(chunk)
     })
@@ -85,6 +108,9 @@ class RealHidBridge {
       })
     })
     proc.stdout.on('data', (chunk: string) => {
+      if (this.proc !== proc) {
+        return
+      }
       this.buffer += chunk
       let newline = this.buffer.indexOf('\n')
       while (newline >= 0) {
@@ -117,18 +143,9 @@ class RealHidBridge {
       }
     })
     proc.on('exit', () => {
-      const error = new Error(timedOut ? 'Timed out starting CoreDevice HID for the iPhone' :
-        'CoreDevice HID helper exited')
-      for (const waiter of this.startWaiters.splice(0)) {
-        waiter.reject(error)
-      }
-      for (const waiter of this.pending.splice(0)) {
-        waiter.reject(error)
-      }
       if (this.proc === proc) {
-        this.proc = null
-        this.ready = null
-        this.started = false
+        this.disconnect(new Error(timedOut ? 'Timed out starting CoreDevice HID for the iPhone' :
+          'CoreDevice HID helper exited'))
       }
     })
     this.proc = proc
@@ -136,20 +153,15 @@ class RealHidBridge {
   }
 
   private async send(command: Record<string, unknown>) {
-    // A screen capture can still ask about the display while the runtime is stopping.
-    if (!this.udid) {
-      throw new Error('CoreDevice HID is not running')
-    }
-    this.ensure()
+    const proc = this.ensure()
     await this.ready
-    const proc = this.proc
-    if (!proc) {
+    if (this.proc !== proc) {
       throw new Error('CoreDevice HID helper is not running')
     }
     return new Promise<string>((resolve, reject) => {
       this.pending.push({resolve, reject})
       proc.stdin.write(JSON.stringify(command) + '\n', error => {
-        if (error) {
+        if (error && this.proc === proc) {
           this.pending.pop()
           reject(error)
         }

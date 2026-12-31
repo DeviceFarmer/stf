@@ -1,7 +1,6 @@
 import {timingSafeEqual, randomUUID} from 'node:crypto'
 import fsp from 'node:fs/promises'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import {MacIosRuntime} from './runtime.mts'
 
@@ -218,15 +217,15 @@ async function installJob(
     throw new Error('IOS_INSTALL_INVALID_REQUEST')
   }
   // The job id comes from the client, so it must not name the file.
-  const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'stf-mac-install-'))
+  const directory = await fsp.mkdtemp(path.join(runtime.directory, 'stf-mac-install-'))
   const dest = path.join(directory, 'app.ipa')
   try {
     const url = new URL(`/s/blob/${artifact.id}/${artifact.name}`, storageUrl)
-    const response = await fetch(url)
+    const response = await fetch(url, {signal: runtime.signal})
     if (!response.ok) {
       throw new Error('Unable to download install artifact')
     }
-    await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()))
+    await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()), {signal: runtime.signal})
     job.state = 'installing_app'
     job.progress = 70
     await runtime.install(dest)

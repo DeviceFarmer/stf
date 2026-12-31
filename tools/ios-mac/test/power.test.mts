@@ -74,6 +74,7 @@ it('leaves simulator reboots and the physical lock action to the current runtime
 
 it('drops the old HID session before a late display query can restart it', async t => {
   const runtime = new MacIosRuntime('test-device', 'real')
+  const launch = t.mock.method(realHid, 'launch', () => assert.fail('Unexpected HID helper launch'))
   const ping = t.mock.method(realHid, 'run', async() => '')
   await realHid.start(runtime.udid)
   ping.mock.restore()
@@ -81,4 +82,5 @@ it('drops the old HID session before a late display query can restart it', async
   assert.equal(runtime.snapshot().ios.reason, 'unavailable')
   runtime.close()
   await assert.rejects(realHid.run({op: 'display'}), /CoreDevice HID is not running/)
+  assert.equal(launch.mock.callCount(), 0)
 })

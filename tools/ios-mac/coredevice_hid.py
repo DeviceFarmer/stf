@@ -216,7 +216,8 @@ async def serve(udid):
                 op = command.get("op")
                 reply = ""
                 if op == "ping":
-                    pass
+                    # The helper can still be alive after the USB input session is lost.
+                    await device.hid.list_connected_services()
                 elif op == "tap":
                     await device.tap(command["x"], command["y"])
                 elif op == "swipe":
