@@ -59,7 +59,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 
 ## Deployment
 
-Run STF on a single Linux host with [Docker Compose](docker/compose/README.md) or on Kubernetes with [Helm](kubernetes/helm/README.md). See [deployment options](doc/deployment/README.md) for custom images and existing systemd installations.
+Run STF on a single Linux host with [Docker Compose](https://github.com/DeviceFarmer/stf/blob/master/docker/compose/README.md) or on Kubernetes with [Helm](https://github.com/DeviceFarmer/stf/blob/master/kubernetes/helm/README.md). See [deployment options](doc/deployment/README.md) for custom images and existing systemd installations.
 
 STF assumes you trust everyone who can use the farm. The local quick start uses HTTP and mock sign-in. [Secure the farm](doc/administration/security.md) before sharing it. Use dedicated test accounts because a device can retain files and sign-ins between sessions.
 
@@ -97,7 +97,7 @@ stf/                         # Selected paths
 
 | Tool | Role in STF |
 | --- | --- |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""></sub>&nbsp;Node.js | Runs the API, providers and other [STF services](docker/compose/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/nodejs/nodejs-original.svg" width="18" height="18" alt=""></sub>&nbsp;Node.js | Runs the API, providers and other [STF services](https://github.com/DeviceFarmer/stf/blob/master/docker/compose/README.md). |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/typescript/typescript-original.svg" width="18" height="18" alt=""></sub>&nbsp;TypeScript | Defines the CLI, service logic and types shared across units. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/react/react-original.svg" width="18" height="18" alt=""></sub>&nbsp;React | Renders the device list and control panel. WebSockets carry screen frames and input. |
 | <sub><img src="https://avatars.githubusercontent.com/u/109777?s=64&amp;v=4" width="18" height="18" alt=""></sub>&nbsp;ZeroMQ | Carries commands to device workers and relays device events back to STF services. |
@@ -105,8 +105,8 @@ stf/                         # Selected paths
 | <sub><img src="https://avatars.githubusercontent.com/u/1229647?s=64&amp;v=4" width="18" height="18" alt=""></sub>&nbsp;RethinkDB | Stores user accounts, groups, devices and reservations. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/android/android-original.svg" width="18" height="18" alt=""></sub>&nbsp;Android SDK | Android Debug Bridge (ADB) discovers devices and runs commands on them. |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/xcode/xcode-original.svg" width="18" height="18" alt=""></sub>&nbsp;Xcode | Provides the tools to control iOS devices on macOS and sign WebDriverAgent (WDA) for Linux providers. |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](docker/compose/README.md). |
-| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""></sub>&nbsp;Kubernetes | Runs the farm with the [Helm chart](kubernetes/helm/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/docker/docker-original.svg" width="18" height="18" alt=""></sub>&nbsp;Docker Compose | Starts the services on a [single host](https://github.com/DeviceFarmer/stf/blob/master/docker/compose/README.md). |
+| <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/kubernetes/kubernetes-original.svg" width="18" height="18" alt=""></sub>&nbsp;Kubernetes | Runs the farm with the [Helm chart](https://github.com/DeviceFarmer/stf/blob/master/kubernetes/helm/README.md). |
 | <sub><img src="https://cdn.jsdelivr.net/gh/devicons/devicon@v2.17.0/icons/prometheus/prometheus-original.svg" width="18" height="18" alt=""></sub>&nbsp;Prometheus | Collects [metrics](doc/METRICS.md) on availability, Android battery health, providers and groups. |
 
 ## Contributing
