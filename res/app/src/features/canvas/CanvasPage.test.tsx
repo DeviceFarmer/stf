@@ -150,6 +150,40 @@ it('hides, shows and moves devices', () => {
   expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Tablettwo', 'Phoneone'])
 })
 
+it('grays out a device that is gone, and lets one that is preparing be moved like any other', () => {
+  const [phone, tablet] = devices as {state?: string, using: boolean, ready: boolean}[]
+  const before = [{...phone!}, {...tablet!}]
+  Object.assign(phone!, {state: 'preparing', using: false, ready: false})
+  Object.assign(tablet!, {state: 'absent', present: false, enhancedStatePassive: 'Disconnected'})
+  try {
+    renderPage()
+    const list = within(screen.getByRole('list', {name: 'Devices'}))
+    const [first, second] = list.getAllByRole('listitem')
+    expect([first!.dataset.pending, first!.dataset.inactive]).toEqual(['true', undefined])
+    expect([second!.dataset.pending, second!.dataset.inactive]).toEqual([undefined, 'true'])
+    expect(within(second!).getByRole('img', {name: 'Disconnected'})).toBeTruthy()
+    expect(within(first!).queryByRole('img')).toBeNull()
+
+    // Gray is not hidden: its frame is still there, and the eye still hides it
+    expect(list.queryByRole('button', {name: 'Show'})).toBeNull()
+    expect(screen.getByRole('group', {name: 'Tablet'}).querySelector('[data-preparing]')).toBeNull()
+
+    const frame = screen.getByRole('group', {name: 'Phone'})
+    const left = parseFloat(frame.style.left || frame.parentElement!.style.left)
+    expect(frame.querySelector('[data-preparing]')).toBeTruthy()
+    press('Phone')
+    fireEvent.keyDown(frame, {key: 'ArrowRight'})
+    expect(parseFloat(frame.style.left || frame.parentElement!.style.left)).toBe(left + 1)
+  }
+  finally {
+    Object.assign(phone!, before[0])
+    Object.assign(tablet!, before[1])
+    delete phone!.state
+    delete tablet!.state
+    delete (tablet! as {enhancedStatePassive?: string}).enhancedStatePassive
+  }
+})
+
 it('logs out from the menu of the user', async() => {
   renderPage()
   fireEvent.click(screen.getByRole('button', {name: 'Bob'}))

@@ -71,6 +71,49 @@
   text-align: center;
 }
 
+.device[data-preparing] {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.device[data-preparing] .idle {
+  position: relative;
+}
+
+.device[data-preparing] .idle::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgb(255 255 255 / 22%) 50%, transparent 75%);
+  content: '';
+  animation: wave 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes wave {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device[data-preparing] {
+    opacity: 0.65;
+    animation: none;
+  }
+
+  .device[data-preparing] .idle::after {
+    content: none;
+  }
+}
+
 .device[data-body='android'] .idle {
   border-radius: calc(14px * var(--device-scale));
   box-shadow: 0 0 0 var(--device-bezel) #050608;

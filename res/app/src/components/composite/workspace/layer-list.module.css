@@ -74,15 +74,41 @@
 
 /* As wide as the largest icon, so that all labels line up. */
 .icon {
+  position: relative;
   display: flex;
   flex: 0 0 20px;
   align-items: center;
   justify-content: center;
 }
 
-.icon svg {
+.picture {
+  display: flex;
+}
+
+.picture svg {
   width: 16px;
   height: 16px;
+}
+
+.badge {
+  position: absolute;
+  inset-inline-end: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--figma-color-bg-danger);
+  color: var(--figma-color-text-ondanger);
+  box-shadow: 0 0 0 1.5px var(--figma-color-bg);
+}
+
+.badge svg {
+  width: 9px;
+  height: 9px;
+  stroke-width: 2.5;
 }
 
 .text {
@@ -111,6 +137,26 @@
   opacity: 0.5;
 }
 
+.row[data-inactive] :is(.picture, .text) {
+  opacity: 0.35;
+}
+
+.row[data-inactive] .picture {
+  filter: grayscale(1);
+}
+
+.row[data-pending] .main {
+  mask: linear-gradient(100deg, #000 35%, rgb(0 0 0 / 30%) 50%, #000 65%) 100% 0 / 300% 100%;
+  animation: wave 1.8s linear infinite;
+}
+
+/* From one end of the gradient to the other, so that the wave runs from the start to the end of the row. */
+@keyframes wave {
+  to {
+    mask-position: 0 0;
+  }
+}
+
 .tools {
   display: flex;
   flex-shrink: 0;
@@ -130,6 +176,12 @@
 @media (prefers-reduced-motion: reduce) {
   .root[data-dragging] .row {
     transition: none;
+  }
+
+  .row[data-pending] .main {
+    mask: none;
+    opacity: 0.6;
+    animation: none;
   }
 }
 

@@ -7,6 +7,7 @@ import {
   , IconEyeOff
   , IconLayoutBoard
   , IconLayoutGrid
+  , IconPlugX
   , IconPlus
   , IconSection
   , IconSettings
@@ -35,6 +36,7 @@ import {
 import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs'
 import {appState} from '@/core/app-state'
 import {useContactEmail} from '@/core/contact'
+import {isUnreachable} from '@/core/devices/enhance'
 import {useTranslation} from '@/core/i18n'
 import {logout} from '@/core/logout'
 import {currentUser} from '@/core/user'
@@ -141,6 +143,11 @@ function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, hig
         , depth
         , icon: <DeviceImage src={device.enhancedImage24} w={20} h={20} alt='' />
         , muted: hidden.includes(device.serial)
+        , ...(isUnreachable(device) ? {
+          inactive: true
+          , badge: <IconPlugX role='img' aria-label={device.enhancedStatePassive} />
+        } : {})
+        , pending: device.state === 'preparing'
       }))
     ]
   }
@@ -156,9 +163,10 @@ function Devices({devices, hidden, sections, frameBoxes, selected, onSelect, hig
     <PanelSection title={t('Devices')} actions={add}>
       <LayerList aria-label={t('Devices')} items={rowsIn(undefined, 0)} selected={selected} onSelect={onSelect}
         highlighted={highlighted} onHover={onHover} onReorder={onReorder}
-        tools={({id, muted = false}) => !sectionBoxes[id] && (
-          <LayerTool label={muted ? t('Show') : t('Hide')} pinned={muted} onClick={() => onToggleHidden(id)}>
-            {muted ? <IconEyeOff /> : <IconEye />}
+        tools={({id}) => !sectionBoxes[id] && (
+          <LayerTool label={hidden.includes(id) ? t('Show') : t('Hide')} pinned={hidden.includes(id)}
+            onClick={() => onToggleHidden(id)}>
+            {hidden.includes(id) ? <IconEyeOff /> : <IconEye />}
           </LayerTool>
         )} />
       <AddDeviceDialog open={addOpen} onOpenChange={setAddOpen} />

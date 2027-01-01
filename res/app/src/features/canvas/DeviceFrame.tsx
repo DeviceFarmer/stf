@@ -111,6 +111,7 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
   const recording = useScreenRecording(device.serial)
   const sound = useDeviceAudio(device)
   const live = device.using && canViewDevice(device)
+  const preparing = device.state === 'preparing' || undefined
   const screen = live ?
     <LiveScreen device={device} control={control} recording={recording} sound={sound} scale={scale} paused={paused}
       altPinches={altPinches} /> :
@@ -123,7 +124,7 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
   if (fromLibrary) {
     const layout = bodyLayout(fromLibrary, screenSize(device), device.display?.rotation)
     return (
-      <div className={classes.device} data-body={shown}>
+      <div className={classes.device} data-body={shown} data-preparing={preparing}>
         <DeviceBody body={fromLibrary} layout={layout} color={color}>{screen}</DeviceBody>
         {live && <BodyButtons device={device} control={control} body={fromLibrary} layout={layout} />}
         {tools}
@@ -133,7 +134,7 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
   const generic = shown as GenericBody
   const style = {'--device-scale': scale, '--device-bezel': `${bezels[generic] * scale}px`} as CSSProperties
   return (
-    <div className={classes.device} style={style} data-body={generic}>
+    <div className={classes.device} style={style} data-body={generic} data-preparing={preparing}>
       <DeviceChassis device={device} body={generic}>{screen}</DeviceChassis>
       {generic === 'android' && camera && (
         <DeviceCamera {...camera} pixelsPerInch={pixelsPerInch * scale} rotation={device.display?.rotation ?? 0} />

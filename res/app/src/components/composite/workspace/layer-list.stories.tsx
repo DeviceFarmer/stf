@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import xor from 'lodash/xor'
-import {IconDeviceMobile, IconEye, IconEyeOff} from '@tabler/icons-react'
+import {IconDeviceMobile, IconEye, IconEyeOff, IconPlugX} from '@tabler/icons-react'
 import preview from '../../../../.storybook/preview'
 import {Figui3, References, Shot, type Scheme} from '../../../../.storybook/references'
 import {LayerList, LayerTool} from './layer-list'
@@ -10,6 +10,8 @@ const devices = [
   , {id: 'two', label: 'Device 2', description: '192.0.2.2'}
   , {id: 'three', label: 'Device 3 with a name too long for the panel', description: '192.0.2.3'}
   , {id: 'four', label: 'Device 4', description: undefined}
+  , {id: 'five', label: 'Disconnected device', description: '192.0.2.5', inactive: true, badge: <IconPlugX />}
+  , {id: 'six', label: 'Preparing device', description: '192.0.2.6', pending: true}
 ]
 
 function Example() {
@@ -23,10 +25,10 @@ function Example() {
   return (
     <div style={{width: 240, background: 'var(--figma-color-bg)'}}>
       <LayerList aria-label='Devices' items={items} selected={selected} onSelect={(id, additive) => setSelected(additive ? xor(selected, [id]) : [id])} onReorder={setOrder}
-        tools={({id, muted}) => (
-          <LayerTool label={muted ? 'Show' : 'Hide'} pinned={muted}
-            onClick={() => setHidden(muted ? hidden.filter((other) => other !== id) : [...hidden, id])}>
-            {muted ? <IconEyeOff /> : <IconEye />}
+        tools={({id}) => (
+          <LayerTool label={hidden.includes(id) ? 'Show' : 'Hide'} pinned={hidden.includes(id)}
+            onClick={() => setHidden(xor(hidden, [id]))}>
+            {hidden.includes(id) ? <IconEyeOff /> : <IconEye />}
           </LayerTool>
         )} />
     </div>

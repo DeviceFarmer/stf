@@ -16,6 +16,15 @@ export interface LayerItem {
 
   /** Shown faded, such as one that is hidden on the canvas. */
   muted?: boolean
+
+  /** Shown much more faded than a muted one, such as a device that is gone. */
+  inactive?: boolean
+
+  /** A small icon on the corner of the other one. It never fades. */
+  badge?: ReactNode
+
+  /** Shown with a wave through it, while it is getting ready. */
+  pending?: boolean
 }
 
 export interface LayerListProps<Item extends LayerItem> {
@@ -170,6 +179,9 @@ export function LayerList<Item extends LayerItem>({
           data-selected={selected.includes(item.id) || undefined}
           data-highlighted={highlighted === item.id || undefined}
           data-muted={item.muted || undefined}
+          data-inactive={item.inactive || undefined}
+          data-pending={item.pending || undefined}
+          aria-busy={item.pending || undefined}
           data-dragged={drag?.from === index || undefined}
           style={drag ? {transform: `translateY(${shiftOf(index, drag)}px)`} : undefined}
           onPointerDown={(event) => onPointerDown(event, index)}
@@ -189,7 +201,12 @@ export function LayerList<Item extends LayerItem>({
               !dragged.current && onSelect?.(item.id, shiftKey || ctrlKey || metaKey))}
             onKeyDown={(event) => onKeyDown(event, index)}
           >
-            {item.icon && <span className={classes.icon}>{item.icon}</span>}
+            {item.icon && (
+              <span className={classes.icon}>
+                <span className={classes.picture}>{item.icon}</span>
+                {item.badge && <span className={classes.badge}>{item.badge}</span>}
+              </span>
+            )}
             <span className={classes.text}>
               <span className={classes.label}>{item.label}</span>
               {item.description && <span className={classes.description}>{item.description}</span>}
