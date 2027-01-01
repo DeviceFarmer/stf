@@ -1,9 +1,11 @@
 import {useState} from 'react'
+import {createPortal} from 'react-dom'
 import {MantineProvider} from '@mantine/core'
-import {cleanup, fireEvent, render, screen} from '@testing-library/react'
+import {act, cleanup, fireEvent, render, screen} from '@testing-library/react'
 import {afterEach, beforeEach, expect, it, vi} from 'vitest'
 import {CanvasProvider, WorkspaceCanvas, type CanvasSection} from './canvas'
 import type {FrameBoxes} from './frame-box'
+import {useFrame} from './frame-context'
 
 const start: FrameBoxes = {
   Phone: {x: 100, y: 50, width: 200, height: 400}
@@ -31,11 +33,20 @@ afterEach(() => {
 // Around both frames
 const area: CanvasSection = {id: 'Area', label: 'Area', box: {x: 0, y: 0, width: 1000, height: 1000}}
 
-function Example({initial, entered, sections = []}: {
+/** Something over the frame, such as a button of the body around a screen. */
+function Over({id}: {id: string}) {
+  const {open, overlay} = useFrame()
+  return open && overlay ? createPortal(<button type='button' aria-label={`Over ${id}`} />, overlay) : null
+}
+
+function Example({initial, entered, sections = [], ...props}: {
   initial: string[]
   entered: string | null
   sections?: CanvasSection[]
+  touching?: boolean
+  usable?: boolean
 }) {
+  const {touching = false, usable = true} = props
   const [currentBoxes, setBoxes] = useState(start)
   const [currentSelected, setSelected] = useState(initial)
   boxes = currentBoxes
@@ -43,21 +54,26 @@ function Example({initial, entered, sections = []}: {
   return (
     <WorkspaceCanvas
       frames={Object.entries(currentBoxes).map(([id, box]) => (
-        {id, label: id, box, minWidth: 50, maxWidth: 400, content: <input aria-label={`Inside ${id}`} />}))}
+        {
+          id, label: id, box, minWidth: 50, maxWidth: 400, usable
+          , content: <><input aria-label={`Inside ${id}`} /><Over id={id} /></>
+        }))}
       onBoxesChange={(changed) => setBoxes((current) => ({...current, ...changed}))}
       sections={sections}
       selected={currentSelected}
       onSelectedChange={setSelected}
       entered={entered}
+      touching={touching}
       onEnteredChange={onEnteredChange}
     />
   )
 }
 
-function renderCanvas(initial: string[] = [], entered: string | null = null, sections: CanvasSection[] = []) {
+function renderCanvas(initial: string[] = [], entered: string | null = null, sections: CanvasSection[] = [],
+  touch: {touching?: boolean, usable?: boolean} = {}) {
   render(
     <MantineProvider>
-      <CanvasProvider><Example initial={initial} entered={entered} sections={sections} /></CanvasProvider>
+      <CanvasProvider><Example initial={initial} entered={entered} sections={sections} {...touch} /></CanvasProvider>
     </MantineProvider>
   )
 }
@@ -172,4 +188,70 @@ it('leaves a double click on the title of a section or in a frame to them', () =
   fireEvent.doubleClick(title('Area'), {clientX: 20, clientY: 20})
   fireEvent.doubleClick(cover('Phone'), {clientX: 150, clientY: 100})
   expect(frame('Area').hasAttribute('data-open')).toBe(false)
+})
+
+it('lets the touch tool use what is in any frame, and keeps a drag in it', () => {
+  renderCanvas([], null, [], {touching: true})
+  const inside = screen.getByLabelText('Inside Tablet')
+  const capture = vi.fn()
+  inside.setPointerCapture = capture
+  expect(document.querySelector('[data-frame-cover], [inert]')).toBeNull()
+  fireEvent.pointerDown(inside, {button: 0, pointerId: 7})
+  fireEvent.click(inside, {detail: 1})
+  expect(capture).toHaveBeenCalledWith(7)
+  expect(onEnteredChange.mock.calls).toEqual([['Tablet']])
+  expect(selected).toEqual([])
+
+  // The title still stands for the frame, and the other buttons for the canvas
+  fireEvent.pointerDown(title('Phone'), {button: 0})
+  expect(selected).toEqual(['Phone'])
+  fireEvent.pointerDown(inside, {button: 1})
+  expect(onEnteredChange).toHaveBeenCalledOnce()
+
+  fireEvent.keyDown(inside, {key: 'Escape'})
+  expect(onEnteredChange).toHaveBeenLastCalledWith(null)
+})
+
+it('lets the touch tool use what is over a frame too, without selecting it', () => {
+  renderCanvas([], null, [], {touching: true})
+  click(screen.getByLabelText('Over Tablet'))
+  expect(onEnteredChange.mock.calls).toEqual([['Tablet']])
+  expect(selected).toEqual([])
+})
+
+it('asks for a frame that can not be touched yet with a press, or once the pointer stays on it', () => {
+  vi.useFakeTimers()
+  try {
+    renderCanvas([], null, [], {touching: true, usable: false})
+    const wait = (time: number) => act(() => {
+      vi.advanceTimersByTime(time)
+    })
+    fireEvent.pointerMove(cover('Phone'))
+    wait(300)
+    fireEvent.pointerOut(cover('Phone'), {relatedTarget: document.body})
+    wait(1000)
+    fireEvent.pointerMove(cover('Phone'), {buttons: 1})
+    wait(1000)
+    expect(onEnteredChange).not.toHaveBeenCalled()
+
+    fireEvent.pointerMove(cover('Phone'))
+    wait(500)
+    expect(onEnteredChange.mock.calls).toEqual([['Phone']])
+    fireEvent.pointerDown(cover('Tablet'), {button: 0})
+    expect(onEnteredChange).toHaveBeenLastCalledWith('Tablet')
+    expect(selected).toEqual([])
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
+it('leaves the wheel to what is in an entered frame, but not with Ctrl', () => {
+  renderCanvas(['Phone'], 'Phone')
+  const onWheel = vi.fn()
+  frame('Phone').addEventListener('wheel', onWheel)
+  fireEvent.wheel(screen.getByLabelText('Inside Phone'), {deltaY: 10})
+  expect(onWheel).not.toHaveBeenCalled()
+  fireEvent.wheel(screen.getByLabelText('Inside Phone'), {deltaY: 10, ctrlKey: true})
+  expect(onWheel).toHaveBeenCalledOnce()
 })

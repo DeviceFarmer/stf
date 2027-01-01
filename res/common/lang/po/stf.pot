@@ -200,6 +200,7 @@ msgstr ""
 msgid "App Upload"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "App switch"
 msgstr ""
@@ -293,6 +294,7 @@ msgstr ""
 msgid "Available users"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "Back"
@@ -370,6 +372,7 @@ msgstr ""
 msgid "CPU Platform"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/canvas/BodySection.tsx
 #: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Camera"
@@ -1205,6 +1208,7 @@ msgstr ""
 msgid "Hide dot grid"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/device-control/DeviceMenuItems.tsx
 #: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 #: res/app/src/features/docs/DocsPage.tsx
@@ -1420,6 +1424,7 @@ msgstr ""
 msgid "Locators"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Lock screen"
@@ -1491,6 +1496,7 @@ msgstr ""
 msgid "Memory"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/device-control/DeviceNavKeys.tsx
 msgid "Menu"
 msgstr ""
@@ -1931,6 +1937,7 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Power"
 msgstr ""
@@ -3055,6 +3062,10 @@ msgstr ""
 msgid "Total groups"
 msgstr ""
 
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Touch"
+msgstr ""
+
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Triggers the shake gesture used by application debug menus."
 msgstr ""
@@ -3104,6 +3115,7 @@ msgstr ""
 msgid "Unknown reason."
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/canvas/DeviceTools.tsx
 #: res/app/src/features/control/panes/dashboard/ios-controls/IosControlsCard.tsx
 msgid "Unlock screen"
@@ -3241,10 +3253,12 @@ msgstr ""
 msgid "Volume"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Volume Down"
 msgstr ""
 
+#: res/app/src/features/canvas/BodyButtons.tsx
 #: res/app/src/features/control/panes/advanced/special-keys.ts
 msgid "Volume Up"
 msgstr ""

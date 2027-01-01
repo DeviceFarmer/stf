@@ -28,6 +28,9 @@ export interface DeviceScreenProps {
 
   /** Stops the stream for now. The last frame stays, blurred, until a new one comes after it. */
   paused?: boolean
+
+  /** Whether Alt adds a second finger to the mouse, as it does by default. */
+  altPinches?: boolean
   androidDisplay?: AndroidDisplayState | null
   posturePending?: boolean
   onAndroidDisplayChange?: (state: AndroidDisplayState | null) => void
@@ -40,9 +43,9 @@ export interface DeviceScreenProps {
 }
 
 export function DeviceScreen({
-  device, control, showScreen, paused = false, androidDisplay = null, posturePending = false, onAndroidDisplayChange
-  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, onAndroidAudioChange
-  , recordingRef
+  device, control, showScreen, paused = false, altPinches = true, androidDisplay = null, posturePending = false
+  , onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange
+  , onAndroidAudioChange, recordingRef
 }: DeviceScreenProps) {
   const {t} = useDeviceTranslation(device)
   const streamStatusMessages = {
@@ -67,6 +70,7 @@ export function DeviceScreen({
   const deviceRef = useRef(device)
   const showScreenRef = useRef(showScreen)
   const pausedRef = useRef(paused)
+  const altPinchesRef = useRef(altPinches)
   const readOnlyRef = useRef(control.readOnly)
   const screenRef = useRef<ScreenGeometry>({rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}})
   const [displayError, setDisplayError] = useState<DisplayError>(false)
@@ -99,6 +103,7 @@ export function DeviceScreen({
     deviceRef.current = device
     showScreenRef.current = showScreen
     pausedRef.current = paused
+    altPinchesRef.current = altPinches
     readOnlyRef.current = readOnly
   })
 
@@ -201,6 +206,7 @@ export function DeviceScreen({
       , scaler
       , control
       , singleTouch
+      , canPinch: () => altPinchesRef.current
       , screenSessionId: wdaScreen ? null : iosScreenSessionId
       , ...(androidInputRevision ? {displayRevision: androidInputRevision} : {})
     })

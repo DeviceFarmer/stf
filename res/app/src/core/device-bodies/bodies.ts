@@ -22,6 +22,22 @@ export interface BodyCamera {
   side?: number
 }
 
+export type ButtonKind = 'power' | 'volume-up' | 'volume-down' | 'home' | 'back' | 'recents' | 'menu' | 'camera' |
+  'action' | 'assistant'
+
+export type ButtonSide = 'left' | 'right' | 'top' | 'bottom' | 'front'
+
+export interface BodyButton {
+  kind: ButtonKind
+
+  /** The edge that it is on while the body is upright. Front is next to the screen. */
+  side: ButtonSide
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface LibraryBody {
   id: string
   label: string
@@ -44,6 +60,9 @@ export interface LibraryBody {
 
   /** In the unit of the size. */
   camera?: BodyCamera
+
+  /** The ones that can be seen, in the unit of the size. */
+  buttons?: BodyButton[]
   colors: BodyColor[]
 }
 

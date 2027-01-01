@@ -33,8 +33,16 @@ vi.mock('@/core/devices/store', () => ({
 vi.mock('@/core/group', () => ({inviteDevice, kickDevice: vi.fn(), releaseDevice: vi.fn()}))
 vi.mock('@/core/control', () => ({createControl: () => ({readOnly: false, keyPress})}))
 vi.mock('../control/screen/DeviceScreen', () => ({
-  DeviceScreen: ({device, paused}: {device: {serial: string}, paused: boolean}) => (
-    <p data-paused={paused}>Screen of {device.serial}</p>)
+  DeviceScreen: ({device, paused, altPinches}: {
+    device: {serial: string}
+    paused: boolean
+    altPinches: boolean
+  }) => (
+    <div>
+      <p data-paused={paused} data-pinches={altPinches}>Screen of {device.serial}</p>
+      <input aria-label={`Keyboard of ${device.serial}`} />
+    </div>
+  )
 }))
 vi.mock('../control/panes/info/InfoPane', () => ({
   default: ({device}: {device: {serial: string}}) => <p>About {device.serial}</p>
@@ -46,6 +54,9 @@ import {CanvasPageDialog} from './CanvasPageDialog'
 beforeEach(() => {
   // jsdom has none, and Mantine scrolls to the chosen option
   Element.prototype.scrollIntoView = vi.fn()
+
+  // And it knows no pointer that could be captured
+  Element.prototype.setPointerCapture = vi.fn()
   vi.stubGlobal('matchMedia', () => ({matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn()}))
   vi.stubGlobal('innerWidth', 1280)
   vi.stubGlobal('IntersectionObserver', class {
@@ -343,4 +354,89 @@ it('has the tools of a device next to it only while it is being used', () => {
 
   fireEvent.keyDown(within(tools()!).getByRole('button', {name: 'Power'}), {key: 'Escape'})
   expect(tools()).toBeNull()
+})
+
+const activeTool = () => within(screen.getByRole('toolbar', {name: 'Tools'}))
+  .getByRole('button', {pressed: true}).getAttribute('aria-label')
+const controls = () => screen.queryByRole('toolbar', {name: 'Controls'})
+
+it('uses a device directly with the touch tool, and leaves that with Escape', () => {
+  renderPage()
+  fireEvent.keyDown(document.body, {key: 'u', code: 'KeyU'})
+  expect(activeTool()).toBe('Touch')
+  expect(controls()).toBeNull()
+  fireEvent.pointerDown(screen.getByText('Screen of one'), {button: 0})
+  fireEvent.pointerUp(window)
+  expect(controls()).not.toBeNull()
+  expect(screen.queryByRole('complementary', {name: 'Details'})).toBeNull()
+
+  // Text for the device doesn't change the tool
+  const keyboard = screen.getByLabelText('Keyboard of one')
+  fireEvent.keyDown(keyboard, {key: 'v', code: 'KeyV'})
+  expect(activeTool()).toBe('Touch')
+  fireEvent.keyDown(keyboard, {key: 'Escape', code: 'Escape'})
+  expect(activeTool()).toBe('Select')
+  expect(controls()).toBeNull()
+
+  fireEvent.keyDown(document.body, {key: 'u', code: 'KeyU'})
+  fireEvent.keyDown(document.body, {key: 'v', code: 'KeyV'})
+  expect(activeTool()).toBe('Select')
+})
+
+it('takes a free device that is pressed with the touch tool', async() => {
+  renderPage()
+  fireEvent.click(screen.getByRole('button', {name: 'Touch'}))
+  fireEvent.pointerDown(screen.getByRole('group', {name: 'Tablet'}).querySelector('[data-frame-cover]')!, {button: 0})
+  await vi.waitFor(() => expect(inviteDevice.mock.calls[0]?.[0]).toMatchObject({serial: 'two'}))
+})
+
+it('switches between selecting and touching while Alt is held', () => {
+  renderPage()
+  const alt = (held: boolean, target: Element = document.body) => (
+    fireEvent[held ? 'keyDown' : 'keyUp'](target, {key: 'Alt', code: 'AltLeft'}))
+  alt(true)
+  expect(activeTool()).toBe('Touch')
+  expect(screen.getByText('Screen of one').dataset.pinches).toBe('false')
+  alt(false)
+  expect(activeTool()).toBe('Select')
+  expect(screen.getByText('Screen of one').dataset.pinches).toBe('true')
+
+  // Lost to another window, or part of a shortcut
+  alt(true)
+  fireEvent.blur(window)
+  expect(activeTool()).toBe('Select')
+  alt(true)
+  fireEvent.keyDown(document.body, {key: 'ArrowDown', altKey: true})
+  expect(activeTool()).toBe('Select')
+
+  // The other way around, and the keyboard goes back to the device
+  fireEvent.click(screen.getByRole('button', {name: 'Touch'}))
+  const keyboard = screen.getByLabelText('Keyboard of one')
+  keyboard.focus()
+  const onKeyDown = vi.fn()
+  keyboard.addEventListener('keydown', onKeyDown)
+  alt(true, keyboard)
+  expect(activeTool()).toBe('Select')
+  expect(onKeyDown).not.toHaveBeenCalled()
+  keyboard.blur()
+  alt(false)
+  expect(activeTool()).toBe('Touch')
+  expect(document.activeElement).toBe(keyboard)
+})
+
+it('keeps the tool until a drag is over', async() => {
+  renderPage()
+  fireEvent.keyDown(document.body, {key: 'Alt'})
+  fireEvent.pointerDown(screen.getByText('Screen of one'), {button: 0, altKey: true})
+  fireEvent.keyUp(document.body, {key: 'Alt'})
+  expect(activeTool()).toBe('Touch')
+  fireEvent.pointerUp(window)
+  await vi.waitFor(() => expect(activeTool()).toBe('Select'))
+  await vi.waitFor(() => expect(controls()).toBeNull())
+
+  fireEvent.pointerDown(document.body, {button: 0})
+  fireEvent.keyDown(document.body, {key: 'Alt'})
+  expect(activeTool()).toBe('Select')
+  fireEvent.keyUp(document.body, {key: 'Alt'})
+  fireEvent.pointerUp(window)
 })

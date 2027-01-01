@@ -17,6 +17,7 @@ import {DeviceChassis, type GenericBody} from '../control/device-control/DeviceC
 import {useDeviceAudio, type DeviceSound} from '../control/device-control/use-device-audio'
 import {useScreenRecording, type ScreenRecording} from '../control/device-control/use-screen-recording'
 import {DeviceScreen} from '../control/screen/DeviceScreen'
+import {BodyButtons} from './BodyButtons'
 import {DeviceTools} from './DeviceTools'
 import {bezels, fittingBody} from './device-body'
 import {pixelsPerInch, screenSize} from './use-canvas-frames'
@@ -41,13 +42,14 @@ function useSharpness(recording: boolean): number {
   return sharpness
 }
 
-function LiveScreen({device, control, recording, sound, scale, paused}: {
+function LiveScreen({device, control, recording, sound, scale, paused, altPinches}: {
   device: Device
   control: Control
   recording: ScreenRecording
   sound: DeviceSound
   scale: number
   paused: boolean
+  altPinches: boolean
 }) {
   const isRecording = recording.state !== 'idle'
   const sharpness = useSharpness(isRecording)
@@ -60,7 +62,7 @@ function LiveScreen({device, control, recording, sound, scale, paused}: {
     <div ref={ref} className={classes.screen} data-paused={paused || undefined}>
       <div className={classes.sharp} style={style}>
         <DeviceScreen device={device} control={control} showScreen paused={paused || (!visible && !isRecording)}
-          onAndroidCodecChange={recording.setCodec} onAndroidAudioChange={sound.setOffered}
+          altPinches={altPinches} onAndroidCodecChange={recording.setCodec} onAndroidAudioChange={sound.setOffered}
           recordingRef={recording.screenRef} />
       </div>
       {paused && <div className={classes.paused}><IconPlayerPause /></div>}
@@ -83,7 +85,8 @@ function IdleScreen({device, pending}: {device: Device, pending: boolean}) {
 }
 
 /** A device in its frame: its body and its screen, which is live while the user has the device. */
-export function DeviceFrame({device, body, color = null, camera = null, scale, pending, paused = false, onStop}: {
+export function DeviceFrame({device, body, color = null, camera = null, scale, pending, paused = false,
+  altPinches = true, onStop}: {
   device: Device
 
   /** Null for the one that fits the device. */
@@ -97,6 +100,9 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
 
   /** Keeps the screen from streaming even if it can be seen. */
   paused?: boolean
+
+  /** Whether Alt adds a second finger to the mouse. */
+  altPinches?: boolean
   onStop: () => void
 }) {
   const shown = body ?? fittingBody(device)
@@ -106,7 +112,8 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
   const sound = useDeviceAudio(device)
   const live = device.using && canViewDevice(device)
   const screen = live ?
-    <LiveScreen device={device} control={control} recording={recording} sound={sound} scale={scale} paused={paused} /> :
+    <LiveScreen device={device} control={control} recording={recording} sound={sound} scale={scale} paused={paused}
+      altPinches={altPinches} /> :
     <IdleScreen device={device} pending={pending} />
 
   const tools = live && (
@@ -118,6 +125,7 @@ export function DeviceFrame({device, body, color = null, camera = null, scale, p
     return (
       <div className={classes.device} data-body={shown}>
         <DeviceBody body={fromLibrary} layout={layout} color={color}>{screen}</DeviceBody>
+        {live && <BodyButtons device={device} control={control} body={fromLibrary} layout={layout} />}
         {tools}
       </div>
     )

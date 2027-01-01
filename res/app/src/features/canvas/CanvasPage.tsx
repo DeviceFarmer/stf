@@ -3,7 +3,7 @@ import {Outlet} from 'react-router'
 import pick from 'lodash/pick'
 import xor from 'lodash/xor'
 import {Tooltip} from '@mantine/core'
-import {IconEyeOff, IconMaximize, IconPointer, IconSection} from '@tabler/icons-react'
+import {IconEyeOff, IconHandFinger, IconMaximize, IconPointer, IconSection} from '@tabler/icons-react'
 import {CanvasProvider, useCanvasHotkeys, useCanvasView, WorkspaceCanvas} from '@/components/composite/workspace/canvas'
 import type {FrameBox, FrameBoxes} from '@/components/composite/workspace/frame-box'
 import {childrenOf, withContents, wrapBox} from '@/components/composite/workspace/section-box'
@@ -34,6 +34,7 @@ import {SectionPanel} from './SectionPanel'
 import {useCanvasDevices} from './use-canvas-devices'
 import {maxScale, minScale, useCanvasFrames} from './use-canvas-frames'
 import {useCanvasSections} from './use-canvas-sections'
+import {useCanvasTools, type CanvasTool} from './use-canvas-tools'
 import {useDeviceSessions} from './use-device-sessions'
 import classes from './CanvasPage.module.css'
 
@@ -42,6 +43,16 @@ const leftPanelWidth = 240
 // A click with the section tool, or a box too small to be meant, makes a section of this size
 const defaultSection = {width: 640, height: 480}
 const smallestDrawn = 10
+
+interface CanvasToolButton {
+  name: CanvasTool
+  label: string
+  keys: string
+
+  /** The key that switches to it for as long as it is held. */
+  hint: string
+  Icon: typeof IconPointer
+}
 
 /** One side of the canvas: its panel, or a toolbar in the corner while that is closed. */
 function CanvasSide({side, label, panel, empty = false, header, tools, corner, children}: {
@@ -88,9 +99,8 @@ function Canvas() {
   const {onShowAll, ...devices} = useCanvasDevices()
   const [dotGrid, setDotGrid] = useState(true)
   const [selected, setSelected] = useState<string[]>([])
-  const [entered, setEntered] = useState<string | null>(null)
+  const {tool, choose, entered, setEntered, altPinches} = useCanvasTools()
   const [tab, setTab] = useState<string | null>(null)
-  const [drawing, setDrawing] = useState(false)
   const [hovered, setHovered] = useState<string | null>(null)
   const {frameOf, setBoxes: setFrameBoxes, setBody, setColor, setCamera} = useCanvasFrames(devices.devices)
   const {sections, ...sectionActions} = useCanvasSections()
@@ -144,7 +154,7 @@ function Canvas() {
   }
 
   function onDraw(box: FrameBox) {
-    setDrawing(false)
+    choose('select')
     addSection(box.width < smallestDrawn || box.height < smallestDrawn ? {...box, ...defaultSection} : box)
   }
 
@@ -160,9 +170,10 @@ function Canvas() {
   }
 
   useCanvasHotkeys({
-    KeyV: () => setDrawing(false)
-    , 'shift+KeyS': () => setDrawing(true)
-    , Escape: () => setDrawing(false)
+    KeyV: () => choose('select')
+    , KeyU: () => choose('touch')
+    , 'shift+KeyS': () => choose('section')
+    , Escape: () => choose('select')
     , 'shift+KeyP': () => (live.length || !streaming) && setStreaming(!streaming)
   })
 
@@ -172,14 +183,6 @@ function Canvas() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailsOpen])
-
-  // Its toolbars need some room
-  useEffect(() => {
-    if (entered) {
-      view.uncover([entered])
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entered])
 
   useEffect(() => {
     if (destination) {
@@ -197,7 +200,19 @@ function Canvas() {
 
   function enter(serial: string | null) {
     const device = deviceOf(serial)
-    setEntered(device?.using ? device.serial : null)
+    if (tool === 'touch' && !device) {
+      choose('select')
+    }
+
+    // A device that can't be touched is no reason to leave the one before
+    if (device?.using || tool !== 'touch') {
+      setEntered(device?.using ? device.serial : null)
+    }
+
+    // Its toolbars need some room, but a view that moves under a touch is in the way
+    if (device?.using && tool !== 'touch') {
+      view.uncover([device.serial])
+    }
     if (device && !device.using && device.usable) {
       onUse(device)
     }
@@ -217,9 +232,11 @@ function Canvas() {
                 , hidden: devices.hidden.includes(device.serial)
                 , minWidth: original.width * minScale
                 , maxWidth: original.width * maxScale
+                , usable: device.using === true
                 , content: (
                   <DeviceFrame device={device} body={body} color={color} camera={camera} scale={scale}
-                    pending={pending.includes(device.serial)} paused={!streaming} onStop={() => onStop(device)} />
+                    pending={pending.includes(device.serial)} paused={!streaming}
+                    altPinches={altPinches(device.serial)} onStop={() => onStop(device)} />
                 )
               }
             })}
@@ -228,7 +245,8 @@ function Canvas() {
             sections={sections}
             onSectionRename={sectionActions.rename}
             onDelete={deleteSections}
-            drawing={drawing}
+            drawing={tool === 'section'}
+            touching={tool === 'touch'}
             onDraw={onDraw}
             onBoxesChange={setBoxes}
             selected={selected}
@@ -326,13 +344,14 @@ function Canvas() {
         </SidePanelContent>
       </CanvasSide>
       <Toolbar aria-label={t('Tools')}>
-        {[
-          {label: t('Select'), keys: 'V', draws: false, Icon: IconPointer}
-          , {label: t('Section'), keys: 'Shift+S', draws: true, Icon: IconSection}
-        ].map(({label, keys, draws, Icon}) => (
-          <Tooltip key={keys} label={`${label} (${keys})`}>
-            <ToolbarButton aria-label={label} aria-keyshortcuts={keys} aria-pressed={drawing === draws}
-              onClick={() => setDrawing(draws)}>
+        {([
+          {name: 'select', label: t('Select'), keys: 'V', hint: tool === 'touch' ? ' / Alt' : '', Icon: IconPointer}
+          , {name: 'touch', label: t('Touch'), keys: 'U', hint: tool === 'select' ? ' / Alt' : '', Icon: IconHandFinger}
+          , {name: 'section', label: t('Section'), keys: 'Shift+S', hint: '', Icon: IconSection}
+        ] satisfies CanvasToolButton[]).map(({name, label, keys, hint, Icon}) => (
+          <Tooltip key={name} label={`${label} (${keys}${hint})`}>
+            <ToolbarButton aria-label={label} aria-keyshortcuts={keys} aria-pressed={tool === name}
+              onClick={() => choose(name)}>
               <Icon />
             </ToolbarButton>
           </Tooltip>

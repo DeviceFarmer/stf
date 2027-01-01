@@ -24,7 +24,7 @@ export interface ExampleCanvasProps extends Partial<Omit<ComponentProps<typeof W
 
 /** A canvas that keeps its own state. */
 export function ExampleCanvas({frames: initial = [], sections: initialSections = [], initialSelected = [],
-  onDraw, ...props}: ExampleCanvasProps) {
+  onDraw, onEnteredChange, ...props}: ExampleCanvasProps) {
   const [sections, setSections] = useState<CanvasSection[]>(initialSections)
   const [boxes, setBoxes] = useState<FrameBoxes>({})
   const [selected, setSelected] = useState(initialSelected)
@@ -50,7 +50,10 @@ export function ExampleCanvas({frames: initial = [], sections: initialSections =
         setEntered(null)
       }}
       entered={entered}
-      onEnteredChange={setEntered}
+      onEnteredChange={(id) => {
+        setEntered(id)
+        onEnteredChange?.(id)
+      }}
     />
   )
 }

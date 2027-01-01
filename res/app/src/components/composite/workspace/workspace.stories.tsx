@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {IconDeviceMobile, IconHandStop, IconPointer} from '@tabler/icons-react'
+import {IconDeviceMobile, IconHandFinger, IconHandStop, IconPointer} from '@tabler/icons-react'
 import {CanvasProvider, ExampleCanvas, exampleFrames} from '../../../../.storybook/example-canvas'
 import preview from '../../../../.storybook/preview'
 import {References, Shot} from '../../../../.storybook/references'
@@ -15,6 +15,7 @@ import {
   , type SidePanelState
 } from './side-panel'
 import {Toolbar, ToolbarButton} from './toolbar'
+import {useAltSwitch} from './use-alt-switch'
 import {Workspace} from './workspace'
 
 /** Scroll, zoom with Ctrl or Cmd, hold the middle button or Space to drag, or click the right one for the menu. */
@@ -78,6 +79,38 @@ const meta = preview.meta({
 export const Canvas = meta.story({
   render: () => <div style={{height: '100vh'}}><Workspace><CanvasProvider><CanvasWithMenu /></CanvasProvider></Workspace></div>
 })
+
+function TouchExample() {
+  const [touch, setTouch] = useState(true)
+  const [held, setHeld] = useState(false)
+  const [taken, setTaken] = useState(['pixel', 'tab'])
+  const touching = touch !== held
+  useAltSwitch({exclusive: touch, onChange: setHeld})
+  return (
+    <div style={{height: '100vh'}}>
+      <Workspace>
+        <CanvasProvider>
+          <ExampleCanvas frames={exampleFrames.map((frame) => ({...frame, usable: taken.includes(frame.id)}))}
+            touching={touching} onEnteredChange={(id) => (id ? setTaken([...taken, id]) : setTouch(false))} />
+        </CanvasProvider>
+        <Toolbar aria-label='Tools'>
+          <ToolbarButton aria-label='Select' aria-pressed={!touching} onClick={() => setTouch(false)}>
+            <IconPointer />
+          </ToolbarButton>
+          <ToolbarButton aria-label='Touch' aria-pressed={touching} onClick={() => setTouch(true)}>
+            <IconHandFinger />
+          </ToolbarButton>
+        </Toolbar>
+      </Workspace>
+    </div>
+  )
+}
+
+/**
+ * The buttons in the frames work right away. The iPhone has to be taken first, by a press or by staying on it. Hold
+ * Alt for the other tool.
+ */
+export const TouchTool = meta.story({render: () => <TouchExample />})
 
 export const WithPanelsAndToolbar = meta.story({render: () => <Layout />})
 

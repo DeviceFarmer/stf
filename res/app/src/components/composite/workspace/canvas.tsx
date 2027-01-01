@@ -49,6 +49,9 @@ export interface CanvasFrame {
   maxWidth?: number
   content: ReactNode
 
+  /** Whether the content can be touched right away, and not only after the frame is entered. */
+  usable?: boolean
+
   /** Not shown, but it still moves with the section that it is in. */
   hidden?: boolean
 }
@@ -81,6 +84,9 @@ export interface WorkspaceCanvasProps extends Omit<ComponentProps<'div'>, 'child
   /** The frame whose content can be used. */
   entered?: string | null
   onEnteredChange?: (id: string | null) => void
+
+  /** Whether the pointer uses what is in any frame, without selecting or entering it first. */
+  touching?: boolean
 
   /** Called with what is selected when Delete or Backspace is pressed. */
   onDelete?: (ids: string[]) => void
@@ -249,8 +255,9 @@ function Spacing({axis, start, end, at}: SpacingGuide) {
  * a pinch; the middle button or Space drags it. It needs a CanvasProvider around it.
  */
 export function WorkspaceCanvas({frames, sections = noSections, onSectionRename, onBoxesChange, selected,
-  onSelectedChange, highlighted = null, onHover, entered = null, onEnteredChange, onDelete, drawing = false, onDraw,
-  dotGrid = true, insets = noInsets, style, onPointerDownCapture, onKeyDown, ...props}: WorkspaceCanvasProps) {
+  onSelectedChange, highlighted = null, onHover, entered = null, onEnteredChange, touching = false, onDelete,
+  drawing = false, onDraw, dotGrid = true, insets = noInsets, style, onPointerDownCapture, onKeyDown,
+  ...props}: WorkspaceCanvasProps) {
   const flow = useReactFlow()
   const view = useCanvasView()
   const root = useRef<HTMLDivElement>(null)
@@ -315,6 +322,10 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
   }
 
   function click(id: string, event: MouseEvent) {
+    if (touching && (event.target as Element).closest('.nodrag')) {
+      return
+    }
+
     // The keyboard clicks without a press
     if (event.detail === 0) {
       select([id])
@@ -527,6 +538,7 @@ export function WorkspaceCanvas({frames, sections = noSections, onSectionRename,
       , resizable: selected.length === 1 && selected[0] === id
       , highlighted: id === highlighted
       , entered: id === entered
+      , touching
       , zIndex: sections.length + shown.length - index
       , onPress: (event) => press(id, event)
       , onResize: (next) => onBoxesChange({[id]: next})

@@ -3,7 +3,7 @@ import type {Control} from '@/core/control'
 import {scalingCoordinator} from '@/core/scaling'
 import {bindScreenTouch} from './screen-touch'
 
-function fixture(singleTouch = false) {
+function fixture(singleTouch = false, canPinch = true) {
   const root = document.createElement('div')
   Object.defineProperties(root, {offsetWidth: {value: 400}, offsetHeight: {value: 700}})
   const control = {gestureStart: vi.fn(), gestureStop: vi.fn(), touchDown: vi.fn(), touchUp: vi.fn()
@@ -13,7 +13,7 @@ function fixture(singleTouch = false) {
   , fingers: Array.from({length: 10}, () => document.createElement('span'))
   , screen: {rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}}
   , scaler: scalingCoordinator(1170, 2532), control: control as unknown as Control, singleTouch
-  , screenSessionId: null
+  , screenSessionId: null, canPinch: () => canPinch
   })
   return {root, control, unbind}
 }
@@ -52,6 +52,19 @@ it.each([true, false])('starts Alt-click only if pinch is supported (singleTouch
     document.dispatchEvent(new MouseEvent('mouseup'))
     expect(control.touchDown.mock.calls.map(([, slot]) => slot)).toEqual(singleTouch ? [] : [0, 1])
     expect(control.touchUp.mock.calls.map(([, slot]) => slot)).toEqual(singleTouch ? [] : [0, 1])
+  }
+  finally {
+    unbind()
+  }
+})
+
+it.each([true, false])('touches with one finger while Alt is for something else (singleTouch: %s)', (singleTouch) => {
+  const {root, control, unbind} = fixture(singleTouch, false)
+  try {
+    root.dispatchEvent(new MouseEvent('mousedown', {altKey: true, clientX: 100, clientY: 100, cancelable: true}))
+    root.dispatchEvent(new MouseEvent('mousemove', {altKey: true, clientX: 120, clientY: 100, cancelable: true}))
+    document.dispatchEvent(new MouseEvent('mouseup'))
+    expect(control.touchDown.mock.calls.map(([, slot]) => slot)).toEqual([0])
   }
   finally {
     unbind()

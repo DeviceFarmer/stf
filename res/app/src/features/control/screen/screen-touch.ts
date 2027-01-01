@@ -12,6 +12,9 @@ export interface ScreenTouchOptions {
   singleTouch: boolean
   screenSessionId: string | null
   displayRevision?: string
+
+  /** Whether Alt adds a second finger to the mouse right now. By default it does. */
+  canPinch?: () => boolean
 }
 
 const SEQ_CYCLE = 100
@@ -117,7 +120,8 @@ function anchorAxis(value: number, travel: number, leads: boolean) {
 }
 
 export function bindScreenTouch(options: ScreenTouchOptions): () => void {
-  const {root, input, fingers, screen, scaler, control, singleTouch, screenSessionId, displayRevision} = options
+  const {root, input, fingers, screen, scaler, control, singleTouch, screenSessionId, displayRevision
+    , canPinch = () => true} = options
   const slots: number[] = []
   const slotted: Record<string, number> = Object.create(null)
   let seq = -1
@@ -203,7 +207,7 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
     }
     e.preventDefault()
 
-    const pinch = !singleTouch && e.altKey
+    const pinch = !singleTouch && e.altKey && canPinch()
     const addGhostFinger = !fakePinch && pinch
     const deleteGhostFinger = fakePinch && !pinch
 
@@ -504,11 +508,12 @@ export function bindScreenTouch(options: ScreenTouchOptions): () => void {
       return
     }
     e.preventDefault()
-    if (singleTouch && e.altKey) {
+    const pinch = e.altKey && canPinch()
+    if (singleTouch && pinch) {
       return
     }
 
-    fakePinch = e.altKey
+    fakePinch = pinch
 
     calculateBounds()
     startGesture('mouse')

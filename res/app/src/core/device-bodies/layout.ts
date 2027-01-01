@@ -1,4 +1,4 @@
-import type {LibraryBody} from './bodies'
+import type {BodyButton, ButtonKind, ButtonSide, LibraryBody} from './bodies'
 
 interface Size {
   width: number
@@ -62,4 +62,40 @@ export function bodyLayout(body: LibraryBody, panel: Size, rotation = 0): BodyLa
     }
     , screen: {x: (1 - width) / 2, y: (1 - height) / 2, width, height}
   }
+}
+
+export interface ButtonArea {
+  kind: ButtonKind
+
+  /** The edge that it is on now */
+  side: ButtonSide
+
+  /** In parts of 1 of the body */
+  box: Rect
+}
+
+const turnedSides: Record<ButtonSide, ButtonSide> = {
+  right: 'top', top: 'left', left: 'bottom', bottom: 'right', front: 'front'
+}
+
+/** Where the buttons of a body are, for the way that it is turned. */
+export function buttonAreas(body: LibraryBody, {turns: times}: BodyLayout): ButtonArea[] {
+  return (body.buttons ?? []).map(({kind, side, ...rect}: BodyButton) => {
+    let size: Size = {width: body.width, height: body.height}
+    let box: Rect = rect
+    let edge = side
+    for (let turn = 0; turn < times; ++turn) {
+      box = turnRect(box, size)
+      size = turned(size)
+      edge = turnedSides[edge]
+    }
+    return {
+      kind
+      , side: edge
+      , box: {
+        x: box.x / size.width, y: box.y / size.height
+        , width: box.width / size.width, height: box.height / size.height
+      }
+    }
+  })
 }
