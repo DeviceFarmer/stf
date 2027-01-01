@@ -31,7 +31,7 @@ STF also serves as a shared device hub for [automated UI testing](doc/automation
 
 <!-- The npm package omits doc/stf-demo.gif. Update the commit below when replacing the demo. -->
 <p align="center">
-  <img src="https://raw.githubusercontent.com/DeviceFarmer/stf/2934ccca091924ce1708d193edf140106a903335/doc/stf-demo.gif" width="100%" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
+  <img src="https://raw.githubusercontent.com/DeviceFarmer/stf/a7c6c0975bdd66e4548a13949d8433ab2c7f6769/doc/stf-demo.gif" width="100%" alt="A tester controls an iPhone and a Galaxy Z Fold4 in STF, installs an APK, inspects the screen and connects Codex CLI to the phone over ADB with stc.">
 </p>
 
 ## Features
