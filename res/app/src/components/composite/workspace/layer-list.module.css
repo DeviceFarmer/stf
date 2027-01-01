@@ -1,0 +1,193 @@
+/*
+ * The look of UI3's layers, after figui3's fig-layer.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ */
+.root {
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+
+/* The gap between rows is inside them, so the pointer never falls between two. */
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-block: 2px;
+  isolation: isolate;
+  touch-action: pan-y;
+}
+
+.row::before {
+  content: '';
+  position: absolute;
+  inset: 2px 0;
+  z-index: -1;
+  border-radius: var(--figma-radius-medium);
+}
+
+.row:is(:hover, [data-highlighted])::before {
+  background: var(--figma-color-bg-hover);
+}
+
+.row[data-selected]::before {
+  background: var(--figma-color-bg-selected);
+}
+
+.root[data-dragging] .row {
+  transition: transform 150ms ease-out;
+}
+
+.root[data-dragging] .row[data-dragged] {
+  z-index: 1;
+  transition: none;
+}
+
+.row[data-dragged]::before {
+  background: var(--figma-color-bg);
+  box-shadow: var(--figma-elevation-200-canvas);
+}
+
+.main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--figma-radius-medium);
+  background: none;
+  color: var(--figma-color-text);
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+  text-align: start;
+}
+
+.main:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: calc(-1 * var(--figma-focus-outline-width));
+}
+
+/* As wide as the largest icon, so that all labels line up. */
+.icon {
+  position: relative;
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.picture {
+  display: flex;
+}
+
+.picture svg {
+  width: 16px;
+  height: 16px;
+}
+
+.badge {
+  position: absolute;
+  inset-inline-end: -3px;
+  bottom: -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--figma-color-bg-danger);
+  color: var(--figma-color-text-ondanger);
+  box-shadow: 0 0 0 1.5px var(--figma-color-bg);
+}
+
+.badge svg {
+  width: 9px;
+  height: 9px;
+  stroke-width: 2.5;
+}
+
+.text {
+  min-width: 0;
+}
+
+.label,
+.description {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.description {
+  color: var(--figma-color-text-secondary);
+  font-size: 10px;
+  line-height: 12px;
+}
+
+.row[data-muted] .main {
+  color: var(--figma-color-text-secondary);
+}
+
+.row[data-muted] .icon img {
+  opacity: 0.5;
+}
+
+.row[data-inactive] :is(.picture, .text) {
+  opacity: 0.35;
+}
+
+.row[data-inactive] .picture {
+  filter: grayscale(1);
+}
+
+.row[data-pending] .main {
+  mask: linear-gradient(100deg, #000 35%, rgb(0 0 0 / 30%) 50%, #000 65%) 100% 0 / 300% 100%;
+  animation: wave 1.8s linear infinite;
+}
+
+/* From one end of the gradient to the other, so that the wave runs from the start to the end of the row. */
+@keyframes wave {
+  to {
+    mask-position: 0 0;
+  }
+}
+
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  padding-inline-end: 4px;
+}
+
+/* Out of sight and out of the way of the label, but still reached with Tab. */
+@media (hover: hover) {
+  .row:not(:hover, :focus-within) .tools > :not([data-pinned]) {
+    position: absolute;
+    inset-inline-end: 4px;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-dragging] .row {
+    transition: none;
+  }
+
+  .row[data-pending] .main {
+    mask: none;
+    opacity: 0.6;
+    animation: none;
+  }
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .main {
+    min-height: 40px;
+  }
+}

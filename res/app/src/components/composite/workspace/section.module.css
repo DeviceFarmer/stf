@@ -1,0 +1,85 @@
+/*
+ * The look of a section on UI3's canvas, with figui3's tokens.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ *
+ * The canvas is scaled by --zoom. The title and the lines are divided by it, to stay the same size.
+ */
+.root {
+  --section-fill: light-dark(#fff, #2c2c2c);
+  --section-line: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.root[data-highlighted] {
+  --section-line: var(--figma-color-border-disabled-strong);
+}
+
+.root:is([data-selected], [data-open], [data-target]) {
+  --section-line: var(--figma-color-border-selected);
+}
+
+.area {
+  position: absolute;
+  z-index: var(--section-z);
+  inset: 0;
+  border-radius: calc(2px / var(--zoom, 1));
+  background: var(--section-fill);
+  box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--section-line);
+  pointer-events: none;
+}
+
+.root[data-selected] .area {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.root:is([data-target], [data-highlighted]:not([data-selected])) .area {
+  box-shadow: 0 0 0 calc(2px / var(--zoom, 1)) var(--section-line);
+}
+
+.label {
+  position: absolute;
+  z-index: 9999;
+  bottom: calc(100% + 6px / var(--zoom, 1));
+  left: 0;
+  box-sizing: border-box;
+  max-width: max(calc(100% * var(--zoom, 1)), 64px);
+  height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--section-line);
+  border-radius: var(--figma-radius-medium);
+  background: var(--section-fill);
+  color: var(--figma-color-text);
+  cursor: default;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.055px;
+  line-height: 22px;
+  pointer-events: auto;
+  text-overflow: ellipsis;
+  touch-action: none;
+  transform: scale(calc(1 / var(--zoom, 1)));
+  transform-origin: left bottom;
+  white-space: nowrap;
+}
+
+.root[data-selected] .label:not(.input) {
+  border-color: transparent;
+  background: var(--figma-color-bg-selected-strong);
+  color: var(--figma-color-text-onselected-strong);
+}
+
+.label:is(:focus-visible, .input) {
+  outline: var(--figma-focus-outline);
+  outline-offset: 0;
+}
+
+.input {
+  field-sizing: content;
+  cursor: text;
+}

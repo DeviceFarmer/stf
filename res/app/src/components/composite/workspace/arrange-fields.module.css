@@ -1,0 +1,19 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+.tools {
+  display: flex;
+  justify-content: space-between;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  align-items: center;
+  color: var(--figma-color-text-secondary);
+}

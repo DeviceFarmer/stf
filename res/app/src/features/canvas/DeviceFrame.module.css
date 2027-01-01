@@ -1,0 +1,141 @@
+.device {
+  /* The body of an iPhone takes its size from this one. */
+  container-type: size;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+/* An Android screen draws its edge around itself. */
+.device[data-body='android'] {
+  padding: var(--device-bezel);
+}
+
+.screen,
+.idle {
+  width: 100%;
+  height: 100%;
+}
+
+.screen {
+  position: relative;
+}
+
+.paused {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.paused svg {
+  box-sizing: content-box;
+  width: 24px;
+  height: 24px;
+  padding: 12px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+}
+
+/* Nothing is loading then, and a message of the screen is more important. */
+.screen[data-paused] :global(.screen-loading),
+.screen:has(:global(.screen-placeholder:not(.screen-loading))) .paused {
+  display: none;
+}
+
+/* Laid out as large as the zoom shows it, so that the stream has as many pixels as the screen. */
+.sharp {
+  width: calc(100% * var(--sharpness));
+  height: calc(100% * var(--sharpness));
+  transform: scale(calc(1 / var(--sharpness)));
+  transform-origin: 0 0;
+}
+
+.idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  background: #000;
+  color: rgba(255, 255, 255, 0.7);
+  text-align: center;
+}
+
+.device[data-preparing] {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.device[data-preparing] .idle {
+  position: relative;
+}
+
+.device[data-preparing] .idle::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgb(255 255 255 / 22%) 50%, transparent 75%);
+  content: '';
+  animation: wave 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes wave {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device[data-preparing] {
+    opacity: 0.65;
+    animation: none;
+  }
+
+  .device[data-preparing] .idle::after {
+    content: none;
+  }
+}
+
+.device[data-body='android'] .idle {
+  border-radius: calc(14px * var(--device-scale));
+  box-shadow: 0 0 0 var(--device-bezel) #050608;
+}
+
+/* An Android screen brings its own body, but only with its first picture. */
+.device[data-body='android'] .sharp:not(:has(:global(.has-frame))) {
+  border-radius: calc(14px * var(--device-scale));
+  background: #000;
+}
+
+/* In a body that is not its own, a screen has the edge of that body. */
+.device:not([data-body='android']) :global(.device-screen) :is(canvas:global(.screen), :global(.screen-stale)) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.device[data-body='android'] :global(.device-screen.iphone.has-frame) canvas:global(.screen) {
+  border-radius: calc(14px * var(--device-scale));
+  box-shadow: 0 0 0 calc(var(--device-bezel) * var(--sharpness)) #050608;
+}
+
+.device[data-body='android'] :global(.device-screen.iphone) :global(.screen-stale) {
+  border-radius: calc(14px * var(--device-scale));
+}

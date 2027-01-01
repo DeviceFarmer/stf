@@ -1,0 +1,84 @@
+/*
+ * The look of the handles on UI3's canvas, with figui3's tokens.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ *
+ * They are divided by --zoom, by which the canvas is scaled, to stay the same size.
+ */
+/* The sides are only there to be grabbed; the corners also show. */
+.handle {
+  position: absolute;
+  z-index: 10001;
+  box-sizing: border-box;
+  pointer-events: auto;
+  width: calc(8px / var(--zoom, 1));
+  height: calc(8px / var(--zoom, 1));
+  touch-action: none;
+}
+
+.handle[data-x='-1'] {
+  left: calc(-4px / var(--zoom, 1));
+}
+
+.handle[data-x='1'] {
+  right: calc(-4px / var(--zoom, 1));
+}
+
+.handle[data-y='-1'] {
+  top: calc(-4px / var(--zoom, 1));
+}
+
+.handle[data-y='1'] {
+  bottom: calc(-4px / var(--zoom, 1));
+}
+
+.handle[data-x='0'] {
+  left: 0;
+  width: 100%;
+  cursor: ns-resize;
+}
+
+.handle[data-y='0'] {
+  top: 0;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.handle:not([data-x='0'], [data-y='0']) {
+  border: calc(1px / var(--zoom, 1)) solid var(--figma-color-border-selected);
+  background: #fff;
+}
+
+.handle:is([data-x='-1'][data-y='-1'], [data-x='1'][data-y='1']) {
+  cursor: nwse-resize;
+}
+
+.handle:is([data-x='1'][data-y='-1'], [data-x='-1'][data-y='1']) {
+  cursor: nesw-resize;
+}
+
+.size {
+  position: absolute;
+  z-index: 10000;
+  top: calc(100% + 8px / var(--zoom, 1));
+  left: 50%;
+  padding: 0 4px;
+  border-radius: var(--figma-radius-small);
+  background: var(--figma-color-bg-selected-strong);
+  color: var(--figma-color-text-onselected-strong);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  pointer-events: none;
+  transform: scale(calc(1 / var(--zoom, 1))) translateX(-50%);
+  transform-origin: left top;
+  white-space: nowrap;
+}
+
+/* A finger needs more to grab. */
+@media (pointer: coarse) {
+  .handle::before {
+    position: absolute;
+    inset: calc(-8px / var(--zoom, 1));
+    content: '';
+  }
+}

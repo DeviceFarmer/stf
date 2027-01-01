@@ -1,0 +1,52 @@
+/*
+ * The look of UI3's number field on Mantine's, after figui3's fig-input-text.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ */
+.root .input {
+  height: 24px;
+  min-height: 24px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--figma-radius-medium);
+  background: var(--figma-color-bg-secondary);
+  color: var(--figma-color-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.055px;
+  line-height: 22px;
+}
+
+.root .input:hover:not(:focus, :disabled) {
+  border-color: var(--figma-color-border);
+}
+
+.root .input:focus {
+  border-color: var(--figma-color-border-selected);
+}
+
+.root .input:disabled {
+  border-color: var(--figma-color-border);
+  background: transparent;
+  color: var(--figma-color-text-disabled);
+  opacity: 1;
+}
+
+.root [data-with-left-section] .input,
+.root .input[data-with-left-section] {
+  padding-inline-start: 24px;
+}
+
+.root .section {
+  width: 24px;
+  color: var(--figma-color-text-secondary);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* A smaller font would make a phone zoom in on the field. */
+@media (pointer: coarse) {
+  .root .input {
+    height: 32px;
+    font-size: 16px;
+  }
+}

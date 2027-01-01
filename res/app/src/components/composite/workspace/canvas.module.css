@@ -1,0 +1,83 @@
+.canvas {
+  --xy-background-color: light-dark(#f5f5f5, #1e1e1e);
+  --xy-selection-background-color: color-mix(in srgb, var(--figma-color-border-selected) 10%, transparent);
+  --xy-selection-border: 1px solid var(--figma-color-border-selected);
+
+  position: absolute;
+  inset-block: 0;
+  outline: none;
+}
+
+/* React Flow follows the theme of the system, and the app has its own. */
+.canvas > :global(.react-flow) {
+  color-scheme: inherit;
+}
+
+.canvas :global(.react-flow__pane.selection),
+.canvas :global(.react-flow__pane.selection)::before {
+  cursor: default;
+}
+
+/* React Flow marks its nodes with a class that lets text be selected elsewhere in the app. */
+.canvas :global(.react-flow__node) {
+  user-select: none;
+}
+
+/* The hand is only for touching what is in a frame, not for moving the frame itself. */
+.canvas :global(.react-flow__node),
+.canvas :global(.react-flow__node):is(:global(.selectable), :global(.draggable), :global(.dragging)) {
+  cursor: default;
+}
+
+/* The next drag draws a box, on whatever it starts. */
+.canvas[data-drawing],
+.canvas[data-drawing] *,
+.canvas[data-drawing] *::before {
+  cursor: crosshair !important;
+}
+
+/* The canvas is dragged, wherever the pointer is. */
+.canvas:has(:global(.react-flow__pane.dragging)),
+.canvas:has(:global(.react-flow__pane.dragging)) *,
+.canvas:has(:global(.react-flow__pane.dragging)) *::before {
+  cursor: grabbing !important;
+}
+
+/* React Flow covers what a drag has selected. Ours stay reachable one by one. */
+.canvas :global(.react-flow__nodesselection) {
+  display: none;
+}
+
+.bounds {
+  position: absolute;
+  z-index: 10000;
+  box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--figma-color-border-selected);
+  pointer-events: none;
+}
+
+.guides {
+  position: absolute;
+  z-index: 10002;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  stroke: #f24822;
+}
+
+.guides line {
+  vector-effect: non-scaling-stroke;
+}
+
+.guides rect {
+  fill: #f24822;
+  stroke: none;
+}
+
+.guides text {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  stroke: none;
+  text-anchor: middle;
+}

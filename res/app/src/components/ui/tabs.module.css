@@ -1,0 +1,53 @@
+/*
+ * The look of UI3's tabs on Mantine's, after figui3's fig-tab.css and fig-tabs.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ *
+ * The doubled class makes these rules win over Mantine's in any import order.
+ */
+.list.list {
+  gap: 4px;
+}
+
+.trigger.trigger {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--figma-radius-medium);
+  background: transparent;
+  color: var(--figma-color-text-secondary);
+}
+
+.triggerLabel.triggerLabel {
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+}
+
+.trigger.trigger:is([data-active], :hover) {
+  background: var(--figma-color-bg-secondary);
+}
+
+.trigger.trigger[data-active] {
+  color: var(--figma-color-text);
+}
+
+.trigger[data-active] .triggerLabel {
+  font-weight: 550;
+}
+
+.trigger.trigger:disabled {
+  opacity: 0.4;
+}
+
+.trigger.trigger:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: var(--figma-focus-outline-offset);
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .trigger.trigger {
+    height: 32px;
+  }
+}

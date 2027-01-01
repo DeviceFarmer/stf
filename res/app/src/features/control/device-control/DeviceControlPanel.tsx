@@ -1,23 +1,19 @@
-import {useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent} from 'react'
+import {useCallback, useEffect, useRef, useState, type DragEvent} from 'react'
 import {ActionIcon, Tooltip} from '@mantine/core'
 import {
   IconAngle
-  , IconCircle
-  , IconMenu2
-  , IconSquare
-  , IconTriangle
   , IconViewportNarrow
   , IconViewportWide
 } from '@tabler/icons-react'
-import {isIpad} from '@/core/devices/ipad'
 import {useTranslation} from '@/core/i18n'
 import {notifyFailure} from '@/ui/notify'
 import type {FoldablePostureMode} from '../../../../../../lib/types/android-display'
 import {DeviceScreen} from '../screen/DeviceScreen'
 import type {AndroidDisplayState, FoldSwitchScreen} from '../screen/screen-stream'
 import type {PaneProps} from '../types'
+import {DeviceChassis} from './DeviceChassis'
 import {DeviceContextMenu} from './DeviceContextMenu'
-import {DeviceControlKey} from './DeviceControlKey'
+import {DeviceNavKeys} from './DeviceNavKeys'
 import {DeviceToolbar} from './DeviceToolbar'
 import {RecordButton} from './RecordButton'
 import {SoundButton} from './SoundButton'
@@ -107,18 +103,6 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
   }, [standalone, isRecording])
 
   useControlHotkeys(control, actions, ios, control.readOnly, !ios || device.ios?.rotatable === true)
-  const iosRotation = ios ? device.display?.rotation : undefined
-  const ipad = isIpad(device)
-  const chassisClass = [
-    classes.iphoneChassis
-  , ipad ? classes.ipadChassis : ''
-  , iosRotation === 90 || iosRotation === 270 ? classes.iphoneLandscape : ''
-  , iosRotation === 270 ? classes.iphoneLandscapeRight : ''
-  ].join(' ')
-  // The record keeps the size of the upright panel.
-  const panel = device.display
-  const chassisStyle = panel?.width && panel.height ?
-    {'--panel-width': panel.width, '--panel-height': panel.height} as CSSProperties : undefined
 
   function onDragOver(event: DragEvent) {
     if (!control.readOnly && hasFiles(event)) {
@@ -234,19 +218,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
       >
-        {ios ?
-          <div className={chassisClass} style={chassisStyle}>
-            {!ipad && <>
-              <span className={`${classes.iphoneButton} ${classes.iphoneSilent}`} aria-hidden='true' />
-              <span className={`${classes.iphoneButton} ${classes.iphoneVolUp}`} aria-hidden='true' />
-              <span className={`${classes.iphoneButton} ${classes.iphoneVolDown}`} aria-hidden='true' />
-              <span className={`${classes.iphoneButton} ${classes.iphonePower}`} aria-hidden='true' />
-            </>}
-            <div className={classes.iphoneScreen}>
-              {screen}
-            </div>
-          </div> :
-          screen}
+        <DeviceChassis device={device}>{screen}</DeviceChassis>
         {/* Over the screen: next to it, it would resize the screen, which starts another file. */}
         {standalone && isRecording && (
           <div className={classes.recording}>
@@ -280,19 +252,7 @@ export default function DeviceControlPanel({device, control, standalone}: PanePr
       {stage}
       <div className={`${classes.bottom} stf-vnc-bottom`}>
         <div className={`${classes.navPill} controls`}>
-          {!ios && <><DeviceControlKey control={control} deviceKey='menu' title={t('Menu')}>
-            <IconMenu2 size={18} className={classes.navMenuKey} />
-          </DeviceControlKey>
-          <DeviceControlKey control={control} deviceKey='back' title={t('Back')}>
-            <IconTriangle size={18} style={{transform: 'rotate(-90deg)'}} />
-          </DeviceControlKey>
-          </>}
-          <DeviceControlKey control={control} deviceKey='home' title={t('Home')}>
-            <IconCircle size={20} />
-          </DeviceControlKey>
-          {!ios && <DeviceControlKey control={control} deviceKey='app_switch' title={t('App switch')}>
-            <IconSquare size={17} />
-          </DeviceControlKey>}
+          <DeviceNavKeys device={device} control={control} />
         </div>
       </div>
     </div>

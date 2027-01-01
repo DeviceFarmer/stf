@@ -2,6 +2,8 @@
 // Copyright © 2022-2024 contains code contributed by Orange SA, authors: Denis Barbaron - Licensed under the Apache license 2.0
 //
 
+import fs from 'node:fs'
+import path from 'node:path'
 import _ from 'lodash'
 import webpackModule from 'webpack'
 import pathutil from './lib/util/pathutil.js'
@@ -20,6 +22,34 @@ class BuildHashPlugin {
       }, function() {
         compilation.emitAsset('build.json',
           new compiler.webpack.sources.RawSource(JSON.stringify({hash: compilation.hash})))
+      })
+    })
+  }
+}
+
+const deviceBodyArt = path.join(import.meta.dirname,
+  'node_modules/html5-device-mockups/device-mockups')
+
+// Puts the pictures of the device bodies next to the bundles. Only the ones in use are loaded.
+class DeviceBodiesPlugin {
+  apply(compiler: webpackModule.Compiler) {
+    compiler.hooks.thisCompilation.tap('StfDeviceBodies', function(compilation) {
+      compilation.hooks.processAssets.tap({
+        name: 'StfDeviceBodies'
+        , stage: webpackModule.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL
+      }, function() {
+        // eslint-disable-next-line no-sync
+        const list = fs.readFileSync(
+          pathutil.resource('app/src/core/device-bodies/bodies.json'), 'utf8')
+        const bodies = JSON.parse(list) as {mask?: string, colors: {art: string}[]}[]
+        for (const {mask, colors} of bodies) {
+          for (const file of [...colors.map((color) => color.art), ...mask ? [mask] : []]) {
+            // eslint-disable-next-line no-sync
+            const art = fs.readFileSync(path.join(deviceBodyArt, file))
+            compilation.emitAsset(`device-bodies/${file}`,
+              new compiler.webpack.sources.RawSource(art))
+          }
+        }
       })
     })
   }
@@ -90,6 +120,7 @@ export var webpack: webpackModule.Configuration = {
     }
     , plugins: [
         new BuildHashPlugin()
+        , new DeviceBodiesPlugin()
         , new webpackModule.ProgressPlugin(_.throttle(
           function(progress: number, message: string) {
             var msg

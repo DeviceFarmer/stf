@@ -1,0 +1,52 @@
+/*
+ * The look of the page list in UI3's left panel, with figui3's tokens.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ */
+.root {
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  margin-block: 4px;
+  padding: 0 8px;
+  border-radius: var(--figma-radius-medium);
+  color: var(--figma-color-text);
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+  text-decoration: none;
+}
+
+.item svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.item:is(:hover, [aria-current='page']) {
+  background: var(--figma-color-bg-secondary);
+}
+
+.item:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: calc(-1 * var(--figma-focus-outline-width));
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .item {
+    height: 40px;
+  }
+}

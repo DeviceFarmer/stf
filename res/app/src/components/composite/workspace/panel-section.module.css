@@ -1,0 +1,65 @@
+/*
+ * The look of UI3's panel sections, after figui3's fig-group.css and fig-header.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ */
+.root + .root {
+  border-top: 1px solid var(--figma-color-border);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding-inline-end: 8px;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  height: 24px;
+  padding: 0 0 0 2px;
+  border: 0;
+  background: none;
+  color: var(--figma-color-text);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.055px;
+  text-align: start;
+}
+
+.trigger[aria-expanded='false']:not(:hover) {
+  color: var(--figma-color-text-secondary);
+}
+
+.trigger:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: calc(-1 * var(--figma-focus-outline-width));
+}
+
+.chevron {
+  color: var(--figma-color-icon-secondary);
+  transition: rotate 150ms;
+}
+
+.trigger[aria-expanded='false'] .chevron {
+  rotate: -90deg;
+}
+
+.content {
+  padding-bottom: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

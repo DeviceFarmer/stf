@@ -202,6 +202,11 @@ export function computeState(device: Device): DeviceState {
   }
 }
 
+/** Whether STF has no working connection to the device, and isn't making one either. */
+export function isUnreachable({state}: Pick<Device, 'state'>): boolean {
+  return state === 'absent' || state === 'offline' || state === 'unauthorized'
+}
+
 export function userProfileUrl(email?: string): string | undefined {
   if (!email) {
     return undefined

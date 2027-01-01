@@ -1,0 +1,87 @@
+{
+  "galaxyS3": [
+    {"kind": "volume", "side": "left", "x": 1, "y": 467, "width": 6, "height": 231},
+    {"kind": "power", "side": "right", "x": 828, "y": 423, "width": 5, "height": 118},
+    {"kind": "menu", "side": "front", "x": 150, "y": 1513, "width": 54, "height": 31},
+    {"kind": "home", "side": "front", "x": 322, "y": 1511, "width": 188, "height": 53},
+    {"kind": "back", "side": "front", "x": 628, "y": 1513, "width": 51, "height": 33}
+  ],
+  "galaxyS5": [
+    {"kind": "volume", "side": "left", "x": 0, "y": 345, "width": 8, "height": 368},
+    {"kind": "power", "side": "right", "x": 1226, "y": 604, "width": 4, "height": 185},
+    {"kind": "recents", "side": "front", "x": 254, "y": 2224, "width": 69, "height": 45},
+    {"kind": "home", "side": "front", "x": 479, "y": 2210, "width": 277, "height": 89},
+    {"kind": "back", "side": "front", "x": 912, "y": 2226, "width": 66, "height": 43}
+  ],
+  "galaxyTab4": [
+    {"kind": "power", "side": "right", "x": 1173, "y": 241, "width": 5, "height": 105},
+    {"kind": "volume", "side": "right", "x": 1173, "y": 457, "width": 5, "height": 197},
+    {"kind": "recents", "side": "front", "x": 322, "y": 1900, "width": 43, "height": 28},
+    {"kind": "home", "side": "front", "x": 510, "y": 1889, "width": 152, "height": 50},
+    {"kind": "back", "side": "front", "x": 805, "y": 1900, "width": 42, "height": 27}
+  ],
+  "HtcOneM8": [
+    {"kind": "power", "side": "top", "x": 202, "y": 0, "width": 45, "height": 2}
+  ],
+  "HuaweiP8": [
+    {"kind": "volume", "side": "right", "x": 1112, "y": 464, "width": 6, "height": 309},
+    {"kind": "power", "side": "right", "x": 1112, "y": 875, "width": 6, "height": 69}
+  ],
+  "Pixel": [
+    {"kind": "power", "side": "right", "x": 227, "y": 111, "width": 2, "height": 29},
+    {"kind": "volume", "side": "right", "x": 227, "y": 176, "width": 2, "height": 59}
+  ],
+  "iPhone5": [
+    {"kind": "action", "side": "left", "x": 2, "y": 227, "width": 8, "height": 70},
+    {"kind": "volume-up", "side": "left", "x": 2, "y": 377, "width": 8, "height": 55},
+    {"kind": "volume-down", "side": "left", "x": 2, "y": 509, "width": 8, "height": 55},
+    {"kind": "power", "side": "top", "x": 512, "y": 0, "width": 124, "height": 8},
+    {"kind": "home", "side": "front", "x": 316, "y": 1411, "width": 137, "height": 137}
+  ],
+  "iPhoneSE": [
+    {"kind": "action", "side": "left", "x": 0, "y": 228, "width": 9, "height": 73},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 379, "width": 9, "height": 56},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 512, "width": 9, "height": 56},
+    {"kind": "power", "side": "top", "x": 513, "y": 0, "width": 122, "height": 9},
+    {"kind": "home", "side": "front", "x": 318, "y": 1417, "width": 135, "height": 135}
+  ],
+  "iPhone6": [
+    {"kind": "action", "side": "left", "x": 0, "y": 232, "width": 6, "height": 65},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 415, "width": 6, "height": 110},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 567, "width": 6, "height": 110},
+    {"kind": "power", "side": "right", "x": 848, "y": 407, "width": 5, "height": 129},
+    {"kind": "home", "side": "front", "x": 357, "y": 1582, "width": 142, "height": 142}
+  ],
+  "iPhone6Plus": [
+    {"kind": "action", "side": "left", "x": 0, "y": 296, "width": 6, "height": 85},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 481, "width": 6, "height": 160},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 679, "width": 6, "height": 160},
+    {"kind": "power", "side": "right", "x": 1234, "y": 476, "width": 6, "height": 165},
+    {"kind": "home", "side": "front", "x": 537, "y": 2259, "width": 166, "height": 166}
+  ],
+  "iPhone7": [
+    {"kind": "action", "side": "left", "x": 0, "y": 225, "width": 7, "height": 71},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 376, "width": 7, "height": 131},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 538, "width": 7, "height": 131},
+    {"kind": "power", "side": "right", "x": 864, "y": 376, "width": 6, "height": 131},
+    {"kind": "home", "side": "front", "x": 368, "y": 1582, "width": 137, "height": 137}
+  ],
+  "iPhoneX": [
+    {"kind": "action", "side": "left", "x": 4, "y": 198, "width": 4, "height": 55},
+    {"kind": "volume-up", "side": "left", "x": 4, "y": 300, "width": 4, "height": 105},
+    {"kind": "volume-down", "side": "left", "x": 4, "y": 432, "width": 4, "height": 104},
+    {"kind": "power", "side": "right", "x": 719, "y": 335, "width": 4, "height": 166}
+  ],
+  "iPhoneXS": [
+    {"kind": "action", "side": "left", "x": 0, "y": 264, "width": 6, "height": 75},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 404, "width": 6, "height": 143},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 583, "width": 6, "height": 142},
+    {"kind": "power", "side": "right", "x": 974, "y": 451, "width": 5, "height": 227}
+  ],
+  "iPhoneXSMax": [
+    {"kind": "action", "side": "left", "x": 0, "y": 264, "width": 6, "height": 75},
+    {"kind": "volume-up", "side": "left", "x": 0, "y": 404, "width": 6, "height": 143},
+    {"kind": "volume-down", "side": "left", "x": 0, "y": 583, "width": 6, "height": 142},
+    {"kind": "power", "side": "right", "x": 1062, "y": 451, "width": 5, "height": 227}
+  ]
+}

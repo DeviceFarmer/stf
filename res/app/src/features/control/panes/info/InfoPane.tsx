@@ -14,6 +14,7 @@ import {
   , IconPhone
   , IconPhoto
 } from '@tabler/icons-react'
+import {reportedInches} from '@/core/devices/display'
 import {displayDensities, humanizedBool, networkServiceStates, networkTypes} from '@/core/devices/enhance'
 import type {Device, DeviceNetwork} from '@/core/devices/types'
 import {gettext, translate, useTranslation} from '@/core/i18n'
@@ -177,21 +178,11 @@ function useSdCardMounted(control: PaneProps['control']): boolean | undefined {
   return mounted
 }
 
-function resolveDisplayInches(display?: Device['display']): number | undefined {
-  if (typeof display?.inches === 'number' && Number.isFinite(display.inches) && display.inches > 0) {
-    return display.inches
-  }
-  if (typeof display?.size === 'number' && Number.isFinite(display.size) && display.size > 0) {
-    return display.size
-  }
-  return undefined
-}
-
 export default function InfoPane({device, control}: PaneProps) {
   const {t, language} = useTranslation()
   const sdCardMounted = useSdCardMounted(control)
   const {battery, display, network, phone, cpu, memory} = device
-  const displayInches = resolveDisplayInches(display)
+  const displayInches = reportedInches(display)
   const photoRows: InfoRow[] = device.name && device.image ? [{
     label: ''
     , value: (

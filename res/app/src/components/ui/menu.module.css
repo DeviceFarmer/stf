@@ -1,0 +1,91 @@
+/*
+ * The look of UI3's menus on Mantine's, after figui3's fig-menu.css and fig-menu-item.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ *
+ * UI3's menus are dark in both colour schemes. The doubled class makes these rules win over
+ * Mantine's in any import order.
+ */
+.content.content {
+  min-width: 160px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--figma-radius-large);
+  background: var(--figma-color-bg-menu);
+  color: var(--figma-color-text-menu);
+  color-scheme: dark;
+  box-shadow: var(--figma-elevation-400-menu-panel);
+}
+
+.item.item {
+  width: calc(100% - 16px);
+  min-height: 24px;
+  margin-inline: 8px;
+  padding: 0 8px;
+  border-radius: var(--figma-radius-medium);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+}
+
+.item.item:is(:hover, :focus, [data-hovered], [data-sub-menu-item][aria-expanded='true']):not([data-disabled]) {
+  outline: none;
+  background: var(--figma-color-bg-menu-hover);
+}
+
+.item.item[data-disabled] {
+  color: var(--figma-color-text-menu);
+  opacity: 0.4;
+}
+
+.itemLabel.itemLabel {
+  white-space: nowrap;
+}
+
+.itemSection.itemSection[data-position='left'] {
+  margin-inline-end: 8px;
+}
+
+.itemSection.itemSection[data-position='right'] {
+  margin-inline: 16px -2px;
+}
+
+.itemSection svg {
+  width: 16px;
+  height: 16px;
+}
+
+.itemSection[data-position='right'] svg {
+  width: 12px;
+  height: 12px;
+}
+
+.shortcut {
+  margin-inline-end: 2px;
+  color: var(--figma-color-text-menu-secondary);
+}
+
+.itemIndicator.itemIndicator {
+  width: 16px;
+  margin-inline-end: 8px;
+}
+
+.label.label {
+  padding: 4px 16px;
+  color: var(--figma-color-text-menu-secondary);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.separator.separator {
+  margin: 8px 0;
+  border-color: var(--figma-color-bordertranslucent);
+}
+
+/* A finger needs more. */
+@media (pointer: coarse) {
+  .item.item {
+    min-height: 40px;
+  }
+}

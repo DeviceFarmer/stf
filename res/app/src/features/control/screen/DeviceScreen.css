@@ -35,7 +35,7 @@
   transition: transform 250ms ease-in-out, box-shadow 200ms ease;
   transform-origin: 50% 50%;
   transform: rotate(0deg);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--device-scale, 1));
 }
 
 .device-screen.revisioned-rotation canvas.screen {
@@ -46,8 +46,8 @@
 .device-screen .fold-transition-frame {
   background: #000;
   box-shadow:
-    0 0 0 6px #050608,
-    0 0 0 7px rgba(255, 255, 255, 0.1),
+    0 0 0 calc(6px * var(--device-scale, 1)) #050608,
+    0 0 0 calc(7px * var(--device-scale, 1)) rgba(255, 255, 255, 0.1),
     0 22px 56px rgba(0, 0, 0, 0.55);
 }
 
@@ -61,7 +61,7 @@
   position: absolute;
   z-index: 1;
   pointer-events: none;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--device-scale, 1));
 }
 
 .device-screen .positioner .hacky-stretcher {
@@ -147,6 +147,29 @@
   justify-content: center;
   pointer-events: none;
   color: rgba(255, 255, 255, 0.45);
+}
+
+/* Over the last frame of a paused stream. It blurs what is behind it, so that the edges stay sharp. */
+.device-screen .screen-stale {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: calc(14px * var(--device-scale, 1));
+  backdrop-filter: blur(calc(12px * var(--device-scale, 1)));
+  background: rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, visibility 200ms;
+  visibility: hidden;
+}
+
+.device-screen.stale .screen-stale {
+  opacity: 1;
+  visibility: visible;
+}
+
+.device-screen.iphone .screen-stale {
+  border-radius: 0;
 }
 
 .device-screen.has-frame .screen-loading {

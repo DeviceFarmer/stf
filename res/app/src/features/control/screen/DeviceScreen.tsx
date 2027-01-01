@@ -25,6 +25,12 @@ export interface DeviceScreenProps {
   device: Device
   control: Control
   showScreen: boolean
+
+  /** Stops the stream for now. The last frame stays, blurred, until a new one comes after it. */
+  paused?: boolean
+
+  /** Whether Alt adds a second finger to the mouse, as it does by default. */
+  altPinches?: boolean
   androidDisplay?: AndroidDisplayState | null
   posturePending?: boolean
   onAndroidDisplayChange?: (state: AndroidDisplayState | null) => void
@@ -37,9 +43,9 @@ export interface DeviceScreenProps {
 }
 
 export function DeviceScreen({
-  device, control, showScreen, androidDisplay = null, posturePending = false, onAndroidDisplayChange
-  , onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange, onAndroidAudioChange
-  , recordingRef
+  device, control, showScreen, paused = false, altPinches = true, androidDisplay = null, posturePending = false
+  , onAndroidDisplayChange, onAndroidInputReady, onFoldSwitchInterrupted, foldSwitchRef, onAndroidCodecChange
+  , onAndroidAudioChange, recordingRef
 }: DeviceScreenProps) {
   const {t} = useDeviceTranslation(device)
   const streamStatusMessages = {
@@ -63,6 +69,8 @@ export function DeviceScreen({
   const streamRef = useRef<ScreenStream | null>(null)
   const deviceRef = useRef(device)
   const showScreenRef = useRef(showScreen)
+  const pausedRef = useRef(paused)
+  const altPinchesRef = useRef(altPinches)
   const readOnlyRef = useRef(control.readOnly)
   const screenRef = useRef<ScreenGeometry>({rotation: 0, bounds: {x: 0, y: 0, w: 0, h: 0}})
   const [displayError, setDisplayError] = useState<DisplayError>(false)
@@ -79,7 +87,7 @@ export function DeviceScreen({
   const androidReady = streamStatus === null &&
     (androidDisplay ? androidInputRevision === androidDisplay.selected.revision : hasFrame)
   const iosInputReady = wdaScreen ? wdaInputReady : iosScreenSessionId !== null && device.ios?.locked !== true
-  const touchEnabled = !readOnly && (iphone ?
+  const touchEnabled = !readOnly && !paused && (iphone ?
     showScreen && iosInputReady && hasControlAccess(device) && canViewDevice(device) &&
       !isAutomated(device) :
     showScreen && androidReady && !posturePending)
@@ -94,6 +102,8 @@ export function DeviceScreen({
   useLayoutEffect(() => {
     deviceRef.current = device
     showScreenRef.current = showScreen
+    pausedRef.current = paused
+    altPinchesRef.current = altPinches
     readOnlyRef.current = readOnly
   })
 
@@ -125,7 +135,8 @@ export function DeviceScreen({
       , screen
       , wdaScreen
       , getDevice: () => deviceRef.current
-      , isShown: () => showScreenRef.current
+      , isShown: () => showScreenRef.current && !pausedRef.current
+      , isPaused: () => showScreenRef.current && pausedRef.current
       , canControl: () => !readOnlyRef.current
       , onDisplayError: setDisplayError
       , onFirstFrame: () => setHasFrame(true)
@@ -162,7 +173,7 @@ export function DeviceScreen({
       document.removeEventListener('visibilitychange', visibilityListener, false)
       stream.stop()
       streamRef.current = null
-      root.classList.remove('has-frame')
+      root.classList.remove('has-frame', 'stale')
       setHasFrame(false)
       setStreamStatus(null)
       setDisplayError(false)
@@ -179,7 +190,7 @@ export function DeviceScreen({
     streamRef.current?.checkEnabled()
   }, [device.using, device.adminAccess, device.usage, device.owner?.email, device.owner?.reservationId
     , device.present, device.ready, device.status, device.display?.rotation
-    , device.ios?.locked, readOnly, showScreen, url])
+    , device.ios?.locked, readOnly, showScreen, paused, url])
 
   useEffect(() => {
     const root = rootRef.current
@@ -195,6 +206,7 @@ export function DeviceScreen({
       , scaler
       , control
       , singleTouch
+      , canPinch: () => altPinchesRef.current
       , screenSessionId: wdaScreen ? null : iosScreenSessionId
       , ...(androidInputRevision ? {displayRevision: androidInputRevision} : {})
     })
@@ -218,6 +230,7 @@ export function DeviceScreen({
         <canvas ref={canvasRef} className='screen' />
         <canvas className='hacky-stretcher' width={1} height={1} />
       </div>
+      <div className='screen-stale' aria-hidden='true' />
       {showScreen && hasFrame && <InspectorOverlay serial={device.serial} rootRef={rootRef} canvasRef={canvasRef} />}
       {!hasFrame && showScreen && !displayError && !streamStatus && (
         <div className='screen-placeholder screen-loading'>

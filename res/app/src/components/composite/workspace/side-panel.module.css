@@ -1,0 +1,95 @@
+/*
+ * The look of UI3's panels, after figui3's fig-header.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in components/ui/FIGUI3-LICENSE.
+ */
+.panel {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+
+  /* A window too narrow for the chosen width gets a narrower panel, and the choice is kept. */
+  width: min(var(--panel-width), max(var(--panel-min-width), 34%));
+  background: var(--figma-color-bg);
+}
+
+.panel[data-side='left'] {
+  left: 0;
+  border-right: 1px solid var(--figma-color-border);
+}
+
+.panel[data-side='right'] {
+  right: 0;
+  border-left: 1px solid var(--figma-color-border);
+}
+
+.panelHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--figma-color-border);
+}
+
+/* Two rows of a header have no line between them. */
+.panelHeader:has(+ .panelHeader) {
+  border-bottom: 0;
+}
+
+.panelFooter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.panelContent {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.handle {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.panel[data-side='left'] .handle {
+  right: 0;
+}
+
+.panel[data-side='right'] .handle {
+  left: 0;
+}
+
+.handle:is(:hover, :active) {
+  background: color-mix(in srgb, var(--figma-color-border-selected) 40%, transparent);
+}
+
+.handle:focus-visible {
+  outline: var(--figma-focus-outline);
+  outline-offset: calc(-1 * var(--figma-focus-outline-width));
+}
+
+/* The button that closes a panel is on its canvas side. */
+.panel[data-side='left'] .trigger {
+  margin-inline-start: auto;
+}
+
+/* A finger needs a wider edge to grab. */
+@media (pointer: coarse) {
+  .handle {
+    width: 16px;
+  }
+}

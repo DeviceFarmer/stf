@@ -1,0 +1,147 @@
+/*
+ * The look of UI3's dropdown on Mantine's Select, after figui3's fig-dropdown.css and fig-menu-item.css.
+ * MIT License, Copyright (c) 2026 Rogie King. The full text is in FIGUI3-LICENSE.
+ */
+.root .label {
+  margin-bottom: 4px;
+  color: var(--figma-color-text-secondary);
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+}
+
+.root .input {
+  height: 24px;
+  min-height: 24px;
+  padding-inline: 8px 24px;
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--figma-radius-medium);
+  background: var(--figma-color-bg);
+  color: var(--figma-color-text);
+  cursor: default;
+  font-size: 11px;
+  letter-spacing: 0.055px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+}
+
+.root .input:is(:focus, [aria-expanded='true']) {
+  border-color: var(--figma-color-border-selected);
+}
+
+.root .input:disabled {
+  color: var(--figma-color-text-disabled);
+  opacity: 1;
+}
+
+.root .input[data-with-left-section],
+.root [data-with-left-section] .input {
+  padding-inline-start: 28px;
+}
+
+/* A click on the icons opens the list too. */
+.root .section {
+  width: auto;
+  padding-inline: 6px 4px;
+  color: var(--figma-color-icon);
+  pointer-events: none;
+}
+
+.section svg,
+.item svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.reset {
+  display: flex;
+  padding: 1px;
+  border: 0;
+  border-radius: var(--figma-radius-medium);
+  background: var(--figma-color-bg);
+  color: inherit;
+  pointer-events: auto;
+}
+
+.reset:hover {
+  background: var(--figma-color-bg-hover);
+}
+
+.reset:focus-visible {
+  outline: var(--figma-focus-outline);
+}
+
+/* Out of sight, but still reached with Tab. */
+@media (hover: hover) {
+  .root:not(:hover, :focus-within) .reset {
+    opacity: 0;
+  }
+}
+
+/* UI3's menus are dark in both colour schemes. */
+.content.content {
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--figma-radius-large);
+  background: var(--figma-color-bg-menu);
+  color: var(--figma-color-text-menu);
+  color-scheme: dark;
+  box-shadow: var(--figma-elevation-400-menu-panel);
+}
+
+.item.item {
+  gap: 8px;
+  min-height: 24px;
+  margin-inline: 8px;
+  padding: 0 8px;
+  border-radius: var(--figma-radius-medium);
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+}
+
+.item.item:is(:hover, [data-combobox-selected]) {
+  background: var(--figma-color-bg-menu-hover);
+}
+
+/* Mantine draws a line next to the name of a group. */
+.group .groupLabel {
+  margin-inline: 8px;
+  padding: 8px 8px 4px;
+  color: var(--figma-color-text-menu-secondary);
+  font-size: 11px;
+  font-weight: 450;
+  letter-spacing: 0.055px;
+  line-height: 16px;
+}
+
+.group .groupLabel::after {
+  display: none;
+}
+
+.empty.empty {
+  padding: 4px 16px;
+  color: var(--figma-color-text-menu-secondary);
+  font-size: 11px;
+}
+
+.check {
+  display: flex;
+  flex: 0 0 16px;
+}
+
+/* A smaller font would make a phone zoom in on the field, and a finger needs more. */
+@media (pointer: coarse) {
+  .root .input {
+    height: 32px;
+    font-size: 16px;
+  }
+
+  .item.item {
+    min-height: 40px;
+  }
+}

@@ -1,0 +1,22 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 0 16px 8px;
+}
+
+/* The position takes half of the row, once there is one. */
+.camera {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+
+.color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

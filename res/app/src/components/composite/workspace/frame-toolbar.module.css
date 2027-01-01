@@ -1,0 +1,120 @@
+/* Divided by --zoom, by which the canvas is scaled, to stay the same size. */
+.slot {
+  position: absolute;
+  z-index: 10002;
+
+  /* Next to a narrow frame, too */
+  width: max-content;
+  cursor: default;
+  transform-origin: left top;
+}
+
+.slot[data-side='bottom'] {
+  --from: 0 -12px;
+
+  top: calc(100% + 12px / var(--zoom, 1));
+  left: 50%;
+  transform: scale(calc(1 / var(--zoom, 1))) translateX(-50%);
+}
+
+.slot[data-side='right'] {
+  --from: -12px 0;
+
+  top: 50%;
+  left: calc(100% + 12px / var(--zoom, 1));
+  transform: scale(calc(1 / var(--zoom, 1))) translateY(-50%);
+}
+
+/* It grows out of the frame. */
+.slot[data-side='bottom'] .toolbar {
+  transform-origin: center top;
+}
+
+.slot[data-side='right'] .toolbar {
+  transform-origin: left center;
+}
+
+/* Only backwards, so that a button can move by itself afterwards. */
+.toolbar > * {
+  animation: pop 480ms backwards;
+  animation-delay: calc(60ms + var(--index, 0) * 32ms);
+
+  /* A spring that goes a little too far, once. */
+  animation-timing-function: linear(0, 0.36 12%, 0.86 27%, 1.08 42%, 1.05 55%, 0.99 74%, 1);
+}
+
+/* The keys come out of several components, so their order is only known here. */
+.toolbar > :nth-child(2) {
+  --index: 1;
+}
+
+.toolbar > :nth-child(3) {
+  --index: 2;
+}
+
+.toolbar > :nth-child(4) {
+  --index: 3;
+}
+
+.toolbar > :nth-child(5) {
+  --index: 4;
+}
+
+.toolbar > :nth-child(6) {
+  --index: 5;
+}
+
+.toolbar > :nth-child(7) {
+  --index: 6;
+}
+
+.toolbar > :nth-child(8) {
+  --index: 7;
+}
+
+.toolbar > :nth-child(9) {
+  --index: 8;
+}
+
+.toolbar > :nth-child(10) {
+  --index: 9;
+}
+
+.toolbar > :nth-child(11) {
+  --index: 10;
+}
+
+.toolbar > :nth-child(12) {
+  --index: 11;
+}
+
+.toolbar > :nth-child(13) {
+  --index: 12;
+}
+
+.toolbar > :nth-child(14) {
+  --index: 13;
+}
+
+.toolbar > :nth-child(15) {
+  --index: 14;
+}
+
+.toolbar > :nth-child(16) {
+  --index: 15;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    scale: 0.4;
+    translate: var(--from);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toolbar > * {
+    animation: none;
+  }
+}

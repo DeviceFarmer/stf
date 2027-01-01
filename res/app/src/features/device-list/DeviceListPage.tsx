@@ -1,8 +1,9 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
-import {Center, CloseButton, Group, Loader, Modal, SegmentedControl, TextInput} from '@mantine/core'
+import {Center, Group, Loader, Modal, SegmentedControl, TextInput} from '@mantine/core'
+import {Button} from '@/components/ui/button'
 import {DeviceImage, deviceImageUrl} from '@/ui/DeviceImage'
 import {useDebouncedValue, useReducedMotion} from '@mantine/hooks'
-import {IconLayoutGrid, IconList, IconSearch, IconSitemap} from '@tabler/icons-react'
+import {IconLayoutGrid, IconList, IconSearch, IconSitemap, IconX} from '@tabler/icons-react'
 import {useDateFormat} from '@/core/date-format'
 import {useActiveAdbTunnels} from '@/core/devices/adb-tunnels'
 import {useDevices} from '@/core/devices/store'
@@ -174,14 +175,17 @@ export default function DeviceListPage() {
               placeholder={t('Search')}
               leftSection={<IconSearch size={14} />}
               rightSection={search ? (
-                <CloseButton
-                  size='xs'
+                <Button
+                  variant='ghost'
+                  size='icon'
                   aria-label={t('Clear')}
                   onClick={() => {
                     setSearch('')
                     searchRef.current?.focus()
                   }}
-                />
+                >
+                  <IconX />
+                </Button>
               ) : null}
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
@@ -208,7 +212,7 @@ export default function DeviceListPage() {
                   , label: (
                     <Group gap={6} wrap='nowrap'>
                       <IconLayoutGrid size={14} />
-                      <span>{t('Devices')}</span>
+                      <span>{t('Grid')}</span>
                     </Group>
                   )
                 }
@@ -217,7 +221,7 @@ export default function DeviceListPage() {
                   , label: (
                     <Group gap={6} wrap='nowrap'>
                       <IconList size={14} />
-                      <span>{t('Details')}</span>
+                      <span>{t('List')}</span>
                     </Group>
                   )
                 }
