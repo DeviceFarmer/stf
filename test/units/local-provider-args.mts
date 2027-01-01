@@ -1,5 +1,6 @@
 import {once} from 'node:events'
 import net from 'node:net'
+import os from 'node:os'
 
 import {expect} from 'chai'
 import yargs from 'yargs'
@@ -33,6 +34,11 @@ function providerSerials(localArgs: string[]): (string | number)[] {
 }
 
 describe('stf local provider args', function() {
+  it('preserves explicit provider names, even when they match the hostname', function() {
+    expect(parse(local, ['local', '--provider', os.hostname()]).provider).to.equal(os.hostname())
+    expect(parse(local, ['local', '--no-provider']).provider).to.equal(false)
+  })
+
   it('should pass the serial filter through with default options', function() {
     expect(providerSerials(['emulator-5554'])).to.deep.equal(['emulator-5554'])
   })
@@ -93,6 +99,50 @@ describe('stf local ADB gateway args', function() {
 
   it('should be off by default', function() {
     expect(parse(local, ['local']).adbGateway).to.equal(false)
+  })
+
+  for (const extra of [[], ['--provider']]) {
+    const option = extra.length ? 'with a bare --provider' : 'without --provider'
+    it('keeps the gateway and Android on the same host ' + option, function() {
+      const hostname = os.hostname
+      const saved = process.env.STF_LOCAL_PROVIDER
+      delete process.env.STF_LOCAL_PROVIDER
+      os.hostname = () => 'lab.local'
+      try {
+        const argv = parse(local, ['local', '--adb-gateway', ...extra])
+        // The hostname can change between initial validation and starting either unit.
+        local.adbGatewayArgs(argv)
+        os.hostname = () => 'other.local'
+        const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
+        expect(gateway.provider[0]).to.match(/^lab\.local=/)
+        expect(parse(provider, local.providerArgs(argv)).name).to.equal('lab.local')
+      }
+      finally {
+        os.hostname = hostname
+        if (typeof saved === 'string') {
+          process.env.STF_LOCAL_PROVIDER = saved
+        }
+      }
+    })
+  }
+
+  it('uses the provider name from the environment for both units', function() {
+    const saved = process.env.STF_LOCAL_PROVIDER
+    try {
+      process.env.STF_LOCAL_PROVIDER = 'test-lab'
+      const argv = parse(local, ['local', '--adb-gateway'])
+      const gateway = parse(adbGateway, local.adbGatewayArgs(argv))
+      expect(gateway.provider[0]).to.match(/^test-lab=/)
+      expect(parse(provider, local.providerArgs(argv)).name).to.equal('test-lab')
+    }
+    finally {
+      if (typeof saved === 'string') {
+        process.env.STF_LOCAL_PROVIDER = saved
+      }
+      else {
+        delete process.env.STF_LOCAL_PROVIDER
+      }
+    }
   })
 
   it('should point the gateway at the local units', function() {

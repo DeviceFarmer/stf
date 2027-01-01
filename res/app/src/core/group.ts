@@ -64,11 +64,11 @@ async function timeoutMessage(device: Pick<Device, 'serial' | 'channel'>): Promi
 
 interface RequestOptions {
   signal?: AbortSignal | undefined
-  releaseConfirmed?: () => boolean
+  waitForRelease?: () => Promise<boolean>
 }
 
 function request(
-  action: 'group.invite' | 'group.kick', device: Device, {signal, releaseConfirmed}: RequestOptions = {}
+  action: 'group.invite' | 'group.kick', device: Device, {signal, waitForRelease}: RequestOptions = {}
 ): Promise<Device> {
   // Android may spend a minute preparing or cleaning up a session. Include the
   // baseline copy on entry and match releaseTimeout() in the API on exit.
@@ -106,14 +106,17 @@ function request(
         if (error.code === notSent) {
           throw new Error(translate('Device was disconnected'))
         }
+        // The request timer can beat the one-second wait for a departing worker's
+        // last reply. In either case the release can still arrive on the global channel.
+        const disconnected = error.code === translate('Device was disconnected')
+        const workerLeft = disconnected || (error.code === groupTimeout && tx.workerGone())
+        if (workerLeft && waitForRelease && await waitForRelease()) {
+          return device
+        }
         if (error.code === groupTimeout) {
-          // The timer can beat the one-second wait for a departing worker's last reply.
-          if (releaseConfirmed?.() && tx.workerGone()) {
-            return device
-          }
           throw new GroupRequestTimeoutError(await timeoutMessage({serial, channel}))
         }
-        if (error.code === translate('Device was disconnected')) {
+        if (disconnected) {
           throw error
         }
         throw new Error(Object.hasOwn(refusals, error.code) ? translateFor(device, refusals[error.code]!) :
@@ -140,22 +143,17 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
   }
   // A device that goes away during its release does not answer, but others hear that it was released
   const socket = getSocket()
-  let released!: () => void
-  const release = new Promise<void>((resolve) => {
-    released = resolve
+  let finishRelease!: (confirmed: boolean) => void
+  const release = new Promise<boolean>((resolve) => {
+    finishRelease = resolve
   })
   const originalReservation = device.owner?.reservationId
-  let confirmed = false
   let sawRelease = false
-  function confirmRelease() {
-    confirmed = true
-    released()
-  }
   const deviceReleased = ({serial, reservationId}: {serial: string, reservationId?: string}) => {
     if (serial === device.serial) {
       sawRelease = true
       if (!reservationId || !originalReservation || reservationId === originalReservation) {
-        confirmRelease()
+        finishRelease(true)
       }
     }
   }
@@ -163,24 +161,17 @@ export function kickDevice(device: Device, force = false): Promise<Device> {
   const deviceChange = ({data}: {data: Partial<Device>}) => {
     if (!sawRelease && data.serial === device.serial && data.owner === null && data.likelyLeaveReason &&
         !leftByItself(data.likelyLeaveReason)) {
-      confirmRelease()
+      finishRelease(true)
     }
   }
   socket.on('device.released', deviceReleased)
   socket.on('device.change', deviceChange)
   let timer: ReturnType<typeof setTimeout> | undefined
-  return request('group.kick', device, {releaseConfirmed: () => confirmed})
-    .catch((error) => {
-      if (!(error instanceof TransactionError)) {
-        throw error
-      }
-      return Promise.race([
-        release.then(() => device)
-        , new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(reject, absentReleaseTimeoutMs, error)
-        })
-      ])
-    })
+  function waitForRelease() {
+    timer = setTimeout(finishRelease, absentReleaseTimeoutMs, false)
+    return release
+  }
+  return request('group.kick', device, {waitForRelease})
     .finally(() => {
       clearTimeout(timer)
       socket.off('device.released', deviceReleased)

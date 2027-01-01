@@ -312,7 +312,7 @@ export default function(options: WebsocketOptions) {
     }, {
       matches: isDeviceCommand
     , requiresOwner
-    , allows: (channel, groups, load) => deviceAccess.allows(channel, groups, load)
+    , allows: deviceAccess.allows.bind(deviceAccess)
     , source: channel => deviceAccess.source(channel)
     , snapshot: device => deviceAccess.snapshot(device)
     , session: channel => deviceAccess.session(channel)

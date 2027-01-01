@@ -14,6 +14,7 @@ interface MacDevice {
 
 interface MacLocalOptions {
   publicOrigin: string
+  provider?: string | false | undefined
   apiPort: number
   storagePort: number
   push: string
@@ -21,9 +22,9 @@ interface MacLocalOptions {
   excludedPorts: number[]
 }
 
-function execute(binary: string, args: string[]) {
+function execute(binary: string, args: string[], timeout = 20000) {
   return new Promise<string>((resolve, reject) => {
-    execFile(binary, args, {timeout: 20000}, (error, stdout, stderr) => {
+    execFile(binary, args, {timeout}, (error, stdout, stderr) => {
       if (error) {
         reject(new Error(String(stderr || error.message).trim()))
       }
@@ -32,6 +33,16 @@ function execute(binary: string, args: string[]) {
       }
     })
   })
+}
+
+export async function macProviderName(
+  {provider}: Pick<MacLocalOptions, 'provider'>, run = execute
+) {
+  if (typeof provider === 'string' && provider.trim()) {
+    return provider
+  }
+  const name = await run('/usr/sbin/scutil', ['--get', 'ComputerName'], 1500).catch(() => '')
+  return name.trim() || os.hostname()
 }
 
 interface DeviceConnection {state?: string, transportType?: string}
@@ -114,6 +125,29 @@ async function discover(): Promise<MacDevice[]> {
   return devices
 }
 
+export function macProviderArgs(
+  device: MacDevice
+, options: Omit<MacLocalOptions, 'provider' | 'excludedPorts'> & {
+    providerName: string
+    tokenFile: string
+    api: number
+    screen: number
+  }
+) {
+  const origin = options.publicOrigin.replace(/\/$/, '')
+  const id = iosDeviceId(device.udid)
+  return ['ios-provider', '--serial', device.udid, '--token-file', options.tokenFile
+    , '--prototype-url', 'http://127.0.0.1:' + options.api
+    , '--screen-port', String(options.screen)
+    , '--api-url=http://127.0.0.1:' + options.apiPort
+    , '--public-origin=' + origin
+    , '--storage-url=http://127.0.0.1:' + options.storagePort + '/'
+    , '--screen-url=' + origin.replace('http:', 'ws:') + '/ios/' + id + '/screen'
+    , '--connect-push=' + options.push, '--connect-sub=' + options.sub
+    // yargs strips one pair of quotes from --key=value. Keep literal quotes in both names.
+    , '--name="' + options.providerName + '"', '--market-name="' + device.name + '"']
+}
+
 export async function prepareMacIos(options: MacLocalOptions) {
   if (process.platform !== 'darwin') {
     throw new Error('Mac iOS discovery requires macOS')
@@ -131,7 +165,7 @@ export async function prepareMacIos(options: MacLocalOptions) {
   await fs.mkdir(directory, {recursive: true, mode: 0o700})
   const routes: Record<string, string> = {}
   const commands: Array<{name: string, args: string[]}> = []
-  const origin = options.publicOrigin.replace(/\/$/, '')
+  const providerName = devices.length ? await macProviderName(options) : ''
 
   for (const [index, device] of devices.entries()) {
     const id = iosDeviceId(device.udid)
@@ -150,16 +184,8 @@ export async function prepareMacIos(options: MacLocalOptions) {
     })
     commands.push({
       name: id + ':provider'
-    , args: [process.execPath, path.join(root, 'lib/cli/index.js'), 'ios-provider'
-      , '--serial', device.udid, '--token-file', tokenFile
-      , '--prototype-url', 'http://127.0.0.1:' + api
-      , '--screen-port', String(screen)
-      , '--api-url=http://127.0.0.1:' + options.apiPort
-      , '--public-origin=' + origin
-      , '--storage-url=http://127.0.0.1:' + options.storagePort + '/'
-      , '--screen-url=' + origin.replace('http:', 'ws:') + '/ios/' + id + '/screen'
-      , '--connect-push=' + options.push, '--connect-sub=' + options.sub
-      , '--name=Mac iOS', '--market-name=' + device.name]
+    , args: [process.execPath, path.join(root, 'lib/cli/index.js')
+      , ...macProviderArgs(device, {...options, providerName, tokenFile, api, screen})]
     })
   }
 
