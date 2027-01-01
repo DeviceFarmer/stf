@@ -98,6 +98,9 @@ function Canvas() {
   const {t} = useTranslation()
   const {onShowAll, ...devices} = useCanvasDevices()
   const [dotGrid, setDotGrid] = useState(true)
+
+  // Without it, only the canvas and what is on it are left
+  const [uiShown, setUiShown] = useState(true)
   const [selected, setSelected] = useState<string[]>([])
   const {tool, choose, entered, setEntered, altPinches} = useCanvasTools()
   const [tab, setTab] = useState<string | null>(null)
@@ -112,7 +115,7 @@ function Canvas() {
 
   // A panel that opened during a drag would get in its way
   const nothingSelected = useWhenReleased(!selected.length)
-  const detailsOpen = rightPanel.open && !nothingSelected
+  const detailsOpen = uiShown && rightPanel.open && !nothingSelected
 
   // The view goes there once the panel has taken its place
   const [destination, setDestination] = useState<{id: string} | null>(null)
@@ -169,11 +172,15 @@ function Canvas() {
     sectionActions.reorder(ids)
   }
 
+  const toggleUi = () => setUiShown(!uiShown)
+
   useCanvasHotkeys({
     KeyV: () => choose('select')
     , KeyU: () => choose('touch')
     , 'shift+KeyS': () => choose('section')
     , Escape: () => choose('select')
+    , Backslash: toggleUi
+    , 'mod+Backslash': toggleUi
     , 'shift+KeyP': () => (live.length || !streaming) && setStreaming(!streaming)
   })
 
@@ -254,109 +261,117 @@ function Canvas() {
             entered={deviceOf(entered)?.using ? entered : null}
             onEnteredChange={enter}
             dotGrid={dotGrid}
-            insets={{left: sidePanelInset(leftPanel), right: sidePanelInset({...rightPanel, open: detailsOpen})}}
+            insets={{
+              left: sidePanelInset({...leftPanel, open: uiShown && leftPanel.open})
+              , right: sidePanelInset({...rightPanel, open: detailsOpen})
+            }}
           />
         </MenuContextTrigger>
         <MenuContent>
-          <MenuItem onSelect={() => view.fit()}>{t('Zoom to fit')}</MenuItem>
-          <MenuItem disabled={!shown.length} onSelect={() => view.fit(shown)}>
+          <MenuItem shortcut='Shift+1' onSelect={() => view.fit()}>{t('Zoom to fit')}</MenuItem>
+          <MenuItem shortcut='Shift+2' disabled={!shown.length} onSelect={() => view.fit(shown)}>
             {t('Zoom to selection')}
           </MenuItem>
           <MenuItem disabled={!shown.length} onSelect={() => addSection(wrapBox(Object.values(pick(boxes, shown))))}>
             {t('Wrap in section')}
           </MenuItem>
+          <MenuItem shortcut='\' onSelect={toggleUi}>{uiShown ? t('Hide UI') : t('Show UI')}</MenuItem>
           <MenuItem onSelect={() => setDotGrid(!dotGrid)}>
             {dotGrid ? t('Hide dot grid') : t('Show dot grid')}
           </MenuItem>
           <MenuItem disabled={!devices.hidden.length} onSelect={onShowAll}>{t('Show all devices')}</MenuItem>
         </MenuContent>
       </Menu>
-      <CanvasSide side='left' label={t('Left panel')} panel={leftPanel} header={<CanvasMenu />}>
-        <CanvasSidebar {...devices} onReorder={onReorder} sections={sections} frameBoxes={frameBoxes}
-          selected={selected} onSelect={selectLayer} highlighted={hovered} onHover={setHovered} />
-      </CanvasSide>
-      <CanvasSide side='right' label={t('Details')} panel={rightPanel} empty={nothingSelected} tools={(
+      {uiShown && (
         <>
-        <ZoomMenu selected={shown} labels={{
-          zoom: t('Zoom'), zoomIn: t('Zoom in'), zoomOut: t('Zoom out')
-          , fit: t('Zoom to fit'), fitSelection: t('Zoom to selection')
-        }} />
-          <StreamButton streaming={streaming} onStreamingChange={setStreaming} disabled={streaming && !live.length}
-            aria-keyshortcuts='Shift+P' labels={{
-              streaming: t('Streaming'), paused: t('Paused')
-              , pause: `${t('Pause all screens')} (Shift+P)`, play: `${t('Play all screens')} (Shift+P)`
-            }} />
-        </>
-      )} corner={(
-        <>
-          {devices.hidden.length > 0 && (
-            <Tooltip label={t('Show all devices')}>
-              <Button variant='ghost' aria-label={t('Show all devices')} onClick={onShowAll}>
-                <IconEyeOff />{devices.hidden.length}
-              </Button>
-            </Tooltip>
-          )}
-          <Tooltip label={`${t('Zoom to fit')} (Shift+1)`}>
-            <Button variant='ghost' size='icon' aria-label={t('Zoom to fit')} aria-keyshortcuts='Shift+1'
-              onClick={() => view.fit()}>
-              <IconMaximize />
-            </Button>
-          </Tooltip>
-        </>
-      )}>
-        <SidePanelContent>
-          {active && selectedItems.length > 1 && (
+          <CanvasSide side='left' label={t('Left panel')} panel={leftPanel} header={<CanvasMenu />}>
+            <CanvasSidebar {...devices} onReorder={onReorder} sections={sections} frameBoxes={frameBoxes}
+              selected={selected} onSelect={selectLayer} highlighted={hovered} onHover={setHovered} />
+          </CanvasSide>
+          <CanvasSide side='right' label={t('Details')} panel={rightPanel} empty={nothingSelected} tools={(
             <>
-              <ArrangeSection title={t('{{count}} selected', {count: selectedItems.length})}
-                boxes={pick(boxes, selected)} onBoxesChange={moveBoxes} />
-              <div className={classes.tabs}>
-                <Tabs value={active} onValueChange={setTab}>
-                  <TabsList aria-label={t('Selection')}>
-                    {selectedItems.map(({id, label}) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
-                  </TabsList>
-                </Tabs>
-              </div>
+            <ZoomMenu selected={shown} labels={{
+              zoom: t('Zoom'), zoomIn: t('Zoom in'), zoomOut: t('Zoom out')
+              , fit: t('Zoom to fit'), fitSelection: t('Zoom to selection')
+            }} />
+              <StreamButton streaming={streaming} onStreamingChange={setStreaming} disabled={streaming && !live.length}
+                aria-keyshortcuts='Shift+P' labels={{
+                  streaming: t('Streaming'), paused: t('Paused')
+                  , pause: `${t('Pause all screens')} (Shift+P)`, play: `${t('Play all screens')} (Shift+P)`
+                }} />
             </>
-          )}
-          {activeSection && (
-            <SectionPanel
-              section={activeSection}
-              contents={pick(boxes, childrenOf(activeSection.id, sectionBoxes, frameBoxes))}
-              onMove={moveBoxes}
-              onResize={(box) => setBoxes({[activeSection.id]: box})}
-              onDelete={() => deleteSections([activeSection.id])}
-            />
-          )}
-          {activeDevice && (
-            <FramePanel
-              key={activeDevice.serial}
-              device={activeDevice}
-              frame={frameOf(activeDevice)}
-              onBoxChange={(box) => setBoxes({[activeDevice.serial]: box})}
-              onBodyChange={(body) => setBody(activeDevice.serial, body)}
-              onColorChange={(color) => setColor(activeDevice.serial, color)}
-              onCameraChange={(camera) => setCamera(activeDevice.serial, camera)}
-              pending={pending.includes(activeDevice.serial)}
-              onUse={() => onUse(activeDevice)}
-              onStop={() => onStop(activeDevice)}
-            />
-          )}
-        </SidePanelContent>
-      </CanvasSide>
-      <Toolbar aria-label={t('Tools')}>
-        {([
-          {name: 'select', label: t('Select'), keys: 'V', hint: tool === 'touch' ? ' / Alt' : '', Icon: IconPointer}
-          , {name: 'touch', label: t('Touch'), keys: 'U', hint: tool === 'select' ? ' / Alt' : '', Icon: IconHandFinger}
-          , {name: 'section', label: t('Section'), keys: 'Shift+S', hint: '', Icon: IconSection}
-        ] satisfies CanvasToolButton[]).map(({name, label, keys, hint, Icon}) => (
-          <Tooltip key={name} label={`${label} (${keys}${hint})`}>
-            <ToolbarButton aria-label={label} aria-keyshortcuts={keys} aria-pressed={tool === name}
-              onClick={() => choose(name)}>
-              <Icon />
-            </ToolbarButton>
-          </Tooltip>
-        ))}
-      </Toolbar>
+          )} corner={(
+            <>
+              {devices.hidden.length > 0 && (
+                <Tooltip label={t('Show all devices')}>
+                  <Button variant='ghost' aria-label={t('Show all devices')} onClick={onShowAll}>
+                    <IconEyeOff />{devices.hidden.length}
+                  </Button>
+                </Tooltip>
+              )}
+              <Tooltip label={`${t('Zoom to fit')} (Shift+1)`}>
+                <Button variant='ghost' size='icon' aria-label={t('Zoom to fit')} aria-keyshortcuts='Shift+1'
+                  onClick={() => view.fit()}>
+                  <IconMaximize />
+                </Button>
+              </Tooltip>
+            </>
+          )}>
+            <SidePanelContent>
+              {active && selectedItems.length > 1 && (
+                <>
+                  <ArrangeSection title={t('{{count}} selected', {count: selectedItems.length})}
+                    boxes={pick(boxes, selected)} onBoxesChange={moveBoxes} />
+                  <div className={classes.tabs}>
+                    <Tabs value={active} onValueChange={setTab}>
+                      <TabsList aria-label={t('Selection')}>
+                        {selectedItems.map(({id, label}) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
+                      </TabsList>
+                    </Tabs>
+                  </div>
+                </>
+              )}
+              {activeSection && (
+                <SectionPanel
+                  section={activeSection}
+                  contents={pick(boxes, childrenOf(activeSection.id, sectionBoxes, frameBoxes))}
+                  onMove={moveBoxes}
+                  onResize={(box) => setBoxes({[activeSection.id]: box})}
+                  onDelete={() => deleteSections([activeSection.id])}
+                />
+              )}
+              {activeDevice && (
+                <FramePanel
+                  key={activeDevice.serial}
+                  device={activeDevice}
+                  frame={frameOf(activeDevice)}
+                  onBoxChange={(box) => setBoxes({[activeDevice.serial]: box})}
+                  onBodyChange={(body) => setBody(activeDevice.serial, body)}
+                  onColorChange={(color) => setColor(activeDevice.serial, color)}
+                  onCameraChange={(camera) => setCamera(activeDevice.serial, camera)}
+                  pending={pending.includes(activeDevice.serial)}
+                  onUse={() => onUse(activeDevice)}
+                  onStop={() => onStop(activeDevice)}
+                />
+              )}
+            </SidePanelContent>
+          </CanvasSide>
+          <Toolbar aria-label={t('Tools')}>
+            {([
+              {name: 'select', label: t('Select'), keys: 'V', hint: tool === 'touch' ? ' / Alt' : '', Icon: IconPointer}
+              , {name: 'touch', label: t('Touch'), keys: 'U', hint: tool === 'select' ? ' / Alt' : '', Icon: IconHandFinger}
+              , {name: 'section', label: t('Section'), keys: 'Shift+S', hint: '', Icon: IconSection}
+            ] satisfies CanvasToolButton[]).map(({name, label, keys, hint, Icon}) => (
+              <Tooltip key={name} label={`${label} (${keys}${hint})`}>
+                <ToolbarButton aria-label={label} aria-keyshortcuts={keys} aria-pressed={tool === name}
+                  onClick={() => choose(name)}>
+                  <Icon />
+                </ToolbarButton>
+              </Tooltip>
+            ))}
+          </Toolbar>
+        </>
+      )}
       <Outlet />
     </Workspace>
   )

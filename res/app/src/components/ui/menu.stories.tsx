@@ -36,7 +36,7 @@ function Example({icons = false, ...props}: Omit<MenuProps, 'children'> & {icons
         </MenuSub>
         <MenuSeparator />
         <MenuItem icon={icons && <IconHelpCircle />}>First item</MenuItem>
-        <MenuItem icon={icons && <IconMail />}>Second item</MenuItem>
+        <MenuItem icon={icons && <IconMail />} shortcut='Shift+2'>Second item</MenuItem>
         <MenuSeparator />
         <MenuItem disabled>Disabled item</MenuItem>
       </MenuContent>

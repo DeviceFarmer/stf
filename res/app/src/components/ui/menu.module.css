@@ -61,6 +61,11 @@
   height: 12px;
 }
 
+.shortcut {
+  margin-inline-end: 2px;
+  color: var(--figma-color-text-menu-secondary);
+}
+
 .itemIndicator.itemIndicator {
   width: 16px;
   margin-inline-end: 8px;

@@ -210,6 +210,28 @@ it('hides and shows the dot grid from the menu of the canvas', async() => {
   expect(canvas.dataset.dotGrid).toBe('true')
 })
 
+it('hides everything but the canvas with a key, and brings it back from the menu', async() => {
+  renderPage()
+  press('Phone')
+  const bars = () => screen.queryAllByRole('toolbar', {name: 'Tools'}).length + screen.queryAllByRole('complementary').length
+  expect(bars()).toBe(3)
+  fireEvent.keyDown(document.body, {key: '\\', code: 'Backslash'})
+  expect(bars()).toBe(0)
+  expect(screen.getByRole('group', {name: 'Phone'}).dataset.selected).toBe('true')
+
+  fireEvent.contextMenu(document.querySelector('[data-canvas]')!)
+  fireEvent.click(await screen.findByRole('menuitem', {name: 'Show UI'}))
+  expect(bars()).toBe(3)
+
+  // Figma's own shortcut works too, but a device gets what is typed to it
+  fireEvent.keyDown(document.body, {key: '\\', code: 'Backslash', ctrlKey: true})
+  expect(bars()).toBe(0)
+  fireEvent.keyDown(document.body, {key: '\\', code: 'Backslash', ctrlKey: true})
+  fireEvent.keyDown(document.body, {key: 'u', code: 'KeyU'})
+  fireEvent.keyDown(screen.getByLabelText('Keyboard of one'), {key: '\\', code: 'Backslash'})
+  expect(bars()).toBe(3)
+})
+
 it('shows a live screen only for a device in use, and none for a hidden one', () => {
   renderPage()
   expect(screen.getByRole('group', {name: 'Phone'}).textContent).toContain('Screen of one')

@@ -1205,6 +1205,10 @@ msgid "Hide Screen"
 msgstr ""
 
 #: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Hide UI"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
 msgid "Hide dot grid"
 msgstr ""
 
@@ -2464,6 +2468,10 @@ msgstr ""
 
 #: res/app/src/features/control/device-control/DeviceToolbar.tsx
 msgid "Show Screen"
+msgstr ""
+
+#: res/app/src/features/canvas/CanvasPage.tsx
+msgid "Show UI"
 msgstr ""
 
 #: res/app/src/features/canvas/CanvasPage.tsx

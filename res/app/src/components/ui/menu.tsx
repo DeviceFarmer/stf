@@ -55,13 +55,20 @@ export const MenuSeparator = MantineMenu.Divider
 export interface MenuItemProps {
   children: ReactNode
   icon?: ReactNode
+
+  /** The keys that do the same, as in `Shift+1`. The item only shows them. */
+  shortcut?: string
   disabled?: boolean
   onSelect?: () => void
 }
 
-export function MenuItem({children, icon, disabled = false, onSelect}: MenuItemProps) {
+export function MenuItem({children, icon, shortcut, disabled = false, onSelect}: MenuItemProps) {
   return (
-    <MantineMenu.Item leftSection={icon} disabled={disabled} {...(onSelect ? {onClick: onSelect} : {})}>
+    <MantineMenu.Item leftSection={icon} disabled={disabled} {...(onSelect ? {onClick: onSelect} : {})}
+      {...(shortcut ? {
+        'aria-keyshortcuts': shortcut
+        , rightSection: <span className={classes.shortcut} aria-hidden='true'>{shortcut}</span>
+      } : {})}>
       {children}
     </MantineMenu.Item>
   )
