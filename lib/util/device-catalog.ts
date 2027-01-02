@@ -35,6 +35,10 @@ export const deviceCatalog: CatalogDevice[] = [
   , name: 'Mi A2', image: 'mi-a2-v2.webp'
   }
 , {
+    platform: 'android', manufacturers: ['xiaomi'], models: ['mi pad']
+  , products: ['mocha', 'lineage_mocha'], name: 'Mi Pad', image: 'mi-pad-v1.webp'
+  }
+, {
     platform: 'android', manufacturers: ['xiaomi', 'redmi'], models: ['23124ra7eo']
   , products: ['sapphiren'], name: 'Redmi Note 13', image: 'redmi-note-13-v2.webp'
   }
