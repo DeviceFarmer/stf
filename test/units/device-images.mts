@@ -24,6 +24,7 @@ describe('device catalogue images', function() {
     , ['Android', 'samsung', 'SM-A556E', 'Galaxy A55 5G', 'galaxy-a55-v2.webp']
     , ['Android', 'samsung', 'SM-F936B', 'Galaxy Z Fold4', 'galaxy-z-fold4-v2.webp']
     , ['Android', 'Xiaomi', 'Mi A2', 'Mi A2', 'mi-a2-v2.webp']
+    , ['Android', 'Xiaomi', 'MI PAD', 'Mi Pad', 'mi-pad-v1.webp']
     , ['Android', 'Xiaomi', '23124RA7EO', 'Redmi Note 13', 'redmi-note-13-v2.webp']
     , ['Android', 'HUAWEI', 'CTR-L81', 'Huawei nova 12i', 'huawei-nova-12i-v2.webp']
     , ['Android', 'NOTHING', 'A001', 'CMF Phone 2 Pro', 'cmf-phone-2-pro-v2.webp']
@@ -53,6 +54,8 @@ describe('device catalogue images', function() {
       ['Nothing', 'Galaga', 'cmf-phone-2-pro-v2.webp']
     , ['Redmi', 'sweet', 'redmi-note-10-pro-v2.webp']
     , ['Xiaomi', 'lineage_sweet', 'redmi-note-10-pro-v2.webp']
+    , ['Xiaomi', 'mocha', 'mi-pad-v1.webp']
+    , ['Xiaomi', 'lineage_mocha', 'mi-pad-v1.webp']
     , ['LGE', 'occam', 'nexus-4-v1.webp']
     ] as const) {
       assert.equal(enrich({platform: 'Android', manufacturer, product}).image, image)
@@ -80,6 +83,13 @@ describe('device catalogue images', function() {
     }
     assert.equal(enrich({...redmi, model: 'unlisted', product: 'lineage_sweet'}).image,
       'redmi-note-10-pro-v2.webp')
+  })
+
+  it('upgrades the original Mi Pad image while keeping later models distinct', function() {
+    const tablet = {platform: 'Android', manufacturer: 'Xiaomi', product: 'lineage_mocha'}
+    const pad = enrich({...tablet, model: 'MI PAD', image: 'MI_PAD.svg?w=1536&h=2048'})
+    assert.equal(pad.image, 'mi-pad-v1.webp')
+    assert.equal(enrich({...tablet, model: 'MI PAD 4'}).image, 'MI_PAD_4.svg')
   })
 
   it('recognizes CMF and LG manufacturer aliases and the mako codename', function() {
