@@ -20,6 +20,8 @@ For a native provider, run `adb devices -l` on its host. Match the phone by seri
 | `offline` | Wait for Android to finish booting and check the [offline state](../device-states.md#offline-offline). |
 | `device` | Check the provider logs for the serial and compare the reported [device state](../device-states.md#states-in-the-device-list) with STF. |
 
+Compare the first column of `adb devices -l` across the ADB servers your providers use. If two devices share a serial number, STF treats them as one device. For example, two emulators on different hosts can both appear as `emulator-5554`.
+
 If ADB sees the phone but STF missed a reconnect, the [Android provider](../../lib/units/provider/tracker.ts) refreshes a quiet device list after about a minute. If the list stays stale, check the provider's connection to its ADB server. For an emulator or a network device, check the [remote device setting](../../docker/compose/README.md#emulators-and-network-devices).
 
 ## Missing iPhone
