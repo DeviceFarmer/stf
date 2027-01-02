@@ -55,9 +55,10 @@ function simulatorLogEntry(line: string): MacLogEntry | null {
   }
 }
 
-function run(command: string, args: string[], timeout = 20000) {
+function run(command: string, args: string[], timeout = 20000, signal?: AbortSignal) {
   return new Promise<string>((resolve, reject) => {
-    execFile(command, args, {timeout, maxBuffer: 20 * 1024 * 1024}, (error, stdout, stderr) => {
+    signal?.throwIfAborted()
+    execFile(command, args, {timeout, signal, maxBuffer: 20 * 1024 * 1024}, (error, stdout, stderr) => {
       if (error) {
         reject(new Error(String(stderr || error.message).trim()))
         return
@@ -134,6 +135,9 @@ const batteryIntervalMs = 60000
 
 export class MacIosRuntime {
   readonly instance = randomUUID()
+  readonly directory: string
+  private readonly lifetime = new AbortController()
+  readonly signal = this.lifetime.signal
   readonly udid: string
   readonly kind: 'simulator' | 'real'
   generation = 1
@@ -150,9 +154,10 @@ export class MacIosRuntime {
   // Real iPhones would need a signed WebDriverAgent for a page source.
   private readonly inspector: AppiumSource | null
 
-  constructor(udid: string, kind: 'simulator' | 'real') {
+  constructor(udid: string, kind: 'simulator' | 'real', directory = os.tmpdir()) {
     this.udid = udid
     this.kind = kind
+    this.directory = directory
     this.inspector = kind === 'simulator' ? new AppiumSource(udid) : null
   }
 
@@ -164,11 +169,32 @@ export class MacIosRuntime {
   }
 
   close() {
+    this.lifetime.abort()
     clearInterval(this.batteryTimer)
+    if (this.kind === 'real') {
+      realHid.stop()
+    }
     this.inspector?.close()
   }
 
   async prepare() {
+    // The helper's startup timeout ends at "ready". A stalled reply after that would
+    // block the entire HID queue and keep stf local from retrying this device.
+    async function waitForHid(reply: Promise<unknown>) {
+      let timer: NodeJS.Timeout | undefined
+      try {
+        await Promise.race([reply, new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('Timed out preparing CoreDevice HID for the iPhone'))
+            realHid.stop('SIGKILL')
+          }, 60000)
+        })])
+      }
+      finally {
+        clearTimeout(timer)
+      }
+    }
+
     this.state = 'preparing'
     try {
       if (this.kind === 'simulator') {
@@ -179,9 +205,14 @@ export class MacIosRuntime {
         await hid.run(['ping', this.udid])
       }
       else {
-        await realHid.start(this.udid)
+        await waitForHid(realHid.start(this.udid))
         this.locked = await this.readLockState()
-        await this.readBattery()
+        await waitForHid(this.readBattery())
+      }
+      await this.screenshot('png')
+      if (this.kind === 'real') {
+        // devicectl can capture the screen even after the input helper disconnected.
+        await waitForHid(realHid.run({op: 'ping'}))
         clearInterval(this.batteryTimer)
         this.batteryTimer = setInterval(() => {
           // Not while the phone restarts, as reading would start the helper again
@@ -190,13 +221,15 @@ export class MacIosRuntime {
           }
         }, batteryIntervalMs)
       }
-      await this.screenshot('png')
       this.state = 'ready'
       this.lastError = null
     }
     catch (error) {
       this.state = 'unavailable'
       this.lastError = error instanceof Error ? error.message : String(error)
+      if (this.kind === 'real') {
+        this.close()
+      }
       throw error
     }
   }
@@ -214,7 +247,7 @@ export class MacIosRuntime {
     , error: this.lastError
     , ios: {
         phase: this.state
-      , reason: this.lastError || 'ready'
+      , reason: this.lastError || this.state
       , attempts: 1
       , lastReadyAt: this.state === 'ready' ? new Date().toISOString() : null
       , updatedAt: new Date().toISOString()
@@ -247,7 +280,7 @@ export class MacIosRuntime {
 
   // With the rotation of this very picture, as `rotation` may already belong to a later one
   async capture(format: 'png' | 'jpeg'): Promise<{image: Buffer, rotation: number}> {
-    const base = path.join(os.tmpdir(), `stf-mac-${this.udid}-${randomUUID()}`)
+    const base = path.join(this.directory, randomUUID())
     const files = [base + '.png', base + '.jpg']
     try {
       if (this.kind === 'simulator') {
@@ -258,7 +291,7 @@ export class MacIosRuntime {
           told()
         , run('xcrun', [
             'simctl', 'io', this.udid, 'screenshot', ...(format === 'jpeg' ? ['--type=jpeg'] : []), file
-          ], 15000)
+          ], 15000, this.signal)
         ])
         const image = await fs.readFile(file)
         const size = imageSize(image)
@@ -270,7 +303,7 @@ export class MacIosRuntime {
       if (format === 'jpeg') {
         await run('sips', [
           '-s', 'format', 'jpeg', ...shrinkOptions(imageSize(captured.image)), files[0]!, '--out', files[1]!
-        ], 15000)
+        ], 15000, this.signal)
         return {...captured, image: await fs.readFile(files[1]!)}
       }
       return captured
@@ -287,7 +320,7 @@ export class MacIosRuntime {
       await run('xcrun', [
         'devicectl', 'device', 'capture', 'screenshot', '--device', this.udid
       , ...(display ? ['--display-unique-id', display.id] : []), '--destination', file
-      ], 20000)
+      ], 20000, this.signal)
       const image = await fs.readFile(file)
       const now = await this.activeDisplay()
       if (!now) {
@@ -485,8 +518,8 @@ export class MacIosRuntime {
     let unpacked: string | null = null
     try {
       if (file.toLowerCase().endsWith('.ipa') || file.toLowerCase().endsWith('.zip')) {
-        unpacked = await fs.mkdtemp(path.join(os.tmpdir(), 'stf-ipa-'))
-        await run('unzip', ['-qo', file, '-d', unpacked], 30000)
+        unpacked = await fs.mkdtemp(path.join(this.directory, 'stf-ipa-'))
+        await run('unzip', ['-qo', file, '-d', unpacked], 30000, this.signal)
         const payload = path.join(unpacked, 'Payload')
         const apps = (await fs.readdir(payload)).filter(name => name.endsWith('.app'))
         if (!apps[0]) {
@@ -495,10 +528,10 @@ export class MacIosRuntime {
         app = path.join(payload, apps[0])
       }
       if (this.kind === 'simulator') {
-        await run('xcrun', ['simctl', 'install', this.udid, app], 120000)
+        await run('xcrun', ['simctl', 'install', this.udid, app], 120000, this.signal)
         return
       }
-      await run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', this.udid, app], 120000)
+      await run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', this.udid, app], 120000, this.signal)
     }
     finally {
       if (unpacked) {
@@ -537,12 +570,12 @@ export class MacIosRuntime {
   }
 
   private async readLockState() {
-    const file = path.join(os.tmpdir(), `stf-mac-lock-${this.udid}.json`)
+    const file = path.join(this.directory, `stf-mac-lock-${this.udid}.json`)
     try {
       await run('xcrun', [
         'devicectl', 'device', 'info', 'lockState', '--device', this.udid
       , '--json-output', file, '--omit-deprecated-fields-in-json'
-      ], 15000)
+      ], 15000, this.signal)
       return isLocked(JSON.parse(await fs.readFile(file, 'utf8')))
     }
     catch {
@@ -569,11 +602,11 @@ export class MacIosRuntime {
       }
       throw new Error('Simulator ' + this.udid + ' is not available')
     }
-    const file = path.join(os.tmpdir(), `stf-mac-info-${this.udid}.json`)
+    const file = path.join(this.directory, `stf-mac-info-${this.udid}.json`)
     await run('xcrun', [
       'devicectl', 'device', 'info', 'details', '--device', this.udid
     , '--json-output', file, '--omit-deprecated-fields-in-json'
-    ], 20000)
+    ], 20000, this.signal)
     const json = JSON.parse(await fs.readFile(file, 'utf8')) as {
       result?: {
         properties?: {

@@ -1,7 +1,6 @@
 import {timingSafeEqual, randomUUID} from 'node:crypto'
 import fsp from 'node:fs/promises'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import {MacIosRuntime} from './runtime.mts'
 
@@ -39,7 +38,7 @@ async function readBody(req: http.IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown>
 }
 
-export function createMacServer(runtime: MacIosRuntime, token: string, storageUrl?: string) {
+export function createMacServer(runtime: MacIosRuntime, token: string, stop: () => void, storageUrl?: string) {
   const expected = Buffer.from('Bearer ' + token)
   const jobs = new Map<string, InstallJob>()
 
@@ -176,9 +175,20 @@ export function createMacServer(runtime: MacIosRuntime, token: string, storageUr
       case '/source':
         json(200, await runtime.source())
         return
-      case '/power':
-        json(200, await runtime.power(input.action === 'shutdown' ? 'shutdown' : 'reboot'))
+      case '/power': {
+        const result = await runtime.power(input.action === 'shutdown' ? 'shutdown' : 'reboot')
+        if (runtime.kind === 'real' && result.action === 'reboot') {
+          // stf local restarts just this device's runtime until HID and screenshots work again.
+          // Let the reply go out first, unless the caller disconnected while devicectl ran.
+          if (res.destroyed) {
+            stop()
+            return
+          }
+          res.once('close', stop)
+        }
+        json(200, result)
         return
+      }
       default:
         json(404, {error: 'not_found'})
         return
@@ -207,15 +217,15 @@ async function installJob(
     throw new Error('IOS_INSTALL_INVALID_REQUEST')
   }
   // The job id comes from the client, so it must not name the file.
-  const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'stf-mac-install-'))
+  const directory = await fsp.mkdtemp(path.join(runtime.directory, 'stf-mac-install-'))
   const dest = path.join(directory, 'app.ipa')
   try {
     const url = new URL(`/s/blob/${artifact.id}/${artifact.name}`, storageUrl)
-    const response = await fetch(url)
+    const response = await fetch(url, {signal: runtime.signal})
     if (!response.ok) {
       throw new Error('Unable to download install artifact')
     }
-    await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()))
+    await fsp.writeFile(dest, Buffer.from(await response.arrayBuffer()), {signal: runtime.signal})
     job.state = 'installing_app'
     job.progress = 70
     await runtime.install(dest)

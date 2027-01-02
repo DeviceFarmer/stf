@@ -1829,6 +1829,28 @@ describe('Linux iOS integration', function() {
     assert.equal(f.requests.length, 4)
   })
 
+  it('registers a rebooted device again and accepts input from a fresh reservation', async() => {
+    const f = await fixture()
+    await f.join()
+    const reply = await f.transact(new wire.IosPowerMessage('reboot'))
+    assert.equal(reply.success, true)
+    f.sent.length = 0
+    for (let attempt = 0; attempt < 2; attempt++) {
+      f.failDevice()
+      await f.bridge.poll()
+    }
+    assert.equal(f.bridge.owner, null)
+    const count = (type: number) => f.sent.filter(item => item.envelope.type === type).length
+    assert.equal(count(wire.DeviceAbsentMessage.$code), 1)
+    assert.equal(count(wire.DeviceIntroductionMessage.$code), 0)
+
+    f.state.instance = 'restarted-runtime'
+    await f.join()
+    assert.equal(count(wire.DeviceIntroductionMessage.$code), 1)
+    assert.equal((await f.transact(new wire.PasteMessage('after reboot'))).success, true)
+    assert.equal(f.requests.at(-1)!.body.text, 'after reboot')
+  })
+
   it('invalidates commands when the backend restarts at the same generation', async function() {
     const f = await fixture()
     await f.join()
